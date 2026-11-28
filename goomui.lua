@@ -158,6 +158,41 @@ local function adopt_aaev(s)
     aaev.set_cfg(s);
 end
 
+-- Every settings file this addon writes per character (settings = party list).
+local ALIASES = { 'bar', 'ring', 'aaev', 'settings' };
+
+-- Copies this character's files over every other <Name>_<id> folder, then asks logged-in
+-- boxes (/mss, MultiSend) to reload from disk so their open tables do not save the old values back.
+local function apply_all()
+    local src = char_folder();
+    if (src == 'defaults') then say('Log in first: nothing to copy from.'); return; end
+    for _, a in ipairs(ALIASES) do settings.save(a); end
+
+    local data = { };
+    for _, a in ipairs(ALIASES) do
+        local f = io.open(('%s%s.lua'):fmt(settings.settings_path(), a), 'rb');
+        if (f ~= nil) then data[a] = f:read('*a'); f:close(); end
+    end
+
+    local root = ('%s\\config\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), addon.name);
+    local n = 0;
+    for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
+        if (dir ~= src and dir:match('^%a+_%d+$')) then
+            for a, body in pairs(data) do
+                local f = io.open(('%s%s\\%s.lua'):fmt(root, dir, a), 'wb');
+                if (f ~= nil) then f:write(body); f:close(); end
+            end
+            n = n + 1;
+        end
+    end
+    AshitaCore:GetChatManager():QueueCommand(-1, '/mss /goomui reloadcfg');
+    say(('Copied %s settings to %d character(s). Logged-in boxes reload via /mss.'):fmt(src, n));
+end
+
+local function reload_all()
+    for _, a in ipairs(ALIASES) do settings.reload(a); end
+end
+
 ashita.events.register('load', 'thud_load', function ()
     local crashed = crumb.report();
     if (crashed ~= nil) then
@@ -200,6 +235,7 @@ ashita.events.register('load', 'thud_load', function ()
         cfg.bar.bar_style, cfg.bar.bar_texture, cfg.bar.bar_frame = theme.shape, theme.texture, theme.frame;
         settings.save('bar');
     end
+    gui.on_apply_all = apply_all;
 
     settings.register('bar',  'thud_bar_switch',  adopt_bar);
     settings.register('ring', 'thud_ring_switch', adopt_ring);
@@ -317,6 +353,7 @@ local HELP = {
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
+    '/goomui applyall                copy ALL this character\'s settings to every character folder',
     '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
     '/goomui ring                    ring status',
     '/goomui ring on|off|arrow|runes|fade|flip',
@@ -344,6 +381,10 @@ ashita.events.register('command', 'thud_command', function (e)
     elseif (sub == 'pool') then
         local m = pool.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
+    elseif (sub == 'applyall') then
+        apply_all();
+    elseif (sub == 'reloadcfg') then
+        reload_all();
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then
