@@ -409,6 +409,20 @@ local function page_look()
     end
     W.tip('Sends preset, bar look and panel style to every character with /mss (MultiSend). '
         .. 'Each saves it in its own bar.lua.');
+
+    if (not G.confirm_all) then
+        if (imgui.Button('Apply ALL settings to all characters##gui_all')) then G.confirm_all = true; end
+        W.tip('Every page (look, party list, target bar, rings, cursor, GEO, AAEV, positions) '
+            .. 'copied over every character folder in config/addons/goomui/. Logged-in boxes reload via /mss.');
+    else
+        imgui.TextColored(WARN, 'Overwrite every other character\'s goomui settings?');
+        if (imgui.Button('Yes, overwrite##gui_all_yes')) then
+            G.confirm_all = false;
+            if (G.on_apply_all ~= nil) then G.on_apply_all(); end
+        end
+        imgui.SameLine();
+        if (imgui.Button('Cancel##gui_all_no')) then G.confirm_all = false; end
+    end
 end
 
 ----------------------------------------------------------------------------------------------------

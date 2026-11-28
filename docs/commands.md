@@ -18,6 +18,7 @@
 | `/goomui look opacity <0.25-2>` | panel opacity |
 | `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply to all* sends) |
 | `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
+| `/goomui applyall` | copy **all** this character's settings (every page + positions) over every other character folder; logged-in boxes reload via `/mss /goomui reloadcfg` (MultiSend) |
 
 ## Party list
 
