@@ -350,6 +350,7 @@ local HELP = {
     '/goomui tdebug                  party: target-marker diagnostics',
     '/goomui tinfo                   target bar: what it reads for your current target (one it does not show)',
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
+    '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -379,7 +380,7 @@ ashita.events.register('command', 'thud_command', function (e)
     elseif (party.command(sub)) then
         return;
     elseif (sub == 'pool') then
-        local m = pool.command(args[3] and args[3]:lower() or nil);
+        local m = pool.command(args[3] and args[3]:lower() or nil, args);
         if (m ~= nil) then say(m); end
     elseif (sub == 'applyall') then
         apply_all();

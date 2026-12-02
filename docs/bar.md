@@ -84,6 +84,12 @@ Shown while the pool has items (Target bar page: *Treasure pool window*; `/goomu
 - Buttons: **Lot** (until you act on the item), **Pass** (until you pass), **Lot all** (every item you have not acted
   on), **Pass all** (click twice within 3 s). They send what the game's treasure menu sends (0x041 / 0x042,
   XiPackets `GP_CLI_COMMAND_TROPHY_ENTRY` / `TROPHY_ABSENCE`); the server still decides (full inventory, rare item).
+- **Lot here, others pass** (multibox): `/goomui pool mine [item]` once, or *Lotting here makes my other characters
+  pass* (Target bar page, `/goomui pool mine on`) for every lot on this character, game menu included. When the
+  server confirms the lot (0x0D3 with this character's id) goomui sends `/mso /goomui pool passfor <name> <slot>:<item>`.
+  Each other character passes that slot if the lotter is in its party / alliance and zone (one shared pool, same
+  slot numbers) and the slot holds the same item it has not acted on. A lot the server refuses (full inventory, rare
+  item owned) sends nothing. Needs MultiSend and goomui on every character. Title reads `Pool - others pass` while on.
 - Items and the current leader are read from memory (Ashita `GetTreasurePoolItem`). Lots and passes come from
   0x0D3 (XiPackets `GP_SERV_COMMAND_TROPHY_SOLUTION`): lot vs pass is read from the roll (negative = pass).
 - Time left counts 5 minutes (FFXIclopedia "Treasure Pool") from the 0x0D2 drop goomui saw. Items already in the
