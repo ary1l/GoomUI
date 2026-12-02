@@ -112,6 +112,14 @@ local function page_bar(c, bar)
     W.tip('Off: above the HP bar. Other panels still stack up.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
 
+    W.section('Mob marks');
+    check(c, 'bar', 'Treasure Hunter on the name line', 'show_th');
+    W.tip('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
+        .. 'GoomSwap\'s /th is on or you are THF.');
+    check(c, 'bar', 'Skillchain and burst window', 'show_sc');
+    W.tip('Under the HP bar: the last skillchain on that mob, its burst elements and the 10 s burst window left. '
+        .. 'Another weapon skill on it ends the window.');
+
     W.section('Treasure pool');
     check(c, 'bar', 'Treasure pool window', 'show_pool');
     W.tip('Lots and passes per member. Shown while the pool has items.');

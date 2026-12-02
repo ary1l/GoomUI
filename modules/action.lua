@@ -31,8 +31,9 @@ local function parse(e)
     for t = 1, nt do
         local tg = { id = take(32), results = {} };
         for r = 1, take(4) do
-            take(5);
-            local x = { sub_kind = take(12) };
+            local x = { miss = take(3) };
+            take(2);
+            x.sub_kind = take(12);
             take(10);
             x.value, x.message = take(17), take(10);
             take(31);

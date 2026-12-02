@@ -107,17 +107,12 @@ local LUOPAN_JA = { [345] = true, [353] = true, [354] = true, [355] = true };
 local MAGIC_GEO_START     = 1701273955;
 local MAGIC_GEO_INTERRUPT = 1701277811;
 
--- Element -> ARGB, matching GEO-HUD's orb palette.
-local ELEMENT_COLOR = {
-    [0] = 0xE6FF6E2D,   -- Fire
-    [1] = 0xE696D7FF,   -- Ice
-    [2] = 0xE66EFF8C,   -- Wind
-    [3] = 0xE6E6BE50,   -- Earth
-    [4] = 0xE6D282FF,   -- Thunder
-    [5] = 0xE64696FF,   -- Water
-    [6] = 0xE6FFFCD2,   -- Light
-    [7] = 0xE6BE64FF,   -- Dark
-};
+-- Element id -> ARGB, GEO-HUD's orb palette (theme.ELEMENT_RGB), 90% alpha.
+local ELEMENT_COLOR = {};
+for i, n in ipairs(theme.ELEMENT_ORDER) do
+    local c = theme.ELEMENT_RGB[n];
+    ELEMENT_COLOR[i - 1] = theme.argb(c[1], c[2], c[3], 0xE6);
+end
 
 -- Zones where every mob already has the party on its hate list.
 local AUTO_TAG_ZONE = {

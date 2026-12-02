@@ -38,6 +38,7 @@ local W        = require('modules/widgets'); -- settings window helpers (section
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
 local BT       = require('modules/bufftimers'); -- buff time left for the icon hover tips
+local goomswap = require('modules/goomswap'); -- a crew box's GoomSwap modes (optional)
 
 local M = { };
 
@@ -479,7 +480,46 @@ local function spellName(id)
     return n;
 end
 
-local function buildPayload()
+-- Bag facts for the treasure pool (pool.lua: which of your boxes can't lot an item). A container's size counts its
+-- hidden gil slot, so its items sit at 1 .. max - 1 (XiPackets 0x001C). A Rare item (Ashita SDK ItemFlags.Rare 0x8000)
+-- held in any container blocks a lot on another (Square Enix support); so does a full inventory.
+crew.held = {}; -- item id -> { t = next check (s), v = held anywhere }
+local function holds(inv, id, now)
+    local h = crew.held[id];
+    if (h ~= nil and now < h.t) then return h.v; end
+    local v = false;
+    for c = 0, 16 do
+        for i = 1, inv:GetContainerCountMax(c) - 1 do
+            local it = inv:GetContainerItem(c, i);
+            if (it ~= nil and it.Id == id) then v = true; break; end
+        end
+        if (v) then break; end
+    end
+    crew.held[id] = { t = now + 10, v = v };
+    return v;
+end
+local function bagFacts(buf, n, now)
+    local inv = mm:GetInventory();
+    local max, used = inv:GetContainerCountMax(0), 0;
+    for i = 1, max - 1 do
+        local it = inv:GetContainerItem(0, i);
+        if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535 and (it.Count or 0) > 0) then used = used + 1; end
+    end
+    n = n + 1; buf[n] = 'F' .. math.max(0, max - 1 - used);
+    for slot = 0, 9 do
+        local p = inv:GetTreasurePoolItem(slot);
+        local id = (p ~= nil) and p.ItemId or 0;
+        if (id > 0 and id ~= 65535) then
+            local r = resMgr:GetItemById(id);
+            if (r ~= nil and bit.band(r.Flags or 0, 0x8000) ~= 0 and holds(inv, id, now)) then
+                n = n + 1; buf[n] = 'R' .. id;
+            end
+        end
+    end
+    return n;
+end
+
+local function buildPayload(now)
     local party = mm:GetParty();
     if (party:GetMemberIsActive(0) == 0) then return nil; end
     local me = party:GetMemberName(0);
@@ -500,6 +540,7 @@ local function buildPayload()
         local t = rc:GetSpellTimer(x);
         if (t > 0) then n = n + 1; buf[n] = ('S%s=%.1f'):fmt(spellName(x), t / 60); end
     end
+    n = bagFacts(buf, n, now);
     for i = #buf, n + 1, -1 do buf[i] = nil; end
     return table.concat(buf, '\t');
 end
@@ -510,10 +551,11 @@ local function cmpRecast(a, b)
 end
 
 -- Wire format 'GMU1' (goomui 2.x boxes only): GMU1, name, main job, sub job, then items:
--- B<buff id>=<s left, -1 = no timer> (own buffs, slot order; older boxes skip them), A<ability>=<s>, S<spell>=<s>.
+-- B<buff id>=<s left, -1 = no timer> (own buffs, slot order; older boxes skip them), A<ability>=<s>, S<spell>=<s>,
+-- F<free inventory slots>, R<item id> (a Rare item in the treasure pool this box already holds; older boxes skip both).
 -- Any local program can send to these ports, so everything is validated: size, item count,
 -- name (letters, current party/alliance member only), job ids (integers 0-255), seconds (finite), buff ids 1-1023.
-crew.maxMsg, crew.maxItems = 8192, 192; -- Ashita's LuaSocket already caps a UDP receive at 8192; 160 recasts + 32 buffs
+crew.maxMsg, crew.maxItems = 8192, 203; -- Ashita's LuaSocket caps a UDP receive at 8192; 160 recasts, 32 buffs, F, 10 R
 crew.parts, crew.names = {}, {};
 
 local function crewJob(v)
@@ -560,9 +602,17 @@ local function crewParse(msg, now)
     local list, n = e.list, 0;
     local bi, bs, nb = e.bi or {}, e.bs or {}, 0;
     e.bi, e.bs = bi, bs;
+    local rare, nr = e.rare or {}, 0;
+    for k in pairs(rare) do rare[k] = nil; end
+    e.rare, e.free = rare, nil;
     for i = 5, np do
         local p = parts[i];
-        if (p:byte(1) == 66) then -- 'B'
+        local c = p:byte(1);
+        if (c == 70 or c == 82) then -- 'F' free slots (0-80), 'R' a Rare pool item held (at most 10)
+            local v = tonumber(p:match('^[FR](%d+)$'));
+            if (v ~= nil and c == 70 and v <= 80) then e.free = v;
+            elseif (v ~= nil and c == 82 and v > 0 and v < 65535 and nr < 10) then nr = nr + 1; rare[v] = true; end
+        elseif (p:byte(1) == 66) then -- 'B'
             local id, sec = p:match('^B(%d+)=(%-?%d+)$');
             id, sec = tonumber(id), tonumber(sec);
             if (id ~= nil and sec ~= nil and id >= 1 and id <= 1023 and sec >= -1 and nb < 32) then
@@ -632,7 +682,7 @@ local function crewTick(now)
         for key, e in pairs(crew.data) do -- forget boxes silent for 60 s (setup preview entry excepted)
             if (key ~= 'member2' and now - e.t > 60) then crew.data[key] = nil; end
         end
-        local payload = buildPayload();
+        local payload = buildPayload(now);
         if (payload ~= nil) then
             if (payload ~= crew.lastPayload) then -- own entry for self-hover; re-parse only on change
                 crew.lastPayload = payload;
@@ -676,50 +726,42 @@ local COL = { title = { 1, 0.85, 0.4, 1 }, dim = { 0.55, 0.55, 0.58, 1 }, soon =
               ready = { 0.35, 0.85, 0.45, 1 }, mode = { 0.62, 0.78, 1, 1 } };
 local function jobF4(id) return (S.jobColors and theme.JOB_F4[jobName(id)]) or COL.title; end
 
--- A crew box's GoomSwap modes, from GoomSwap's HUD file (config/addons/luashitacast/hud/<Name>.txt, gchud.lua
--- write_state: every box running it rewrites it when a mode changes and at least every 3 s). Tab-separated: name, job,
--- toggles, cycles, os.time() stamp; 'Key=value' pairs, comma-separated, '~' = still at its load default.
--- Shown: the weapon mode ('+' when a Main / Sub / Range / Ammo pick changed), then each mode changed since the job
--- loaded and each toggle turned on, in GoomSwap's bar words. Read at most once a second per box, while hovered.
+-- A crew box's GoomSwap modes (modules/goomswap.lua; none without GoomSwap): the weapon mode ('+' when a Main / Sub /
+-- Range / Ammo pick changed), then each mode changed since the job loaded and each toggle turned on, in GoomSwap's bar
+-- words (gcdisplay.lua BAR_LABEL / TOGGLE_LABEL / DEF_PARTS).
 local GS = {
-    cyc = { MeleeSet = 'melee', WsSet = 'ws', IdleSet = 'idle', NukeSet = 'nuke', Weapon = 'wpn', TankSet = 'tank',
-            PupMode = 'pup', Hoxne = 'hox' },
-    tog = { DTset = 'dt', MDTset = 'mdt', Aminon = 'amin', SIR = 'sir', TH = 'th', Kite = 'kite', PROC = 'proc',
-            Burst = 'mb', Death = 'death', String = 'harp', SongLock = 'lock' },
-    pick = { Main = true, Sub = true, Range = true, Ammo = true },
-    stale = 15, -- s: GoomSwap's own HUD drops a box after this (gchud.lua STALE)
-    cache = {}, -- name -> { at = next read (s), wpn = text or nil, modes = text or nil }
+    cyc = { { 'MeleeSet', 'melee' }, { 'WsSet', 'ws' }, { 'IdleSet', 'idle' }, { 'NukeSet', 'nuke' }, { 'Weapon', 'wpn' },
+            { 'TankSet', 'tank' }, { 'PupMode', 'pup' }, { 'Hoxne', 'hox' } },
+    tog = { { 'DTset', 'dt' }, { 'MDTset', 'mdt' }, { 'Aminon', 'amin' }, { 'SIR', 'sir' }, { 'TH', 'th' },
+            { 'Kite', 'kite' }, { 'PROC', 'proc' }, { 'Burst', 'mb' }, { 'Death', 'death' }, { 'String', 'harp' },
+            { 'SongLock', 'lock' } },
+    picks = { 'Main', 'Sub', 'Range', 'Ammo' },
+    shown = setmetatable({}, { __mode = 'k' }), -- read result -> { weapon text, modes text }
 };
-local function gsModes(name, now)
-    local c = GS.cache[name];
-    if (c == nil) then c = { at = 0 }; GS.cache[name] = c; end
-    if (now < c.at) then return c.wpn, c.modes; end
-    c.at, c.wpn, c.modes = now + 1, nil, nil;
-    local f = io.open(('%sconfig\\addons\\luashitacast\\hud\\%s.txt'):fmt(AshitaCore:GetInstallPath(), name), 'r');
-    if (f == nil) then return nil, nil; end
-    local line = f:read('*l') or '';
-    f:close();
-    local who, _, tog, cyc, stamp = line:match('^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(%d+)');
-    if (who == nil or who:lower() ~= name:lower() or os.time() - tonumber(stamp) > GS.stale) then return nil, nil; end
-    local val, dflt, out = {}, {}, {};
-    for k, v in cyc:gmatch('([^,=]+)=([^,]*)') do
-        local d = (v:sub(1, 1) == '~');
-        val[k], dflt[k] = d and v:sub(2) or v, d;
-        if (GS.cyc[k] ~= nil and not d) then out[#out + 1] = GS.cyc[k] .. ' ' .. v:lower(); end
+local function gsModes(name)
+    local v = goomswap.read(name);
+    if (v == nil) then return nil, nil; end
+    local t = GS.shown[v];
+    if (t ~= nil) then return t[1], t[2]; end
+    local out = {};
+    for _, c in ipairs(GS.cyc) do
+        local x = v.cyc[c[1]];
+        if (x ~= nil and not v.cycd[c[1]]) then out[#out + 1] = c[2] .. ' ' .. x:lower(); end
     end
-    for k, v in tog:gmatch('([^,=]+)=([^,]*)') do
-        if (v == 'true') then out[#out + 1] = GS.tog[k] or k:lower(); end -- on, and not at its load default ('~true')
+    for _, c in ipairs(GS.tog) do
+        if (v.tog[c[1]] == 'true' and not v.togd[c[1]]) then out[#out + 1] = c[2]; end
     end
-    local wk = (val.Weapons ~= nil) and 'Weapons' or ((val.Main ~= nil) and 'Main' or nil); -- as GoomSwap's bar
-    local w = (wk ~= nil) and val[wk] or nil;
-    if (w ~= nil and w ~= '' and w ~= '-') then
-        for k in pairs(GS.pick) do
-            if (k ~= wk and val[k] ~= nil and not dflt[k]) then w = w .. '+'; break; end
+    local wk = (v.cyc.Weapons ~= nil) and 'Weapons' or ((v.cyc.Main ~= nil) and 'Main' or nil); -- as GoomSwap's bar
+    local w = (wk ~= nil) and v.cyc[wk] or nil;
+    if (w == '' or w == '-') then w = nil; end
+    if (w ~= nil) then
+        for _, k in ipairs(GS.picks) do
+            if (k ~= wk and v.cyc[k] ~= nil and not v.cycd[k]) then w = w .. '+'; break; end
         end
-        c.wpn = w;
     end
-    c.modes = (#out > 0) and table.concat(out, '  ') or nil;
-    return c.wpn, c.modes;
+    t = { w, (#out > 0) and table.concat(out, '  ') or nil };
+    GS.shown[v] = t;
+    return t[1], t[2];
 end
 
 local function drawCrewTip(e, now)
@@ -730,7 +772,7 @@ local function drawCrewTip(e, now)
     imgui.SameLine(0, 0); imgui.TextColored(COL.dim, '/');
     imgui.SameLine(0, 0); imgui.TextColored(jobF4(e.sj), jobName(e.sj));
     local wpn, modes = e.gsWpn, e.gsModes; -- set on the setup preview row
-    if (wpn == nil and modes == nil) then wpn, modes = gsModes(e.name, now); end
+    if (wpn == nil and modes == nil) then wpn, modes = gsModes(e.name); end
     if (wpn ~= nil) then imgui.TextColored(COL.cd, wpn); end
     if (modes ~= nil) then
         if (wpn ~= nil) then imgui.SameLine(); end
@@ -1938,6 +1980,14 @@ function M.command(sub)
 end
 
 function M.toggle_setup() setSetup(not setup); end
+
+-- Treasure pool (pool.lua): a crew box's free inventory slots and the Rare pool items it holds ({ [id] = true }); nil
+-- when unknown (no goomui there, crew data off, or nothing from it for 10 s).
+function M.crew_bag(name)
+    local e = (name ~= nil and name ~= '') and crew.data[name:lower()] or nil;
+    if (e == nil or e.free == nil or ashita.time.get_tick64() / 1000 - e.t > 10) then return nil; end
+    return e.free, e.rare;
+end
 function M.in_setup() return setup; end
 
 -- The settings window's Party list page.

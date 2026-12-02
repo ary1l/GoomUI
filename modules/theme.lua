@@ -633,6 +633,11 @@ for j, c in pairs(JOB_COL) do
     T.JOB_F4[j], T.JOB_ARGB[j] = { c[1], c[2], c[3], 1.0 }, argb(r, g, b);
 end
 
+-- Element colours (rgb), in the game's element id order 0-7: GEO bubble rings and skillchain burst chips.
+T.ELEMENT_ORDER = { 'Fire', 'Ice', 'Wind', 'Earth', 'Thunder', 'Water', 'Light', 'Dark' };
+T.ELEMENT_RGB = { Fire = { 255, 110, 45 }, Ice = { 150, 215, 255 }, Wind = { 110, 255, 140 }, Earth = { 230, 190, 80 },
+                  Thunder = { 210, 130, 255 }, Water = { 70, 150, 255 }, Light = { 255, 252, 210 }, Dark = { 190, 100, 255 } };
+
 -- imgui: text with a 1px black outline (readable on any background, like the party list text).
 local OUTLINE, TP, BLACK = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }, { 0, 0 }, u32(0, 0, 0);
 function T.text_outlined(dl, x, y, col, s)

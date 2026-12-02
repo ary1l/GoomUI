@@ -12,11 +12,12 @@ and an auto-attack chart, in one look, saved per character.
   recasts (goomui on each box, localhost UDP); hover a buff: time left (exact for you and your boxes, estimated for
   others). Low-fi text-only mode.
 - **Target bar** ([details](docs/bar.md)): target, sub-target and pet HP, distance, height; tint and stripe by
-  target kind; the mob's debuffs with timers; cast, item and job ability bars; menu recast panel (cost, recast,
-  Stratagem / Quick Draw / Ready charges).
+  target kind; the mob's debuffs with timers; Treasure Hunter (your tag, proc level) and the skillchain burst window
+  on the mob; cast, item and job ability bars; menu recast panel (cost, recast, Stratagem / Quick Draw / Ready
+  charges).
 - **Treasure pool:** a one-line summary by the party list, click for the window: items, time left, every lot (high
-  to low), passes, who still has to act; lot / pass (all). `/goomui pool mine`: lot on one character and your
-  others pass (MultiSend).
+  to low), passes, who still has to act, which of your boxes can't receive it (full, Rare held); lot / pass (all).
+  `/goomui pool mine`: lot on one character and your others pass (MultiSend).
 - **Rings and cursor** ([details](docs/ring.md)): ground rings under target and sub-target with facing arrow and
   range fill; a target cursor over the head; GEO bubble rings (luopan, Indi, Entrust) and the mobs or members inside.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart under the chat log or docked under the target bar:
@@ -26,8 +27,8 @@ and an auto-attack chart, in one look, saved per character.
   UI scale 0.5–3. Hides the game's own party, alliance and target frames on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
   them to every character (MultiSend reloads logged-in boxes).
-- **GoomSwap:** its bar follows goomui's colour preset; job colours are shared; hovering a box's party row shows
-  its GoomSwap weapon and modes.
+- **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
+  shared; hovering a box's party row shows its GoomSwap weapon and modes; GoomSwap's `/th` shows your TH tag.
 
 ## Install
 

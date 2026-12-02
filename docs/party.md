@@ -69,7 +69,8 @@ member's row to see what is on cooldown.
   Read from GoomSwap's `config/addons/luashitacast/hud/<Name>.txt` (rewritten by each box at least every 3 s; older
   than 15 s is ignored). No GoomSwap, no line.
 - Only what is still cooling down is listed; nothing = *All ready*. No update for 5 s: *no data for Ns*.
-- Wire format `GMU1`: every box needs goomui 2.x (older goomUI boxes are not seen).
+- Wire format `GMU1`: every box needs goomui 2.x (older goomUI boxes are not seen). Each box also sends its free
+  inventory slots and the Rare treasure pool items it holds (treasure pool window: *can't receive*).
 - Loopback only; incoming data is checked (size, item count, member name, job ids, finite seconds).
 - Boxes silent for 60 s are dropped. `/goomui crew` shows what is seen.
 

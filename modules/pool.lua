@@ -71,6 +71,7 @@ local COL = {
     me     = { 0.55, 1.00, 0.55, 1.0 },
     pass   = { 0.55, 0.55, 0.55, 1.0 },
     wait   = { 0.45, 0.45, 0.50, 1.0 },
+    cant   = { 1.00, 0.45, 0.35, 1.0 },
 };
 local PANEL_BG = theme.u32(14, 12, 6, 150);
 local ACCENT   = theme.u32(200, 165, 70);
@@ -100,6 +101,13 @@ local function item_name(id)
         names[id] = n;
     end
     return n;
+end
+
+-- Your boxes' bags (party.lua crew data: goomui on each box): free inventory slots, Rare pool items held. nil: unknown.
+local function crew_bag(name)
+    local party = package.loaded['modules/party'];
+    if (party == nil or party.crew_bag == nil) then return nil; end
+    return party.crew_bag(name);
 end
 
 local function new_hist(key, item, seen)
@@ -388,19 +396,26 @@ local function draw_row(r, party, myName, myZone)
         inline(COL.pass, 'pass: ' .. table.concat(ps, ', '), first); first = false;
     end
     if (party ~= nil and not demo) then
-        -- members in this zone still to act; trusts (entity index 1792+, XiPackets 0x00E: spawnables) never lot
-        local w = {};
+        -- members in this zone still to act; trusts (entity index 1792+, XiPackets 0x00E: spawnables) never lot.
+        -- Of those, your boxes that can't lot it: a full inventory, or a Rare item they already hold.
+        local w, cant = {}, {};
         for i = 0, 17 do
             if (party:GetMemberIsActive(i) ~= 0 and party:GetMemberZone(i) == myZone
                 and party:GetMemberTargetIndex(i) < 1792) then
                 local nm = party:GetMemberName(i);
-                if (nm ~= nil and nm ~= '' and not acted[nm]) then w[#w + 1] = nm; end
+                if (nm ~= nil and nm ~= '' and not acted[nm]) then
+                    w[#w + 1] = nm;
+                    local free, rare = crew_bag(nm);
+                    if (free == 0) then cant[#cant + 1] = nm .. ' (full)';
+                    elseif (rare ~= nil and rare[h.item]) then cant[#cant + 1] = nm .. ' (has one)'; end
+                end
             end
         end
         if (#w > 0) then -- a count; the names on hover (an alliance's 17 names were most of the window)
             inline(COL.wait, ('waiting %d'):fmt(#w), first); first = false;
             if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(w, ', ')); end
         end
+        if (#cant > 0) then inline(COL.cant, "can't: " .. table.concat(cant, ', '), first); first = false; end
     end
     if (first) then imgui.TextColored(COL.wait, 'no lots yet'); end
     imgui.Unindent(8);
@@ -411,6 +426,37 @@ local function draw_rows(n, party, myName, myZone)
         imgui.Separator();
         draw_row(rows[i], party, myName, myZone);
     end
+end
+
+-- Free inventory slots of your boxes in this zone, when two or more report them (goomui crew data).
+local function draw_free(party, myZone)
+    if (party == nil or demo) then return; end
+    local names, free = {}, {};
+    for i = 0, 17 do
+        if (party:GetMemberIsActive(i) ~= 0 and party:GetMemberZone(i) == myZone) then
+            local nm = party:GetMemberName(i);
+            local f = crew_bag(nm);
+            if (f ~= nil) then names[#names + 1], free[#names + 1] = nm, f; end
+        end
+    end
+    if (#names < 2) then return; end
+    imgui.Separator();
+    inline(COL.wait, 'Free slots', true);
+    for i = 1, #names do inline((free[i] == 0) and COL.cant or COL.lot, ('%s %d'):fmt(names[i], free[i]), false); end
+end
+
+-- Your boxes in this zone with a full inventory, for the summary: their name (one) or how many.
+local function full_boxes(party, myZone)
+    if (party == nil or demo) then return nil; end
+    local first, n = nil, 0;
+    for i = 0, 17 do
+        if (party:GetMemberIsActive(i) ~= 0 and party:GetMemberZone(i) == myZone) then
+            local nm = party:GetMemberName(i);
+            if (crew_bag(nm) == 0) then n = n + 1; first = first or nm; end
+        end
+    end
+    if (n == 0) then return nil; end
+    return (n == 1) and (first .. ' full') or (n .. ' full');
 end
 
 -- title row: Lot all (items you have not acted on) / Pass all (needs a second click within 3 s)
@@ -508,6 +554,9 @@ local function draw_chip(n)
             piece(('%d:%02d left'):fmt(math.floor(soon / 60), math.floor(soon % 60)),
                 (soon < 60) and CHIP_COL.urgent or CHIP_COL.timer);
         end
+        local p = AshitaCore:GetMemoryManager():GetParty();
+        local full = full_boxes(p, p:GetMemberZone(0));
+        if (full ~= nil) then piece(full, CHIP_COL.urgent); end
         piece(cfg.pool_open and '[-]' or '[+]', CHIP_COL.dim);
         local tw = 0;
         for i = 1, chip_n do tw = tw + imgui.CalcTextSize(chip_t[i]) + ((i > 1) and CHIP_GAP or 0); end
@@ -570,6 +619,7 @@ function M.render()
         imgui.Dummy({ WIDTH - theme.px(16), 0 }); -- fixed width (the window auto-sizes to its content)
         local ok, err = pcall(draw_title, n);
         if (ok) then ok, err = pcall(draw_rows, n, party, myName, myZone); end
+        if (ok) then ok, err = pcall(draw_free, party, myZone); end
         imgui.PopTextWrapPos();
         if (not ok) then imgui.End(); error(err, 0); end -- keep Begin / End and the wrap stack paired
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
