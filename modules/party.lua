@@ -673,8 +673,55 @@ local function fmtTime(s)
 end
 
 local COL = { title = { 1, 0.85, 0.4, 1 }, dim = { 0.55, 0.55, 0.58, 1 }, soon = { 1, 0.8, 0, 1 }, cd = { 0.9, 0.9, 0.92, 1 },
-              ready = { 0.35, 0.85, 0.45, 1 } };
+              ready = { 0.35, 0.85, 0.45, 1 }, mode = { 0.62, 0.78, 1, 1 } };
 local function jobF4(id) return (S.jobColors and theme.JOB_F4[jobName(id)]) or COL.title; end
+
+-- A crew box's GoomSwap modes, from GoomSwap's HUD file (config/addons/luashitacast/hud/<Name>.txt, gchud.lua
+-- write_state: every box running it rewrites it when a mode changes and at least every 3 s). Tab-separated: name, job,
+-- toggles, cycles, os.time() stamp; 'Key=value' pairs, comma-separated, '~' = still at its load default.
+-- Shown: the weapon mode ('+' when a Main / Sub / Range / Ammo pick changed), then each mode changed since the job
+-- loaded and each toggle turned on, in GoomSwap's bar words. Read at most once a second per box, while hovered.
+local GS = {
+    cyc = { MeleeSet = 'melee', WsSet = 'ws', IdleSet = 'idle', NukeSet = 'nuke', Weapon = 'wpn', TankSet = 'tank',
+            PupMode = 'pup', Hoxne = 'hox' },
+    tog = { DTset = 'dt', MDTset = 'mdt', Aminon = 'amin', SIR = 'sir', TH = 'th', Kite = 'kite', PROC = 'proc',
+            Burst = 'mb', Death = 'death', String = 'harp', SongLock = 'lock' },
+    pick = { Main = true, Sub = true, Range = true, Ammo = true },
+    stale = 15, -- s: GoomSwap's own HUD drops a box after this (gchud.lua STALE)
+    cache = {}, -- name -> { at = next read (s), wpn = text or nil, modes = text or nil }
+};
+local function gsModes(name, now)
+    local c = GS.cache[name];
+    if (c == nil) then c = { at = 0 }; GS.cache[name] = c; end
+    if (now < c.at) then return c.wpn, c.modes; end
+    c.at, c.wpn, c.modes = now + 1, nil, nil;
+    local f = io.open(('%sconfig\\addons\\luashitacast\\hud\\%s.txt'):fmt(AshitaCore:GetInstallPath(), name), 'r');
+    if (f == nil) then return nil, nil; end
+    local line = f:read('*l') or '';
+    f:close();
+    local who, _, tog, cyc, stamp = line:match('^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)\t(%d+)');
+    if (who == nil or who:lower() ~= name:lower() or os.time() - tonumber(stamp) > GS.stale) then return nil, nil; end
+    local val, dflt, out = {}, {}, {};
+    for k, v in cyc:gmatch('([^,=]+)=([^,]*)') do
+        local d = (v:sub(1, 1) == '~');
+        val[k], dflt[k] = d and v:sub(2) or v, d;
+        if (GS.cyc[k] ~= nil and not d) then out[#out + 1] = GS.cyc[k] .. ' ' .. v:lower(); end
+    end
+    for k, v in tog:gmatch('([^,=]+)=([^,]*)') do
+        if (v == 'true') then out[#out + 1] = GS.tog[k] or k:lower(); end -- on, and not at its load default ('~true')
+    end
+    local wk = (val.Weapons ~= nil) and 'Weapons' or ((val.Main ~= nil) and 'Main' or nil); -- as GoomSwap's bar
+    local w = (wk ~= nil) and val[wk] or nil;
+    if (w ~= nil and w ~= '' and w ~= '-') then
+        for k in pairs(GS.pick) do
+            if (k ~= wk and val[k] ~= nil and not dflt[k]) then w = w .. '+'; break; end
+        end
+        c.wpn = w;
+    end
+    c.modes = (#out > 0) and table.concat(out, '  ') or nil;
+    return c.wpn, c.modes;
+end
+
 local function drawCrewTip(e, now)
     local age = now - e.t;
     imgui.BeginTooltip();
@@ -682,6 +729,13 @@ local function drawCrewTip(e, now)
     imgui.SameLine(0, 0); imgui.TextColored(jobF4(e.mj), jobName(e.mj));
     imgui.SameLine(0, 0); imgui.TextColored(COL.dim, '/');
     imgui.SameLine(0, 0); imgui.TextColored(jobF4(e.sj), jobName(e.sj));
+    local wpn, modes = e.gsWpn, e.gsModes; -- set on the setup preview row
+    if (wpn == nil and modes == nil) then wpn, modes = gsModes(e.name, now); end
+    if (wpn ~= nil) then imgui.TextColored(COL.cd, wpn); end
+    if (modes ~= nil) then
+        if (wpn ~= nil) then imgui.SameLine(); end
+        imgui.TextColored(COL.mode, modes);
+    end
     if (age > 5) then imgui.TextColored(COL.dim, ('no data for %ds'):fmt(floor(age))); end
     local shown = 0;
     if (imgui.BeginTable('goomui_crew', 2, ImGuiTableFlags_SizingFixedFit)) then
@@ -1723,7 +1777,8 @@ local function setSetup(on)
     if (on) then
         makeFakes();
         dragInit = {};
-        crew.data['member2'] = { name = 'Member2', mj = 2, sj = 8, t = ashita.time.get_tick64() / 1000, list = {
+        crew.data['member2'] = { name = 'Member2', mj = 2, sj = 8, t = ashita.time.get_tick64() / 1000,
+            gsWpn = 'Godhands', gsModes = 'melee acc  dt', list = {
             { k = 'A', n = 'Focus', s = 23 }, { k = 'A', n = 'Hundred Fists', s = 3540 }, { k = 'S', n = 'Cure IV', s = 4.5 } } };
         say('Party setup on. Drag boxes, hover Member2 for recast preview. /goomui setup again = save.');
     else

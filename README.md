@@ -26,7 +26,8 @@ and an auto-attack chart, in one look, saved per character.
   UI scale 0.5–3. Hides the game's own party, alliance and target frames on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
   them to every character (MultiSend reloads logged-in boxes).
-- **GoomSwap:** its bar follows goomui's colour preset; job colours are shared.
+- **GoomSwap:** its bar follows goomui's colour preset; job colours are shared; hovering a box's party row shows
+  its GoomSwap weapon and modes.
 
 ## Install
 

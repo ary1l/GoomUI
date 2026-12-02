@@ -64,6 +64,10 @@ member's row to see what is on cooldown.
 ![Hovering the PLD's row in game: abilities on cooldown (names pixelated)](crew_hover.png)
 
 - Title: name and jobs. Abilities in white, spells in grey; time left in yellow at 10 s or less.
+- **GoomSwap** on that box: one line under the title, its weapon mode (`+`: a Main / Sub / Range / Ammo pick changed),
+  then in blue each mode changed since the job loaded and each toggle on, in the bar's words (`melee acc  dt  th`).
+  Read from GoomSwap's `config/addons/luashitacast/hud/<Name>.txt` (rewritten by each box at least every 3 s; older
+  than 15 s is ignored). No GoomSwap, no line.
 - Only what is still cooling down is listed; nothing = *All ready*. No update for 5 s: *no data for Ns*.
 - Wire format `GMU1`: every box needs goomui 2.x (older goomUI boxes are not seen).
 - Loopback only; incoming data is checked (size, item count, member name, job ids, finite seconds).
