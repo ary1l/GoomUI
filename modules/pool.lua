@@ -25,6 +25,16 @@
       0x042 ........ XiPackets GP_CLI_COMMAND_TROPHY_ABSENCE (size 0x06, sent padded to 8 as XIUI does):
                      0x04 TrophyItemIndex.
       injected with AshitaCore:GetPacketManager():AddOutgoingPacket(id, bytes) (Ashita v4 IPacketManager).
+
+    Lot here, the other characters pass (/goomui pool mine; pool_mine = every lot on this character):
+      trigger ...... the server's 0x0D3 for our own lot (EntryUniqueNo = our server id, EntryPoint >= 0, JudgeFlg 0),
+                     not the click: a lot the server refuses (full inventory, rare item already owned) sends no
+                     0x0D3 (LandSandBoat CTreasurePool::lotItem), so nobody passes for it.
+      send ......... '/mso /goomui pool passfor <name> <slot>:<item> ...' (MultiSend: /mso = every character but
+                     this one; /mss includes this one. ThornyFFXI/MultiSend README).
+      receive ...... one pool per party / alliance in a zone, same slot numbers for every member (LandSandBoat
+                     CParty::ReloadTreasurePool, CTreasurePool::addItem), so a character passes only when the
+                     lotter is in its party / alliance and zone, and the slot holds the same item it has not acted on.
 --]]
 
 local imgui    = require('imgui');
@@ -104,11 +114,98 @@ local function lot(slot)  if (not demo) then send(0x41, slot); end end
 local function pass(slot) if (not demo) then send(0x42, slot); end end
 
 ------------------------------------------------------------
+-- mine: lot here, the other characters pass (header: trigger / send / receive)
+------------------------------------------------------------
+local WANT_SECS = 10;    -- a /goomui pool mine lot waits this long for the server's 0x0D3
+local OUT_WAIT  = 0.2;   -- s to gather a Lot all's confirmations into one /mso
+local want = {};         -- slot -> { item, t }: lotted by /goomui pool mine
+local outq, outAt = {}, nil; -- slot -> item: our confirmed lots, not sent yet
+
+local function queue_pass(slot, item)
+    outq[slot] = item;
+    if (outAt == nil) then outAt = now(); end
+end
+
+local function flush()
+    if (outAt == nil or now() - outAt < OUT_WAIT) then return; end
+    outAt = nil;
+    local parts = {};
+    for slot, item in pairs(outq) do parts[#parts + 1] = slot .. ':' .. item; outq[slot] = nil; end
+    table.sort(parts);
+    local me = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
+    if (#parts == 0 or me == nil or me == '') then return; end
+    AshitaCore:GetChatManager():QueueCommand(-1, ('/mso /goomui pool passfor %s %s'):fmt(me, table.concat(parts, ' ')));
+end
+
+local function pool_item(slot) -- id in that pool slot (0: none)
+    local it = AshitaCore:GetMemoryManager():GetInventory():GetTreasurePoolItem(slot);
+    local id = (it ~= nil) and it.ItemId or 0;
+    if (id == nil or id == 65535) then id = 0; end
+    return id, it;
+end
+
+-- /goomui pool mine [item]: every item (or those whose name contains it) not passed here: lot it, then the others pass
+local function mine(filter)
+    if (demo) then return 'Treasure pool demo is on (/goomui pool demo): nothing sent.'; end
+    local got = {};
+    for slot = 0, 9 do
+        local id, it = pool_item(slot);
+        local nm = (id > 0) and item_name(id) or nil;
+        if (nm ~= nil and (filter == nil or nm:lower():find(filter, 1, true) ~= nil)) then
+            local my = it.Lot or 0;
+            if (my == 0) then
+                want[slot] = { item = id, t = now() };
+                send(0x41, slot);
+                got[#got + 1] = nm;
+            elseif (my ~= 65535) then -- lotted already: only the others' pass
+                queue_pass(slot, id);
+                got[#got + 1] = nm;
+            end
+        end
+    end
+    if (#got == 0) then
+        return (filter ~= nil) and ('Treasure pool: nothing to lot matching "%s".'):fmt(filter) or 'Treasure pool: nothing to lot.';
+    end
+    return 'Mine: ' .. table.concat(got, ', ') .. ' (your other characters pass once the lot lands).';
+end
+
+-- /goomui pool passfor <lotter> <slot>:<item> ...: run here by the lotter's /mso
+local function pass_for(args)
+    local who = args[4];
+    if (who == nil) then return nil; end
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    local zone, lw, ok = party:GetMemberZone(0), who:lower(), false;
+    for i = 1, 17 do
+        local nm = party:GetMemberName(i);
+        if (party:GetMemberIsActive(i) ~= 0 and nm ~= nil and nm:lower() == lw and party:GetMemberZone(i) == zone) then
+            ok = true;
+            break;
+        end
+    end
+    if (not ok) then return nil; end -- another party or zone: another pool, its slot numbers are not ours
+    local done = {};
+    for i = 5, #args do
+        local s, n = args[i]:match('^(%d+):(%d+)$');
+        local slot, item = tonumber(s), tonumber(n);
+        if (slot ~= nil and slot < 10) then
+            local id, it = pool_item(slot);
+            if (id > 0 and id == item and (it.Lot or 0) == 0) then
+                send(0x42, slot);
+                done[#done + 1] = item_name(id);
+            end
+        end
+    end
+    if (#done == 0) then return nil; end
+    return ('Passed for %s: %s.'):fmt(who, table.concat(done, ', '));
+end
+
+------------------------------------------------------------
 -- packets
 ------------------------------------------------------------
 function M.packet_in(e)
     if (e.id == 0x000A) then
         zoned_at = now();
+        want, outq, outAt = {}, {}, nil; -- a new zone, a new pool
     elseif (e.id == 0x00D2) then
         local item = struct.unpack('H', e.data, 0x10 + 1);
         local slot = struct.unpack('B', e.data, 0x14 + 1);
@@ -119,13 +216,22 @@ function M.packet_in(e)
         local slot = struct.unpack('B', e.data, 0x14 + 1);
         if (slot >= 10) then return; end
         if (struct.unpack('B', e.data, 0x15 + 1) >= 1) then -- judged: won, lost or cleared
-            hist[slot], fresh[slot] = nil, nil;
+            hist[slot], fresh[slot], want[slot], outq[slot] = nil, nil, nil, nil;
             return;
         end
         local sid  = struct.unpack('I4', e.data, 0x08 + 1);
         local pt   = struct.unpack('h', e.data, 0x12 + 1);
         local name = cstr(e.data, 0x26, 16);
         if (sid == 0 or name == '') then return; end
+        if (pt >= 0 and sid == AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)) then -- our lot landed
+            local w = want[slot];
+            want[slot] = nil;
+            if ((cfg ~= nil and cfg.pool_mine) or (w ~= nil and now() - w.t < WANT_SECS)) then
+                local id = pool_item(slot);
+                if (id == 0 and w ~= nil) then id = w.item; end
+                if (id > 0) then queue_pass(slot, id); end
+            end
+        end
         local h = hist[slot];
         if (h == nil) then h = new_hist(nil, 0, nil); hist[slot] = h; end -- memory catches up next frame
         if (pt < 0) then
@@ -306,7 +412,11 @@ end
 
 -- title row: Lot all (items you have not acted on) / Pass all (needs a second click within 3 s)
 local function draw_title(n)
-    imgui.TextColored(COL.title, demo and 'Treasure pool (demo)' or 'Treasure pool');
+    local mineOn = (cfg.pool_mine == true);
+    imgui.TextColored(COL.title, demo and 'Treasure pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool'));
+    if (mineOn and imgui.IsItemHovered()) then
+        imgui.SetTooltip('A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off');
+    end
     imgui.SameLine(0, 10);
     if (imgui.SmallButton('Lot all##goomui_pool_lotall')) then
         for i = 1, n do if (rows[i].my == 0) then lot(rows[i].slot); end end
@@ -423,6 +533,7 @@ function M.render()
     -- Pixel sizes follow the global UI scale (theme.ui_scale).
     WIDTH, ROW_W, CHIP_GAP = theme.px(300), theme.px(276), theme.px(10);
     CHIP_PAD[1], CHIP_PAD[2] = theme.px(6), theme.px(1);
+    flush(); -- confirmed lots -> the other characters' pass (also with the window off)
     if (cfg == nil or cfg.show_pool == false) then return; end
     local n = demo and demo_rows() or read_pool();
     if (n == 0) then placed = false; return; end
@@ -463,10 +574,19 @@ end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
--- /goomui pool [demo|open|dock]
-function M.command(arg)
+-- /goomui pool [demo|open|dock|mine [item|on|off]|passfor ...]; args = the whole command line, split
+function M.command(arg, args)
     if (arg == 'demo') then demo = not demo; return demo and 'Treasure pool demo on.' or 'Treasure pool demo off.'; end
+    if (arg == 'passfor') then return pass_for(args or {}); end
     if (cfg == nil) then return nil; end
+    if (arg == 'mine') then
+        local f = (args ~= nil and #args >= 4) and table.concat(args, ' ', 4):lower() or nil;
+        if (f ~= 'on' and f ~= 'off') then return mine(f); end
+        cfg.pool_mine = (f == 'on');
+        pcall(settings.save, 'bar');
+        return cfg.pool_mine and 'Treasure pool: a lot here makes your other characters pass it (MultiSend).'
+            or 'Treasure pool: lots here are plain lots.';
+    end
     if (arg == 'open') then
         cfg.pool_open, placed = not cfg.pool_open, false;
         pcall(settings.save, 'bar');

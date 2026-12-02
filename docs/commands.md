@@ -40,6 +40,10 @@
 | `/goomui pool open` | show / hide the window (same as clicking the summary) |
 | `/goomui pool dock` | summary by the party list on / off (off: the window alone) |
 | `/goomui pool demo` | sample items, to place it (drag the window; buttons send nothing in the demo) |
+| `/goomui pool mine` | lot every item this character has not passed; your other characters pass them once the lot lands (MultiSend) |
+| `/goomui pool mine <item>` | the same, for items whose name contains `<item>` |
+| `/goomui pool mine on\|off` | every lot on this character (game menu or pool window) does that (also Target bar page) |
+| `/goomui pool passfor ...` | internal: what the lotting character's `/mso` runs on the others |
 
 ## Rings and GEO
 

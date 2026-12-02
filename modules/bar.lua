@@ -51,6 +51,7 @@ local default_cfg = T{
     pool_x = 1010, pool_y = 520,
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
     pool_open     = false,   -- the full window shown (docked: toggled by clicking the summary)
+    pool_mine     = false,   -- a lot on this character makes the other characters pass it (MultiSend /mso)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar

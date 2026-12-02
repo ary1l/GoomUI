@@ -123,6 +123,9 @@ local function page_bar(c, bar)
     W.tip('Lots and passes per member. Shown while the pool has items.');
     check(c, 'bar', 'One-line summary by the party list', 'pool_dock');
     W.tip('Click the summary for the full window. Off: window only.');
+    check(c, 'bar', 'Lotting here makes my other characters pass', 'pool_mine');
+    W.tip('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
+        .. 'and zone pass that item. Needs MultiSend and goomui on each. Once only: /goomui pool mine');
 
     W.section('Position and size', 'Pixels.');
     local lk = { c.locked };
