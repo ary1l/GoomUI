@@ -46,6 +46,7 @@ local M = {};
 local POOL_SECS  = 300;
 local ZONE_GRACE = 5;     -- s after a zone packet: 0x0D2s are the pool resync, not new drops
 local GONE_READS = 3;     -- reads a slot must be empty before its lots are dropped
+local IDLE_READ  = 0.5;   -- s between memory reads while the pool is empty (a pool packet reads at once)
 local WIDTH      = 300;
 
 local cfg  = nil;          -- bar.lua settings table (pool_* keys live there)
@@ -53,6 +54,7 @@ local hist = {};           -- slot -> { key, item, seen (s or nil), lots = { sid
 local fresh = {};          -- slot -> { item, t }: a 0x0D2 for a new drop, waiting for memory to show it
 local gone = {};           -- slot -> empty reads in a row
 local zoned_at = -100;
+local idle_next = 0;       -- empty pool: next memory read
 local demo = false;
 local placed = false;      -- window position applied since it last appeared (then it is dragged freely)
 local moved = false;
@@ -203,6 +205,7 @@ end
 -- packets
 ------------------------------------------------------------
 function M.packet_in(e)
+    if (e.id == 0x000A or e.id == 0x00D2 or e.id == 0x00D3) then idle_next = 0; end
     if (e.id == 0x000A) then
         zoned_at = now();
         want, outq, outAt = {}, {}, nil; -- a new zone, a new pool
@@ -535,7 +538,13 @@ function M.render()
     CHIP_PAD[1], CHIP_PAD[2] = theme.px(6), theme.px(1);
     flush(); -- confirmed lots -> the other characters' pass (also with the window off)
     if (cfg == nil or cfg.show_pool == false) then return; end
-    local n = demo and demo_rows() or read_pool();
+    local n = 0;
+    if (demo) then
+        n = demo_rows();
+    elseif (now() >= idle_next) then
+        n = read_pool();
+        if (n == 0) then idle_next = now() + IDLE_READ; end
+    end
     if (n == 0) then placed = false; return; end
     if (cfg.pool_dock ~= false) then
         draw_chip(n);

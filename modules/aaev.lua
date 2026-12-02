@@ -1,28 +1,23 @@
 --[[
 * goomui: AAEV module (Auto Attacks Easily Visualized).
-* Original Windower addon by darkewaffle; Ashita v4 port (aaev 2.0.2).
-* Settings now live in the settings lib (alias 'aaev', per character).
+* Original Windower addon by darkewaffle; Ashita v4 port (aaev 2.0.2). Settings: alias 'aaev', per character.
 --]]
 
 require('common');
-local imgui = require('imgui');
-local chat  = require('chat');
-local slib  = require('settings');
-local data  = require('modules/aaev_data');
-local theme = require('modules/theme');
-local W     = require('modules/widgets'); -- settings window helpers (sections, tips)
+local imgui   = require('imgui');
+local chat    = require('chat');
+local slib    = require('settings');
+local scaling = require('scaling');
+local data    = require('modules/aaev_data');
+local theme   = require('modules/theme');
+local W       = require('modules/widgets');
 local parse_action = require('modules/action');
-local dupes = require('modules/dupes'); -- resent 0x028 (modules/dupes.lua)
+local dupes   = require('modules/dupes'); -- resent 0x028
 
 -- Ashita's ImGui (1.92.3) binding has no SetWindowFontScale: the text keeps its size and
--- the fit logic falls back to dropping cells. IsItemDeactivatedAfterEdit: commit on release where bound.
+-- the fit logic falls back to dropping cells.
 local font_scale_ok = imgui.SetWindowFontScale ~= nil;
 local set_font_scale = imgui.SetWindowFontScale or function () end;
-local function released(changed)
-    if (imgui.IsItemDeactivatedAfterEdit ~= nil) then return imgui.IsItemDeactivatedAfterEdit(); end
-    return changed;
-end
-local scaling = require('scaling');
 
 local M = { };
 
@@ -454,7 +449,7 @@ local function record_attacks(pkt, log_type)
     return tid;
 end
 
-local function record_ws(pkt, log_type, msg_map)
+local function record_ws(pkt, param, log_type, msg_map)
     local tgt = pkt.targets[1];
     if (tgt == nil or tgt.results[1] == nil) then return nil; end
     local tid = target_override() or tgt.id;
@@ -465,7 +460,7 @@ local function record_ws(pkt, log_type, msg_map)
 
     local tlog = get_target_log(log_type, tid, true);
     local entry = {
-        name   = ws_name(pkt.param, pkt.category),
+        name   = ws_name(param, pkt.category),
         dmg    = act.value,
         result = result,
     };
@@ -528,7 +523,7 @@ local function handle_action(e)
 
     local pkt = parse_action(e);
     if (pkt == nil or pkt.targets[1] == nil) then return; end
-    pkt.param = bit.band(pkt.param, 0xFFFF);   -- ws / ability / mob skill id
+    local param = bit.band(pkt.param, 0xFFFF);   -- ws / ability / mob skill id
     -- Raw server id, not 'ALLTARGETS' (DisplayContinuous): is_monster needs a number.
     local tid = pkt.targets[1].id;
 
@@ -551,7 +546,7 @@ local function handle_action(e)
 
     elseif (actor == pid and pkt.category == 3) then
         -- Player weaponskill.
-        local rec = record_ws(pkt, TYPE_PLAYER, data.ws_messages);
+        local rec = record_ws(pkt, param, TYPE_PLAYER, data.ws_messages);
         if (rec ~= nil) then
             state.display_target[TYPE_PLAYER] = rec;
             set_visible(TYPE_PLAYER);
@@ -563,16 +558,16 @@ local function handle_action(e)
         local job = main_job();
         if (pkt.category == 11 and job == 9) then
             -- BST Ready.
-            rec = record_ws(pkt, TYPE_PET, data.ws_messages);
+            rec = record_ws(pkt, param, TYPE_PET, data.ws_messages);
         elseif (pkt.category == 11 and job == 18) then
             -- Automaton TP move, whitelist gated.
-            local auto = data.automaton_whitelist[pkt.param];
+            local auto = data.automaton_whitelist[param];
             if (auto ~= nil and auto.display) then
-                rec = record_ws(pkt, TYPE_PET, data.ws_messages);
+                rec = record_ws(pkt, param, TYPE_PET, data.ws_messages);
             end
         elseif (pkt.category == 13) then
             -- Avatar bloodpact / wyvern breath.
-            rec = record_ws(pkt, TYPE_PET, data.bloodpact_messages);
+            rec = record_ws(pkt, param, TYPE_PET, data.bloodpact_messages);
         end
         if (rec ~= nil and not state.dead_ids[rec]) then
             state.display_target[TYPE_PET] = rec;
@@ -582,7 +577,7 @@ local function handle_action(e)
 
     elseif (actor == pid and pkt.category == 6) then
         -- Player JA that dismisses/parks the pet: hide the pet chart.
-        if (data.hide_pet_triggers[pkt.param] ~= nil and settings.AutoHide) then
+        if (data.hide_pet_triggers[param] ~= nil and settings.AutoHide) then
             state.visible[TYPE_PET] = false;
         end
     end
@@ -1810,7 +1805,7 @@ local function cfg_int(label, key, lo, hi)
     local changed = imgui.InputInt(label, buf.v);
     if (changed) then buf.editing = true; end
 
-    if (not released(changed)) then return false; end
+    if (not W.released(changed)) then return false; end
 
     buf.editing = false;
     local n = math.floor(tonumber(buf.v[1]) or cur);
@@ -1838,10 +1833,6 @@ local function cfg_float(label, key, lo, hi)
     return false;
 end
 
-
--- '(?)' with a hover tooltip
-local help_marker = W.tip;
-
 local function apply_chart_pos()
     state.applied_pos[TYPE_PLAYER] = false;
     state.applied_pos[TYPE_PET] = false;
@@ -1853,13 +1844,13 @@ local function tab_display()
     if (imgui.Checkbox('Damage-scaled bars', full)) then
         set_setting('DisplayMode', full[1] and 'full' or 'simple');
     end
-    help_marker('Off: uniform result squares. On: bar height scales with damage.');
+    W.tip('Off: uniform result squares. On: bar height scales with damage.');
 
     local rmode = { settings.BarMode == 'round' };
     if (imgui.Checkbox('One bar per attack round', rmode)) then
         set_setting('BarMode', rmode[1] and 'round' or 'swing');
     end
-    help_marker('Off: one bar per swing. On: one bar per round, color = swing count.\n\n' .. (settings.ThemeColors
+    W.tip('Off: one bar per swing. On: one bar per round, color = swing count.\n\n' .. (settings.ThemeColors
         and 'dark blue single / blue double / light blue triple / lavender quad / violet 5+. '
             .. 'Grey bar = round landed nothing. Gold cap = round had a crit.'
         or 'blue single / cyan double / green triple / yellow quad / orange 5+. '
@@ -1872,7 +1863,7 @@ local function tab_display()
 
     W.section('Show and hide');
     cfg_check('Always show', 'AlwaysShow');
-    help_marker('Permanent chart, ignores disengage. Auto-hide is ignored while this is on.');
+    W.tip('Permanent chart, ignores disengage. Auto-hide is ignored while this is on.');
     if (not settings.AlwaysShow) then
         cfg_check('Auto-hide on disengage', 'AutoHide');
         cfg_float('Hide delay (sec)', 'HideDelay', 0.0, 20.0);
@@ -1893,7 +1884,7 @@ local POS_TIPS = {
 local function tab_layout()
     local pick = W.choice_row('Position', POS_ITEMS, settings.Position, 'aaev_pos',
         imgui.CalcTextSize('Position') + imgui.GetFontSize());
-    if (POS_TIPS[settings.Position] ~= nil) then help_marker(POS_TIPS[settings.Position]); end
+    if (POS_TIPS[settings.Position] ~= nil) then W.tip(POS_TIPS[settings.Position]); end
     if (pick ~= nil) then set_setting('Position', pick); end
     if (settings.Position == 'chat') then
         cfg_int('X (-1 auto)##strip', 'StripX', -1, 8000);
@@ -1904,12 +1895,12 @@ local function tab_layout()
         cfg_int('Px per round##strip', 'StripBarPx', 2, 20);
     end
     cfg_check('goomui colours', 'ThemeColors');
-    help_marker('Shared palette with the target bar and party list. Off: the Color* values in aaev.lua.');
+    W.tip('Shared palette with the target bar and party list. Off: the Color* values in aaev.lua.');
     cfg_check('Stat grid (labeled cells under the bars)', 'StatGrid');
     if (settings.StatGrid) then
         imgui.Indent();
         cfg_check('DA / TA / QA columns', 'DisplayMulti');
-        help_marker('Share of rounds where the main hand swung 2 / 3 / 4+ times (0x028 sub_kind 0). '
+        W.tip('Share of rounds where the main hand swung 2 / 3 / 4+ times (0x028 sub_kind 0). '
             .. 'Weapons that occasionally attack 2-4 times count here too.');
         imgui.Unindent();
     end
@@ -1960,7 +1951,7 @@ local function tab_stats()
                    'Crit rate',               'DisplayCritRate', 220);
     cfg_check_pair('Zone accuracy',           'DisplayZoneAcc',
                    'Treasure Hunter tier',    'DisplayTH',       220);
-    help_marker('TH rides on Last; disabling Last hides it.');
+    W.tip('TH rides on Last; disabling Last hides it.');
     if (settings.DisplayLast) then
         imgui.Indent();
         cfg_check('Last: include swing count, e.g. "Last: 2547 (4)"', 'LastShowHits');
@@ -1970,7 +1961,7 @@ local function tab_stats()
     W.section('Format');
     -- stored as GlyphLabels
     cfg_check('Short prefixes  ("M 999" instead of "Max: 999")', 'GlyphLabels');
-    help_marker(
+    W.tip(
         'Off: "Max: 999   Last: 2547   Acc: 92%   Crit: 8%"\n'
      .. 'On:  "M 999   L 2547   A 92%   C 8%"\n'
      .. 'Single-letter labels save room when the chart is narrow.');
@@ -1993,7 +1984,7 @@ local function tab_effects()
         set_setting('AdditionalEffectSingleBar', single[1]);
         if (single[1]) then set_setting('AdditionalEffectStackBars', false); end
     end
-    help_marker('Additional effects: enspells, TH procs, aftermath damage, etc.');
+    W.tip('Additional effects: enspells, TH procs, aftermath damage, etc.');
     if (not settings.AdditionalEffectSingleBar) then
         cfg_check('Stack AE damage as a second bar', 'AdditionalEffectStackBars');
     end

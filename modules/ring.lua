@@ -290,15 +290,10 @@ local function build_slices()
     build_ring_table(g, tr.gcos, tr.gsin);
 end
 
-
 ----------------------------------------------------------------------------------------------------
 -- Math / projection
 ----------------------------------------------------------------------------------------------------
-local function scale_alpha(color, s)
-    local a = math.floor((color / 0x1000000) * s + 0.5);
-    if (a < 0) then a = 0; elseif (a > 255) then a = 255; end
-    return a * 0x1000000 + (color % 0x1000000);
-end
+local scale_alpha = theme.scale_alpha;
 
 local function fade(dist)
     if (not cfg.fade or tr.span <= 0.0) then

@@ -1,14 +1,11 @@
 --[[
-    goomui: party module. Was the standalone goomUI 1.6.0 addon;
-    now loaded by goomui.lua next to the bar / ring / AAEV modules. Bars use theme.lua.
-    Lean party + alliance list for Ashita v4.
-    Based on XivParty: Tylas (Windower original), Tirem (Ashita port). See LICENSE-XivParty.
+    goomui: party + alliance list (formerly the goomUI addon). Bars use theme.lua.
+    Based on XivParty (MIT): Tylas (Windower original), Tirem (Ashita port).
     Debuff ids: debuffs.lua (from XIUI bufftable.lua + 5 corrections). Buffs shown in game order.
 
-    Render: one ID3DXSprite pass (bars, icons, borders) then Ashita font objects with
-    text = Thorny's gdifonts objects (manual, not auto-rendered); their textures are drawn in the same sprite pass,
-    after bars/icons. Ashita font objects were dropped in 1.3: perf showed each creation batch stalling frames.
-    Text textures are built white and tinted by the sprite Draw colour, so colour/fade changes never rebuild them.
+    Render: one ID3DXSprite pass: bars, icons, borders, then text = Thorny's gdifonts objects (manual, not
+    auto-rendered; Ashita font objects stalled frames on each creation batch). Text textures are built white and
+    tinted by the sprite Draw colour, so colour/fade changes never rebuild them.
 
     Sources:
       0x0076 layout ................... atom0s XiPackets world/server/0x0076
@@ -82,23 +79,16 @@ local defaults = T{
     alliance1    = T{ x = -1, y = -1, scale = 0.9 },
     alliance2    = T{ x = -1, y = -1, scale = 0.9 },
     color        = T{
-        hp      = 0xFFE07070, -- (unused since 1.4: HP bar uses the targetbar gradient LUT)
-        mp      = 0xFF3F7FE8, -- MP bar: blue
-        tp      = 0xFF6A63D6, -- TP bar: purple-blue
-        tpReady = 0xFF968CFF, -- TP bar at 1000+: brighter purple-blue
-        tpText1k = 0xFF60E060, -- TP number at 1000+ (green)
-        tpText3k = 0xFFFFD040, -- TP number at 3000 (gold)
         debuffBg = 0xFFFF2828, -- frame drawn over debuff icons
         plate    = 0x99000000, -- dark plate behind numbers inside bars
         mpText   = 0xFF9CC8FF, -- MP number (light blue)
-        barBg   = 0xC0181818,
-        target  = 0x50FFFFFF,
-        sub     = 0x604080FF, -- sub-target row fill (under the bars)
+        target   = 0x50FFFFFF, -- target row fill
+        sub      = 0x604080FF, -- sub-target row fill (under the bars)
         subFrame = 0xFF60A8FF, -- sub-target row frame (over bars and icons)
-        leader  = 0xFFFFD040, -- party leader name
-        aLeader = 0xFFFF9030, -- alliance leader name
-        qm      = 0xFF40E060, -- party quartermaster border
-        aQm     = 0xFF40E0C0, -- alliance quartermaster border
+        leader   = 0xFFFFD040, -- party leader name
+        aLeader  = 0xFFFF9030, -- alliance leader name
+        qm       = 0xFF40E060, -- party quartermaster border
+        aQm      = 0xFF40E0C0, -- alliance quartermaster border
     },
 };
 
@@ -122,6 +112,9 @@ local tickNow = 0; -- ms, set each tick
 -- /goomui perf: 10 s tick / draw timing report.
 local perf = { on = false, stop = 0, tickMax = 0, tickSum = 0, tickN = 0, drawMax = 0, drawSum = 0, drawN = 0 };
 
+local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
+local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
+
 -- Errors inside the frame callbacks are caught and printed at most once per 10 s (no chat spam).
 local errNext = 0;
 local function reportErr(where, err)
@@ -133,7 +126,7 @@ local function reportErr(where, err)
         n = n + 1;
         if (n > 10) then break; end
         line = (line:gsub('^%s+', ''):gsub('^.-[\\/]addons[\\/]', ''));
-        print(chat.header(addon.name):append((n == 1) and chat.error(('%s error: %s'):fmt(where, line)) or chat.message(line)));
+        if (n == 1) then warn(('%s error: %s'):fmt(where, line)); else say(line); end
     end
 end
 
@@ -758,8 +751,7 @@ local function iconsClear()
     F.icons, F.iconCount = {}, 0;
 end
 
--- Old behaviour flushed the whole cache past 64 ids, so every visible icon blinked out and was
--- reloaded 4 per tick. Now only icons idle for K.iconIdle drawn passes go, and the cap is soft.
+-- Past K.iconMax, only icons idle for K.iconIdle drawn passes go (soft cap: visible icons never blink out).
 local function iconsTrim()
     if (F.iconCount <= K.iconMax) then return; end
     local cut = F.pass - K.iconIdle;
@@ -914,8 +906,7 @@ end
 -- Texture is (re)built by GDI+ inside put() -> cost shows up in tick timing; old texture released explicitly.
 local gdi = nil; -- lazy require (in initRenderer)
 -- Text texture rebuilds (GDI+ in gdifonts' DLL) run in present(), at most K.rebuilds a frame, oldest change
--- first. They used to run in the tick, up to 60 in one frame on a low-fi tick (budget = tick length * 240/s), which
--- showed up as 10-20 ms frames in combat.
+-- first: in the tick, a low-fi tick could rebuild 60 at once (10-20 ms frames in combat).
 local function gdiH(h) return floor(h * S.textScale * 1.3 + 0.5); end -- gdifonts px vs old Ashita sizes
 local VC_FIX = 0.6; -- vertical-centering correction (fraction of font px)
 
@@ -941,8 +932,8 @@ end
 -- Texture builds. A text whose texture exists and changed takes a ticket (refreshTex, in the tick); serveTexts
 -- rebuilds the oldest tickets each frame and puts the text back in place, so no text starves whatever the put()
 -- order and the old texture stays on screen until then. A failed build keeps the old texture and retries in 1 s
--- (gdifonts clears is_dirty before building, so a failure used to blank the text until its text changed). Old
--- textures are released explicitly. First builds (o.tex == nil) run at once: K.fontBudget new objects per tick.
+-- (gdifonts clears is_dirty before building). Old textures are released explicitly. First builds (o.tex == nil)
+-- run at once: K.fontBudget new objects per tick.
 local function buildTex(o)
     local g = o.g;
     o.ticket = nil;
@@ -1078,8 +1069,7 @@ local function applyFont()
     end
 end
 
--- D3DXCreateSprite failure used to be silent (nothing drawn, text still rebuilt every tick):
--- report once and retry every 5 s; tick() skips layout until it exists.
+-- D3DXCreateSprite failure: report once and retry every 5 s; tick() skips layout until it exists.
 local function createSprite()
     local sp = ffi.new('ID3DXSprite*[1]');
     if (ffi.C.D3DXCreateSprite(F.dev, sp) == ffi.C.S_OK) then
@@ -1089,7 +1079,7 @@ local function createSprite()
     F.spriteRetry = ashita.time.get_tick64() + 5000;
     if (not F.spriteWarned) then
         F.spriteWarned = true;
-        print(chat.header(addon.name):append(chat.error('D3DXCreateSprite failed; retrying every 5 s.')));
+        warn('D3DXCreateSprite failed; retrying every 5 s.');
     end
 end
 
@@ -1101,7 +1091,7 @@ local function initRenderer()
             gdi:set_auto_render(false); -- we draw the textures ourselves (our copy starts off: no event change mid-frame)
         else
             gdiFailed = true;
-            print(chat.header(addon.name):append(chat.error('gdifonts failed to load; text disabled: ' .. tostring(lib))));
+            warn('gdifonts failed to load; text disabled: ' .. tostring(lib));
         end
     end
     F = { rows = {}, texts = {}, icons = {}, iconCount = 0, selfNext = 0, budget = K.fontBudget, iconBudget = K.iconBudget,
@@ -1695,8 +1685,7 @@ local function ensurePositions()
         if (S.barW < 200) then S.barW = 200; end
         S.layoutVer = 2;
     end
-    if (S.layoutVer < 3) then -- 1.4: targetbar-style colors, 21.8' cast range
-        S.color.mp, S.color.tp, S.color.tpReady = defaults.color.mp, defaults.color.tp, defaults.color.tpReady;
+    if (S.layoutVer < 3) then -- 1.4: 21.8' cast range
         if (S.castRange == 20.8) then S.castRange = 21.8; end
         S.layoutVer = 3;
     end
@@ -1736,13 +1725,13 @@ local function setSetup(on)
         dragInit = {};
         crew.data['member2'] = { name = 'Member2', mj = 2, sj = 8, t = ashita.time.get_tick64() / 1000, list = {
             { k = 'A', n = 'Focus', s = 23 }, { k = 'A', n = 'Hundred Fists', s = 3540 }, { k = 'S', n = 'Cure IV', s = 4.5 } } };
-        print(chat.header(addon.name):append(chat.message('Party setup on. Drag boxes, hover Member2 for recast preview. /goomui setup again = save.')));
+        say('Party setup on. Drag boxes, hover Member2 for recast preview. /goomui setup again = save.');
     else
         fakes = nil;
         crew.data['member2'] = nil;
         clampLists();
         settings.save();
-        print(chat.header(addon.name):append(chat.message('Saved.')));
+        say('Saved.');
     end
 end
 
@@ -1756,17 +1745,11 @@ local function check(label, key, after)
     end
 end
 
--- Save once on release where the binding has IsItemDeactivatedAfterEdit, else on every change.
-local function released(changed)
-    if (imgui.IsItemDeactivatedAfterEdit ~= nil) then return imgui.IsItemDeactivatedAfterEdit(); end
-    return changed;
-end
-
 local function sliderI(label, t, key, lo, hi)
     local v = { t[key] };
     local changed = imgui.SliderInt(label, v, lo, hi);
     if (changed) then t[key] = math.max(lo, math.min(hi, v[1])); end
-    if (released(changed)) then settings.save(); end
+    if (W.released(changed)) then settings.save(); end
 end
 
 local function sliderF(label, t, key, lo, hi, after, fmt)
@@ -1776,7 +1759,7 @@ local function sliderF(label, t, key, lo, hi, after, fmt)
         t[key] = math.max(lo, math.min(hi, v[1]));
         if (after) then after(); end
     end
-    if (released(changed)) then settings.save(); end
+    if (W.released(changed)) then settings.save(); end
 end
 
 local function drawSetup()
@@ -1841,27 +1824,26 @@ function M.command(sub)
         S.lowfi = not S.lowfi;
         snapLists();
         settings.save();
-        print(chat.header(addon.name):append(chat.message('Low-fi ' .. (S.lowfi and 'on' or 'off') .. ' (this char).')));
+        say('Low-fi ' .. (S.lowfi and 'on' or 'off') .. ' (this char).');
         return true;
     end
     if (sub == 'perf') then
         perf.on, perf.stop = true, ashita.time.get_tick64() + 10000;
         perf.tickMax, perf.tickSum, perf.tickN, perf.drawMax, perf.drawSum, perf.drawN = 0, 0, 0, 0, 0, 0;
-        print(chat.header(addon.name):append(chat.message('Measuring 10 s...')));
+        say('Measuring 10 s...');
         return true;
     end
     if (sub == 'crew') then
         local names = {};
         local now = ashita.time.get_tick64() / 1000;
         for _, d in pairs(crew.data) do names[#names + 1] = ('%s(%ds)'):fmt(d.name, floor(now - d.t)); end
-        print(chat.header(addon.name):append(chat.message(('crew rx port=%s  seen: %s'):fmt(
-            tostring(crew.port), (#names > 0) and table.concat(names, ' ') or 'none'))));
+        say(('crew rx port=%s  seen: %s'):fmt(tostring(crew.port),
+            (#names > 0) and table.concat(names, ' ') or 'none'));
         return true;
     end
     if (sub == 'bt') then -- buff timer diagnostics: learned lengths, tracked gains ('?' unknown, '*' caster seen)
-        local out = function (m) print(chat.header(addon.name):append(chat.message(m))); end
         local pt = mm:GetParty();
-        BT.debug(out, function (sid)
+        BT.debug(say, function (sid)
             for i = 0, 5 do
                 if (pt:GetMemberIsActive(i) ~= 0 and pt:GetMemberServerId(i) == sid) then return pt:GetMemberName(i); end
             end
@@ -1871,7 +1853,6 @@ function M.command(sub)
     end
     if (sub == 'tdebug') then -- target-marker diagnostics: what each check sees right now
         local t, pt = mm:GetTarget(), mm:GetParty();
-        local out = function (m) print(chat.header(addon.name):append(chat.message(m))); end
         local stA, stI = 'nil', 'nil';
         local p = AshitaCore:GetPointerManager():Get('party');
         if (p ~= nil and p ~= 0) then
@@ -1880,7 +1861,7 @@ function M.command(sub)
             if (p ~= 0) then stA, stI = ashita.memory.read_uint32(p + 0x54), ashita.memory.read_uint8(p + 0x50); end
         end
         local tm, ts, st = getTargets();
-        out(('isSub=%s idx0=%d idx1=%d act0=%d act1=%d | stpt act=%s idx=%s | tMain=%d tSub=%d stIdx=%s lowfi=%s'):fmt(
+        say(('isSub=%s idx0=%d idx1=%d act0=%d act1=%d | stpt act=%s idx=%s | tMain=%d tSub=%d stIdx=%s lowfi=%s'):fmt(
             tostring(t:GetIsSubTargetActive()), t:GetTargetIndex(0), t:GetTargetIndex(1),
             t:GetIsActive(0), t:GetIsActive(1), tostring(stA), tostring(stI), tm, ts, tostring(st), tostring(S.lowfi)));
         for idx = 0, 5 do
@@ -1888,7 +1869,7 @@ function M.command(sub)
                 local ti = pt:GetMemberTargetIndex(idx);
                 local R = F and F.rows[idx];
                 local mk = (R ~= nil and rawget(R, 'mark') ~= nil) and tostring(R.mark.on) or '-';
-                out(('  [%d] %s tidx=%d sel=%s sub=%s markOn=%s'):fmt(idx, pt:GetMemberName(idx) or '?', ti,
+                say(('  [%d] %s tidx=%d sel=%s sub=%s markOn=%s'):fmt(idx, pt:GetMemberName(idx) or '?', ti,
                     tostring(ti ~= 0 and ti == tm), tostring(st == idx or (ti ~= 0 and ti == ts)), mk));
             end
         end
@@ -1927,7 +1908,7 @@ function M.draw_options()
         S.font = fontBuf[1];
         applyFont();
     end
-    if (released(changed)) then settings.save(); end
+    if (W.released(changed)) then settings.save(); end
     W.tip('Font family name. Applied once the name matches an installed font.');
 
     W.section('Show');
@@ -1957,7 +1938,7 @@ function M.draw_options()
         for id in filterBuf[1]:gmatch('%d+') do S.filters[tonumber(id)] = true; end
         rederiveAll();
     end
-    if (released(changed)) then settings.save(); end
+    if (W.released(changed)) then settings.save(); end
     W.tip('Buff IDs, comma separated. These are hidden; with Whitelist on, only these are shown.');
     check('Whitelist', 'whitelist', rederiveAll);
     check('Timers on hover', 'buffTips');
@@ -2034,9 +2015,9 @@ end);
 local function perfReport()
     perf.on = false;
     local function ms(us) return us / 1000; end
-    print(chat.header(addon.name):append(chat.message(('tick avg %.3f / max %.3f ms (%d)  draw avg %.3f / max %.3f ms (%d)'):fmt(
+    say(('tick avg %.3f / max %.3f ms (%d)  draw avg %.3f / max %.3f ms (%d)'):fmt(
         ms(perf.tickSum / math.max(perf.tickN, 1)), ms(perf.tickMax), perf.tickN,
-        ms(perf.drawSum / math.max(perf.drawN, 1)), ms(perf.drawMax), perf.drawN))));
+        ms(perf.drawSum / math.max(perf.drawN, 1)), ms(perf.drawMax), perf.drawN));
 end
 
 -- Microseconds fn() took (only while /goomui perf runs: ashita.time.clock() builds a table per call).

@@ -10,7 +10,7 @@ still stacks upward). A docked AAEV chart then sits under the main target's row.
 
 Target bar page > *Extra panels stack*: **Auto** (default) stacks them upward, or downward when they would not all fit above the
 bar (a bar near the top of the screen). **Down** always puts them under the target panel: its debuff row, a docked AAEV
-chart, then pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** is the old behaviour.
+chart, then pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** always stacks them above.
 *Single bar* shows the target panel only (no pet, sub-target, cast, JA or menu panel).
 
 - **Move:** Target bar page, uncheck *Lock position*, drag the handle, check it again. Or type X / Y.

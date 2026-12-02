@@ -776,8 +776,9 @@ local function split_fit(a, b, avail)
 end
 
 -- Screen size for clip rects (imgui.GetIO().DisplaySize, as XIUI reads it); nil when unknown.
+local function io_display_size() local d = imgui.GetIO().DisplaySize; return d.x, d.y end
 local function display_size()
-    local ok, w, h = pcall(function () local d = imgui.GetIO().DisplaySize; return d.x, d.y end)
+    local ok, w, h = pcall(io_display_size)
     if ok and (tonumber(w) or 0) > 0 and (tonumber(h) or 0) > 0 then return w, h end
     return nil
 end
@@ -796,14 +797,9 @@ local function begin_panel(win_id, px, py, panel_col, accent)
     local ww, wh = imgui.GetWindowSize()
     local dl = imgui.GetWindowDrawList()
     if dl then
-        -- imgui clips a window's draw list inside half the window padding (left /
-        -- right) and the border (top / bottom): the stripe and frame sit on the
-        -- edges, so draw them with the whole window rect as the clip rect, kept on the
-        -- screen. imgui keeps every window's own clip rect on the screen (Begin: InnerClipRect
-        -- ClipWithFull the viewport), but PushClipRect(.., false) takes the rect as given. A
-        -- panel stacked above a bar near the top of the screen (menu, sub-target) reached
-        -- above it, and on a dgVoodoo + ReShade setup that panel drew stretched over the whole
-        -- game view: its plate as a full-screen tint, its stripe as a bar down the left edge.
+        -- The stripe and frame sit on the window edges, outside imgui's own clip rect (half the padding /
+        -- the border): clip to the whole window rect instead, kept on the screen. PushClipRect(.., false)
+        -- takes the rect as given, and an off-screen rect drew stretched over the game view (dgVoodoo + ReShade).
         local cx1, cy1, cx2, cy2 = wx, wy, wx + ww, wy + wh
         local dw, dh = display_size()
         if dw then
@@ -1810,7 +1806,7 @@ function M.render()
 
     -- Panels stack from pos_y: the target panel at pos_y, the extra panels (pet, sub-target, cast, JA, menu) above it
     -- ('up') or under it ('down'). 'auto' stacks down when the tallest stack would not fit above the bar, so a bar near
-    -- the top of the screen keeps them on screen (they used to go above it). Up: with cfg.debuffs_below the main debuff
+    -- the top of the screen keeps them on screen. Up: with cfg.debuffs_below the main debuff
     -- row goes under the target panel instead of above. Down: every debuff row goes under its panel, and the extra
     -- panels start under the target panel, its debuff row and the docked AAEV chart.
     local below = cfg.debuffs_below
