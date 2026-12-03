@@ -24,6 +24,7 @@ local SIZE = 64;              -- bytes per slot; names are shorter
 local ENV  = 'GOOMUI_CRASH_MARKER';
 local cur, first = nil, nil;  -- char* slots: the step running now / the first step found unfinished
 local now, prev = '', '';     -- Lua copies of the names: sub() / back() restore without reading the slot
+local active = false;         -- inside a begin() ... done() callback: step / sub / back write only then
 
 local function decl(s) pcall(ffi.cdef, s); end -- already declared (another lib, a reload): keep that one
 decl('void* __stdcall VirtualAlloc(void* address, size_t size, uint32_t type, uint32_t protect);');
@@ -54,11 +55,14 @@ function M.begin(name)
     name = fit(name);
     if (cur[0] ~= 0 and first[0] == 0) then ffi.copy(first, cur, SIZE); end
     ffi.copy(cur, name);
-    now = name;
+    now, prev, active = name, '', true;
 end
 
+-- Outside a callback (a command such as /goomui map info calling a game function) nothing is written: back() there
+-- put the last callback's name back after its done(), and the next callback took it for a step that never finished
+-- (a reload then reported 'a crash during: Game UI hiding', in game 2026-12).
 function M.step(name)
-    if (cur == nil) then return; end
+    if (cur == nil or not active) then return; end
     name = fit(name);
     ffi.copy(cur, name);
     now = name;
@@ -76,6 +80,7 @@ end
 
 function M.done()
     if (cur ~= nil) then cur[0] = 0; end
+    now, prev, active = '', '', false;
 end
 
 function M.report()
