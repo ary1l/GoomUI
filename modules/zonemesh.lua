@@ -1,7 +1,8 @@
 --[[
 * goomui: drawn maps where the client has none (Odyssey, Sortie areas without a map ...). The zone's collision mesh is
 * read from the client's own zone DAT and its floor drawn top-down: no picture, no calibration (world coordinates).
-* Built a slice per frame after zoning in; redrawn when you change level.
+* Built a slice per frame after zoning in. Drawn as a WIN-yalm square round you (N px), redrawn when you change level
+* or near its edge, so the scale is the same everywhere (map record scale 5: 512 frame px = WIN yalms).
 *
 * Format and method: FFXI Navmesh Builder (Xenonsmurf, GPL-3.0; collision extraction after Vulture's dat.cs),
 * github.com/Xenonsmurf/FFxi-Navmesh-Builder, src/FFXI Navmesh Builder/Common/dat:
@@ -51,6 +52,8 @@ local KEY = {
     0x46, 0x19, 0x9F, 0x45, 0x49, 0xC6, 0x40, 0x09, 0xA2, 0x99, 0x5B, 0x7B, 0x98, 0x7F, 0xA0, 0xD0,};
 
 local N = 1024;          -- texture size
+local WIN = 512;         -- yalms drawn (centred on you; 0.5 yalm per px)
+local MOVE = 128;        -- redraw when this far from the centre
 local BUDGET = 0.006;    -- s of work per frame
 local NEAR, FAR = 4, 12; -- height bands (yalms): your level, levels shown faint
 local SLOPE = 0.6;       -- floor: |normal y| above this
@@ -79,7 +82,7 @@ local function tri_add(ax, ay, bx, by, cx, cy, h, side)
 end
 
 local st = { zone = -1, co = nil, state = 'idle', why = nil, path = nil, files = 0, meshes = 0, tris = 0,
-    x0 = 0, y0 = 0, span = 1, rec = nil, up = 0, fit = nil, baked_h = nil, bake = nil, tex = nil, took = 0 };
+    x0 = 0, y0 = 0, span = 1, cx = 0, cy = 0, rec = nil, up = 0, fit = nil, baked_h = nil, bake = nil, tex = nil, took = 0 };
 M.st = st;
 
 local clock = os.clock;
@@ -255,12 +258,7 @@ local function build(zone)
         if (y < y0) then y0 = y; end
         if (y > y1) then y1 = y; end
     end
-    local span = max(x1 - x0, y1 - y0) + 8;
-    st.x0, st.y0, st.span = x0 - 4, y0 - 4, span;
-    -- A map record for gooMinimap's to_uv: u = (x - x0) / span, v = (y0 + span - y) / span.
-    local s5 = 512 / span;
-    st.rec = { zone = zone, floor = -1, number = 0, flags = 0, scale = 5 * s5, resource = 0,
-        ox = st.x0 * s5, oy = -(st.y0 + span) * s5, drawn = true };
+    st.x0, st.y0, st.span = x0, y0, max(x1 - x0, y1 - y0);
     st.took = clock() - t0;
     st.state = 'ready';
 end
@@ -288,8 +286,16 @@ local function under(x, y, h)
 end
 
 -- Draw the floor at your level (and faint levels near it) into a BGRA buffer.
-local COL_BG, COL_FAR, COL_NEAR, COL_EDGE = 0x8C0E0C0A, 0xB45A6470, 0xF0B2D6E2, 0xFF28343C; -- 0xAARRGGBB
-local function bake(px, py, ph)
+local COL_BG, COL_FAR, COL_NEAR, COL_EDGE = 0x00000000, 0xA0263241, 0xF0455A70, 0xFFB4CCE2; -- 0xAARRGGBB
+
+-- The map record for a window whose top-left is (x0, top) (gooMinimap's to_uv: u = (x - x0) / WIN, v = (top - y) / WIN).
+local function window_rec(zone, x0, top)
+    local s = 512 / WIN;
+    return { zone = zone, floor = -1, number = 0, flags = 0, scale = 5 * s, resource = 0, ox = x0 * s, oy = -top * s,
+        drawn = true };
+end
+
+local function bake(px, py, ph, cx, cy)
     t_slice = clock();
     if (st.up == 0) then
         local i, d = under(px, py, ph);
@@ -298,15 +304,17 @@ local function bake(px, py, ph)
     end
     tick();
     local lv = ffi.new('uint8_t[?]', N * N);
-    local k = N / st.span;
-    local x0, top = st.x0, st.y0 + st.span;
+    local k = N / WIN;
+    local x0, top = cx - WIN / 2, cy + WIN / 2;
+    local x1, bottom = x0 + WIN, top - WIN;
     local xy, hs, sd, up = tri.xy, tri.h, tri.side, st.up;
     for i = 0, tri.n - 1 do
         if (up == 0 or sd[i] == up) then
             local d = abs(hs[i] - ph);
             local l = (d <= NEAR) and 2 or (d <= FAR) and 1 or 0;
-            if (l > 0) then
-                local o = i * 6;
+            local o = i * 6;
+            if (l > 0 and max(xy[o], xy[o + 2], xy[o + 4]) >= x0 and min(xy[o], xy[o + 2], xy[o + 4]) <= x1
+                and max(xy[o + 1], xy[o + 3], xy[o + 5]) >= bottom and min(xy[o + 1], xy[o + 3], xy[o + 5]) <= top) then
                 local ax, ay = (xy[o] - x0) * k, (top - xy[o + 1]) * k;
                 local bx, by = (xy[o + 2] - x0) * k, (top - xy[o + 3]) * k;
                 local cx, cy = (xy[o + 4] - x0) * k, (top - xy[o + 5]) * k;
@@ -334,6 +342,22 @@ local function bake(px, py, ph)
         end
         if (band(i, 1023) == 0) then tick(); end
     end
+    -- specks (bits of props at your level): a pixel of your level with under 2 such neighbours goes faint
+    for yy = 1, N - 2 do
+        local r = yy * N;
+        for xx = 1, N - 2 do
+            local q = r + xx;
+            if (lv[q] == 2) then
+                local c = 0;
+                if (lv[q - 1] == 2) then c = c + 1; end
+                if (lv[q + 1] == 2) then c = c + 1; end
+                if (lv[q - N] == 2) then c = c + 1; end
+                if (lv[q + N] == 2) then c = c + 1; end
+                if (c < 2) then lv[q] = 1; end
+            end
+        end
+        if (band(yy, 127) == 0) then tick(); end
+    end
     local buf = ffi.new('uint32_t[?]', N * N);
     for yy = 0, N - 1 do
         local r = yy * N;
@@ -352,7 +376,7 @@ local function bake(px, py, ph)
         end
         if (band(yy, 63) == 0) then tick(); end
     end
-    return buf;
+    return buf, window_rec(st.zone, x0, top);
 end
 
 -- Each frame: the drawn map for this zone at your height, or nil and a state ('building' / reason).
@@ -376,17 +400,18 @@ function M.get(zone, px, py, ph, upload)
     end
     -- ready: (re)draw when your level changed, or gooMinimap dropped the texture (its cache holds 3)
     if (st.tex ~= nil and st.tex.tex == nil) then st.tex, st.baked_h = nil, nil; end
-    if (st.bake == nil and (st.baked_h == nil or abs(ph - st.baked_h) > 2)) then
-        local h = ph;
-        st.bake = { h = h, co = coroutine.create(function () return bake(px, py, h); end) };
+    if (st.bake == nil and (st.baked_h == nil or abs(ph - st.baked_h) > 2
+        or abs(px - st.cx) > MOVE or abs(py - st.cy) > MOVE)) then
+        local h, cx, cy = ph, floor(px / 32 + 0.5) * 32, floor(py / 32 + 0.5) * 32;
+        st.bake = { h = h, cx = cx, cy = cy, co = coroutine.create(function () return bake(px, py, h, cx, cy); end) };
     end
     if (st.bake ~= nil) then
-        local ok, buf = coroutine.resume(st.bake.co);
+        local ok, buf, rec = coroutine.resume(st.bake.co);
         if (not ok) then st.state, st.why, st.bake = 'failed', tostring(buf), nil; return nil, st.why; end
         if (coroutine.status(st.bake.co) == 'dead') then
             local e = upload(('drawn:%d'):format(zone), N, N, buf);
-            if (e ~= nil) then st.tex = e; end
-            st.baked_h, st.bake = st.bake.h, nil;
+            if (e ~= nil) then st.tex, st.rec = e, rec; end
+            st.baked_h, st.cx, st.cy, st.bake = st.bake.h, st.bake.cx, st.bake.cy, nil;
         end
     end
     if (st.tex == nil) then return nil, 'building'; end
@@ -398,7 +423,7 @@ function M.info()
     local out = {};
     out[1] = ('Drawn map: %s%s'):format(st.state, st.why and (': ' .. st.why) or '');
     if (st.path) then out[#out + 1] = ('  zone DAT %s, %d file(s), %d meshes, %d triangles, %d floor'):format(st.path, st.files, st.meshes, st.tris, tri.n); end
-    if (st.rec) then out[#out + 1] = ('  area x %.0f..%.0f, y %.0f..%.0f; built in %.2fs'):format(st.x0, st.x0 + st.span, st.y0, st.y0 + st.span, st.took); end
+    if (st.state == 'ready') then out[#out + 1] = ('  floors span x %.0f..%.0f, y %.0f..%.0f; read in %.2fs; drawn round %.0f, %.0f'):format(st.x0, st.x0 + st.span, st.y0, st.y0 + st.span, st.took, st.cx, st.cy); end
     out[#out + 1] = ('  floor under you: %s; up side %d'):format(st.fit and ('%.2f yalms from your height'):format(st.fit) or 'not found', st.up);
     return out;
 end

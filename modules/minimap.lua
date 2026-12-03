@@ -343,92 +343,56 @@ local function alpha(c, a) -- imgui U32 (AABBGGRR) times a
     return bit.bor(band(c, 0x00FFFFFF), bit.lshift(ca, 24));
 end
 
--- Close dots fan out. Dots that would overlap form a group: up to FAN_RING of them sit on a ring round the group's
--- centre, in the order they really lie round it; more, a packed disc (sunflower). Dots under your arrow ring the
--- arrow. Worked out once per dot scan or zoom change (pairs of dots near the view; a scan holds a few hundred).
-local FAN_RING = 8;
-local TAU = 2 * math.pi;
+-- Dots stay where the entities are. Dots stacked on each other are nudged apart, each at most NUDGE of its radius
+-- from its own spot, so a pack of mobs reads as a tight clump where it stands. Worked out once per dot scan or zoom
+-- change (pairs of dots near the view, a few relaxation passes).
+local NUDGE = 0.9;
 local fan = { stamp = nil, size = 0, r = 0 };
-local FX, FY, FOX, FOY, FME = {}, {}, {}, {}, {}; -- true spot (px from you), fanned offset (px), on your ring
-local par, ang = {}, {};
+local FX, FY, FOX, FOY, FR = {}, {}, {}, {}, {}; -- spot (px from you, at the scan), nudge (px), radius (px)
 
-local function root(i)
-    while (par[i] ~= i) do par[i] = par[par[i]]; i = par[i]; end
-    return i;
+-- Radius of a dot of this kind: mobs and NPCs smaller, the target larger.
+local function dot_r(kind, r)
+    if (kind == 'mob' or kind == 'npc') then return r * 0.75; end
+    if (kind == 'target') then return r * 1.25; end
+    return r;
 end
 
-local function join(a, b)
-    a, b = root(a), root(b);
-    if (a < b) then par[b] = a; elseif (b < a) then par[a] = b; end -- the lower wins: 0 (you) stays the root
-end
-
-local function by_ang(a, b) return ang[a] < ang[b]; end
-
-local function fan_out(m, size, r, ar, u, v, reach)
+local function declutter(m, size, r, u, v, reach)
     local n = m.n;
-    local d = 2 * r + 1;  -- closer than this, two dots overlap
-    local hd = ar + r;    -- closer to you than this, a dot is under your arrow
-    par[0] = 0;
+    local near = {};
     for i = 1, n do
         FX[i], FY[i] = (m.mu[i] - u) * size, (m.mv[i] - v) * size;
-        FOX[i], FOY[i], FME[i], par[i] = 0, 0, false, i;
+        FOX[i], FOY[i], FR[i] = 0, 0, dot_r(m.mk[i], r);
+        if (abs(FX[i]) < reach and abs(FY[i]) < reach) then near[#near + 1] = i; end
     end
-    for i = 1, n do
-        local xi, yi = FX[i], FY[i];
-        if (abs(xi) < reach and abs(yi) < reach) then
-            if (xi * xi + yi * yi < hd * hd) then join(i, 0); end
-            for j = i + 1, n do
-                local dx, dy = FX[j] - xi, FY[j] - yi;
-                if (abs(dx) < d and abs(dy) < d and dx * dx + dy * dy < d * d) then join(i, j); end
+    local k = #near;
+    if (k < 2 or k > 160) then return; end
+    for _ = 1, 4 do
+        for a = 1, k - 1 do
+            local i = near[a];
+            for b = a + 1, k do
+                local j = near[b];
+                local dx = (FX[j] + FOX[j]) - (FX[i] + FOX[i]);
+                local dy = (FY[j] + FOY[j]) - (FY[i] + FOY[i]);
+                local want = (FR[i] + FR[j]) * 0.8;
+                local d2 = dx * dx + dy * dy;
+                if (d2 < want * want) then
+                    local d = math.sqrt(d2);
+                    if (d < 0.01) then -- same spot: split along a fixed direction per pair
+                        local t = (i * 7 + j * 13) % 16 * (math.pi / 8);
+                        dx, dy, d = math.cos(t), math.sin(t), 1;
+                    end
+                    local push = (want - d) * 0.5 / d;
+                    FOX[i], FOY[i] = FOX[i] - dx * push, FOY[i] - dy * push;
+                    FOX[j], FOY[j] = FOX[j] + dx * push, FOY[j] + dy * push;
+                end
             end
         end
-    end
-    local groups = {};
-    for i = 1, n do
-        local g = root(i);
-        local l = groups[g];
-        if (l == nil) then l = {}; groups[g] = l; end
-        l[#l + 1] = i;
-    end
-    for g, l in pairs(groups) do
-        local k, mine = #l, (g == 0);
-        if (mine or k > 1) then
-            local gx, gy = 0, 0;
-            if (not mine) then
-                for _, i in ipairs(l) do gx, gy = gx + FX[i], gy + FY[i]; end
-                gx, gy = gx / k, gy / k;
-            end
-            if (mine or k <= FAN_RING) then
-                for t, i in ipairs(l) do
-                    local dx, dy = FX[i] - gx, FY[i] - gy;
-                    ang[i] = (dx * dx + dy * dy > 0.01) and math.atan2(dy, dx) or (t * TAU / k);
-                end
-                table.sort(l, by_ang);
-                local R = (k > 1) and d / (2 * math.sin(math.pi / k)) or 0;
-                R = mine and max(R, hd + 1) or max(R, r + 0.5);
-                -- evenly spaced in that order, turned to sit closest to where they really are
-                local sn, cs = 0, 0;
-                for t, i in ipairs(l) do
-                    local dl = ang[i] - (t - 1) * TAU / k;
-                    sn, cs = sn + math.sin(dl), cs + math.cos(dl);
-                end
-                local phi = math.atan2(sn, cs);
-                for t, i in ipairs(l) do
-                    local a = phi + (t - 1) * TAU / k;
-                    FOX[i], FOY[i], FME[i] = gx + R * math.cos(a) - FX[i], gy + R * math.sin(a) - FY[i], mine;
-                end
-            else
-                for _, i in ipairs(l) do
-                    local dx, dy = FX[i] - gx, FY[i] - gy;
-                    ang[i] = dx * dx + dy * dy; -- nearest the centre first
-                end
-                table.sort(l, by_ang);
-                local c = 0.62 * d;
-                for t, i in ipairs(l) do
-                    local rr, a = c * math.sqrt(t - 0.5), t * 2.39996;
-                    FOX[i], FOY[i] = gx + rr * math.cos(a) - FX[i], gy + rr * math.sin(a) - FY[i];
-                end
-            end
+        for a = 1, k do -- each at most NUDGE of its radius from its own spot
+            local i = near[a];
+            local cap = FR[i] * NUDGE;
+            local o = math.sqrt(FOX[i] * FOX[i] + FOY[i] * FOY[i]);
+            if (o > cap) then FOX[i], FOY[i] = FOX[i] * cap / o, FOY[i] * cap / o; end
         end
     end
 end
@@ -504,28 +468,28 @@ function M.paint(dl, st)
     local tint = alpha(0xFFFFFFFF, st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
 
-    -- dots, fanned out where they would overlap (target last: its ring on top)
+    -- dots where the entities are (stacks nudged into a clump): mobs and NPCs first, then the party, the target last
+    -- (its ring on top)
     local r = st.dot;
     local ar = r * 2.2;
     local m = st.markers;
     local n = m and m.n or 0;
     if (n > 0 and (m.stamp == nil or m.stamp ~= fan.stamp or size ~= fan.size or r ~= fan.r)) then
         fan.stamp, fan.size, fan.r = m.stamp, size, r;
-        fan_out(m, size, r, ar, st.u, st.v, w);
+        declutter(m, size, r, st.u, st.v, w);
     end
-    for pass = 1, 2 do
+    for pass = 1, 3 do
         for i = 1, n do
-            local tgt = (m.mk[i] == 'target');
-            if (tgt == (pass == 2)) then
-                local px, py;
-                if (FME[i]) then px, py = cx + FX[i] + FOX[i], cy + FY[i] + FOY[i]; -- on the ring round your arrow
-                else px, py = mx + m.mu[i] * size + FOX[i], my + m.mv[i] * size + FOY[i]; end
-                local rr = tgt and r * 1.25 or r;
+            local kind = m.mk[i];
+            local p = (kind == 'target') and 3 or (kind == 'mob' or kind == 'npc') and 1 or 2;
+            if (p == pass) then
+                local px, py = mx + m.mu[i] * size + (FOX[i] or 0), my + m.mv[i] * size + (FOY[i] or 0);
+                local rr = FR[i] or r;
                 if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
                     P1[1], P1[2] = px, py;
                     dl:AddCircleFilled(P1, rr, COL.outline, 12);
                     dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
-                    if (tgt) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
+                    if (pass == 3) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
                 end
             end
         end
