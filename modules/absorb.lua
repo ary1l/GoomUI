@@ -1,12 +1,12 @@
 --[[
-* goomui: Absorb-TP row on the target bar. Thorny's AbsorbMonitor, read from 0x028 (modules/action.lua, XiPackets
-* GP_SERV_COMMAND_BATTLE2); resends skipped (modules/dupes.lua).
+* goomui: Absorb-TP row on the target bar. Thorny's AbsorbMonitor, per mob, read from 0x028 (modules/action.lua,
+* XiPackets GP_SERV_COMMAND_BATTLE2); resends skipped (modules/dupes.lua).
 *   absorb ... cmd_no 4 (magic finish), cmd_arg 275 (Absorb-TP), the first target's first result message 454
 *              ('<actor> casts <spell>. <n> TP drained from <target>.', Windower resources action_messages): anyone's.
-*              Keeps the TP drained (result value), the time and the mob; the weapon skill count restarts at 0.
-*   ws ....... cmd_no 3 (weapon skill finish) with that mob among its targets: + 1 per action.
-* Cleared on zone (0x00A), when the mob dies or despawns (0x00E HP 0 / status 2 or 3, as mobmarks reads it) and when
-* its entity reads 0 HP (as AbsorbMonitor checks).
+*              Keeps the TP drained (result value) and the time for that mob; its weapon skill count restarts at 0.
+*   ws ....... cmd_no 3 (weapon skill finish) with a tracked mob among its targets: + 1 per action.
+* A mob is forgotten when it dies or despawns (0x00E HP 0 / status 2 or 3, as mobmarks reads it) or its entity reads
+* 0 HP (as AbsorbMonitor checks); all on zone (0x00A).
 --]]
 
 local parse_action = require('modules/action');
@@ -15,21 +15,37 @@ local dupes = require('modules/dupes');
 local M = {};
 
 local ABSORB_TP, MSG_DRAINED, CMD_MAGIC, CMD_WS = 275, 454, 4, 3;
+local CAP = 64; -- mobs kept; the oldest absorb goes first
 
-local cur = nil; -- { id = mob server id, amount = TP drained, at = os.clock(), ws = count, name = cached }
+local mobs, n = {}, 0; -- mob server id -> { amount = TP drained, at = os.clock(), ws = count }
 
-function M.clear() cur = nil; end
+function M.clear() mobs, n = {}, 0; end
+
+local function forget(id)
+    if (mobs[id] ~= nil) then mobs[id] = nil; n = n - 1; end
+end
+
+local function evict_oldest()
+    local old, at = nil, math.huge;
+    for id, m in pairs(mobs) do
+        if (m.at < at) then old, at = id, m.at; end
+    end
+    if (old ~= nil) then forget(old); end
+end
 
 -- want: the Target bar page's switch; off = nothing kept.
 function M.packet_in(e, want)
     local id = e.id;
-    if (id == 0x00A or not want) then cur = nil; return; end
+    if (id == 0x00A or not want) then
+        if (n > 0) then M.clear(); end
+        return;
+    end
     if (id == 0x00E) then -- HP / status only when the update mask has 0x04
-        if (cur == nil) then return; end
+        if (n == 0) then return; end
         local d = e.data;
-        if (bit.band(d:byte(11) or 0, 0x04) ~= 0 and struct.unpack('I4', d, 0x04 + 1) == cur.id) then
+        if (bit.band(d:byte(11) or 0, 0x04) ~= 0) then
             local hpp, st = d:byte(31) or 0, d:byte(32) or 0;
-            if (hpp == 0 or st == 2 or st == 3) then cur = nil; end
+            if (hpp == 0 or st == 2 or st == 3) then forget(struct.unpack('I4', d, 0x04 + 1)); end
         end
         return;
     end
@@ -40,29 +56,30 @@ function M.packet_in(e, want)
         local tg = a.targets[1];
         local r = tg and tg.results[1];
         if (r ~= nil and r.message == MSG_DRAINED) then
-            cur = { id = tg.id, amount = r.value, at = os.clock(), ws = 0 };
+            if (mobs[tg.id] == nil) then
+                if (n >= CAP) then evict_oldest(); end
+                n = n + 1;
+            end
+            mobs[tg.id] = { amount = r.value, at = os.clock(), ws = 0 };
         end
-    elseif (a.category == CMD_WS and cur ~= nil) then
+    elseif (a.category == CMD_WS and n > 0) then
         for t = 1, #a.targets do
-            if (a.targets[t].id == cur.id) then cur.ws = cur.ws + 1; end
+            local m = mobs[a.targets[t].id];
+            if (m ~= nil) then m.ws = m.ws + 1; end
         end
     end
 end
 
--- The last absorb: TP drained, seconds since, weapon skills on that mob since, its name (nil: not loaded yet), its
--- server id. nil when there is none.
-function M.get()
-    local c = cur;
-    if (c == nil) then return nil; end
-    local idx = bit.band(c.id, 0xFFF);
+-- The last absorb on the mob with server id sid: TP drained, seconds since, weapon skills on it since; nil if none.
+function M.get(sid)
+    local m = sid and mobs[sid];
+    if (m == nil) then return nil; end
+    local idx = bit.band(sid, 0xFFF);
     if (idx < 0x900) then
         local ent = AshitaCore:GetMemoryManager():GetEntity();
-        if (ent:GetServerId(idx) == c.id) then
-            if (ent:GetHPPercent(idx) == 0) then cur = nil; return nil; end
-            if (c.name == nil) then c.name = ent:GetName(idx); end
-        end
+        if (ent:GetServerId(idx) == sid and ent:GetHPPercent(idx) == 0) then forget(sid); return nil; end
     end
-    return c.amount, os.clock() - c.at, c.ws, c.name, c.id;
+    return m.amount, os.clock() - m.at, m.ws;
 end
 
 return M;

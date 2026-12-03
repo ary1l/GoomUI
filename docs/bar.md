@@ -87,15 +87,16 @@ needed. Cleared on zoning and when the mob dies.
 
 ## Absorb-TP
 
-Thorny's AbsorbMonitor as a row right above the mob's debuff row (Target bar page > *Mob marks* > *Absorb-TP row*):
-`Absorb-TP  812 TP  5.5s  WS 2`, plus the mob's name at the right end when it is not your target. Shown whatever you
-target, until that mob dies or you zone; the next Absorb-TP replaces it.
+Thorny's AbsorbMonitor, per mob, as a row right above your target's debuff row (Target bar page > *Mob marks* >
+*Absorb-TP row*): `Absorb-TP  812 TP  WS 2` and the time since at the right end, in the target panel's colours. Shown
+while your target is a mob with an Absorb-TP on it (target something else: gone; back on it: back). The next
+Absorb-TP on that mob replaces it.
 
 - **Absorb:** anyone's Absorb-TP (spell 275) that drained TP: 0x028 magic finish (cmd_no 4), first result message
   454 (`<actor> casts Absorb-TP. <n> TP drained from <mob>.`). The number is the TP drained.
 - **WS:** weapon skills (0x028 cmd_no 3) with that mob among their targets since that absorb, anyone's. Gold above 0.
-- Resent action packets count once. Cleared on zone, on the mob's death (0x00E HP 0 / dead status, or its entity at
-  0 HP).
+- Resent action packets count once. A mob is forgotten on its death (0x00E HP 0 / dead status, or its entity at 0 HP);
+  all on zone.
 
 ## Treasure pool
 

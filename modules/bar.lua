@@ -59,7 +59,7 @@ local default_cfg = T{
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window row under a mob's HP bar (modules/mobmarks.lua)
-    show_absorb   = true,    -- Absorb-TP row above the mob's debuff row (modules/absorb.lua)
+    show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
     single_bar    = false,   -- only the target panel: no pet / sub-target / cast / JA / menu panels
@@ -134,7 +134,6 @@ local C = {
     PANEL_CAST   = theme.u32(10, 16, 20, 130),
     PANEL_ITEM   = theme.u32(20, 14, 28, 130),
     PANEL_JA     = theme.u32(10, 20, 14, 130),
-    PANEL_ABSORB = theme.u32(18, 12, 30, 140),
     BAR_DEAD     = theme.U.DEAD,
     SPELL_BAR    = theme.U.SPELL,
     ITEM_BAR     = theme.U.ITEM,
@@ -1435,12 +1434,14 @@ local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blu
     if win_h and win_h > 0 then rcache[hkey] = win_h end
 end
 
--- Absorb-TP row (modules/absorb.lua): the last Absorb-TP that landed, anyone's: TP drained, time since, weapon
--- skills on that mob since; the mob's name at the right edge only when it is not your target. First of the extra
--- panels: right above the main debuff row (up), under it (down). Strings rebuilt only when their value changes.
+-- Absorb-TP row (modules/absorb.lua): the last Absorb-TP that landed on your target, anyone's: TP drained, weapon
+-- skills on it since, time since at the right edge. In the target panel's colours (one block with it and its debuff
+-- row). First of the extra panels: right above the main debuff row (up), under it (down). Strings rebuilt only when
+-- their value changes.
 local ab = { amount = -1, amount_s = '', tenths = -1, ago_s = '', ws = -1, ws_s = '' }
-local function draw_absorb_row(px, py, amount, ago, ws, name)
-    local opened, _, win_h = begin_panel('##thud_absorb', px, py, C.PANEL_ABSORB, theme.U.TP_RDY)
+local function draw_absorb_row(px, py, amount, ago, ws, data, force_blue)
+    local panel_col, accent = panel_colors(data, force_blue)
+    local opened, _, win_h = begin_panel('##thud_absorb', px, py, panel_col, accent)
     if opened then
         if amount ~= ab.amount then ab.amount, ab.amount_s = amount, ('%d TP'):format(amount) end
         local tenths = math.floor(ago * 10)
@@ -1457,22 +1458,15 @@ local function draw_absorb_row(px, py, amount, ago, ws, name)
         imgui.SameLine()
         imgui.TextColored(mark.white, ab.amount_s)
         imgui.SameLine()
-        imgui.TextColored(mark.dim, ab.ago_s)
-        imgui.SameLine()
         imgui.TextColored(ws > 0 and mark.gold or mark.white, ab.ws_s)
-        if name and name ~= '' then
-            imgui.SameLine()
-            local right = base + PANEL_PADDING + rcache.bw
-            local s = fit_text(name, right - imgui.GetCursorPosX())
-            if s ~= '' then
-                imgui.SameLine(right - text_w(s))
-                imgui.TextColored(mark.dim, s)
-            end
-        end
+        imgui.SameLine(base + PANEL_PADDING + rcache.bw - text_w(ab.ago_s))
+        imgui.TextColored(mark.white, ab.ago_s)
     end
     imgui.End()
     return win_h
 end
+-- render reaches both through ab: one upvalue (LuaJIT allows a function 60, render is near that).
+ab.get, ab.draw = absorb.get, draw_absorb_row
 
 ------------------------------------------------------------
 -- DRAW: CAST BAR
@@ -1967,10 +1961,10 @@ function M.render()
     -- panels start under the target panel, its debuff row and the docked AAEV chart.
     local below = cfg.debuffs_below
     local extras = not cfg.single_bar
-    -- Absorb-TP row: shown while there is one (Single bar too: like the debuff row, it is about the mob).
-    local ab_amount, ab_ago, ab_ws, ab_name, ab_id
-    if cfg.show_absorb ~= false then ab_amount, ab_ago, ab_ws, ab_name, ab_id = absorb.get() end
-    if main_data and main_data.sid == ab_id then ab_name = nil end -- your target: its panel names it
+    -- Absorb-TP row: while your target has one (Single bar too: like the debuff row, it is about the mob).
+    local ab_amount, ab_ago, ab_ws
+    if cfg.show_absorb ~= false and main_data then ab_amount, ab_ago, ab_ws = ab.get(main_data.sid) end
+    local main_blue = false
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
@@ -1984,6 +1978,7 @@ function M.render()
     if main_data then
         -- Blue = the target being picked: the sub panel while sub-targeting, else main when a target menu is up.
         local force_blue = (sub_data == nil or not extras) and (last_menu_text ~= '')
+        main_blue = force_blue
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, last_menu_text, bw, cfg.show_distance, cfg.show_height)
         rcache.h_main = mh and (mh + npc_pad) or rcache.h_main
@@ -2015,7 +2010,7 @@ function M.render()
     end
 
     if ab_amount then
-        local ah = draw_absorb_row(px, slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, ab_name)
+        local ah = ab.draw(px, slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, main_data, main_blue)
         if ah and ah > 0 then rcache.h_absorb = ah end
         advance(rcache.h_absorb)
     end
