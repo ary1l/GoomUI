@@ -1521,7 +1521,15 @@ function ab.sheol_draw(px, py, s, data, force_blue)
             imgui.SameLine(0, gap)
             imgui.TextColored(w[3], w[2])
         end
-        imgui.SameLine(base + rcache.bw - text_w('Cruel Joke'))
+        -- Cruel Joke at the right edge, or on its own line when the weapons reach it (narrow bar, big font).
+        local jx = base + rcache.bw - text_w('Cruel Joke')
+        imgui.SameLine(0, theme.px(10))
+        if imgui.GetCursorPosX() <= jx then
+            imgui.SameLine(jx)
+        else
+            imgui.NewLine()
+            imgui.SetCursorPosX(base)
+        end
         imgui.TextColored(s.joke, 'Cruel Joke')
         local per = ((text_w('Wa 150%') + theme.px(6)) * 8 <= rcache.bw) and 8 or 4
         local cell = rcache.bw / per
