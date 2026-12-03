@@ -122,6 +122,10 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.tip('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
+    check(c, 'bar', 'Odyssey resistances', 'show_sheol');
+    W.tip('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
+        .. 'and element damage taken in % (green: weak / best element, red: resists), Cruel Joke (red: cannot land). '
+        .. 'Community-sourced data, not exact.');
 
     W.section('Sortie');
     check(c, 'bar', 'Sortie radar', 'show_sortie');

@@ -2,7 +2,8 @@
 
 [← Back to the README](../README.md)
 
-Panels stack upward from the bar position: target at the bottom, then the mob's debuffs, the Absorb-TP row, pet,
+Panels stack upward from the bar position: target at the bottom, then the mob's debuffs, the Absorb-TP row, the
+Odyssey resistance row, pet,
 sub-target (with its own debuff row above it), cast, job ability and menu recast above it. The AAEV chart can dock under the target panel (AAEV > Layout; default is under the chat log).
 
 Target bar page > Mob debuffs > *Below the HP bar* puts each mob's debuff row under its target panel instead (everything else
@@ -10,9 +11,9 @@ still stacks upward). A docked AAEV chart then sits under the main target's row.
 
 Target bar page > *Extra panels stack*: **Auto** (default) stacks them upward, or downward when they would not all fit above the
 bar (a bar near the top of the screen). **Down** always puts them under the target panel: its debuff row, a docked AAEV
-chart, then the Absorb-TP row, pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** always
-stacks them above. *Single bar* shows the target panel only (no pet, sub-target, cast, JA or menu panel; the debuff
-and Absorb-TP rows stay).
+chart, then the Absorb-TP and Odyssey resistance rows, pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** always
+stacks them above. *Single bar* shows the target panel only (no pet, sub-target, cast, JA or menu panel; the debuff,
+Absorb-TP and Odyssey resistance rows stay).
 
 - **Move:** Target bar page, uncheck *Lock position*, drag the handle, check it again. Or type X / Y.
 - **Size:** Target bar page, Width / Height.
@@ -99,6 +100,27 @@ Absorb-TP on that mob replaces it.
 - **WS:** weapon skills (0x028 cmd_no 3) with that mob among their targets since that absorb, anyone's. Gold above 0.
 - Resent action packets count once. A mob is forgotten on its death (0x00E HP 0 / dead status, or its entity at 0 HP);
   all on zone.
+
+## Odyssey resistances
+
+sheolhelper's resistance table (Marian Arlt / Deridjian) as a row after the Absorb-TP row (Target bar page > *Mob
+marks* > *Odyssey resistances*), in the target panel's colours:
+
+```
+Aquan  Slash 50%  Pierce 100%  Blunt 100%          Cruel Joke
+Fi 125%  Ic 150%  Wi 125%  Ea 125%  Th 150%  Wa 75%  Li 125%  Da 125%
+```
+
+- **Shown:** your target is a mob named `Nostos <family>` or `Agon <family>` (any zone), or a bare family name in
+  Walk of Echoes [P1] / [P2] (zones 298 / 279), and sheolhelper has both its resistance line and its type. Names with
+  `Halo` are skipped. No line or no type: no row.
+- **Values:** damage taken in %. The type's Odyssey bonus is applied as sheolhelper does: 0.5 off that weapon type
+  (*Magic* types: off every element). Weapons above 100 green, below red. Elements: the best green, below 100 red.
+  *Cruel Joke* red: it cannot land (value 0).
+- Eight elements to a line when they fit the bar width, else two lines of four.
+- *Cleric* is both a Quadav and a Mamool: shown as Mamool (sheolhelper's `types.lua` note: its line is Mamool's).
+- The data is sheolhelper's, unchanged: user observations, not game data (its own notes). No segment counter or
+  floor maps.
 
 ## Sortie radar
 
