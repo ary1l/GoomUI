@@ -1,0 +1,740 @@
+--[[
+    goomui: gooMinimap. A north-up map around your character: the client's own map image for the zone and floor, or
+    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, NPC and mob dots, a grid edge, the zone
+    name and your grid square. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
+
+    Sources (checked 2026-12):
+      map table .... XIUI+ src/runtime/modules/minimap/minimap_source.cpp (GPL-3.0-or-later): FFXiMain.dll pattern
+                     8A0D????????5333C05684C95774??8A5424188B7424148B7C2410B9, u32 at +28 = the client's map table:
+                     14-byte rows until scale 0: i16 zone, i8 floor, u8 map number, u8 flags, i8 scale, i8 texture,
+                     i8 ?, u16 resource, i16 offset x, i16 offset y. Maps: scale ~= 0 and texture > 0.
+      map file ..... file id = (flags bit 0 and 53295 or 5312) + resource (XIUI+ MinimapNativeFile), its path from
+                     IResourceManager:GetFilePath (Ashita v4 SDK). XIPivot 4.1.502 and later sends that lookup to
+                     its overlays (option on by default), so a Remapster overlay is what gets read.
+      image ........ modules/mapdat.lua. PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
+                     the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
+      position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
+                     MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
+                     chunk holds -312 / -248 for West Ronfaure, the table's offsets).
+      floor ........ zones with several maps: the client's own lookup, int __thiscall f(terrain, x, height, y)
+                     (XIUI+: call 8B0D????????565057E8????????, function 8B542408568D4424108BF18B4C2410508B44240C,
+                     the call's target checked to be that function, terrain = u32 at the call's +2). Off: those
+                     zones show no map (XIUI+ never guesses a floor either).
+      grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame: column (u * 256 - 8) / 16 -> A-O,
+                     row -> 1-15 (XIUI+; the labels on the map images sit in that border).
+      dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
+                     flags 0x200 set, 0x4000 clear; mobs above 0 HP; within 120 of you. Claim: low 16 bits of the
+                     claim id against your party / alliance; colours as the game's names (yellow, red, purple).
+      heading ...... IEntity:GetHeading; on screen (cos h, sin h) (XIUI+).
+      zoom ......... map width = view width x zoom, 1-8, wheel step 0.25 (XIUI+).
+--]]
+
+require('common');
+local ffi      = require('ffi');
+local bit      = require('bit');
+local imgui    = require('imgui');
+local settings = require('settings');
+local theme    = require('modules/theme');
+local ui       = require('modules/ui');
+local crumb    = require('modules/crumb');
+local mapdat   = require('modules/mapdat');
+local d3d8     = require('d3d8');
+
+local band = bit.band;
+local floor, min, max, abs = math.floor, math.min, math.max, math.abs;
+
+local M = {};
+
+M.defaults = T{
+    enabled  = true,
+    x = 40, y = 60,
+    size     = 220,      -- view width and height, px (UI scale applies)
+    zoom     = 4,        -- zoom in zones with none saved yet
+    zooms    = T{},      -- zone id (string) -> zoom
+    edges    = 'map',    -- grid edge: 'map' (the map's own border, XIUI+ style; follows zoom), 'fixed' (goomui labels,
+                         -- one size at every zoom), 'off'
+    floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
+    party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
+    dot      = 4,        -- dot radius, px
+    opacity  = 1.0,      -- map image opacity
+    caption  = true,     -- zone name and grid square under the map
+    north    = true,     -- N at the top
+    lock     = false,    -- no dragging
+};
+local cfg = M.defaults;
+
+local BAND = 16 / 512;   -- the grid border of the 512 frame
+local CELL = 32 / 512;
+local LETTERS = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O' };
+local NUMBERS = {};
+for i = 1, 15 do NUMBERS[i] = tostring(i); end
+
+------------------------------------------------------------
+-- The client's map table and floor lookup (found once, a scan per frame)
+------------------------------------------------------------
+local SIG_MAPS  = '8A0D????????5333C05684C95774??8A5424188B7424148B7C2410B9';
+local SIG_CALL  = '8B0D????????565057E8????????';
+local SIG_FLOOR = '8B542408568D4424108BF18B4C2410508B44240C';
+
+local nat = { step = 0, maps = 0, call = 0, fn = 0, byzone = nil, count = 0, floor_fn = nil, terrain = 0, why = nil };
+
+-- First match, or 0 when none or there are two (Ashita FindPattern count 1 = the second match).
+local function find_unique(sig)
+    local a = ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0) or 0;
+    if (a == 0) then return 0; end
+    local b = ashita.memory.find('FFXiMain.dll', 0, sig, 0, 1) or 0;
+    if (b ~= 0 and b ~= a) then return 0; end
+    return a;
+end
+
+local function read_table(base, size)
+    local R = ashita.memory;
+    local tbl = R.read_uint32(nat.maps + 28);
+    local function inside(a, n) return a >= base and a + n <= base + size; end
+    if (tbl == nil or not inside(tbl, 14)) then return nil, 'map table pointer outside FFXiMain.dll'; end
+    local byzone, count = {}, 0;
+    for i = 0, 2047 do
+        local a = tbl + i * 14;
+        if (not inside(a, 14)) then return nil, 'map table runs past FFXiMain.dll'; end
+        local scale = R.read_int8(a + 5);
+        if (scale == 0) then return byzone, count; end
+        local zone = R.read_int16(a);
+        if (zone <= -1024 or zone >= 1024 or abs(scale) > 64) then return nil, ('map table row %d unreadable'):fmt(i); end
+        local texture = R.read_int8(a + 6);
+        if (zone > 0 and texture > 0) then
+            local list = byzone[zone];
+            if (list == nil) then list = {}; byzone[zone] = list; end
+            list[#list + 1] = { zone = zone, floor = R.read_int8(a + 2), number = R.read_uint8(a + 3),
+                flags = R.read_uint8(a + 4), scale = scale, resource = R.read_uint16(a + 8),
+                ox = R.read_int16(a + 10), oy = R.read_int16(a + 12) };
+            count = count + 1;
+        end
+    end
+    return nil, 'map table has no end in 2048 rows';
+end
+
+pcall(ffi.cdef, 'typedef int32_t (__thiscall *goomui_map_floor_f)(void*, float, float, float);');
+
+-- One step per call (pattern scans of FFXiMain.dll are slow); true once done.
+local function warm()
+    if (nat.step >= 6) then return true; end
+    nat.step = nat.step + 1;
+    local s = nat.step;
+    if (s == 1) then
+        nat.maps = find_unique(SIG_MAPS);
+    elseif (s == 2) then
+        if (nat.maps == 0) then nat.why = 'map table pattern not found'; nat.step = 6; return true; end
+        local base, size = ashita.memory.get_base('FFXiMain.dll'), ashita.memory.get_size('FFXiMain.dll');
+        nat.byzone, nat.why = read_table(base, size);
+        if (nat.byzone ~= nil) then
+            nat.count = 0;
+            for _, l in pairs(nat.byzone) do nat.count = nat.count + #l; end
+        end
+    elseif (s == 3) then
+        nat.call = find_unique(SIG_CALL);
+    elseif (s == 4) then
+        nat.fn = find_unique(SIG_FLOOR);
+    elseif (s == 5) then
+        if (nat.call ~= 0 and nat.fn ~= 0) then
+            local base, size = ashita.memory.get_base('FFXiMain.dll'), ashita.memory.get_size('FFXiMain.dll');
+            local rel = ashita.memory.read_int32(nat.call + 10);
+            local ptr = ashita.memory.read_uint32(nat.call + 2);
+            if (rel ~= nil and nat.call + 14 + rel == nat.fn and ptr ~= nil and ptr >= base and ptr + 4 <= base + size) then
+                nat.terrain = ptr;
+                nat.floor_fn = ffi.cast('goomui_map_floor_f', nat.fn);
+            end
+        end
+    end
+    return nat.step >= 6;
+end
+
+-- The client's floor number at a position, or nil.
+local function floor_at(x, h, y)
+    if (nat.floor_fn == nil or not cfg.floors) then return nil; end
+    local terrain = ashita.memory.read_uint32(nat.terrain);
+    if (terrain == nil or terrain == 0) then return nil; end
+    crumb.sub('minimap: floor lookup');
+    local f = nat.floor_fn(ffi.cast('void*', terrain), x, h, y);
+    crumb.back();
+    if (f < 0 or f >= 128) then return nil; end
+    return f;
+end
+
+local function pick(list, fl)
+    if (#list == 1) then return list[1]; end
+    if (fl == nil) then return nil; end
+    for _, r in ipairs(list) do if (r.floor == fl) then return r; end end
+    return nil;
+end
+
+local function to_uv(r, x, y)
+    local s = abs(r.scale) / 5;
+    return (x * s - r.ox) / 512, (-y * s - r.oy) / 512;
+end
+M.to_uv = to_uv;
+
+------------------------------------------------------------
+-- Map images (decoded a few rows per frame, then one texture)
+------------------------------------------------------------
+local tex_cache = {};   -- key -> { tex, id, w, used, src }
+local job = nil;        -- the image being decoded: { key, s, info, buf, row, src, path }
+local failed = {};      -- key -> reason (not retried until /goomui map reload)
+local DECODE_BUDGET = 0.004;
+local MAX_TEX = 3;
+
+local function release(e)
+    if (e.tex ~= nil) then ffi.gc(e.tex, nil); e.tex:Release(); e.tex = nil; end
+end
+
+local function file_id(r) return ((band(r.flags, 1) ~= 0) and 53295 or 5312) + r.resource; end
+M.file_id = file_id;
+
+local function read_file(path)
+    local f = io.open(path, 'rb');
+    if (f == nil) then return nil; end
+    local s = f:read('*a');
+    f:close();
+    return s;
+end
+
+local function override_path(r)
+    local dir = ('%s\\config\\addons\\goomui\\maps\\'):fmt(AshitaCore:GetInstallPath());
+    for _, ext in ipairs({ 'png', 'jpg' }) do
+        local p = ('%s%d_%d.%s'):fmt(dir, r.zone, r.floor, ext);
+        if (ashita.fs.exists(p)) then return p; end
+    end
+    return nil;
+end
+
+local function store(key, tex, w, src)
+    local n, oldest = 0, nil;
+    for k, e in pairs(tex_cache) do
+        n = n + 1;
+        if (oldest == nil or e.used < tex_cache[oldest].used) then oldest = k; end
+    end
+    if (n >= MAX_TEX and oldest ~= nil) then release(tex_cache[oldest]); tex_cache[oldest] = nil; end
+    local e = { tex = tex, id = tonumber(ffi.cast('uint32_t', tex)), w = w, used = os.clock(), src = src };
+    tex_cache[key] = e;
+    return e;
+end
+
+-- PNG / JPG through D3DX (as the party list loads its icons).
+local function load_override(key, path)
+    local s = read_file(path);
+    local dev = d3d8.get_device();
+    if (s == nil or dev == nil) then return nil, 'cannot read ' .. path; end
+    local tp = ffi.new('IDirect3DTexture8*[1]');
+    crumb.sub('minimap: image file');
+    local hr = ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, ffi.cast('const uint8_t*', s), #s, 0xFFFFFFFF, 0xFFFFFFFF,
+        1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0, nil, nil, tp);
+    crumb.back();
+    if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
+    local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
+    return store(key, tex, 0, 'file ' .. path);
+end
+
+-- Decoded buffer -> texture.
+local function upload(j)
+    local dev = d3d8.get_device();
+    if (dev == nil) then return nil, 'no Direct3D device'; end
+    crumb.sub('minimap: map texture');
+    local res, tex = dev:CreateTexture(j.info.w, j.info.h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    if (res ~= ffi.C.S_OK or tex == nil) then crumb.back(); return nil, 'CreateTexture failed'; end
+    local hr, lr = tex:LockRect(0, nil, 0);
+    if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); crumb.back(); return nil, 'LockRect failed'; end
+    local pitch = tonumber(lr.Pitch) or 0;
+    local w = j.info.w;
+    if (pitch < w * 4) then tex:UnlockRect(0); tex:Release(); crumb.back(); return nil, 'texture pitch too small'; end
+    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', j.buf);
+    for y = 0, j.info.h - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
+    tex:UnlockRect(0);
+    crumb.back();
+    return store(j.key, d3d8.gc_safe_release(tex), w, j.src);
+end
+
+-- The texture for map record r: entry, or nil and a state ('loading' / reason).
+local function image(r)
+    local key = ('%d:%d:%d'):fmt(r.zone, r.floor, r.resource);
+    local e = tex_cache[key];
+    if (e ~= nil) then e.used = os.clock(); return e; end
+    if (failed[key]) then return nil, failed[key]; end
+    if (job ~= nil and job.key ~= key) then job = nil; end -- moved on: drop the old one
+    if (job == nil) then
+        local ov = override_path(r);
+        if (ov ~= nil) then
+            local got, why = load_override(key, ov);
+            if (got == nil) then failed[key] = why; end
+            return got, why;
+        end
+        local path = AshitaCore:GetResourceManager():GetFilePath(file_id(r));
+        if (path == nil or path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
+        local s = read_file(path);
+        if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
+        local info, why = mapdat.parse(s);
+        if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
+        job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0,
+                src = ('%s (%dx%d %s)'):fmt(path, info.w, info.h, info.kind) };
+    end
+    -- a time budget of rows per frame; DXT in whole 4-row blocks
+    local t0, h = os.clock(), job.info.h;
+    while (job.row < h and os.clock() - t0 < DECODE_BUDGET) do
+        local last = min(h, job.row + 64);
+        mapdat.decode(job.s, job.info, job.buf, job.info.w, job.row, last);
+        job.row = last;
+    end
+    if (job.row < h) then return nil, 'loading'; end
+    local j = job;
+    job = nil;
+    local got, why = upload(j);
+    if (got == nil) then failed[key] = why; end
+    return got, why;
+end
+
+------------------------------------------------------------
+-- Colours
+------------------------------------------------------------
+local COL = {
+    plate   = theme.u32(12, 14, 22, 215),
+    rim     = theme.u32(0, 0, 0, 235),
+    strip   = theme.u32(10, 12, 18, 225),
+    label   = theme.u32(196, 200, 210),
+    here    = theme.u32(255, 214, 102),
+    text    = theme.u32(235, 238, 245),
+    dim     = theme.u32(160, 166, 178),
+    outline = theme.u32(0, 0, 0, 230),
+    me      = theme.u32(255, 255, 255),
+    party   = theme.u32(154, 230, 218),
+    ally    = theme.u32(158, 189, 241),
+    pet     = theme.u32(240, 200, 132),
+    npc     = theme.u32(85, 221, 119),
+    mob     = theme.u32(247, 237, 140),   -- unclaimed: the game's yellow name
+    claim   = theme.u32(255, 77, 77),     -- your party / alliance's
+    other   = theme.u32(255, 130, 255),   -- someone else's
+    ring    = theme.u32(255, 255, 255, 235),
+};
+M.COL = COL;
+
+------------------------------------------------------------
+-- Paint: everything drawn, from plain numbers (no game reads), so it can be previewed
+------------------------------------------------------------
+-- st: x, y, w (view, px); tex (imgui texture id or nil); u, v (you on the map, 0-1); heading; zoom;
+-- edges; dot; opacity; north; msg (shown instead of a map); caption, grid ('(H-8)'); zoom_txt;
+-- markers: n, mu[], mv[], mc[], mk[] ('target' = ring)
+local P1, P2, P3, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+
+local function rect(dl, x1, y1, x2, y2, col, r)
+    P1[1], P1[2], P2[1], P2[2] = x1, y1, x2, y2;
+    dl:AddRectFilled(P1, P2, col, r or 0);
+end
+
+local function img(dl, id, x1, y1, x2, y2, u0, v0, u1, v1, col)
+    if (x2 <= x1 or y2 <= y1) then return; end
+    P1[1], P1[2], P2[1], P2[2] = x1, y1, x2, y2;
+    UV0[1], UV0[2], UV1[1], UV1[2] = u0, v0, u1, v1;
+    dl:AddImage(id, P1, P2, UV0, UV1, col);
+end
+
+local function text_w(s) return (imgui.CalcTextSize(s)) or 0; end
+
+local function alpha(c, a) -- imgui U32 (AABBGGRR) times a
+    local ca = floor(band(bit.rshift(c, 24), 0xFF) * a + 0.5);
+    return bit.bor(band(c, 0x00FFFFFF), bit.lshift(ca, 24));
+end
+
+function M.paint(dl, st)
+    local x, y, w = st.x, st.y, st.w;
+    local x2, y2 = x + w, y + w;
+    local cx, cy = x + w / 2, y + w / 2;
+    local fs = imgui.GetFontSize();
+    rect(dl, x - 1, y - 1, x2 + 1, y2 + 1, COL.rim, 3);
+    rect(dl, x, y, x2, y2, COL.plate, 2);
+
+    if (st.tex == nil) then
+        local s = st.msg or 'No map';
+        theme.text_outlined(dl, cx - text_w(s) / 2, cy - fs / 2, COL.dim, s);
+    else
+        local size = w * st.zoom;
+        local mx, my = cx - st.u * size, cy - st.v * size;   -- the 512 frame's top-left on screen
+        local edges = st.edges;
+        local e = 0;                                        -- edge strip thickness
+        if (edges == 'fixed') then e = floor(fs + theme.px(4));
+        elseif (edges == 'map') then e = size * BAND; end
+        -- content (inside the strips) and the artwork (the frame less its own border when strips replace it)
+        local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
+        local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
+        if (edges ~= 'off') then
+            local b = size * BAND;
+            ax1, ay1, ax2, ay2 = ax1 + b, ay1 + b, ax2 - b, ay2 - b;
+        end
+        local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
+        local tint = alpha(0xFFFFFFFF, st.opacity or 1);
+        img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
+
+        -- dots (target last: its ring on top)
+        local r = st.dot;
+        local m = st.markers;
+        for pass = 1, 2 do
+            for i = 1, (m and m.n or 0) do
+                local tgt = (m.mk[i] == 'target');
+                if (tgt == (pass == 2)) then
+                    local px, py = mx + m.mu[i] * size, my + m.mv[i] * size;
+                    local rr = tgt and r * 1.25 or r;
+                    if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
+                        P1[1], P1[2] = px, py;
+                        dl:AddCircleFilled(P1, rr, COL.outline, 12);
+                        dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
+                        if (tgt) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
+                    end
+                end
+            end
+        end
+
+        -- you: a white arrow (XIUI+'s shape: tip 1, base 0.6 back and 0.6 to each side), outlined
+        local h = st.heading or -math.pi / 2;
+        local hx, hy, ar = math.cos(h), math.sin(h), r * 2.2;
+        local k = ar * 0.6;
+        P1[1], P1[2] = cx + hx * ar, cy + hy * ar;
+        P2[1], P2[2] = cx - (hx + hy) * k, cy - (hy - hx) * k;
+        P3[1], P3[2] = cx - (hx - hy) * k, cy - (hy + hx) * k;
+        dl:AddTriangleFilled(P1, P2, P3, COL.me);
+        dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
+
+        -- grid edge
+        if (edges == 'map') then
+            -- the map's own border, pinned to the view's sides (follows zoom, as XIUI+ draws it)
+            local hx1, hx2 = max(c1x, mx), min(c2x, mx + size);
+            local vy1, vy2 = max(c1y, my), min(c2y, my + size);
+            local hu0, hu1 = (hx1 - mx) / size, (hx2 - mx) / size;
+            local vv0, vv1 = (vy1 - my) / size, (vy2 - my) / size;
+            rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
+            rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+            img(dl, st.tex, hx1, y, hx2, y + e, hu0, 0, hu1, BAND, tint);
+            img(dl, st.tex, hx1, y2 - e, hx2, y2, hu0, 1 - BAND, hu1, 1, tint);
+            img(dl, st.tex, x, vy1, x + e, vy2, 0, vv0, BAND, vv1, tint);
+            img(dl, st.tex, x2 - e, vy1, x2, vy2, 1 - BAND, vv0, 1, vv1, tint);
+        elseif (edges == 'fixed') then
+            -- goomui's own letters and numbers: one size at every zoom, on every map (burnt-edge art included)
+            rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
+            rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+            local col_here = floor((st.u * 256 - 8) / 16);
+            local row_here = floor((st.v * 256 - 8) / 16);
+            local ty = (e - fs) / 2;
+            for i = 0, 14 do
+                local sx = mx + (BAND + (i + 0.5) * CELL) * size;
+                local s = LETTERS[i + 1];
+                local tw = text_w(s);
+                if (sx - tw / 2 >= c1x and sx + tw / 2 <= c2x) then
+                    local col = (i == col_here) and COL.here or COL.label;
+                    theme.text_outlined(dl, sx - tw / 2, y + ty, col, s);
+                    theme.text_outlined(dl, sx - tw / 2, y2 - e + ty, col, s);
+                end
+                local sy = my + (BAND + (i + 0.5) * CELL) * size;
+                s = NUMBERS[i + 1];
+                tw = text_w(s);
+                if (sy - fs / 2 >= c1y and sy + fs / 2 <= c2y) then
+                    local col = (i == row_here) and COL.here or COL.label;
+                    theme.text_outlined(dl, x + (e - tw) / 2, sy - fs / 2, col, s);
+                    theme.text_outlined(dl, x2 - e + (e - tw) / 2, sy - fs / 2, col, s);
+                end
+            end
+        end
+
+        if (st.north) then theme.text_outlined(dl, cx - text_w('N') / 2, c1y + theme.px(3), COL.here, 'N'); end
+        if (st.zoom_txt) then
+            local tw = text_w(st.zoom_txt);
+            theme.text_outlined(dl, c2x - tw - theme.px(5), c2y - fs - theme.px(4), COL.text, st.zoom_txt);
+        end
+    end
+
+    if (st.caption) then
+        local ly = y2 + theme.px(4);
+        theme.text_outlined(dl, x, ly, COL.text, st.caption);
+        if (st.grid) then
+            local tw = text_w(st.grid);
+            theme.text_outlined(dl, x2 - tw, ly, COL.here, st.grid);
+        end
+    end
+end
+
+------------------------------------------------------------
+-- Game state -> paint state
+------------------------------------------------------------
+local mk = { n = 0, mu = {}, mv = {}, mc = {}, mk = {} };
+local st = { markers = mk };
+local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom = 4, zoom_shown = -100,
+              dirty_at = nil, zone_name = '' };
+local jobcol = {};
+local grp = {};
+
+local function job_colour(id)
+    local c = jobcol[id];
+    if (c == nil) then
+        local abbr = AshitaCore:GetResourceManager():GetString('jobs.names_abbr', id) or '';
+        local f4 = theme.JOB_F4[abbr];
+        c = f4 and imgui.GetColorU32(f4) or COL.party;
+        jobcol[id] = c;
+    end
+    return c;
+end
+
+local function add(r, u, v, c, kind)
+    local n = mk.n + 1;
+    mk.n, mk.mu[n], mk.mv[n], mk.mc[n], mk.mk[n] = n, u, v, c, kind;
+end
+
+local function grid_text(u, v)
+    local c, r = floor((u * 256 - 8) / 16), floor((v * 256 - 8) / 16);
+    if (c < 0 or c > 14 or r < 0 or r > 14) then return nil; end
+    return ('(%s-%d)'):fmt(LETTERS[c + 1], r + 1);
+end
+M.grid_text = grid_text;
+
+-- Dots: party / alliance (job colours / light blue), pet, target, NPCs, mobs. Same floor only.
+local function scan(zone, self_idx, px, py, rec, multi)
+    local mm = AshitaCore:GetMemoryManager();
+    local ent, party = mm:GetEntity(), mm:GetParty();
+    mk.n = 0;
+    local function same_floor(i)
+        if (not multi) then return true; end
+        local f = floor_at(ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i));
+        return f ~= nil and f == rec.floor;
+    end
+    local function put(i, c, kind)
+        if (not same_floor(i)) then return; end
+        local u, v = to_uv(rec, ent:GetLocalPositionX(i), ent:GetLocalPositionY(i));
+        add(rec, u, v, c, kind);
+    end
+    for i = 0, 17 do
+        grp[i] = (party:GetMemberIsActive(i) ~= 0) and band(party:GetMemberServerId(i), 0xFFFF) or -1;
+    end
+    local pet = ent:GetPetTargetIndex(self_idx) or 0;
+    local tgt = mm:GetTarget();
+    local t_idx = tgt and ((tgt:GetIsSubTargetActive() ~= 0) and tgt:GetTargetIndex(1) or tgt:GetTargetIndex(0)) or 0;
+
+    if (cfg.npcs or cfg.mobs) then
+        local n_npc, n_mob = 0, 0;
+        local lim = min(ent:GetEntityMapSize() or 0, 4096);
+        for i = 1, lim - 1 do
+            if (i ~= self_idx and i ~= pet and ent:GetServerId(i) ~= 0) then
+                local rf = ent:GetRenderFlags0(i) or 0;
+                local sf = ent:GetSpawnFlags(i) or 0;
+                if (band(rf, 0x200) ~= 0 and band(rf, 0x4000) == 0 and band(sf, 0x1800) == 0 and band(sf, 0x01) == 0) then
+                    local dx, dy = ent:GetLocalPositionX(i) - px, ent:GetLocalPositionY(i) - py;
+                    if (dx * dx + dy * dy <= 14400) then
+                        if (band(sf, 0x102) ~= 0) then
+                            if (cfg.npcs and n_npc < 128) then n_npc = n_npc + 1; put(i, COL.npc, 'npc'); end
+                        elseif (band(sf, 0x10) ~= 0 and cfg.mobs and n_mob < 256 and (ent:GetHPPercent(i) or 0) > 0) then
+                            local cl = band(ent:GetClaimStatus(i) or 0, 0xFFFF);
+                            local c = COL.mob;
+                            if (cl ~= 0) then
+                                c = COL.other;
+                                for g = 0, 17 do if (grp[g] == cl) then c = COL.claim; break; end end
+                            end
+                            n_mob = n_mob + 1;
+                            put(i, c, 'mob');
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for m = 1, 17 do
+        local on = (m < 6) and cfg.party or cfg.alliance;
+        if (on and party:GetMemberIsActive(m) ~= 0 and party:GetMemberZone(m) == zone) then
+            local i = party:GetMemberTargetIndex(m);
+            if (i ~= 0 and ent:GetServerId(i) == party:GetMemberServerId(m) and (ent:GetActorPointer(i) or 0) ~= 0) then
+                put(i, (m < 6) and job_colour(party:GetMemberMainJob(m)) or COL.ally, (m < 6) and 'party' or 'ally');
+            end
+        end
+    end
+    if (cfg.pet and pet ~= 0 and (ent:GetActorPointer(pet) or 0) ~= 0) then put(pet, COL.pet, 'pet'); end
+    if (cfg.target and t_idx ~= 0 and t_idx ~= self_idx and ent:GetServerId(t_idx) ~= 0) then
+        local sf = ent:GetSpawnFlags(t_idx) or 0;
+        local c = (band(sf, 0x01) ~= 0) and COL.party or ((band(sf, 0x102) ~= 0) and COL.npc or COL.mob);
+        if (band(sf, 0x10) ~= 0) then
+            local cl = band(ent:GetClaimStatus(t_idx) or 0, 0xFFFF);
+            if (cl ~= 0) then
+                c = COL.other;
+                for g = 0, 17 do if (grp[g] == cl) then c = COL.claim; break; end end
+            end
+        end
+        put(t_idx, c, 'target');
+    end
+end
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoFocusOnAppearing,
+    ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoSavedSettings);
+local p_open = { true };
+local placed, moved = false, false;
+local V2 = { 0, 0 };
+
+local function zoom_key(zone) return tostring(zone); end
+
+function M.render()
+    if (not cfg.enabled) then placed = false; return; end
+    local mm = AshitaCore:GetMemoryManager();
+    local player, party, ent = mm:GetPlayer(), mm:GetParty(), mm:GetEntity();
+    if (player == nil or party == nil or ent == nil or player:GetIsZoning() ~= 0 or player:GetMainJob() == 0) then return; end
+    local self_idx = party:GetMemberTargetIndex(0);
+    if (self_idx == 0 or ent:GetServerId(self_idx) ~= party:GetMemberServerId(0)) then return; end
+    if (ui.hidden()) then return; end
+    if (not warm()) then return; end
+    if (nat.byzone == nil) then return; end
+
+    local zone = party:GetMemberZone(0);
+    local list = nat.byzone[zone];
+    if (list == nil) then return; end -- no map in this zone (boats, Mog House ...)
+    local now = os.clock();
+    local px, py, ph = ent:GetLocalPositionX(self_idx), ent:GetLocalPositionY(self_idx), ent:GetLocalPositionZ(self_idx);
+    if (px ~= px or py ~= py or ph ~= ph) then return; end
+
+    if (zone ~= cur.zone) then
+        cur.zone, cur.rec, cur.floor, cur.floor_at, cur.scan_at = zone, nil, nil, 0, 0;
+        cur.zoom = tonumber(cfg.zooms[zoom_key(zone)]) or cfg.zoom;
+        cur.zone_name = AshitaCore:GetResourceManager():GetString('zones.names', zone) or ('Zone ' .. zone);
+    end
+    local multi = (#list > 1);
+    if (multi and now >= cur.floor_at) then
+        cur.floor_at = now + 0.1;
+        cur.floor = floor_at(px, ph, py);
+    end
+    local rec = pick(list, cur.floor);
+    if (rec ~= cur.rec) then cur.rec, cur.scan_at = rec, 0; end
+
+    local w = theme.px(tonumber(cfg.size) or 220);
+    st.w, st.zoom, st.edges, st.dot, st.opacity, st.north = w, cur.zoom, cfg.edges, theme.px(cfg.dot or 4), cfg.opacity,
+        cfg.north;
+    st.tex, st.msg, st.grid = nil, nil, nil;
+    st.caption = cfg.caption and cur.zone_name or nil;
+    if (rec == nil) then
+        st.msg = (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off' or 'Floor unknown';
+    else
+        local e, why = image(rec);
+        if (e == nil) then
+            st.msg = (why == 'loading') and 'Loading map...' or 'Map unavailable (/goomui map info)';
+        else
+            st.tex = e.id;
+            st.u, st.v = to_uv(rec, px, py);
+            st.heading = ent:GetHeading(self_idx);
+            st.grid = grid_text(st.u, st.v);
+            if (multi and st.caption) then st.caption = ('%s  Map %d'):fmt(st.caption, rec.number); end
+            if (now >= cur.scan_at) then
+                cur.scan_at = now + 0.2;
+                scan(zone, self_idx, px, py, rec, multi);
+            end
+        end
+    end
+    st.zoom_txt = (now - cur.zoom_shown < 1.5) and ('x%.2f'):fmt(cur.zoom) or nil;
+
+    -- window: the view plus the caption line
+    local fs = imgui.GetFontSize();
+    if (not placed) then
+        V2[1], V2[2] = cfg.x, cfg.y;
+        imgui.SetNextWindowPos(V2, ImGuiCond_Always);
+        placed = true;
+    end
+    V2[1], V2[2] = w + 2, w + 2 + (st.caption and (fs + theme.px(6)) or 0);
+    imgui.SetNextWindowSize(V2, ImGuiCond_Always);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    p_open[1] = true;
+    local flags = cfg.lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
+    if (imgui.Begin('##goomui_minimap', p_open, flags)) then
+        local wx, wy = imgui.GetWindowPos();
+        st.x, st.y = wx + 1, wy + 1;
+        local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);
+        if (imgui.IsWindowHovered()) then
+            local wheel = imgui.GetIO().MouseWheel or 0;
+            if (wheel ~= 0) then
+                cur.zoom = max(1, min(8, floor((cur.zoom + wheel * 0.25) * 4 + 0.5) / 4));
+                cfg.zooms[zoom_key(zone)] = cur.zoom;
+                cur.zoom_shown, cur.dirty_at = now, now;
+            end
+        end
+        local nx, ny = floor(wx + 0.5), floor(wy + 0.5);
+        if (nx ~= cfg.x or ny ~= cfg.y) then cfg.x, cfg.y, moved = nx, ny, true; end
+        if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'minimap'); end
+        if (not ok) then imgui.End(); imgui.PopStyleVar(1); error(err, 0); end
+    end
+    imgui.End();
+    imgui.PopStyleVar(1);
+    if (cur.dirty_at ~= nil and now - cur.dirty_at > 1.0) then cur.dirty_at = nil; pcall(settings.save, 'minimap'); end
+end
+
+------------------------------------------------------------
+-- Settings, commands
+------------------------------------------------------------
+function M.set_cfg(t)
+    cfg = t;
+    if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end
+    placed, cur.zone = false, -1;
+end
+
+function M.unload()
+    job = nil;
+    for k, e in pairs(tex_cache) do release(e); tex_cache[k] = nil; end
+end
+
+-- Lines for /goomui map info.
+function M.info()
+    local out = {};
+    local function say(s) out[#out + 1] = s; end
+    if (nat.step < 6) then say('Still looking up the client\'s map data; try again in a moment.'); return out; end
+    say(('Map table: %s'):fmt(nat.byzone and ('%d maps'):fmt(nat.count) or ('not read: ' .. tostring(nat.why))));
+    say(('Floor lookup: %s'):fmt(nat.floor_fn and (cfg.floors and 'on' or 'found, turned off') or 'not found'));
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    local zone = party:GetMemberZone(0);
+    local list = nat.byzone and nat.byzone[zone] or nil;
+    say(('Zone %d %s: %d map(s), floor %s'):fmt(zone, cur.zone_name or '', list and #list or 0, tostring(cur.floor)));
+    for _, r in ipairs(list or {}) do
+        local key = ('%d:%d:%d'):fmt(r.zone, r.floor, r.resource);
+        local e = tex_cache[key];
+        say(('  floor %d map %d scale %d offset %d,%d file %d%s: %s'):fmt(r.floor, r.number, r.scale, r.ox, r.oy, file_id(r),
+            (r == cur.rec) and ' (shown)' or '', e and e.src or (failed[key] or 'not loaded')));
+    end
+    say(('Zoom x%.2f (saved for this zone: %s)'):fmt(cur.zoom, tostring(cfg.zooms[zoom_key(zone)] ~= nil)));
+    return out;
+end
+
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges fixed|map|off|floors on|off|lock|reload|info]
+function M.command(args)
+    local a = args[3] and args[3]:lower() or nil;
+    local b = args[4] and args[4]:lower() or nil;
+    local function save() pcall(settings.save, 'minimap'); end
+    if (a == nil or a == 'on' or a == 'off') then
+        if (a == nil) then cfg.enabled = not cfg.enabled; else cfg.enabled = (a == 'on'); end
+        save();
+        return { 'Minimap ' .. (cfg.enabled and 'on.' or 'off.') };
+    elseif (a == 'info') then
+        return M.info();
+    elseif (a == 'zoom' and tonumber(b) ~= nil) then
+        cur.zoom = max(1, min(8, tonumber(b)));
+        if (cur.zone > 0) then cfg.zooms[zoom_key(cur.zone)] = cur.zoom; end
+        cur.zoom_shown = os.clock();
+        save();
+        return { ('Minimap zoom x%.2f for this zone.'):fmt(cur.zoom) };
+    elseif (a == 'size' and tonumber(b) ~= nil) then
+        cfg.size = max(120, min(600, floor(tonumber(b))));
+        save();
+        return { ('Minimap size %d px.'):fmt(cfg.size) };
+    elseif (a == 'edges' and (b == 'fixed' or b == 'map' or b == 'off')) then
+        cfg.edges = b;
+        save();
+        return { 'Minimap grid edge: ' .. b .. '.' };
+    elseif (a == 'floors' and (b == 'on' or b == 'off')) then
+        cfg.floors = (b == 'on');
+        cur.floor, cur.floor_at = nil, 0;
+        save();
+        return { 'Minimap floor lookup ' .. b .. '.' };
+    elseif (a == 'lock') then
+        cfg.lock = not cfg.lock;
+        save();
+        return { 'Minimap ' .. (cfg.lock and 'locked.' or 'unlocked: drag it.') };
+    elseif (a == 'reload') then
+        M.unload();
+        failed = {};
+        return { 'Minimap images reloaded.' };
+    end
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges fixed|map|off | floors on|off | lock | reload | info' };
+end
+
+return M;
