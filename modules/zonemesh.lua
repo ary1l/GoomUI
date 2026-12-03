@@ -242,7 +242,7 @@ local function build(zone)
     tri_reset();
     local rm = AshitaCore:GetResourceManager();
     local id = (zone < 256) and (zone + 100) or (zone + 83635);
-    local path = rm:GetFilePath(id);
+    local path = (rm:GetFilePath(id) or ''):match('^[^%z]*'); -- cut at the first NUL (the path can come back padded)
     st.path = path;
     if (path == nil or path == '') then st.state, st.why = 'failed', ('no file for id %d'):format(id); return; end
     local buf, n = read_file(path);
@@ -254,7 +254,7 @@ local function build(zone)
     for _, sid in ipairs(subs) do
         if (not done[sid]) then
             done[sid] = true;
-            local sp = rm:GetFilePath(sid);
+            local sp = (rm:GetFilePath(sid) or ''):match('^[^%z]*');
             local sb, sn = nil, 0;
             if (sp ~= nil and sp ~= '') then sb, sn = read_file(sp); end
             if (sb ~= nil) then walk(sb, sn, nil); st.files = st.files + 1; end

@@ -255,17 +255,20 @@ local function pivot_read()
     return { root = root:gsub('[\\/]+$', ''), list = list };
 end
 
--- The overlay copy of a ROM path and its overlay's name, or nil.
+-- The overlay copy of a ROM path and its overlay's name, or nil. pivot_seen[path]: what the lookup found, for map info.
+local pivot_seen = {};
 local function pivot_path(path)
     if (pivot == nil) then pivot = pivot_read(); end
     if (not pivot) then return nil; end
+    path = path:match('^[^%z]*');
     local at = path:lower():find('[\\/]rom%d*[\\/]%d+[\\/]%d+%.dat$');
-    if (at == nil) then return nil; end
+    if (at == nil) then pivot_seen[path] = 'not a ROM path'; return nil; end
     local rel = path:sub(at + 1):gsub('/', '\\');
     for _, o in ipairs(pivot.list) do
         local p = ('%s\\%s\\%s'):fmt(pivot.root, o, rel);
-        if (ashita.fs.exists(p)) then return p, o; end
+        if (ashita.fs.exists(p)) then pivot_seen[path] = ('%s has %s'):fmt(o, rel); return p, o; end
     end
+    pivot_seen[path] = ('no overlay has %s'):fmt(rel);
     return nil;
 end
 
@@ -335,8 +338,9 @@ local function image(r)
             if (got == nil) then failed[key] = why; end
             return got, why;
         end
-        local path = AshitaCore:GetResourceManager():GetFilePath(file_id(r));
-        if (path == nil or path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
+        -- cut at the first NUL: the path can come back padded (map info then lost what followed it)
+        local path = (AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or ''):match('^[^%z]*');
+        if (path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
         path = pivot_path(path) or path;
         local s = read_file(path);
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
@@ -842,6 +846,10 @@ function M.info()
         local e = tex_cache[key];
         say(('  floor %d map %d scale %d offset %d,%d file %d%s: %s'):fmt(r.floor, r.number, r.scale, r.ox, r.oy, file_id(r),
             (r == cur.rec) and ' (shown)' or '', e and e.src or (failed[key] or 'not loaded')));
+        local raw = AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or '';
+        local rp = raw:match('^[^%z]*');
+        say(('    XIPivot: %s; path from Ashita %d bytes, %d after the first NUL'):fmt(pivot_seen[rp] or 'not looked up',
+            #rp, #raw - #rp));
     end
     say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
         or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
