@@ -1252,14 +1252,15 @@ end
 function M.set_cfg(t)
     cfg = t;
     if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end
-    -- 'map' was the default edge before the labels: moved once to the labels (edges_v marks it done)
+    -- 'map' was the default edge before the labels: moved once to today's default (edges_v marks it done). The
+    -- defaults can hold a starter's values (modules/starter.lua): a file made from them keeps them.
     if (cfg.edges_v == nil) then
-        if (cfg.edges == 'map') then cfg.edges = 'labels'; end
+        if (cfg.edges == 'map') then cfg.edges = M.defaults.edges; end
         cfg.edges_v = 1;
     end
-    -- 0.58 grey was the first brightness default: moved once to the fitted warm 0.40
+    -- 0.58 grey was the first brightness default: moved once to today's default (the fitted warm 0.40)
     if (cfg.bright_v == nil) then
-        if (cfg.bright == 0.58) then cfg.bright = 0.40; end
+        if (cfg.bright == 0.58) then cfg.bright = M.defaults.bright; end
         cfg.bright_v = 1;
     end
     placed, cur.zone = false, -1;

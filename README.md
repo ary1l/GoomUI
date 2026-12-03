@@ -32,7 +32,8 @@ and an auto-attack chart, in one look, saved per character.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
   UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
-  them to every character (MultiSend reloads logged-in boxes).
+  them to every character (MultiSend reloads logged-in boxes). A shipped `starter.lua` (one player's settings,
+  `/goomui starter save`) is what new characters start with, scaled to each screen ([details](docs/settings.md#starter-settings)).
 - **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
   shared; hovering a box's party row shows its GoomSwap weapon and modes; GoomSwap's `/th` shows your TH tag.
 
@@ -41,6 +42,8 @@ and an auto-attack chart, in one look, saved per character.
 1. Unload `targethud` (old goomui), `customtarget` (goomui draws the cursor) and any other party list addon.
 2. This repository into `Ashita/addons/goomui/` (folder name `goomui`; keep `libs/gdifonts`).
 3. `/addon load goomui`, then `/goomui` (or `/gui`) for the settings window. Hover (?) for what an option does.
+   A new character starts with the starter settings when goomui ships one (scaled to your screen); a character that
+   already has goomui settings keeps them until `/goomui starter apply`.
 
 Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, again to save. Target bar: uncheck
 *Lock position*, drag, lock again; a docked AAEV chart follows it.
@@ -59,6 +62,7 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 | `/goomui sortie [on\|off]` | Sortie radar |
 | `/goomui map [on\|off\|info]` | minimap |
 | `/goomui applyall` | this character's settings to every character |
+| `/goomui starter [save\|apply]` | starter settings: show / save this character's / put on this character |
 
 [All commands](docs/commands.md) · [Settings and files](docs/settings.md)
 

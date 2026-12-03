@@ -30,6 +30,7 @@ local minimap  = require('modules/minimap'); -- the client's zone map with dots 
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local perf     = require('modules/perf');   -- /goomui perf: timing of every draw callback and packet handler
+local starter  = require('modules/starter'); -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
 
 --[[
@@ -213,6 +214,26 @@ local function reload_all()
     for _, a in ipairs(ALIASES) do settings.reload(a); end
 end
 
+-- /goomui starter [save|apply]: the settings new characters start with (modules/starter.lua).
+local function starter_command(a)
+    if (a == 'save') then
+        if (char_folder() == 'defaults') then say('Log in first: the starter is saved from a character.'); return; end
+        local path, n = starter.save(settings.get);
+        if (path == nil) then say('Starter not saved: ' .. tostring(n)); return; end
+        say(('Saved %d settings of %s as the starter: %s'):fmt(n, char_folder(), path));
+        say('New characters on this PC start with it. To give it to others, put that file in their addons\\goomui folder.');
+    elseif (a == 'apply') then
+        for _, x in ipairs(ALIASES) do settings.save(x); end
+        local bak, err = starter.put(settings.get, settings.settings_path());
+        if (bak == nil) then say('Starter not applied: ' .. tostring(err)); return; end
+        for _, x in ipairs(ALIASES) do settings.save(x); end
+        reload_all();
+        say(('Starter settings put on %s. Its old files: %s'):fmt(char_folder(), bak));
+    else
+        for _, line in ipairs(starter.status()) do say(line); end
+    end
+end
+
 ashita.events.register('load', 'thud_load', function ()
     local crashed = crumb.report();
     if (crashed ~= nil) then
@@ -220,6 +241,10 @@ ashita.events.register('load', 'thud_load', function ()
             ('Last time goomui was unloaded by a crash during: %s. Please report this line.'):fmt(crashed))));
     end
     bar.init();
+    starter.apply('bar', bar.defaults);
+    starter.apply('ring', ring.defaults);
+    starter.apply('aaev', aaev.defaults);
+    starter.apply('minimap', minimap.defaults);
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
@@ -427,6 +452,7 @@ local HELP = {
     '/goomui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
     '/goomui map zoom <1-8> | size <120-600> | edges labels|map|off | floors|drawn|art on|off | lock',
     '/goomui applyall                copy ALL this character\'s settings to every character folder',
+    '/goomui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
     '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
     '/goomui ring                    ring status',
     '/goomui ring on|off|arrow|runes|fade|flip',
@@ -467,6 +493,8 @@ ashita.events.register('command', 'thud_command', function (e)
         apply_all();
     elseif (sub == 'reloadcfg') then
         reload_all();
+    elseif (sub == 'starter') then
+        starter_command(args[3] and args[3]:lower() or nil);
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then

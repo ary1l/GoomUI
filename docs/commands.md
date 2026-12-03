@@ -19,6 +19,9 @@
 | `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply to all* sends) |
 | `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
 | `/goomui applyall` | copy **all** this character's settings (every page + positions) over every other character folder; logged-in boxes reload via `/mss /goomui reloadcfg` (MultiSend) |
+| `/goomui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
+| `/goomui starter save` | save this character's settings as the starter: `config/addons/goomui/starter.lua` ([details](settings.md#starter-settings)) |
+| `/goomui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
 
 ## Party list
 

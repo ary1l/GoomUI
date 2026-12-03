@@ -93,6 +93,7 @@ local defaults = T{
     },
 };
 
+require('modules/starter').apply('settings', defaults); -- starter settings for new characters (modules/starter.lua)
 local S = settings.load(defaults);
 
 
