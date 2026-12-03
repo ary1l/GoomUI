@@ -2,16 +2,17 @@
 
 [← Back to the README](../README.md)
 
-Panels stack upward from the bar position: target at the bottom, then the mob's debuffs, pet, sub-target (with its own
-debuff row above it), cast, job ability and menu recast above it. The AAEV chart can dock under the target panel (AAEV > Layout; default is under the chat log).
+Panels stack upward from the bar position: target at the bottom, then the mob's debuffs, the Absorb-TP row, pet,
+sub-target (with its own debuff row above it), cast, job ability and menu recast above it. The AAEV chart can dock under the target panel (AAEV > Layout; default is under the chat log).
 
 Target bar page > Mob debuffs > *Below the HP bar* puts each mob's debuff row under its target panel instead (everything else
 still stacks upward). A docked AAEV chart then sits under the main target's row.
 
 Target bar page > *Extra panels stack*: **Auto** (default) stacks them upward, or downward when they would not all fit above the
 bar (a bar near the top of the screen). **Down** always puts them under the target panel: its debuff row, a docked AAEV
-chart, then pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** always stacks them above.
-*Single bar* shows the target panel only (no pet, sub-target, cast, JA or menu panel).
+chart, then the Absorb-TP row, pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** always
+stacks them above. *Single bar* shows the target panel only (no pet, sub-target, cast, JA or menu panel; the debuff
+and Absorb-TP rows stay).
 
 - **Move:** Target bar page, uncheck *Lock position*, drag the handle, check it again. Or type X / Y.
 - **Size:** Target bar page, Width / Height.
@@ -85,6 +86,19 @@ needed. Cleared on zoning and when the mob dies.
   the current bar look, orange for the last 3 s. Main target only. Opens on a skillchain result (288-301,
   385-398, 767-770); 10 s from the closing weapon skill, ended early by another weapon skill on the mob (BG-Wiki
   Magic Burst). When the next weapon skill can continue the chain is not shown: sources disagree on that timing.
+
+## Absorb-TP
+
+Thorny's AbsorbMonitor, per mob, as a row right above your target's debuff row (Target bar page > *Mob marks* >
+*Absorb-TP row*): `Absorb-TP  812 TP  WS 2` and the time since at the right end, in the target panel's colours. Shown
+while your target is a mob with an Absorb-TP on it (target something else: gone; back on it: back). The next
+Absorb-TP on that mob replaces it.
+
+- **Absorb:** anyone's Absorb-TP (spell 275) that drained TP: 0x028 magic finish (cmd_no 4), first result message
+  454 (`<actor> casts Absorb-TP. <n> TP drained from <mob>.`). The number is the TP drained.
+- **WS:** weapon skills (0x028 cmd_no 3) with that mob among their targets since that absorb, anyone's. Gold above 0.
+- Resent action packets count once. A mob is forgotten on its death (0x00E HP 0 / dead status, or its entity at 0 HP);
+  all on zone.
 
 ## Sortie radar
 

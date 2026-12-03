@@ -20,6 +20,10 @@ saves right away. Hover (?) for what an option does.
 **Game UI** (Party list page, per character): hide the game's own party list, alliance lists and target frame. Hiding the
 target frame also hides the game's target arrow, so goomui's cursor is not doubled. Same method as Ashita's
 *hideparty* addon (atom0s); unload hideparty if you use these.
+*Hide the game's spell cost box*: the MP cost / Next box the game draws by its party list while a spell or ability list
+is open (it shows through under goomui's list). Its slot is the one CowXIUI's hideparty module hides (`castinfo`, 4 bytes
+before the target frame's; the client names it `menu    subwindo`). Written only while that name checks out; otherwise
+the option says what it found there and does nothing. goomui's *Menu recast info* panel shows the same cost / recast.
 
 ## A row
 

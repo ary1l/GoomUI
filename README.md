@@ -13,8 +13,8 @@ and an auto-attack chart, in one look, saved per character.
   others). Low-fi text-only mode.
 - **Target bar** ([details](docs/bar.md)): target, sub-target and pet HP, distance, height; tint and stripe by
   target kind; the mob's debuffs with timers; Treasure Hunter (your tag, proc level) and the skillchain burst window
-  on the mob; cast, item and job ability bars; menu recast panel (cost, recast, Stratagem / Quick Draw / Ready
-  charges).
+  on the mob; the last Absorb-TP (TP drained, time since, weapon skills on the mob since); cast, item and job ability
+  bars; menu recast panel (cost, recast, Stratagem / Quick Draw / Ready charges).
 - **Treasure pool:** a one-line summary by the party list, click for the window: items, time left, every lot (high
   to low), passes, who still has to act, which of your boxes can't receive it (full, Rare held); lot / pass (all).
   `/goomui pool mine`: lot on one character and your others pass (MultiSend).
@@ -26,7 +26,7 @@ and an auto-attack chart, in one look, saved per character.
   per-round bars, last round, accuracy, crit, DA / TA / QA, weapon skills, TH; pet chart. Off until
   `/goomui aaev on`.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
-  UI scale 0.5–3. Hides the game's own party, alliance and target frames on request.
+  UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
   them to every character (MultiSend reloads logged-in boxes).
 - **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
@@ -72,5 +72,6 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
 Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
-Ashita SDK, recast / equipmon / crosshair / hideparty patterns. Thorny: gdifonts, LuAshitacast lookups.
+Ashita SDK, recast / equipmon / crosshair / hideparty patterns. Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
+(Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research.
 `modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`: XIUI (GPL-3.0; from mousseng's XITools).

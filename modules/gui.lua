@@ -119,6 +119,9 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Skillchain and burst window', 'show_sc');
     W.tip('Own panel right above the target panel: the last skillchain on that mob, its level, step, burst elements '
         .. 'and the 10 s burst window left. Another weapon skill on it ends the window.');
+    check(c, 'bar', 'Absorb-TP row', 'show_absorb');
+    W.tip('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
+        .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
 
     W.section('Sortie');
     check(c, 'bar', 'Sortie radar', 'show_sortie');
@@ -447,6 +450,13 @@ local function page_party(party, c)
         imgui.TextColored(WARN, 'Not found in this client: these do nothing.');
     end
     check(c, 'bar', "Hide the game's party list##gui_hide_party", 'hide_game_party');
+    check(c, 'bar', "Hide the game's spell cost box##gui_hide_cast", 'hide_game_castinfo');
+    W.tip('MP cost / Next box the game shows by its party list while a spell or ability list is open. '
+        .. 'goomui\'s Menu recast info (Target bar page) shows the same.');
+    local other = hidegame.castinfo_mismatch();
+    if (other ~= nil) then
+        imgui.TextColored(WARN, ('Not this client\'s cost box (found %q): does nothing.'):format(other));
+    end
     check(c, 'bar', "Hide the game's alliance lists##gui_hide_ally", 'hide_game_alliance');
     check(c, 'bar', "Hide the game's target frame##gui_hide_target", 'hide_game_target');
     W.tip("The game's target arrow goes with it (goomui's cursor takes its place).");

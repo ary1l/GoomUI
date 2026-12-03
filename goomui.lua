@@ -15,6 +15,7 @@ local party    = require('modules/party');   -- registers its own draw / packet 
 local theme    = require('modules/theme');
 local mobdebuff = require('modules/mobdebuff');
 local mobmarks = require('modules/mobmarks'); -- TH tag / level, skillchain burst window (Target bar page)
+local absorb   = require('modules/absorb');   -- Absorb-TP row on the target bar (Target bar page)
 local pool     = require('modules/pool');
 local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer Ra'Kaznar)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
@@ -273,6 +274,9 @@ end);
 ashita.events.register('packet_in',  'thud_marks_in', function (e)
     local c = cfg.bar;
     mobmarks.packet_in(e, c == nil or c.show_th ~= false, c == nil or c.show_sc ~= false);
+end);
+ashita.events.register('packet_in',  'thud_absorb_in', function (e)
+    absorb.packet_in(e, cfg.bar == nil or cfg.bar.show_absorb ~= false);
 end);
 ashita.events.register('packet_in',  'thud_pool_in',  function (e) pool.packet_in(e); end);
 ashita.events.register('packet_in',  'thud_sortie_in', function (e) sortie.packet_in(e); end);
