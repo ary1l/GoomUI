@@ -10,6 +10,12 @@
 * Only frames switched on here are written. One switched back off (or goomui unloaded) is shown once and then left
 * alone, so the game and other addons keep control of it. Do not run hideparty as well: while loaded it writes
 * every frame.
+*
+* Spell cost box: the game's info box for the highlighted spell or ability (MP cost, Next: recast), drawn by its party
+* list while a magic or ability list is open. Its object slot sits 4 bytes before the target frame's (CowXIUI's
+* hideparty module 'castinfo', found in game; the client's menu table names that slot 'menu    subwindo', UIBegone's
+* native UI research). Written only while its primitive points back at the object and its menu name reads
+* 'menu    subwindo'; switched off, the flags it had are put back if they still read 0 (hudbegone's restore).
 --]]
 
 local M = {};
@@ -17,17 +23,21 @@ local M = {};
 -- hideparty.lua: main party (+0x19) and target (+0x23) frames; alliance frames (+0x01, +0x07).
 local SIG_MAIN = '66C78182000000????C7818C000000????????C781900000';
 local SIG_ALLY = 'A1????????8B0D????????89442424A1????????33DB89';
+local CAST_NAME = 'menu    subwindo';
 
-local ptrs = nil   -- { party, ally1, ally2, target }; false: a signature was not found
+local ptrs = nil   -- { party, ally1, ally2, target, castinfo }; false: a signature was not found
 local hidden = {}  -- frame name -> true while goomui keeps it hidden
+local cast = { prim = 0, obj = 0, f69 = 1, f6a = 1, seen = nil }; -- seen: another menu name read at its slot
 
 local function resolve()
     local p1 = ashita.memory.find(0, 0, SIG_MAIN, 0, 0) or 0;
     local p2 = ashita.memory.find(0, 0, SIG_ALLY, 0, 0) or 0;
     if (p1 == 0 or p2 == 0) then return false; end
+    local target = ashita.memory.read_uint32(p1 + 0x23);
     return {
         party  = ashita.memory.read_uint32(p1 + 0x19),
-        target = ashita.memory.read_uint32(p1 + 0x23),
+        target = target,
+        castinfo = (target ~= 0) and (target - 4) or 0,
         ally1  = ashita.memory.read_uint32(p2 + 0x01),
         ally2  = ashita.memory.read_uint32(p2 + 0x07),
     };
@@ -43,15 +53,55 @@ local function set_visible(p, v)
     ashita.memory.write_uint8(o + 0x6A, v);
 end
 
+-- The spell cost box's primitive and object while it exists and checks out; nil otherwise.
+local function cast_prim()
+    local slot = ptrs and ptrs.castinfo or 0;
+    if (slot == 0) then return nil; end
+    local obj = ashita.memory.read_uint32(slot);
+    if (obj == 0) then return nil; end
+    local prim = ashita.memory.read_uint32(obj + 0x08);
+    if (prim == 0 or ashita.memory.read_uint32(prim + 0x0C) ~= obj) then return nil; end
+    local head = ashita.memory.read_uint32(prim + 0x04);
+    if (head == 0) then return nil; end
+    local name = (ashita.memory.read_string(head + 0x46, 16) or ''):gsub('%z', '');
+    if (name ~= CAST_NAME) then cast.seen = name; return nil; end
+    cast.seen = nil;
+    return prim, obj;
+end
+
+local function hide_cast()
+    local prim, obj = cast_prim();
+    if (prim == nil) then return; end
+    local f69, f6a = ashita.memory.read_uint8(prim + 0x69), ashita.memory.read_uint8(prim + 0x6A);
+    -- A new box, or the game set its flags again: those are the ones to put back.
+    if (prim ~= cast.prim or obj ~= cast.obj or f69 ~= 0 or f6a ~= 0) then
+        cast.prim, cast.obj, cast.f69, cast.f6a = prim, obj, f69, f6a;
+    end
+    ashita.memory.write_uint8(prim + 0x69, 0);
+    ashita.memory.write_uint8(prim + 0x6A, 0);
+end
+
+local function show_cast()
+    local prim, obj = cast_prim();
+    if (prim ~= nil and prim == cast.prim and obj == cast.obj
+        and ashita.memory.read_uint8(prim + 0x69) == 0 and ashita.memory.read_uint8(prim + 0x6A) == 0) then
+        ashita.memory.write_uint8(prim + 0x69, cast.f69);
+        ashita.memory.write_uint8(prim + 0x6A, cast.f6a);
+    end
+    cast.prim, cast.obj = 0, 0;
+end
+
 -- name -> the frames it covers
 local FRAMES = { party = { 'party' }, alliance = { 'ally1', 'ally2' }, target = { 'target' } };
 
--- Each frame (d3d_present): cfg = the bar settings (hide_game_party / hide_game_alliance / hide_game_target).
+-- Each frame (d3d_present): cfg = the bar settings (hide_game_party / hide_game_alliance / hide_game_target /
+-- hide_game_castinfo).
 function M.apply(cfg)
     if (cfg == nil) then return; end
     local want = { party = cfg.hide_game_party == true, alliance = cfg.hide_game_alliance == true,
         target = cfg.hide_game_target == true };
-    if (ptrs == nil and (want.party or want.alliance or want.target)) then ptrs = resolve(); end
+    local want_cast = cfg.hide_game_castinfo == true;
+    if (ptrs == nil and (want.party or want.alliance or want.target or want_cast)) then ptrs = resolve(); end
     if (not ptrs) then return; end
     for name, frames in pairs(FRAMES) do
         if (want[name]) then
@@ -62,16 +112,30 @@ function M.apply(cfg)
             hidden[name] = nil;
         end
     end
+    if (want_cast) then
+        hide_cast();
+        hidden.castinfo = true;
+    elseif (hidden.castinfo) then
+        show_cast();
+        hidden.castinfo = nil;
+    end
 end
 
 -- False when a signature was not found (this client build): the GUI says the options do nothing.
 function M.available() return ptrs ~= false; end
 
+-- The menu name found where the spell cost box should be, when it was another one (the option then does nothing).
+function M.castinfo_mismatch() return cast.seen; end
+
 -- Unload: show what goomui hid.
 function M.restore()
     if (not ptrs) then return; end
     for name in pairs(hidden) do
-        for _, f in ipairs(FRAMES[name]) do set_visible(ptrs[f], 1); end
+        if (name == 'castinfo') then
+            show_cast();
+        else
+            for _, f in ipairs(FRAMES[name]) do set_visible(ptrs[f], 1); end
+        end
     end
     hidden = {};
 end
