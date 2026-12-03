@@ -460,6 +460,12 @@ local function page_party(party, c)
     check(c, 'bar', "Hide the game's alliance lists##gui_hide_ally", 'hide_game_alliance');
     check(c, 'bar', "Hide the game's target frame##gui_hide_target", 'hide_game_target');
     W.tip("The game's target arrow goes with it (goomui's cursor takes its place).");
+    check(c, 'bar', "Hide the game's status icons##gui_hide_status", 'hide_game_status');
+    W.tip('Your own buffs and debuffs the game draws (goomui\'s party list shows them on your row). '
+        .. 'Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.');
+    if (not hidegame.icons_found()) then
+        imgui.TextColored(WARN, 'Status icons not found (statustimers loaded, or this client): does nothing.');
+    end
 end
 
 ----------------------------------------------------------------------------------------------------

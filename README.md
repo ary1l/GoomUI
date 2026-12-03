@@ -72,6 +72,6 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
 Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
-Ashita SDK, recast / equipmon / crosshair / hideparty patterns. Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
+Ashita SDK, recast / equipmon / crosshair / hideparty / status icon patterns. Status icon hiding: Heals (statustimers). Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
 (Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research.
 `modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`: XIUI (GPL-3.0; from mousseng's XITools).

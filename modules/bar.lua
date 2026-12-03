@@ -70,6 +70,7 @@ local default_cfg = T{
     hide_game_alliance = false, -- the game's alliance lists hidden
     hide_game_target   = false, -- the game's target frame hidden, and with it the game's target arrow
     hide_game_castinfo = false, -- the game's spell cost box (MP cost / Next) by its party list hidden
+    hide_game_status   = false, -- the game's status icons (your own buffs and debuffs) hidden
     locked        = true,
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
