@@ -152,11 +152,11 @@ function M.halve(dst, w, y0, y1)
     end
 end
 
--- Remapster's 8-bit maps (1024 and 2048 wide) are dithered: drawn small, the dither shows as dark specks and dotted
--- lines (Lower Jeuno, ROM\18\77.DAT, in game 2026-12). Each pixel becomes the average of itself and its right, lower and
--- lower-right neighbours (2x2 box, all four channels), which evens the dither out and softens lines by a pixel. The last
--- row and column stay. Rows y0 .. y1 - 1 of dst (w x h, rows `stride` pixels apart), called top to bottom in order:
--- each row reads the next one before it changes.
+-- Remapster's 1024 8-bit maps are dithered all over, lines included (dotted): drawn small, the dither shows as dark
+-- specks and dotted lines. Each pixel becomes the average of itself and its right, lower and lower-right neighbours
+-- (2x2 box, all four channels), which evens the dither out and softens lines by a pixel. The last row and column stay.
+-- Rows y0 .. y1 - 1 of dst (w x h, rows `stride` pixels apart), called top to bottom in order: each row reads the next
+-- one before it changes. (Their 2048 maps: M.clean.)
 function M.smooth(dst, w, h, stride, y0, y1)
     local px = ffi.cast('uint8_t*', dst);
     for y = y0, math.min(y1, h - 1) - 1 do
@@ -166,6 +166,203 @@ function M.smooth(dst, w, h, stride, y0, y1)
             r0[i] = rshift(r0[i] + r0[i + 4] + r1[i] + r1[i + 4] + 2, 2);
         end
     end
+end
+
+------------------------------------------------------------
+-- Cleaning Remapster's 2048 8-bit maps
+------------------------------------------------------------
+-- Their conversion to the game's 256 colours left dark specks (single pixels and clumps of a few, near black or just
+-- darker than the paper: 2-4% of the pixels) and a fine dither in flat areas; lines stayed solid. Checked against
+-- Remapster's own source PNGs (wiki/2048) for Lower Jeuno (ROM\18\77.DAT) and West Ronfaure (ROM\17\24.DAT), 2026-12.
+-- Averaging (M.smooth, or halving the image) only smeared the specks into smudges. M.clean takes both out and keeps
+-- lines sharp:
+--   specks ... a pixel darker than the median of its 3x3 by more than SPECK_T is a dark outlier; outliers in
+--              8-connected clumps of at most SPECK_N pixels take the mean of the pixels around them (larger clumps
+--              are lines and lettering: kept);
+--   dither ... then each pixel becomes the mean of the pixels of its 3x3 within SIGMA_R of its own luminance (a sigma
+--              filter: flat areas even out, edges stay where they are).
+-- Not for their 1024 maps: lines there are dotted by the dither, and the clumps rule would take the dots out.
+-- Luminance: (77 R + 150 G + 29 B) / 256. The outer row and column of pixels are left as they are.
+local SPECK_T, SPECK_N, SIGMA_R = 40, 6, 40;
+
+local min, max = math.min, math.max;
+
+-- Median of nine (sorting network: N. Devillard, "Fast median search", opt_med9).
+local function med9(p0, p1, p2, p3, p4, p5, p6, p7, p8)
+    p1, p2 = min(p1, p2), max(p1, p2); p4, p5 = min(p4, p5), max(p4, p5); p7, p8 = min(p7, p8), max(p7, p8);
+    p0, p1 = min(p0, p1), max(p0, p1); p3, p4 = min(p3, p4), max(p3, p4); p6, p7 = min(p6, p7), max(p6, p7);
+    p1, p2 = min(p1, p2), max(p1, p2); p4, p5 = min(p4, p5), max(p4, p5); p7, p8 = min(p7, p8), max(p7, p8);
+    p0, p3 = min(p0, p3), max(p0, p3); p5, p8 = min(p5, p8), max(p5, p8); p4, p7 = min(p4, p7), max(p4, p7);
+    p3, p6 = min(p3, p6), max(p3, p6); p1, p4 = min(p1, p4), max(p1, p4); p2, p5 = min(p2, p5), max(p2, p5);
+    p4, p7 = min(p4, p7), max(p4, p7); p4, p2 = min(p4, p2), max(p4, p2); p6, p4 = min(p6, p4), max(p6, p4);
+    p4, p2 = min(p4, p2), max(p4, p2);
+    return p4;
+end
+M.med9 = med9;
+
+local INV = ffi.new('int32_t[10]'); -- 65536 / n, rounded: x / n = (x * INV[n] + 32768) >> 16 for x up to 9 * 255
+for n = 1, 9 do INV[n] = math.floor(65536 / n + 0.5); end
+local Q = ffi.new('int32_t[?]', SPECK_N + 1);
+
+-- State for M.clean on an ARGB buffer (as M.decode writes it, rows w pixels apart).
+function M.cleaner(buf, w, h)
+    local ofs = ffi.new('int32_t[8]', -w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1);
+    return { buf = buf, p = ffi.cast('uint8_t*', buf), w = w, h = h, ofs = ofs, step = 1, y = 0,
+             L = ffi.new('uint8_t[?]', w * h), S = ffi.new('uint8_t[?]', w * h), sp = {}, nsp = 0, k = 1,
+             prev = ffi.new('uint8_t[?]', w * 4), cur = ffi.new('uint8_t[?]', w * 4), specks = 0 };
+end
+
+-- S: 0 plain, 1 dark outlier, 2 speck, 3 outlier kept (larger clump), 4 being looked at, 5 speck filled.
+local function clump(c, i0)
+    local S, ofs = c.S, c.ofs;
+    local n, head, big = 1, 0, false;
+    Q[0] = i0; S[i0] = 4;
+    while (head < n and not big) do
+        local i = Q[head];
+        head = head + 1;
+        for k = 0, 7 do
+            local j = i + ofs[k];
+            local s = S[j];
+            if (s == 1) then
+                if (n >= SPECK_N) then big = true; break; end
+                S[j] = 4; Q[n] = j; n = n + 1;
+            elseif (s == 3) then
+                big = true; break;
+            end
+        end
+    end
+    local mark = big and 3 or 2;
+    for k = 0, n - 1 do S[Q[k]] = mark; end
+    if (not big) then
+        local sp, m = c.sp, c.nsp;
+        for k = 0, n - 1 do m = m + 1; sp[m] = Q[k]; end
+        c.nsp = m;
+    end
+end
+
+-- The sums (b, g, r, a, count) with pixel q of row rp added when its luminance v is within SIGMA_R of lc.
+local function near(rp, q, v, lc, b, g, r, a, n)
+    if (v - lc <= SIGMA_R and lc - v <= SIGMA_R) then
+        return b + rp[q], g + rp[q + 1], r + rp[q + 2], a + rp[q + 3], n + 1;
+    end
+    return b, g, r, a, n;
+end
+
+-- Steps on until done (true) or os.clock() passes t_end (false: call again).
+function M.clean(c, t_end)
+    local p, w, h, L, S = c.p, c.w, c.h, c.L, c.S;
+    if (c.step == 1) then -- luminance
+        while (c.y < h) do
+            local o = c.y * w;
+            for x = 0, w - 1 do
+                local q = (o + x) * 4;
+                L[o + x] = rshift(p[q + 2] * 77 + p[q + 1] * 150 + p[q] * 29, 8);
+            end
+            c.y = c.y + 1;
+            if (os.clock() > t_end) then return false; end
+        end
+        c.step, c.y = 2, 1;
+    end
+    if (c.step == 2) then -- dark outliers
+        -- the median only where a cross neighbour is brighter by more than SPECK_T: where none is, five of the nine
+        -- (the pixel and its cross) are at most SPECK_T above it, so the median is too
+        while (c.y < h - 1) do
+            local o = c.y * w;
+            for i = o + 1, o + w - 2 do
+                local v = L[i];
+                local t = v + SPECK_T;
+                if (L[i - 1] > t or L[i + 1] > t or L[i - w] > t or L[i + w] > t) then
+                    if (t < med9(L[i - w - 1], L[i - w], L[i - w + 1], L[i - 1], v, L[i + 1], L[i + w - 1], L[i + w],
+                        L[i + w + 1])) then
+                        S[i] = 1;
+                    end
+                end
+            end
+            c.y = c.y + 1;
+            if (os.clock() > t_end) then return false; end
+        end
+        c.step, c.y = 3, 1;
+    end
+    if (c.step == 3) then -- clumps
+        while (c.y < h - 1) do
+            local o = c.y * w;
+            for i = o + 1, o + w - 2 do
+                if (S[i] == 1) then clump(c, i); end
+            end
+            c.y = c.y + 1;
+            if (os.clock() > t_end) then return false; end
+        end
+        c.step, c.k, c.specks = 4, 1, c.nsp;
+    end
+    if (c.step == 4) then -- fill specks from the pixels around them (clumps fill from their edge in)
+        local sp, ofs = c.sp, c.ofs;
+        while (true) do
+            local left, done = 0, 0;
+            for k = c.k, c.nsp do
+                local i = sp[k];
+                if (S[i] == 2) then
+                    local b, g, r, a, n = 0, 0, 0, 0, 0;
+                    for d = 0, 7 do
+                        local j = i + ofs[d];
+                        if (S[j] ~= 2) then
+                            local q = j * 4;
+                            b, g, r, a, n = b + p[q], g + p[q + 1], r + p[q + 2], a + p[q + 3], n + 1;
+                        end
+                    end
+                    if (n > 0) then
+                        local q, f = i * 4, INV[n];
+                        p[q] = rshift(b * f + 32768, 16);
+                        p[q + 1] = rshift(g * f + 32768, 16);
+                        p[q + 2] = rshift(r * f + 32768, 16);
+                        p[q + 3] = rshift(a * f + 32768, 16);
+                        L[i] = rshift(p[q + 2] * 77 + p[q + 1] * 150 + p[q] * 29, 8);
+                        S[i] = 5;
+                        done = done + 1;
+                    else
+                        left = left + 1;
+                    end
+                end
+                if (k % 4096 == 0 and os.clock() > t_end) then c.k = k + 1; return false; end
+            end
+            c.k = 1;
+            if (left == 0 or done == 0) then break; end
+        end
+        c.step, c.y = 5, 1;
+        ffi.copy(c.prev, p, w * 4);
+    end
+    if (c.step == 5) then -- sigma filter, in place: prev / cur hold the rows above and here as they were
+        local w4 = w * 4;
+        while (c.y < h - 1) do
+            local y = c.y;
+            local prev, cur = c.prev, c.cur;
+            ffi.copy(cur, p + y * w4, w4);
+            local nxt, out = p + (y + 1) * w4, p + y * w4;
+            local l0, l1, l2 = L + (y - 1) * w, L + y * w, L + (y + 1) * w;
+            for x = 1, w - 2 do
+                local lc = l1[x];
+                local o = x * 4;
+                local b, g, r, a, n = cur[o], cur[o + 1], cur[o + 2], cur[o + 3], 1;
+                b, g, r, a, n = near(prev, o - 4, l0[x - 1], lc, b, g, r, a, n);
+                b, g, r, a, n = near(prev, o, l0[x], lc, b, g, r, a, n);
+                b, g, r, a, n = near(prev, o + 4, l0[x + 1], lc, b, g, r, a, n);
+                b, g, r, a, n = near(cur, o - 4, l1[x - 1], lc, b, g, r, a, n);
+                b, g, r, a, n = near(cur, o + 4, l1[x + 1], lc, b, g, r, a, n);
+                b, g, r, a, n = near(nxt, o - 4, l2[x - 1], lc, b, g, r, a, n);
+                b, g, r, a, n = near(nxt, o, l2[x], lc, b, g, r, a, n);
+                b, g, r, a, n = near(nxt, o + 4, l2[x + 1], lc, b, g, r, a, n);
+                local f = INV[n];
+                out[o] = rshift(b * f + 32768, 16);
+                out[o + 1] = rshift(g * f + 32768, 16);
+                out[o + 2] = rshift(r * f + 32768, 16);
+                out[o + 3] = rshift(a * f + 32768, 16);
+            end
+            c.prev, c.cur = cur, prev;
+            c.y = y + 1;
+            if (os.clock() > t_end) then return false; end
+        end
+        c.step = 6;
+    end
+    return true;
 end
 
 return M;

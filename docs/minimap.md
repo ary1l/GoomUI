@@ -16,10 +16,14 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   lettered border pinned to the view's sides (XIUI+ style), at most 10 px thick. *None*: map only.
 - **Map brightness**: 0.40 (default) is about as dark and warm as the game's own map window draws the map (fitted on
   in-game screenshots of Port and Lower Jeuno with Remapster). 1 shows the image as it is.
-- **Smoothing**: Remapster's 8-bit maps (1024 and 2048 wide) are dithered; drawn small, the dither showed as dark
-  specks and dotted lines. When loaded, 2048 ones are halved to 1024 (2x2 average; a 4 MB texture instead of 16 MB),
-  then all of them get a 2x2 average (lines soften by a pixel). Other maps are as is. `/goomui map info` says
-  `shown at 1024x1024` for a halved one.
+- **Cleaning**: Remapster's 8-bit maps are dithered, and its 2048 wide ones also carry dark specks from their
+  conversion; drawn small, both showed as dirt and dotted lines. When loaded, a 2048 map loses its specks (dark clumps
+  of up to 6 pixels, filled from the pixels around them; lines and text are bigger and stay) and gets a 3x3 average of
+  only the neighbours of similar brightness, so edges stay sharp. A 1024 map gets a 2x2 average (lines soften by a
+  pixel). Other maps are as is. `/goomui map info` gives the number of speck pixels filled.
+- **Smaller copies**: each map also keeps half size copies down to 512 wide (a 2048 map: 1024 and 512). The largest
+  copy at most 1.67 times the size it is drawn at is shown, so zoomed out lines do not shimmer. `/goomui map info`
+  names the copy in use.
 - **Position and zoom**: drag the map to move it; the spot is saved when you let go. Zoom is saved per zone a second
   after you scroll. Both live in this character's `config/addons/goomui/<Name>_<id>/minimap.lua`; `/goomui map info`
   prints the spot, whether this zone has a saved zoom, and that file's folder.
@@ -45,8 +49,8 @@ any report.
 - Map table: XIUI+'s signature; 14-byte rows (zone, floor, map number, flags, scale, offsets). DAT file id
   `(flags & 1 ? 53295 : 5312) + resource`.
 - Position on the map: `u = (x * |scale| / 5 - ox) / 512`, `v = (-y * |scale| / 5 - oy) / 512`.
-- DAT image: the first image chunk (type 0x20): 8-bit palette or DXT1 / DXT3, decoded a few rows per frame (4 ms
-  budget) so a 2048 map does not stall a frame. Checked on Remapster's 1024 and 2048 DATs.
+- DAT image: the first image chunk (type 0x20): 8-bit palette or DXT1 / DXT3. Decoded, cleaned and halved a few rows
+  per frame (4 ms budget) so a 2048 map does not stall a frame. Checked on Remapster's 1024 and 2048 DATs.
 
 ## Credits
 

@@ -11,8 +11,10 @@
       map file ..... file id = (flags bit 0 and 53295 or 5312) + resource (XIUI+ MinimapNativeFile), its path from
                      IResourceManager:GetFilePath (Ashita v4 SDK); with XIPivot, the first overlay holding that ROM
                      path, as the game reads it (pivot_path below: Remapster).
-      image ........ modules/mapdat.lua (dithered 8-bit maps: 2048 halved to 1024, then smoothed 2x2). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
-                     the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
+      image ........ modules/mapdat.lua. Remapster's 8-bit maps: 2048 ones cleaned (mapdat.clean: specks and dither
+                     out, lines kept), 1024 ones smoothed 2x2. Then copies at half size down to LEVEL_MIN for zoomed
+                     out views. PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg), the naming
+                     of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
                      chunk holds -312 / -248 for West Ronfaure, the table's offsets).
@@ -185,15 +187,24 @@ M.to_uv = to_uv;
 ------------------------------------------------------------
 -- Map images (decoded a few rows per frame, then one texture)
 ------------------------------------------------------------
-local tex_cache = {};   -- key -> { tex, id, w, used, src }
-local job = nil;        -- the image being decoded: { key, s, info, buf, row, src, path }
+local tex_cache = {};   -- key -> { lv = { { tex, id, w }, ... } (the texture, then its smaller copies), id, w, used, src }
+local job = nil;        -- the image being made: { key, s, info, buf, row, w, h, lv, src, ... }
 local failed = {};      -- key -> reason (not retried until /goomui map reload)
 local DECODE_BUDGET = 0.004;
 local MAX_TEX = 3;
+-- Smaller copies of a map for zoomed out views, each half the one before (2x2 average), down to LEVEL_MIN wide. The
+-- view draws the largest copy that comes out at LEVEL_PX screen px per texel or more: a texture drawn much smaller
+-- than it is skips texels, which thins lines and breaks them up.
+local LEVEL_MIN, LEVEL_PX = 512, 0.6;
 
 local function release(e)
-    if (e.tex ~= nil) then ffi.gc(e.tex, nil); e.tex:Release(); e.tex = nil; end
+    for _, l in ipairs(e.lv) do
+        if (l.tex ~= nil) then ffi.gc(l.tex, nil); l.tex:Release(); l.tex, l.id = nil, nil; end
+    end
+    e.id = nil;
 end
+
+local function level(tex, w) return { tex = tex, id = tonumber(ffi.cast('uint32_t', tex)), w = w }; end
 
 local function file_id(r) return ((band(r.flags, 1) ~= 0) and 53295 or 5312) + r.resource; end
 M.file_id = file_id;
@@ -281,14 +292,14 @@ local function pivot_path(path)
     return nil;
 end
 
-local function store(key, tex, w, src)
+local function store(key, lv, src)
     local n, oldest = 0, nil;
     for k, e in pairs(tex_cache) do
         n = n + 1;
         if (oldest == nil or e.used < tex_cache[oldest].used) then oldest = k; end
     end
     if (n >= MAX_TEX and oldest ~= nil) then release(tex_cache[oldest]); tex_cache[oldest] = nil; end
-    local e = { tex = tex, id = tonumber(ffi.cast('uint32_t', tex)), w = w, used = os.clock(), src = src };
+    local e = { lv = lv, id = lv[1].id, w = lv[1].w, used = os.clock(), src = src };
     tex_cache[key] = e;
     return e;
 end
@@ -305,32 +316,33 @@ local function load_override(key, path)
     crumb.back();
     if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
     local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
-    return store(key, tex, 0, 'file ' .. path);
+    return store(key, { level(tex, 0) }, 'file ' .. path);
 end
 
--- Decoded buffer -> texture.
-local function upload(j)
+-- ARGB buffer (rows w pixels apart) -> texture, or nil and why.
+local function make_tex(buf, w, h)
     local dev = d3d8.get_device();
     if (dev == nil) then return nil, 'no Direct3D device'; end
     crumb.sub('minimap: map texture');
-    local res, tex = dev:CreateTexture(j.info.w, j.info.h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    local res, tex = dev:CreateTexture(w, h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
     if (res ~= ffi.C.S_OK or tex == nil) then crumb.back(); return nil, 'CreateTexture failed'; end
     local hr, lr = tex:LockRect(0, nil, 0);
     if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); crumb.back(); return nil, 'LockRect failed'; end
     local pitch = tonumber(lr.Pitch) or 0;
-    local w = j.info.w;
     if (pitch < w * 4) then tex:UnlockRect(0); tex:Release(); crumb.back(); return nil, 'texture pitch too small'; end
-    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', j.buf);
-    for y = 0, j.info.h - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
+    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', buf);
+    for y = 0, h - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
     tex:UnlockRect(0);
     crumb.back();
-    return store(j.key, d3d8.gc_safe_release(tex), w, j.src);
+    return d3d8.gc_safe_release(tex);
 end
 
--- Drawn map buffer (modules/zonemesh.lua) -> texture, replacing the zone's last one.
+-- Drawn map buffer (modules/zonemesh.lua) -> texture entry, replacing the zone's last one.
 local function upload_drawn(key, w, h, buf)
     if (tex_cache[key] ~= nil) then release(tex_cache[key]); tex_cache[key] = nil; end
-    return (upload({ key = key, info = { w = w, h = h }, buf = buf, src = 'drawn from the zone DAT' }));
+    local tex = make_tex(buf, w, h);
+    if (tex == nil) then return nil; end
+    return store(key, { level(tex, w) }, 'drawn from the zone DAT');
 end
 
 -- The texture for map record r: entry, or nil and a state ('loading' / reason).
@@ -356,44 +368,63 @@ local function image(r)
         local info, why = mapdat.parse(s);
         if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
         job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0, frow = 0,
-                src = ('%s (%dx%d %s)'):fmt(path, info.w, info.h, info.kind) };
+                hrow = 0, w = info.w, h = info.h, lv = {}, src = ('%s (%dx%d %s)'):fmt(path, info.w, info.h, info.kind) };
     end
-    -- a time budget of rows per frame; DXT in whole 4-row blocks
-    local t0, h = os.clock(), job.info.h;
-    while (job.row < h and os.clock() - t0 < DECODE_BUDGET) do
+    -- each step on a time budget per frame, resumed on the next
+    local t_end = os.clock() + DECODE_BUDGET;
+    local w, h = job.info.w, job.info.h;
+    while (job.row < h and os.clock() < t_end) do -- DXT in whole 4-row blocks
         local last = min(h, job.row + 64);
-        mapdat.decode(job.s, job.info, job.buf, job.info.w, job.row, last);
+        mapdat.decode(job.s, job.info, job.buf, w, job.row, last);
         job.row = last;
     end
     if (job.row < h) then return nil, 'loading'; end
-    -- dithered 8-bit maps (Remapster's): 2048 and up halved to 1024 and less (mapdat.halve; a 2x2 average alone left
-    -- specks at 2048: in game, 2026-12), then 1024 and up smoothed (mapdat.smooth); on the same budget
-    if (job.info.kind == 'p8') then
-        while (job.info.w >= 2048 and job.info.w % 2 == 0 and job.info.h % 2 == 0) do
-            local hh = job.info.h / 2;
-            job.hrow = job.hrow or 0;
-            while (job.hrow < hh and os.clock() - t0 < DECODE_BUDGET) do
-                local last = min(hh, job.hrow + 32);
-                mapdat.halve(job.buf, job.info.w, job.hrow, last);
-                job.hrow = last;
-            end
-            if (job.hrow < hh) then return nil, 'loading'; end
-            job.info.w, job.info.h, job.hrow, job.halved = job.info.w / 2, hh, 0, (job.halved or 1) * 2;
-            h = hh;
-        end
-        while (job.info.w >= 1024 and job.frow < h and os.clock() - t0 < DECODE_BUDGET) do
+    job.s = nil;
+    if (job.info.kind == 'p8' and w >= 2048 and not job.cleaned) then
+        -- Remapster's 2048 8-bit maps: specks and dither out, lines kept (mapdat.clean; averaging smeared the specks
+        -- into smudges: Lower Jeuno, in game, 2026-12)
+        job.cl = job.cl or mapdat.cleaner(job.buf, w, h);
+        if (not mapdat.clean(job.cl, t_end)) then return nil, 'loading'; end
+        job.src = ('%s, %d speck pixels filled'):fmt(job.src, job.cl.specks);
+        job.cl, job.cleaned = nil, true;
+    elseif (job.info.kind == 'p8' and w >= 1024 and w < 2048) then
+        -- Remapster's 1024 8-bit maps: the dither evened out (mapdat.smooth)
+        while (job.frow < h and os.clock() < t_end) do
             local last = min(h, job.frow + 64);
-            mapdat.smooth(job.buf, job.info.w, h, job.info.w, job.frow, last);
+            mapdat.smooth(job.buf, w, h, w, job.frow, last);
             job.frow = last;
         end
-        if (job.info.w >= 1024 and job.frow < h) then return nil, 'loading'; end
+        if (job.frow < h) then return nil, 'loading'; end
     end
-    if (job.halved) then job.src = ('%s, shown at %dx%d'):fmt(job.src, job.info.w, job.info.h); job.halved = nil; end
+    -- the texture, then its smaller copies (halved in place); a texture is made at the start of a frame's budget
+    while (true) do
+        local lw, lh = job.w, job.h;
+        local n = #job.lv;
+        if (n == 0 or job.lv[n].w ~= lw) then
+            if (os.clock() > t_end - DECODE_BUDGET / 2) then return nil, 'loading'; end
+            local tex, why = make_tex(job.buf, lw, lh);
+            if (tex == nil) then
+                if (n == 0) then failed[key] = why; job = nil; return nil, why; end
+                break; -- keep the copies made so far
+            end
+            job.lv[n + 1] = level(tex, lw);
+        end
+        if (lw < 2 * LEVEL_MIN or lw % 2 ~= 0 or lh % 2 ~= 0) then break; end
+        local hh = lh / 2;
+        while (job.hrow < hh and os.clock() < t_end) do
+            local last = min(hh, job.hrow + 32);
+            mapdat.halve(job.buf, lw, job.hrow, last);
+            job.hrow = last;
+        end
+        if (job.hrow < hh) then return nil, 'loading'; end
+        job.w, job.h, job.hrow = lw / 2, hh, 0;
+    end
     local j = job;
     job = nil;
-    local got, why = upload(j);
-    if (got == nil) then failed[key] = why; end
-    return got, why;
+    local ws = {};
+    for i = 2, #j.lv do ws[#ws + 1] = tostring(j.lv[i].w); end
+    if (#ws > 0) then j.src = ('%s; copies %s wide for zoomed out views'):fmt(j.src, table.concat(ws, ', ')); end
+    return store(key, j.lv, j.src);
 end
 
 ------------------------------------------------------------
@@ -902,7 +933,13 @@ function M.render()
         if (e == nil) then
             st.msg = (why == 'loading') and 'Loading map...' or 'Map unavailable (/goomui map info)';
         else
-            st.tex = e.id;
+            -- zoomed out: the largest copy drawn at LEVEL_PX px per texel or more (else the smallest)
+            local id, lw = e.id, e.w;
+            for i = 1, #e.lv do
+                id, lw = e.lv[i].id, e.lv[i].w;
+                if (w * cur.zoom >= LEVEL_PX * lw) then break; end
+            end
+            st.tex, cur.lw = id, lw;
             st.u, st.v = to_uv(rec, px, py);
             st.heading = ent:GetHeading(self_idx);
             if (now >= cur.scan_at) then
@@ -984,6 +1021,9 @@ function M.info()
         local e = tex_cache[key];
         say(('  floor %d map %d scale %d offset %d,%d file %d%s: %s'):fmt(r.floor, r.number, r.scale, r.ox, r.oy, file_id(r),
             (r == cur.rec) and ' (shown)' or '', e and e.src or (failed[key] or 'not loaded')));
+        if (e ~= nil and r == cur.rec and cur.lw ~= nil and #e.lv > 1) then
+            say(('    drawn from the %d wide copy at zoom x%.2f'):fmt(cur.lw, cur.zoom));
+        end
         local raw = AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or '';
         local rp = raw:match('^[^%z]*');
         say(('    XIPivot: %s; path from Ashita %d bytes, %d after the first NUL'):fmt(pivot_seen[rp] or 'not looked up',
