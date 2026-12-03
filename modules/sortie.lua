@@ -1,0 +1,279 @@
+--[[
+    goomui: Sortie radar. In Outer Ra'Kaznar [U1] / [U2] / [U3] a small window shows the current sector's NM and,
+    in sectors E-H, its Bitzer: distance, direction and position. Gone outside those zones.
+    Port of sortieradar (Psyn, Ashita port of the Windower addon).
+
+    Sources (checked 2026-12):
+      zones ........ 275 / 133 / 189 = Outer Ra'Kaznar [U1] / [U2] / [U3] (sortieradar).
+      indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
+                     /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
+      sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (sortieradar).
+      0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
+                     track an entity (wide scan tracking).
+      0x0F6 out .... XiPackets GP_CLI_COMMAND_TRACKING_END (size 0x08): 0x04 padding, always 0.
+      0x016 out .... XiPackets GP_CLI_COMMAND_CHARREQ (size 0x08): 0x04 ActIndex u16, 0x06 padding. The server
+                     answers with a 0x00E for that entity.
+      0x0F5 in ..... XiPackets GP_SERV_COMMAND_TRACKING_POS (0x18): 0x04 x, 0x08 (height), 0x0C (ground),
+                     0x12 ActIndex u16, 0x14 State (1 START, 2 LOSE, 3 END). Axes as sortieradar read them.
+      0x00E in ..... XiPackets GP_SERV_COMMAND_CHAR_NPC: 0x08 ActIndex u16, 0x0A SendFlg (0x01 Position),
+                     0x0C x, 0x10 z (height), 0x14 y. Ashita GetLocalPositionX / Y are the ground axes, Z height.
+      header ....... id:9 size:7 (4-byte words): an 8-byte packet = byte 1 0x04.
+    Packets go out once a second (NM tracking, then the Bitzer request in E-H), only in those zones with the
+    window on; tracking is ended when leaving the zone, turning it off or unloading.
+--]]
+
+local imgui    = require('imgui');
+local settings = require('settings');
+local theme    = require('modules/theme');
+
+local M = {};
+
+local ZONES = { [275] = true, [133] = true, [189] = true };
+
+local SECTORS = {
+    A = { nm = { 'Abject Obdella',       144 } },
+    B = { nm = { 'Biune Porxie',         223 } },
+    C = { nm = { 'Cachaemic Bhoot',      285 } },
+    D = { nm = { 'Demisang Deleterious', 373 } },
+    E = { nm = { 'Esurient Botulus',     427 }, bitzer = { 'Bitzer E', 837 } },
+    F = { nm = { 'Fetid Ixion',          498 }, bitzer = { 'Bitzer F', 838 } },
+    G = { nm = { 'Gyvewrapped Naraka',   552 }, bitzer = { 'Bitzer G', 839 } },
+    H = { nm = { 'Haughty Tulittia',     622 }, bitzer = { 'Bitzer H', 840 } },
+};
+
+-- Warp arrival spots: x / y ground, z height (Ashita GetLocalPosition*).
+local WARPS = {
+    {-836.0,-20.0,-178.0,'A'},{-460.0,96.0,-150.0,'A'},{-900.0,416.0,-200.0,'A'},
+    {-344.0,-20.0,-150.0,'B'},{-24.0,420.0,-200.0,'B'},
+    {-460.0,-136.0,-150.0,'C'},{-20.0,-456.0,-200.0,'C'},
+    {-576.0,-20.0,-150.0,'D'},{-896.0,-460.0,-200.0,'D'},
+    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{-460.0,35.5,-140.0,'A'},
+    {631.5,-20.0,100.0,'F'},{876.0,280.0,70.0,'F'},{-404.5,-20.0,-140.0,'B'},
+    {580.0,-71.5,100.0,'G'},{880.0,-316.0,70.0,'G'},{-460.0,-75.5,-140.0,'C'},
+    {528.5,-20.0,100.0,'H'},{284.0,-320.0,70.0,'H'},{-515.5,-20.0,-140.0,'D'},
+    {624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},{186.5,-20.0,60.0,'E'},
+};
+local WARP_R2 = 3.5 * 3.5;
+
+local cfg = nil;            -- bar.lua settings table (sortie_* keys live there)
+local sector = 'A';
+local nm, bz = {}, {};      -- { x, y, st = 'wait' | 'ok' | 'lost' }
+local tracking = false;     -- a 0x0F5 sent since the last 0x0F6
+local inzone = false;
+local next_poll, phase = 0, 0;
+local placed, moved = false, false;
+local p_open = { true };
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground);
+local COL = {
+    title = { 0.85, 0.75, 0.45, 1.0 },
+    name  = { 1.00, 1.00, 1.00, 1.0 },
+    label = { 0.62, 0.66, 0.72, 1.0 },
+    dist  = { 0.55, 1.00, 0.55, 1.0 },
+    dir   = { 1.00, 0.82, 0.25, 1.0 },
+    pos   = { 0.70, 0.70, 0.75, 1.0 },
+    wait  = { 0.55, 0.55, 0.60, 1.0 },
+    lost  = { 1.00, 0.45, 0.35, 1.0 },
+};
+local PANEL_BG = theme.u32(10, 12, 20, 150);
+local ACCENT   = theme.u32(110, 150, 230);
+
+local function reset_track()
+    nm = { x = 0, y = 0, st = 'wait' };
+    bz = { x = 0, y = 0, st = 'wait' };
+end
+reset_track();
+
+-- target index for sector s, kind 'nm' / 'bitzer': override (per character) or the table's
+local function index_of(s, kind)
+    local o = cfg and cfg.sortie_idx;
+    local v = (type(o) == 'table') and tonumber(o[s .. '_' .. kind]) or nil;
+    return v or SECTORS[s][kind][2];
+end
+
+local function send(id, bytes) AshitaCore:GetPacketManager():AddOutgoingPacket(id, bytes); end
+local function track_start(idx)
+    send(0xF5, struct.pack('BBBBI4', 0xF5, 0x04, 0, 0, idx):totable());
+    tracking = true;
+end
+local function track_end()
+    if (not tracking) then return; end
+    send(0xF6, struct.pack('BBBBI4', 0xF6, 0x04, 0, 0, 0):totable());
+    tracking = false;
+end
+local function char_req(idx) send(0x16, struct.pack('BBBBI2I2', 0x16, 0x04, 0, 0, idx, 0):totable()); end
+
+local function zone() return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end
+
+local function player_pos()
+    local mm = AshitaCore:GetMemoryManager();
+    local idx = mm:GetParty():GetMemberTargetIndex(0);
+    if (idx == nil or idx == 0) then return nil; end
+    local e = mm:GetEntity();
+    return e:GetLocalPositionX(idx), e:GetLocalPositionY(idx), e:GetLocalPositionZ(idx);
+end
+
+local function set_sector(s)
+    if (s == sector) then return; end
+    track_end();
+    sector, phase = s, 0;
+    reset_track();
+    next_poll = 0;
+end
+
+function M.packet_in(e)
+    if (not inzone or sector == 'Boss' or cfg == nil or cfg.show_sortie == false) then return; end
+    local sd = SECTORS[sector];
+    if (sd == nil) then return; end
+    if (e.id == 0x0F5) then
+        if (struct.unpack('I2', e.data, 0x12 + 1) ~= index_of(sector, 'nm')) then return; end
+        local st = struct.unpack('I4', e.data, 0x14 + 1);
+        if (st == 1) then
+            nm.x = struct.unpack('f', e.data, 0x04 + 1);
+            nm.y = struct.unpack('f', e.data, 0x0C + 1);
+            nm.st = 'ok';
+        elseif (st == 2) then
+            nm.st = 'lost';
+        end
+    elseif (e.id == 0x00E and sd.bitzer) then
+        if (struct.unpack('I2', e.data, 0x08 + 1) ~= index_of(sector, 'bitzer')) then return; end
+        if (bit.band(e.data:byte(0x0A + 1) or 0, 0x01) == 0) then return; end -- SendFlg.Position
+        bz.x = struct.unpack('f', e.data, 0x0C + 1);
+        bz.y = struct.unpack('f', e.data, 0x14 + 1);
+        bz.st = 'ok';
+    end
+end
+
+local DIRS = { 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW' };
+local function cardinal(dx, dy)
+    local a = math.deg(math.atan2(dx, dy));
+    if (a < 0) then a = a + 360; end
+    return DIRS[math.floor((a + 22.5) / 45) % 8 + 1];
+end
+
+local function draw_target(label, name, t, px, py)
+    imgui.TextColored(COL.label, label);
+    imgui.SameLine(theme.px(58));
+    imgui.TextColored(COL.name, name);
+    imgui.SetCursorPosX(theme.px(58));
+    if (t.st == 'ok') then
+        local dx, dy = t.x - px, t.y - py;
+        imgui.TextColored(COL.dist, ('%.1fy'):format(math.sqrt(dx * dx + dy * dy)));
+        imgui.SameLine();
+        imgui.TextColored(COL.dir, cardinal(dx, dy));
+        imgui.SameLine();
+        imgui.TextColored(COL.pos, ('(%.1f, %.1f)'):format(t.x, t.y));
+    elseif (t.st == 'lost') then
+        imgui.TextColored(COL.lost, 'Lost / despawned');
+    else
+        imgui.TextColored(COL.wait, 'Searching...');
+    end
+end
+
+local function draw(px, py)
+    local sd = SECTORS[sector];
+    if (not placed) then -- saved spot once when it appears; dragged freely after that
+        imgui.SetNextWindowPos({ cfg.sortie_x, cfg.sortie_y }, ImGuiCond_Always);
+        placed = true;
+    end
+    p_open[1] = true;
+    if (imgui.Begin('##goomui_sortie', p_open, FLAGS)) then
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        local dl = imgui.GetWindowDrawList();
+        dl:AddRectFilled({ wx, wy }, { wx + ww, wy + wh }, theme.scale_alpha(PANEL_BG, theme.panel_alpha), 4.0);
+        dl:AddRectFilled({ wx, wy + 2 }, { wx + theme.px(5), wy + wh - 2 }, ACCENT);
+        imgui.Dummy({ theme.px(230), 0 }); -- fixed minimum width
+        imgui.TextColored(COL.title, ('Sortie  [%s]'):format(sector));
+        draw_target('NM', sd.nm[1], nm, px, py);
+        if (sd.bitzer) then draw_target('Portal', sd.bitzer[1], bz, px, py); end
+        local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
+        if (nx ~= cfg.sortie_x or ny ~= cfg.sortie_y) then
+            cfg.sortie_x, cfg.sortie_y, moved = nx, ny, true;
+        end
+        if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
+    end
+    imgui.End();
+end
+
+function M.render()
+    local here = (cfg ~= nil and cfg.show_sortie ~= false) and ZONES[zone()] == true;
+    if (not here) then
+        if (inzone) then -- left Sortie (or turned off): stop tracking; a new run starts at A
+            track_end();
+            inzone, sector, placed = false, 'A', false;
+            reset_track();
+        end
+        return;
+    end
+    inzone = true;
+
+    local px, py, pz = player_pos();
+    if (px == nil) then return; end
+
+    local t = os.clock();
+    if (t >= next_poll) then
+        next_poll = t + 1.0;
+        for _, w in ipairs(WARPS) do
+            local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
+            if (dx * dx + dy * dy + dz * dz <= WARP_R2) then set_sector(w[4]); break; end
+        end
+        if (sector == 'Boss') then
+            track_end();
+        else
+            local sd = SECTORS[sector];
+            if (sd.bitzer and phase == 1) then
+                char_req(index_of(sector, 'bitzer'));
+                phase = 0;
+            else
+                track_start(index_of(sector, 'nm'));
+                phase = sd.bitzer and 1 or 0;
+            end
+        end
+    end
+    if (sector == 'Boss') then placed = false; return; end
+    draw(px, py);
+end
+
+function M.unload() track_end(); end
+
+function M.set_cfg(t) cfg = t; placed = false; end
+
+-- /goomui sortie [on|off|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]; args = the whole command line, split
+function M.command(args)
+    if (cfg == nil) then return nil; end
+    local a = args[3] and args[3]:lower() or nil;
+    if (a == nil or a == 'on' or a == 'off') then
+        if (a == nil) then cfg.show_sortie = (cfg.show_sortie == false); else cfg.show_sortie = (a == 'on'); end
+        pcall(settings.save, 'bar');
+        return 'Sortie radar ' .. ((cfg.show_sortie ~= false) and 'on.' or 'off.');
+    end
+    if (a == 'index') then
+        local s, kind, n = (args[4] or ''):upper(), (args[5] or ''):lower(), args[6] and args[6]:lower() or nil;
+        if (SECTORS[s] == nil or SECTORS[s][kind] == nil or n == nil) then
+            return 'sortie index <A-H> <nm|bitzer> <n|reset> (Bitzer: E-H only)';
+        end
+        if (type(cfg.sortie_idx) ~= 'table') then cfg.sortie_idx = {}; end
+        local key = s .. '_' .. kind;
+        if (n == 'reset') then
+            cfg.sortie_idx[key] = nil;
+        else
+            local v = tonumber(n);
+            if (v == nil or v < 1 or v > 4095 or v % 1 ~= 0) then return 'Index: a whole number 1-4095.'; end
+            cfg.sortie_idx[key] = v;
+        end
+        pcall(settings.save, 'bar');
+        if (s == sector) then track_end(); reset_track(); next_poll = 0; end
+        return ('Sortie %s %s: index %d.'):format(s, kind, index_of(s, kind));
+    end
+    local s = a:upper();
+    if (s == 'BOSS') then s = 'Boss'; end
+    if (s ~= 'Boss' and SECTORS[s] == nil) then
+        return 'sortie [on|off|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]';
+    end
+    set_sector(s);
+    return ('Sortie radar: sector %s.'):format(s);
+end
+
+return M;

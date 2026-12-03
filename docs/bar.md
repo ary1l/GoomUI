@@ -80,8 +80,10 @@ needed. Cleared on zoning and when the mob dies.
   TH tag rule), shown while GoomSwap's `/th` is on or you are THF; no proc seen yet, so no number. Hover: level,
   tagged or not, time since the proc. BG-Wiki: a mob's starting TH caps at 8; procs raise it to 12, 14 with THF job
   point gifts.
-- **Skillchain**, under the HP bar: the property and step (`Fusion x2`), its burst elements as chips (GEO bubble
-  colours), `MB 7.4s` and a thin countdown, orange for the last 3 s. Opens on a skillchain result (288-301,
+- **Skillchain**, its own panel right above the target panel (first panel under it when there is no room above),
+  tinted by the first burst element: the property in that colour, its level (`Lv2`; gold from Lv3: BG-Wiki
+  Skillchain), the step (`step 2`), its burst elements as chips (GEO bubble colours), `MB 7.4s` and a countdown in
+  the current bar look, orange for the last 3 s. Main target only. Opens on a skillchain result (288-301,
   385-398, 767-770); 10 s from the closing weapon skill, ended early by another weapon skill on the mob (BG-Wiki
   Magic Burst). When the next weapon skill can continue the chain is not shown: sources disagree on that timing.
 
@@ -97,6 +99,17 @@ Absorb-TP on that mob replaces it.
 - **WS:** weapon skills (0x028 cmd_no 3) with that mob among their targets since that absorb, anyone's. Gold above 0.
 - Resent action packets count once. A mob is forgotten on its death (0x00E HP 0 / dead status, or its entity at 0 HP);
   all on zone.
+
+## Sortie radar
+
+In Outer Ra'Kaznar [U1] / [U2] / [U3] (zones 275 / 133 / 189) a small window shows the current sector's NM and, in
+E-H, its Bitzer: distance, direction (N up), position, or *Searching...* / *Lost / despawned*. Gone outside those
+zones and in the boss area. The sector follows you through the warps (within 3.5 of a warp's arrival spot); a new
+run starts at A. Drag to move. Target bar page: *Sortie radar*.
+
+Once a second it asks the server to track the NM (wide scan tracking, XiPackets 0x0F5 / 0x0F6) and, in E-H, for the
+Bitzer's position (0x016 -> 0x00E). It sends nothing outside Sortie or with the radar off. The NM / Bitzer indices
+come from sortieradar (Psyn) and are not re-verified: `/goomui sortie index <A-H> <nm|bitzer> <n>` fixes one.
 
 ## Treasure pool
 

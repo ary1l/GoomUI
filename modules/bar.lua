@@ -56,9 +56,12 @@ local default_cfg = T{
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
     pool_open     = false,   -- the full window shown (docked: toggled by clicking the summary)
     pool_mine     = false,   -- a lot on this character makes the other characters pass it (MultiSend /mso)
+    show_sortie   = true,    -- Sortie radar window in Outer Ra'Kaznar [U1-3] (modules/sortie.lua)
+    sortie_x = 25, sortie_y = 200,
+    sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/goomui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
-    show_sc       = true,    -- skillchain + burst window row under a mob's HP bar (modules/mobmarks.lua)
+    show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
     show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
@@ -178,9 +181,15 @@ local mark = {
     urgent = {0.94, 0.54, 0.24, 1.0},
     urgent_u32 = theme.u32(240, 138, 60),
     bar_u32 = theme.u32(223, 230, 238),
+    dim_u32 = theme.u32(168, 176, 186),
+    elem_f4 = {}, sc_panel = {},     -- skillchain panel: property text, panel tint (by first burst element)
     tip_pos = {0, 0}, tip_pivot = {0, 1},
 }
-for name, c in pairs(theme.ELEMENT_RGB) do mark.elem[name] = theme.u32(c[1], c[2], c[3]) end
+for name, c in pairs(theme.ELEMENT_RGB) do
+    mark.elem[name] = theme.u32(c[1], c[2], c[3])
+    mark.elem_f4[name] = theme.f4(c[1], c[2], c[3])
+    mark.sc_panel[name] = theme.u32(math.floor(c[1] * 0.16), math.floor(c[2] * 0.16), math.floor(c[3] * 0.16), 165)
+end
 
 local HP_COLOR_LUT         = {}
 local PERCENT_STR_LUT      = {}
@@ -305,7 +314,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_absorb = 22, bar_dx = 12, dock_h = 0 }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, bar_dx = 12, dock_h = 0 }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -1298,37 +1307,63 @@ local function th_tip(sid)
     imgui.EndTooltip()
 end
 
--- Under the HP bar: property, step, burst element chips, time left at the right edge, then a thin countdown.
-local function draw_sc_row(dl, base, bar_width, prop, step, left)
-    local pad, fs = theme.px(4), imgui.GetFontSize()
-    imgui.SetCursorPosX(base + PANEL_PADDING)
-    imgui.TextColored(mark.white, prop)
-    local st = mark.step_txt[step]
-    if st == nil then st = 'x' .. step; mark.step_txt[step] = st end
-    imgui.SameLine()
-    imgui.TextColored(mark.dim, st)
-    for _, el in ipairs(mobmarks.ELEMENTS[prop] or mark.none) do
+-- Skillchain level by property (BG-Wiki Skillchain: Lv.1 the 8 basic, Lv.2 Fusion / Fragmentation / Distortion /
+-- Gravitation, Lv.3 Light / Darkness, Lv.4 Radiance / Umbra).
+local SC_LEVEL = { Fusion = 2, Fragmentation = 2, Distortion = 2, Gravitation = 2, Light = 3, Darkness = 3,
+                   Radiance = 4, Umbra = 4 }
+local SC_LV_TXT = { 'Lv1', 'Lv2', 'Lv3', 'Lv4' }
+
+-- Its own panel just above the target panel, tinted by the first burst element:
+-- property (element colour), level pill, step, burst element chips, time left at the right edge,
+-- then a countdown bar in the current bar look. Returns the window height.
+local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left)
+    local els = mobmarks.ELEMENTS[prop] or mark.none
+    local e1 = els[1] or 'Light'
+    local opened, dl, win_h = begin_panel(win_id, px, py, mark.sc_panel[e1] or C.PANEL_BG, mark.elem[e1])
+    if opened then
+        local base = imgui.GetCursorPosX()
+        local pad, fs = theme.px(4), imgui.GetFontSize()
+        imgui.SetCursorPosX(base + PANEL_PADDING)
+        imgui.TextColored(mark.elem_f4[e1] or mark.white, prop)
+        -- level pill: outlined, gold from Lv3 up
+        local lv = SC_LV_TXT[SC_LEVEL[prop] or 1]
         imgui.SameLine()
         local x, y = imgui.GetCursorScreenPos()
-        if dl then theme.frect(dl, x, y, x + text_w(el) + 2 * pad, y + fs, mark.elem[el] or theme.U.TRACK, 3) end
+        local hi = (SC_LEVEL[prop] or 1) >= 3
+        if dl then
+            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x, y, x + text_w(lv) + 2 * pad, y + fs
+            dl:AddRect(v_p1, v_p2, hi and theme.U.TP_MAX or mark.dim_u32, 3, 0, 1.0)
+        end
         imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
-        imgui.TextColored(mark.dark, el)
+        imgui.TextColored(hi and mark.gold or mark.dim, lv)
+        imgui.SameLine(0, pad + SP)
+        local st = mark.step_txt[step]
+        if st == nil then st = 'step ' .. step; mark.step_txt[step] = st end
+        imgui.TextColored(mark.dim, st)
+        for _, el in ipairs(els) do
+            imgui.SameLine()
+            x, y = imgui.GetCursorScreenPos()
+            if dl then theme.frect(dl, x, y, x + text_w(el) + 2 * pad, y + fs, mark.elem[el] or theme.U.TRACK, 3) end
+            imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
+            imgui.TextColored(mark.dark, el)
+        end
+        local tenths = math.floor(left * 10)
+        local lbl = mark.mb_txt[tenths]
+        if lbl == nil then lbl = ('MB %.1fs'):format(tenths / 10); mark.mb_txt[tenths] = lbl end
+        local urgent = left < 3
+        imgui.SameLine(base + PANEL_PADDING + bar_width - text_w(lbl))
+        imgui.TextColored(urgent and mark.urgent or mark.white, lbl)
+        imgui.SetCursorPosX(base + PANEL_PADDING)
+        local bx, by = imgui.GetCursorScreenPos()
+        local h = math.max(4, theme.px(5))
+        v_size[1], v_size[2] = bar_width, h
+        imgui.Dummy(v_size)
+        if dl then
+            theme.bar(dl, bx, by, bar_width, h, left / mobmarks.WINDOW, urgent and mark.urgent_u32 or (mark.elem[e1] or mark.bar_u32))
+        end
     end
-    local tenths = math.floor(left * 10)
-    local lbl = mark.mb_txt[tenths]
-    if lbl == nil then lbl = ('MB %.1fs'):format(tenths / 10); mark.mb_txt[tenths] = lbl end
-    local urgent = left < 3
-    imgui.SameLine(base + PANEL_PADDING + bar_width - text_w(lbl))
-    imgui.TextColored(urgent and mark.urgent or mark.white, lbl)
-    imgui.SetCursorPosX(base + PANEL_PADDING)
-    local bx, by = imgui.GetCursorScreenPos()
-    local h = math.max(2, theme.px(3))
-    v_size[1], v_size[2] = bar_width, h
-    imgui.Dummy(v_size)
-    if dl then
-        theme.frect(dl, bx, by, bx + bar_width, by + h, theme.U.TRACK)
-        theme.frect(dl, bx, by, bx + bar_width * left / mobmarks.WINDOW, by + h, urgent and mark.urgent_u32 or mark.bar_u32)
-    end
+    imgui.End()
+    return win_h
 end
 
 local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, menu_text, bar_width, show_distance, show_height)
@@ -1404,10 +1439,6 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
             v_size[1], v_size[2] = bar_width, bar_h
             imgui.Dummy(v_size)
             if dl then theme.bar(dl, cx, cy, bar_width, bar_h, data.hp_frac, data.bar_color) end
-            if data.is_mob and cfg.show_sc ~= false then
-                local prop, step, left = mobmarks.sc(data.sid)
-                if prop then draw_sc_row(dl, base, bar_width, prop, step, left) end
-            end
         end
     end
     imgui.End()
@@ -1968,7 +1999,7 @@ function M.render()
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
-        local tallest = rcache.h_debuff + DEBUFF_GAP + pet.bar_h + rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP
+        local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + pet.bar_h + rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP
             + rcache.h_cast + rcache.h_ja + rcache.h_menu + (ab_amount and rcache.h_absorb or 0)
         down = cfg.pos_y < tallest
     end
@@ -1982,10 +2013,25 @@ function M.render()
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, last_menu_text, bw, cfg.show_distance, cfg.show_height)
         rcache.h_main = mh and (mh + npc_pad) or rcache.h_main
+        -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
+        -- panel under it instead, before the debuff row).
+        local prop, step, left
+        if main_data.is_mob and cfg.show_sc ~= false then prop, step, left = mobmarks.sc(main_data.sid) end
+        if prop then
+            if y - rcache.h_sc - DEBUFF_GAP >= 0 then
+                y = y - rcache.h_sc - DEBUFF_GAP
+                rcache.h_sc = draw_sc_panel('##thud_sc', px, y, bw, prop, step, left) or rcache.h_sc
+                y = y - DEBUFF_GAP
+            else
+                rcache.h_sc = draw_sc_panel('##thud_sc', px, y + rcache.h_main + DEBUFF_GAP, bw, prop, step, left)
+                    or rcache.h_sc
+                rcache.h_below = rcache.h_sc + 2 * DEBUFF_GAP
+            end
+        end
         if debuff_shown(main_data) then
             if below or down then
-                draw_debuff_row(main_data, px, y + rcache.h_main, bw, '##thud_debuff', 'h_debuff', force_blue)
-                rcache.h_below = rcache.h_debuff
+                draw_debuff_row(main_data, px, cfg.pos_y + rcache.h_main + rcache.h_below, bw, '##thud_debuff', 'h_debuff', force_blue)
+                rcache.h_below = rcache.h_below + rcache.h_debuff
             else
                 y = y - rcache.h_debuff
                 draw_debuff_row(main_data, px, y, bw, '##thud_debuff', 'h_debuff', force_blue)

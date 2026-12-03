@@ -17,6 +17,7 @@ local mobdebuff = require('modules/mobdebuff');
 local mobmarks = require('modules/mobmarks'); -- TH tag / level, skillchain burst window (Target bar page)
 local absorb   = require('modules/absorb');   -- Absorb-TP row on the target bar (Target bar page)
 local pool     = require('modules/pool');
+local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer Ra'Kaznar)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 
@@ -135,6 +136,7 @@ local function adopt_bar(s)
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
+    sortie.set_cfg(s);     -- and the Sortie radar's
     apply_theme(s.theme);
     theme.set_look(s.bar_style, s.bar_texture, s.bar_frame);
     theme.set_panel(s.panel_style, s.panel_alpha);
@@ -246,6 +248,7 @@ end);
 
 ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
+    pcall(sortie.unload);  -- ends NM tracking
     bar.unload();
     aaev.unload();
     settings.save('bar');
@@ -276,6 +279,7 @@ ashita.events.register('packet_in',  'thud_absorb_in', function (e)
     absorb.packet_in(e, cfg.bar == nil or cfg.bar.show_absorb ~= false);
 end);
 ashita.events.register('packet_in',  'thud_pool_in',  function (e) pool.packet_in(e); end);
+ashita.events.register('packet_in',  'thud_sortie_in', function (e) sortie.packet_in(e); end);
 ashita.events.register('packet_out', 'thud_bar_out',  function (e) bar.packet_out(e);  end);
 ashita.events.register('packet_out', 'thud_ring_out', function (e) ring.packet_out(e); end);
 -- Draw callbacks run guarded: an error turns that one piece off until reload and prints where it happened
@@ -305,6 +309,7 @@ end
 ashita.events.register('d3d_present', 'thud_ring_draw', guard('Rings', function () ring.render(); end, true)); -- world-space, no ImGui text
 ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', function () bar.render(); end));
 ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(); end));
+ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
@@ -363,6 +368,8 @@ local HELP = {
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
+    '/goomui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
+    '/goomui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
     '/goomui applyall                copy ALL this character\'s settings to every character folder',
     '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
     '/goomui ring                    ring status',
@@ -390,6 +397,9 @@ ashita.events.register('command', 'thud_command', function (e)
         return;
     elseif (sub == 'pool') then
         local m = pool.command(args[3] and args[3]:lower() or nil, args);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'sortie') then
+        local m = sortie.command(args);
         if (m ~= nil) then say(m); end
     elseif (sub == 'applyall') then
         apply_all();
