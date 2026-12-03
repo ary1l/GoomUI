@@ -20,6 +20,8 @@ and an auto-attack chart, in one look, saved per character.
   `/goomui pool mine`: lot on one character and your others pass (MultiSend).
 - **Sortie radar** ([details](docs/bar.md#sortie-radar)): in Outer Ra'Kaznar, the sector's NM and Bitzer:
   distance, direction, position. Appears in Sortie, gone when you leave.
+- **Minimap** (test build, [details](docs/minimap.md)): the zone's map (Remapster through XIPivot when you use it)
+  with dots; wheel zoom kept per zone and per character; the map's own grid edge pinned to the view.
 - **Rings and cursor** ([details](docs/ring.md)): ground rings under target and sub-target with facing arrow and
   range fill; a target cursor over the head; GEO bubble rings (luopan, Indi, Entrust) and the mobs or members inside.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart under the chat log or docked under the target bar:
@@ -53,6 +55,7 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 | `/goomui aaev on\|off\|demo` | auto-attack chart |
 | `/goomui pool [demo\|open\|dock\|mine]` | treasure pool |
 | `/goomui sortie [on\|off]` | Sortie radar |
+| `/goomui map [on\|off\|info]` | minimap |
 | `/goomui applyall` | this character's settings to every character |
 
 [All commands](docs/commands.md) · [Settings and files](docs/settings.md)
@@ -71,7 +74,7 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 ## Credits
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
-Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
-Ashita SDK, recast / equipmon / crosshair / hideparty patterns. Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
+Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Minimap: XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (CC BY-SA 4.0). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
+Ashita SDK, recast / equipmon / crosshair / hideparty / status icon patterns. Status icon hiding: Heals (statustimers). Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
 (Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research.
 `modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`: XIUI (GPL-3.0; from mousseng's XITools).

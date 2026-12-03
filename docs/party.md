@@ -24,6 +24,9 @@ target frame also hides the game's target arrow, so goomui's cursor is not doubl
 is open (it shows through under goomui's list). Its slot is the one CowXIUI's hideparty module hides (`castinfo`, 4 bytes
 before the target frame's; the client names it `menu    subwindo`). Written only while that name checks out; otherwise
 the option says what it found there and does nothing. goomui's *Menu recast info* panel shows the same cost / recast.
+*Hide the game's status icons*: your own buffs and debuffs the game draws (goomui's list shows them on your row).
+statustimers' method (signatures by atom0s): three 2-byte code patches, undone when switched off or on unload.
+statustimers makes the same patches while loaded; the option then says it found nothing. Use one or the other.
 
 ## A row
 

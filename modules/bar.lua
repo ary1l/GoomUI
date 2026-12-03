@@ -70,6 +70,7 @@ local default_cfg = T{
     hide_game_alliance = false, -- the game's alliance lists hidden
     hide_game_target   = false, -- the game's target frame hidden, and with it the game's target arrow
     hide_game_castinfo = false, -- the game's spell cost box (MP cost / Next) by its party list hidden
+    hide_game_status   = false, -- the game's status icons (your own buffs and debuffs) hidden
     locked        = true,
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
@@ -1766,41 +1767,9 @@ end
 ------------------------------------------------------------
 -- RENDER
 ------------------------------------------------------------
-function M.render()
-    if not is_game_active() then return end
-
-    local now = os.clock()
-    local dt  = now - cast_state.last_present
-    if dt < 0 then dt = 0 elseif dt > 0.1 then dt = 0.1 end
-    cast_state.last_present = now
-    local px  = cfg.pos_x
-    local bw  = rcache.bw
-    local bh  = rcache.bh
-
-    -- Slow tick: ability recast peaks, and the mount timer armed on the Mount status (buff 252) 0->1 edge.
-    if now - mount.chk >= mount.interval then
-        mount.chk = now
-        if mgr.recast then sample_recast_peaks(mgr.recast) end
-        local mpl = mgr.player
-        if mpl and mpl:GetIsZoning() == 0 then
-            local is_mounted = false
-            local buffs = mpl:GetBuffs()
-            if buffs then
-                for _, b in pairs(buffs) do
-                    if b == 252 then
-                        is_mounted = true
-                        break
-                    end
-                end
-            end
-            local cur = is_mounted and 1 or 0
-            if cur ~= 0 and mount.id == 0 then
-                mount.cd_until = now + mount.recast
-            end
-            mount.id = cur
-        end
-    end
-
+-- Cast bar state for this frame (castbar percent, pending / confirmed casts, smoothing, linger, timeouts).
+-- Out of M.render: LuaJIT allows a function 60 upvalues, and render alone was at the limit.
+local function update_cast(now, dt)
     local cb        = mgr.cb
     local cast_frac = (cb and cb:GetPercent()) or 0
 
@@ -1912,6 +1881,46 @@ function M.render()
             reset_cast()
         end
     end
+
+    return disp_frac
+end
+
+function M.render()
+    if not is_game_active() then return end
+
+    local now = os.clock()
+    local dt  = now - cast_state.last_present
+    if dt < 0 then dt = 0 elseif dt > 0.1 then dt = 0.1 end
+    cast_state.last_present = now
+    local px  = cfg.pos_x
+    local bw  = rcache.bw
+    local bh  = rcache.bh
+
+    -- Slow tick: ability recast peaks, and the mount timer armed on the Mount status (buff 252) 0->1 edge.
+    if now - mount.chk >= mount.interval then
+        mount.chk = now
+        if mgr.recast then sample_recast_peaks(mgr.recast) end
+        local mpl = mgr.player
+        if mpl and mpl:GetIsZoning() == 0 then
+            local is_mounted = false
+            local buffs = mpl:GetBuffs()
+            if buffs then
+                for _, b in pairs(buffs) do
+                    if b == 252 then
+                        is_mounted = true
+                        break
+                    end
+                end
+            end
+            local cur = is_mounted and 1 or 0
+            if cur ~= 0 and mount.id == 0 then
+                mount.cd_until = now + mount.recast
+            end
+            mount.id = cur
+        end
+    end
+
+    local disp_frac = update_cast(now, dt)
 
     local has_cast = cast_state.name ~= ''
     local targ     = mgr.targ

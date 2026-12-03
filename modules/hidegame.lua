@@ -16,6 +16,11 @@
 * hideparty module 'castinfo', found in game; the client's menu table names that slot 'menu    subwindo', UIBegone's
 * native UI research). Written only while its primitive points back at the object and its menu name reads
 * 'menu    subwindo'; switched off, the flags it had are put back if they still read 0 (hudbegone's restore).
+*
+* Status icons: your own buffs and debuffs the game draws. Method of statustimers' block_native.lua (Heals,
+* statustimers 4.3.0202; signatures found by atom0s): three 2-byte code patches in FFXiMain.dll, made once when the
+* option is switched on. Switched off (or goomui unloaded), each patch is undone only while it still reads as goomui
+* wrote it. statustimers makes the same patches while loaded: the signatures are then not found and the option says so.
 --]]
 
 local M = {};
@@ -24,6 +29,14 @@ local M = {};
 local SIG_MAIN = '66C78182000000????C7818C000000????????C781900000';
 local SIG_ALLY = 'A1????????8B0D????????89442424A1????????33DB89';
 local CAST_NAME = 'menu    subwindo';
+
+-- block_native.lua: { signature, the 2 bytes written there (little-endian u16) }.
+local ICON_PATCH = {
+    { '75??8B4E0851B9',             0x9090 }, -- jnz short: nop nop
+    { '7D??33C05EC20400C6',         0x9090 }, -- jge short: nop nop
+    { '85C00F??????????6A0232DBE8', 0xC031 }, -- test eax, eax: xor eax, eax
+};
+local icons = { on = nil, at = {}, old = {} }; -- on: true patched, false signatures not found, nil not patched
 
 local ptrs = nil   -- { party, ally1, ally2, target, castinfo }; false: a signature was not found
 local hidden = {}  -- frame name -> true while goomui keeps it hidden
@@ -91,13 +104,46 @@ local function show_cast()
     cast.prim, cast.obj = 0, 0;
 end
 
+-- Patch all three sites, or none when one is not found. True when patched.
+local function icons_hide()
+    local at = {};
+    for i, p in ipairs(ICON_PATCH) do
+        at[i] = ashita.memory.find('FFXiMain.dll', 0, p[1], 0, 0) or 0;
+        if (at[i] == 0) then return false; end
+    end
+    for i, p in ipairs(ICON_PATCH) do
+        icons.old[i] = ashita.memory.read_uint16(at[i]);
+        ashita.memory.write_uint16(at[i], p[2]);
+    end
+    icons.at = at;
+    return true;
+end
+
+-- Undo each patch that still reads as written here.
+local function icons_show()
+    for i, p in ipairs(ICON_PATCH) do
+        local at = icons.at[i];
+        if (at ~= nil and at ~= 0 and ashita.memory.read_uint16(at) == p[2]) then
+            ashita.memory.write_uint16(at, icons.old[i]);
+        end
+    end
+    icons.at, icons.old = {}, {};
+end
+
 -- name -> the frames it covers
 local FRAMES = { party = { 'party' }, alliance = { 'ally1', 'ally2' }, target = { 'target' } };
 
 -- Each frame (d3d_present): cfg = the bar settings (hide_game_party / hide_game_alliance / hide_game_target /
--- hide_game_castinfo).
+-- hide_game_castinfo / hide_game_status).
 function M.apply(cfg)
     if (cfg == nil) then return; end
+    -- Status icons: patched once on switching on; not found is not retried until switched off and on again.
+    if (cfg.hide_game_status == true) then
+        if (icons.on == nil) then icons.on = icons_hide(); end
+    elseif (icons.on ~= nil) then
+        if (icons.on) then icons_show(); end
+        icons.on = nil;
+    end
     local want = { party = cfg.hide_game_party == true, alliance = cfg.hide_game_alliance == true,
         target = cfg.hide_game_target == true };
     local want_cast = cfg.hide_game_castinfo == true;
@@ -127,8 +173,13 @@ function M.available() return ptrs ~= false; end
 -- The menu name found where the spell cost box should be, when it was another one (the option then does nothing).
 function M.castinfo_mismatch() return cast.seen; end
 
+-- False when the status icon signatures were not found (statustimers loaded, or this client build).
+function M.icons_found() return icons.on ~= false; end
+
 -- Unload: show what goomui hid.
 function M.restore()
+    if (icons.on) then icons_show(); end
+    icons.on = nil;
     if (not ptrs) then return; end
     for name in pairs(hidden) do
         if (name == 'castinfo') then
