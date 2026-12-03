@@ -10,7 +10,7 @@ still stacks upward). A docked AAEV chart then sits under the main target's row.
 
 Target bar page > *Extra panels stack*: **Auto** (default) stacks them upward, or downward when they would not all fit above the
 bar (a bar near the top of the screen). **Down** always puts them under the target panel: its debuff row, a docked AAEV
-chart, then pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** is the old behaviour.
+chart, then pet, sub-target (debuffs under it), cast, job ability and menu recast. **Up** always stacks them above.
 *Single bar* shows the target panel only (no pet, sub-target, cast, JA or menu panel).
 
 - **Move:** Target bar page, uncheck *Lock position*, drag the handle, check it again. Or type X / Y.
@@ -68,6 +68,22 @@ gap above it, so a mob's row and panel read as one block. Target bar page:
   roll is not sent.
 - Only what happens within packet range is seen; reloading goomui forgets what was on.
 
+## Mob marks
+
+Two marks on a monster's target panel (Target bar page > *Mob marks*). Both are read from 0x028 alone: no GoomSwap
+needed. Cleared on zoning and when the mob dies.
+
+- **Treasure Hunter**, right end of the name line. `TH 9` (filled, TP 3000 colour): the level from the last TH proc
+  seen on that mob, anyone's ("Treasure Hunter effectiveness ... increases to 9", proc message 603). Outlined `TH`:
+  you tagged it (your melee, ranged, weapon skill or ability on it, or your spell, step or Effusion landed: GoomSwap's
+  TH tag rule), shown while GoomSwap's `/th` is on or you are THF; no proc seen yet, so no number. Hover: level,
+  tagged or not, time since the proc. BG-Wiki: a mob's starting TH caps at 8; procs raise it to 12, 14 with THF job
+  point gifts.
+- **Skillchain**, under the HP bar: the property and step (`Fusion x2`), its burst elements as chips (GEO bubble
+  colours), `MB 7.4s` and a thin countdown, orange for the last 3 s. Opens on a skillchain result (288-301,
+  385-398, 767-770); 10 s from the closing weapon skill, ended early by another weapon skill on the mob (BG-Wiki
+  Magic Burst). When the next weapon skill can continue the chain is not shown: sources disagree on that timing.
+
 ## Treasure pool
 
 Shown while the pool has items (Target bar page: *Treasure pool window*; `/goomui pool demo` for sample items).
@@ -80,6 +96,10 @@ Shown while the pool has items (Target bar page: *Treasure pool window*; `/goomu
 - **Window:** drag it anywhere off the buttons; the spot is saved. Per item: name, time left, then each member's lot
   high to low (current leader gold, yours green), `pass:` names, and `waiting N` for members in your zone who have
   not acted (names on hover; trusts are not counted, they never lot).
+- **Can't receive** (your boxes, goomui on each): `can't: Dee (full)` for a box with no free inventory slot,
+  `can't: Bex (has one)` for a Rare item it already holds in any bag; neither can lot it. With two or more boxes
+  reporting, the window ends with each box's free slots, and the summary names a full box (`Dee full`). Each box
+  sends these with its crew data (party list: crew recasts); boxes without goomui show as before.
 
 - Buttons: **Lot** (until you act on the item), **Pass** (until you pass), **Lot all** (every item you have not acted
   on), **Pass all** (click twice within 3 s). They send what the game's treasure menu sends (0x041 / 0x042,

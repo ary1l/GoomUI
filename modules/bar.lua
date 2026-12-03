@@ -12,6 +12,9 @@ local theme    = require('modules/theme')
 local dupes    = require('modules/dupes') -- resent 0x028 (modules/dupes.lua)
 local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.lua)
 local mobdebuff = require('modules/mobdebuff')
+local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
+local goomswap = require('modules/goomswap') -- GoomSwap's /th, when it runs here (optional)
+local ui       = require('modules/ui')       -- mouse position (the panels take no mouse input)
 
 local M = {}
 
@@ -53,6 +56,8 @@ local default_cfg = T{
     pool_open     = false,   -- the full window shown (docked: toggled by clicking the summary)
     pool_mine     = false,   -- a lot on this character makes the other characters pass it (MultiSend /mso)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
+    show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
+    show_sc       = true,    -- skillchain + burst window row under a mob's HP bar (modules/mobmarks.lua)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
     single_bar    = false,   -- only the target panel: no pet / sub-target / cast / JA / menu panels
@@ -158,6 +163,20 @@ local C = {
     HANDLE_BG    = theme.u32(12, 18, 40, 200),
     HANDLE_TXT   = {0.80, 0.86, 1.00, 1.0},
 }
+
+-- TH pill and skillchain row (draw_bar): cached strings and colours.
+local mark = {
+    th_txt = {}, mb_txt = {}, step_txt = {}, elem = {}, none = {},
+    gold = theme.f4(theme.P.tp_max[1], theme.P.tp_max[2], theme.P.tp_max[3]), -- follows the preset (M.retheme)
+    dark = {0.08, 0.07, 0.04, 1.0},    -- text on a filled pill / element chip
+    white = {1.0, 1.0, 1.0, 1.0},
+    dim = {0.66, 0.69, 0.73, 1.0},
+    urgent = {0.94, 0.54, 0.24, 1.0},
+    urgent_u32 = theme.u32(240, 138, 60),
+    bar_u32 = theme.u32(223, 230, 238),
+    tip_pos = {0, 0}, tip_pivot = {0, 1},
+}
+for name, c in pairs(theme.ELEMENT_RGB) do mark.elem[name] = theme.u32(c[1], c[2], c[3]) end
 
 local HP_COLOR_LUT         = {}
 local PERCENT_STR_LUT      = {}
@@ -776,8 +795,9 @@ local function split_fit(a, b, avail)
 end
 
 -- Screen size for clip rects (imgui.GetIO().DisplaySize, as XIUI reads it); nil when unknown.
+local function io_display_size() local d = imgui.GetIO().DisplaySize; return d.x, d.y end
 local function display_size()
-    local ok, w, h = pcall(function () local d = imgui.GetIO().DisplaySize; return d.x, d.y end)
+    local ok, w, h = pcall(io_display_size)
     if ok and (tonumber(w) or 0) > 0 and (tonumber(h) or 0) > 0 then return w, h end
     return nil
 end
@@ -796,14 +816,9 @@ local function begin_panel(win_id, px, py, panel_col, accent)
     local ww, wh = imgui.GetWindowSize()
     local dl = imgui.GetWindowDrawList()
     if dl then
-        -- imgui clips a window's draw list inside half the window padding (left /
-        -- right) and the border (top / bottom): the stripe and frame sit on the
-        -- edges, so draw them with the whole window rect as the clip rect, kept on the
-        -- screen. imgui keeps every window's own clip rect on the screen (Begin: InnerClipRect
-        -- ClipWithFull the viewport), but PushClipRect(.., false) takes the rect as given. A
-        -- panel stacked above a bar near the top of the screen (menu, sub-target) reached
-        -- above it, and on a dgVoodoo + ReShade setup that panel drew stretched over the whole
-        -- game view: its plate as a full-screen tint, its stripe as a bar down the left edge.
+        -- The stripe and frame sit on the window edges, outside imgui's own clip rect (half the padding /
+        -- the border): clip to the whole window rect instead, kept on the screen. PushClipRect(.., false)
+        -- takes the rect as given, and an off-screen rect drew stretched over the game view (dgVoodoo + ReShade).
         local cx1, cy1, cx2, cy2 = wx, wy, wx + ww, wy + wh
         local dw, dh = display_size()
         if dw then
@@ -958,6 +973,7 @@ function M.update_rcache() update_rcache() end
 -- Colour preset changed (theme.apply): re-copy colours and recolour HP fills.
 function M.retheme()
     C.BAR_DEAD, C.SPELL_BAR, C.ITEM_BAR = theme.U.DEAD, theme.U.SPELL, theme.U.ITEM
+    mark.gold = theme.f4(theme.P.tp_max[1], theme.P.tp_max[2], theme.P.tp_max[3])
     C.MENU_BAR_SP, C.MENU_BAR_JA = theme.U.MENU_SP, theme.U.MENU_JA
     for pct = 0, 100 do HP_COLOR_LUT[pct] = theme.HP_U32[pct] end
     main_target_cache.hp_pct, sub_target_cache.hp_pct = nil, nil
@@ -1242,6 +1258,74 @@ local function panel_colors(data, force_blue)
     return C.PANEL_BG, nil
 end
 
+------------------------------------------------------------
+-- MOB MARKS (modules/mobmarks.lua)
+------------------------------------------------------------
+-- The bare TH tag shows only while Treasure Hunter matters to you: GoomSwap's /th on (its HUD file), or THF main.
+-- A level from a proc always shows.
+local function th_wanted()
+    if mgr.player and mgr.player:GetMainJob() == 6 then return true end -- THF
+    local v = mgr.party and goomswap.read(mgr.party:GetMemberName(0)) or nil
+    return v ~= nil and v.tog.TH == 'true'
+end
+
+-- Pill text and whether it is filled (a level is known), or nil.
+local function th_pill(sid)
+    local tagged, level = mobmarks.th(sid)
+    if level ~= nil then
+        local t = mark.th_txt[level]
+        if t == nil then t = 'TH ' .. level; mark.th_txt[level] = t end
+        return t, true
+    end
+    if tagged and th_wanted() then return 'TH', false end
+    return nil
+end
+
+local function th_tip(sid)
+    local tagged, level, ago = mobmarks.th(sid)
+    mark.tip_pos[1], mark.tip_pos[2] = ui.mouse_x, ui.mouse_y - 4
+    imgui.SetNextWindowPos(mark.tip_pos, ImGuiCond_Always, mark.tip_pivot) -- above the cursor
+    imgui.BeginTooltip()
+    imgui.Text(level and ('Treasure Hunter %d'):format(level) or 'Treasure Hunter')
+    local how = tagged and 'tagged by you' or 'not tagged by you'
+    if ago then how = how .. (', proc %d:%02d ago'):format(math.floor(ago / 60), math.floor(ago % 60)) end
+    imgui.TextColored(mark.dim, how)
+    imgui.EndTooltip()
+end
+
+-- Under the HP bar: property, step, burst element chips, time left at the right edge, then a thin countdown.
+local function draw_sc_row(dl, base, bar_width, prop, step, left)
+    local pad, fs = theme.px(4), imgui.GetFontSize()
+    imgui.SetCursorPosX(base + PANEL_PADDING)
+    imgui.TextColored(mark.white, prop)
+    local st = mark.step_txt[step]
+    if st == nil then st = 'x' .. step; mark.step_txt[step] = st end
+    imgui.SameLine()
+    imgui.TextColored(mark.dim, st)
+    for _, el in ipairs(mobmarks.ELEMENTS[prop] or mark.none) do
+        imgui.SameLine()
+        local x, y = imgui.GetCursorScreenPos()
+        if dl then theme.frect(dl, x, y, x + text_w(el) + 2 * pad, y + fs, mark.elem[el] or theme.U.TRACK, 3) end
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
+        imgui.TextColored(mark.dark, el)
+    end
+    local tenths = math.floor(left * 10)
+    local lbl = mark.mb_txt[tenths]
+    if lbl == nil then lbl = ('MB %.1fs'):format(tenths / 10); mark.mb_txt[tenths] = lbl end
+    local urgent = left < 3
+    imgui.SameLine(base + PANEL_PADDING + bar_width - text_w(lbl))
+    imgui.TextColored(urgent and mark.urgent or mark.white, lbl)
+    imgui.SetCursorPosX(base + PANEL_PADDING)
+    local bx, by = imgui.GetCursorScreenPos()
+    local h = math.max(2, theme.px(3))
+    v_size[1], v_size[2] = bar_width, h
+    imgui.Dummy(v_size)
+    if dl then
+        theme.frect(dl, bx, by, bx + bar_width, by + h, theme.U.TRACK)
+        theme.frect(dl, bx, by, bx + bar_width * left / mobmarks.WINDOW, by + h, urgent and mark.urgent_u32 or mark.bar_u32)
+    end
+end
+
 local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, menu_text, bar_width, show_distance, show_height)
     local panel_col, accent = panel_colors(data, force_blue)
     local opened, dl, win_h = begin_panel(win_id, pos_x, pos_y, panel_col, accent)
@@ -1276,10 +1360,29 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
         end
 
         -- Name is last on the line, so the cursor already accounts for the
-        -- distance / height / HP / menu-hint prefixes: fit to what is left.
+        -- distance / height / HP / menu-hint prefixes: fit to what is left (less the TH pill at the right end).
+        local pill, filled = nil, false
+        if data.is_mob and cfg.show_th ~= false then pill, filled = th_pill(data.sid) end
+        local pad = theme.px(4)
+        local pill_w = pill and (text_w(pill) + 2 * pad) or 0
         local line_y = imgui.GetCursorPosY()
         imgui.TextColored(data.name_color,
-            fit_text(data.display_name, base + bar_width - imgui.GetCursorPosX()))
+            fit_text(data.display_name, base + bar_width - imgui.GetCursorPosX() - (pill and (pill_w + SP) or 0)))
+        if pill then
+            imgui.SameLine(base + PANEL_PADDING + bar_width - pill_w + pad)
+            local tx, ty = imgui.GetCursorScreenPos()
+            local x1, x2, y2 = tx - pad, tx - pad + pill_w, ty + imgui.GetFontSize()
+            if dl then
+                if filled then
+                    theme.frect(dl, x1, ty, x2, y2, theme.U.TP_MAX, 3)
+                else
+                    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x1, ty, x2, y2
+                    dl:AddRect(v_p1, v_p2, theme.U.TP_MAX, 3, 0, 1.5)
+                end
+            end
+            imgui.TextColored(filled and mark.dark or mark.gold, pill)
+            if ui.mouse_x >= x1 and ui.mouse_x < x2 and ui.mouse_y >= ty and ui.mouse_y < y2 then th_tip(data.sid) end
+        end
 
         -- Bar left edge, computed without moving the cursor: a SetCursorPos with no item after it trips
         -- ImGui's "SetCursorPos to extend window boundaries" check (the NPC panel below submits nothing).
@@ -1296,6 +1399,10 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
             v_size[1], v_size[2] = bar_width, bar_h
             imgui.Dummy(v_size)
             if dl then theme.bar(dl, cx, cy, bar_width, bar_h, data.hp_frac, data.bar_color) end
+            if data.is_mob and cfg.show_sc ~= false then
+                local prop, step, left = mobmarks.sc(data.sid)
+                if prop then draw_sc_row(dl, base, bar_width, prop, step, left) end
+            end
         end
     end
     imgui.End()
@@ -1810,7 +1917,7 @@ function M.render()
 
     -- Panels stack from pos_y: the target panel at pos_y, the extra panels (pet, sub-target, cast, JA, menu) above it
     -- ('up') or under it ('down'). 'auto' stacks down when the tallest stack would not fit above the bar, so a bar near
-    -- the top of the screen keeps them on screen (they used to go above it). Up: with cfg.debuffs_below the main debuff
+    -- the top of the screen keeps them on screen. Up: with cfg.debuffs_below the main debuff
     -- row goes under the target panel instead of above. Down: every debuff row goes under its panel, and the extra
     -- panels start under the target panel, its debuff row and the docked AAEV chart.
     local below = cfg.debuffs_below

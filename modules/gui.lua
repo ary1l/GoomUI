@@ -31,12 +31,6 @@ local function check(c, alias, label, key, hook)
     end
 end
 
--- Commit on release where the binding has IsItemDeactivatedAfterEdit, else on every change.
-local function released(changed)
-    if (imgui.IsItemDeactivatedAfterEdit ~= nil) then return imgui.IsItemDeactivatedAfterEdit(); end
-    return changed;
-end
-
 -- SliderFloat for ints too (format %.0f + floor): no reliance on SliderInt.
 local function slider(c, alias, label, key, lo, hi, fmt, is_int, hook)
     local v = { c[key] };
@@ -48,7 +42,7 @@ local function slider(c, alias, label, key, lo, hi, fmt, is_int, hook)
         c[key] = n;
         if (hook) then hook(key); end
     end
-    if (released(changed)) then settings.save(alias); end
+    if (W.released(changed)) then settings.save(alias); end
 end
 
 -- InputInt typed into cfg live; clamp + save once on release.
@@ -56,7 +50,7 @@ local function edit_int(c, defaults, label, key, lo, hi)
     local v = { c[key] };
     local changed = imgui.InputInt(label, v);
     if (changed) then c[key] = v[1]; end
-    if (not released(changed)) then return false; end
+    if (not W.released(changed)) then return false; end
 
     local n = c[key];
     if (type(n) ~= 'number') then n = defaults[key]; end
@@ -117,6 +111,14 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Below the HP bar', 'debuffs_below');
     W.tip('Off: above the HP bar. Other panels still stack up.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
+
+    W.section('Mob marks');
+    check(c, 'bar', 'Treasure Hunter on the name line', 'show_th');
+    W.tip('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
+        .. 'GoomSwap\'s /th is on or you are THF.');
+    check(c, 'bar', 'Skillchain and burst window', 'show_sc');
+    W.tip('Under the HP bar: the last skillchain on that mob, its burst elements and the 10 s burst window left. '
+        .. 'Another weapon skill on it ends the window.');
 
     W.section('Treasure pool');
     check(c, 'bar', 'Treasure pool window', 'show_pool');
@@ -397,7 +399,7 @@ local function page_look()
     W.row_label('Scale', x);
     if (G.scale_edit == nil) then G.scale_edit = { theme.ui_scale }; end
     local sc_changed = imgui.SliderFloat('##gui_ui_scale', G.scale_edit, 0.5, 3.0, '%.2f', ImGuiSliderFlags_AlwaysClamp);
-    local sc_done = released(sc_changed);
+    local sc_done = W.released(sc_changed);
     local sc_active = (imgui.IsItemActive ~= nil) and imgui.IsItemActive() or false;
     if (not sc_active) and (not sc_done) then G.scale_edit[1] = theme.ui_scale; end
     if (sc_done and G.on_scale ~= nil) then G.on_scale(G.scale_edit[1]); end

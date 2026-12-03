@@ -14,6 +14,7 @@ local gui      = require('modules/gui');
 local party    = require('modules/party');   -- registers its own draw / packet / mouse events
 local theme    = require('modules/theme');
 local mobdebuff = require('modules/mobdebuff');
+local mobmarks = require('modules/mobmarks'); -- TH tag / level, skillchain burst window (Target bar page)
 local pool     = require('modules/pool');
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
@@ -265,6 +266,10 @@ ashita.events.register('packet_in',  'thud_debuff_in', function (e)
     end
     if (not on and (e.id == 0x028 or e.id == 0x029)) then return; end
     mobdebuff.packet_in(e);
+end);
+ashita.events.register('packet_in',  'thud_marks_in', function (e)
+    local c = cfg.bar;
+    mobmarks.packet_in(e, c == nil or c.show_th ~= false, c == nil or c.show_sc ~= false);
 end);
 ashita.events.register('packet_in',  'thud_pool_in',  function (e) pool.packet_in(e); end);
 ashita.events.register('packet_out', 'thud_bar_out',  function (e) bar.packet_out(e);  end);

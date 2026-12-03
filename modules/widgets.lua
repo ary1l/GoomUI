@@ -114,6 +114,12 @@ function W.tip(text)
     end
 end
 
+-- Commit an edit on release where the binding has IsItemDeactivatedAfterEdit, else on every change.
+function W.released(changed)
+    if (imgui.IsItemDeactivatedAfterEdit ~= nil) then return imgui.IsItemDeactivatedAfterEdit(); end
+    return changed;
+end
+
 -- Width of a button that fits text (plus its frame padding).
 function W.button_w(text)
     return (imgui.CalcTextSize(text) or 0) + imgui.GetFontSize();

@@ -1076,8 +1076,15 @@ end
 
 local V2, P1, P2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local TXT, UNSURE = 0xFFFFFFFF, 0xFF40D0FF; -- ABGR: white timer, amber '?'
+-- Any debuff not yet expired on sid (no list built: draw builds it).
 function debuffHandler.has(sid)
-    return (sid ~= nil and sid ~= 0) and (debuffHandler.GetActiveDebuffs(sid) ~= nil);
+    local t = (sid ~= nil and sid ~= 0) and debuffHandler.enemies[sid] or nil;
+    if (t == nil) then return false; end
+    local now = os.time();
+    for _, e in pairs(t) do
+        if (e.expiry ~= nil and e.expiry > now) then return true; end
+    end
+    return false;
 end
 
 -- In its panel (above the target panel): icon `size` px, seconds left to its right; as many per row as `width` holds.
