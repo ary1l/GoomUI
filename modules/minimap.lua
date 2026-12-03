@@ -9,8 +9,8 @@
                      14-byte rows until scale 0: i16 zone, i8 floor, u8 map number, u8 flags, i8 scale, i8 texture,
                      i8 ?, u16 resource, i16 offset x, i16 offset y. Maps: scale ~= 0 and texture > 0.
       map file ..... file id = (flags bit 0 and 53295 or 5312) + resource (XIUI+ MinimapNativeFile), its path from
-                     IResourceManager:GetFilePath (Ashita v4 SDK). XIPivot 4.1.502 and later sends that lookup to
-                     its overlays (option on by default), so a Remapster overlay is what gets read.
+                     IResourceManager:GetFilePath (Ashita v4 SDK); with XIPivot, the first overlay holding that ROM
+                     path, as the game reads it (pivot_path below: Remapster).
       image ........ modules/mapdat.lua. PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
                      the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
@@ -206,6 +206,69 @@ local function override_path(r)
     return nil;
 end
 
+-- XIPivot (shirk/xipivot, Ashita v4 POL plugin 'pivot'): the game reads a DAT from the first overlay holding it,
+-- <root_path>\<overlay>\ROM*\<dir>\<file>.DAT, overlays in [overlays] 0, 1, ... order (XIPivot.Core
+-- Redirector::scanOverlayPath keeps the first). Its redirect_fopens hook covers Ashita's own fopen_s reads, not Lua's
+-- io.open (LuaJIT calls fopen), so the overlay is looked up here: XIPivot's loaded settings (config alias 'pivot'),
+-- else config\pivot\pivot.ini (its default file). pivot: nil not read yet, false none, { root, list } overlays.
+local pivot = nil;
+
+local function pivot_ini()
+    local f = io.open(AshitaCore:GetInstallPath() .. '\\config\\pivot\\pivot.ini', 'r');
+    if (f == nil) then return nil, {}; end
+    local sec, root, list = '', nil, {};
+    for line in f:lines() do
+        local s = line:match('^%s*%[(.-)%]');
+        if (s ~= nil) then
+            sec = s:lower();
+        else
+            local k, v = line:match('^%s*([^=;#]-)%s*=%s*(.-)%s*$');
+            if (k ~= nil) then
+                if (sec == 'settings' and k:lower() == 'root_path') then root = v; end
+                if (sec == 'overlays' and tonumber(k) ~= nil and v ~= '') then list[#list + 1] = { tonumber(k), v }; end
+            end
+        end
+    end
+    f:close();
+    table.sort(list, function (a, b) return a[1] < b[1]; end);
+    for i, e in ipairs(list) do list[i] = e[2]; end
+    return root, list;
+end
+
+local function pivot_loaded()
+    local cm = AshitaCore:GetConfigurationManager();
+    local root = cm and cm:GetString('pivot', 'settings', 'root_path') or nil;
+    if (root == nil or root == '') then return nil, {}; end
+    local list = {};
+    for i = 0, 255 do
+        local o = cm:GetString('pivot', 'overlays', tostring(i));
+        if (o == nil) then break; end
+        if (o ~= '') then list[#list + 1] = o; end
+    end
+    return root, list;
+end
+
+local function pivot_read()
+    local ok, root, list = pcall(pivot_loaded);
+    if (not ok or root == nil) then ok, root, list = pcall(pivot_ini); end
+    if (not ok or root == nil or root == '' or #list == 0) then return false; end
+    return { root = root:gsub('[\\/]+$', ''), list = list };
+end
+
+-- The overlay copy of a ROM path and its overlay's name, or nil.
+local function pivot_path(path)
+    if (pivot == nil) then pivot = pivot_read(); end
+    if (not pivot) then return nil; end
+    local at = path:lower():find('[\\/]rom%d*[\\/]%d+[\\/]%d+%.dat$');
+    if (at == nil) then return nil; end
+    local rel = path:sub(at + 1):gsub('/', '\\');
+    for _, o in ipairs(pivot.list) do
+        local p = ('%s\\%s\\%s'):fmt(pivot.root, o, rel);
+        if (ashita.fs.exists(p)) then return p, o; end
+    end
+    return nil;
+end
+
 local function store(key, tex, w, src)
     local n, oldest = 0, nil;
     for k, e in pairs(tex_cache) do
@@ -274,6 +337,7 @@ local function image(r)
         end
         local path = AshitaCore:GetResourceManager():GetFilePath(file_id(r));
         if (path == nil or path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
+        path = pivot_path(path) or path;
         local s = read_file(path);
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
         local info, why = mapdat.parse(s);
@@ -779,6 +843,8 @@ function M.info()
         say(('  floor %d map %d scale %d offset %d,%d file %d%s: %s'):fmt(r.floor, r.number, r.scale, r.ox, r.oy, file_id(r),
             (r == cur.rec) and ' (shown)' or '', e and e.src or (failed[key] or 'not loaded')));
     end
+    say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
+        or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
     say(('Zoom x%.2f (saved for this zone: %s)'):fmt(cur.zoom, tostring(cfg.zooms[zoom_key(zone)] ~= nil)));
     if (cfg.drawn ~= false) then for _, l in ipairs(zonemesh.info()) do say(l); end end
     return out;
@@ -825,6 +891,7 @@ function M.command(args)
     elseif (a == 'reload') then
         M.unload();
         failed = {};
+        pivot = nil;
         zonemesh.reset();
         return { 'Minimap images reloaded.' };
     end

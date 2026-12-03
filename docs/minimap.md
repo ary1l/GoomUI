@@ -2,8 +2,10 @@
 
 The game's own map of the zone you are in, with dots, in a small goomui window. No text: map, dots, edge. Settings window > *Minimap*.
 
-- **Map art**: read from the zone's map DAT. With XIPivot (4.1.502 or newer) and a map pack such as Remapster, the
-  pack's map is used: XIPivot points Ashita's resource lookup at its overlay.
+- **Map art**: read from the zone's map DAT. With XIPivot and a map pack such as Remapster, the pack's map is used:
+  goomui reads XIPivot's overlay list (its loaded settings, else `config/pivot/pivot.ini`) and opens the first overlay
+  holding that DAT, as the game does. XIPivot's own redirect does not reach addon file reads. `/goomui map info` lists
+  the overlays found and the file each map came from.
 - **Your own images** (optional): `config/addons/goomui/maps/<zone id>_<floor>.png` (or `.jpg`) is used in place of
   the DAT. That is the naming of Remapster's `minimaps/ffxidb` PNGs.
 - **Zoom**: mouse wheel over the map, x1 to x8. Kept per zone and per character
