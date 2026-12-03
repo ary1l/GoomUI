@@ -1,7 +1,7 @@
 --[[
     goomui: gooMinimap. A north-up map around your character: the client's own map image for the zone and floor, or
-    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, NPC and mob dots and the map's own grid
-    edge. No text. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
+    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, other player, NPC and mob dots and the
+    map's grid edge. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
 
     Sources (checked 2026-12):
       map table .... XIUI+ src/runtime/modules/minimap/minimap_source.cpp (GPL-3.0-or-later): FFXiMain.dll pattern
@@ -28,6 +28,8 @@
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
                      flags 0x200 set, 0x4000 clear; mobs above 0 HP; within 120 of you. Claim: low 16 bits of the
                      claim id against your party / alliance; colours as the game's names (yellow, red, purple).
+                     Other players: spawn flag 0x01, the same render flags, an actor (XIUI+ chat bubbles'
+                     SpeakerAvailable), not in your party / alliance; slots 1024-1791 (XiPackets 0x000E ranges).
       heading ...... IEntity:GetHeading; on screen (cos h, sin h) (XIUI+).
       zoom ......... map width = view width x zoom, 1-8, wheel step 0.25 (XIUI+).
 --]]
@@ -63,6 +65,7 @@ M.defaults = T{
     floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
     drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
+    pcs      = true,     -- other players (not your party / alliance)
     dot      = 4,        -- dot radius, px
     opacity  = 1.0,      -- map image opacity
     lock     = false,    -- no dragging
@@ -410,6 +413,7 @@ local COL = {
     ally    = theme.u32(158, 189, 241),
     pet     = theme.u32(240, 200, 132),
     npc     = theme.u32(85, 221, 119),
+    pc      = theme.u32(214, 220, 232),   -- other players: the game's white names, a shade dimmer
     mob     = theme.u32(247, 237, 140),   -- unclaimed: the game's yellow name
     claim   = theme.u32(255, 77, 77),     -- your party / alliance's
     other   = theme.u32(255, 130, 255),   -- someone else's
@@ -450,9 +454,9 @@ local NUDGE = 0.9;
 local fan = { stamp = nil, size = 0, r = 0 };
 local FX, FY, FOX, FOY, FR = {}, {}, {}, {}, {}; -- spot (px from you, at the scan), nudge (px), radius (px)
 
--- Radius of a dot of this kind: mobs and NPCs smaller, the target larger.
+-- Radius of a dot of this kind: other players, mobs and NPCs smaller, the target larger.
 local function dot_r(kind, r)
-    if (kind == 'mob' or kind == 'npc') then return r * 0.75; end
+    if (kind == 'mob' or kind == 'npc' or kind == 'pc') then return r * 0.75; end
     if (kind == 'target') then return r * 1.25; end
     return r;
 end
@@ -632,8 +636,8 @@ function M.paint(dl, st)
     tint = alpha(tint, st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
 
-    -- dots where the entities are (stacks nudged into a clump): mobs and NPCs first, then the party, the target last
-    -- (its ring on top)
+    -- dots where the entities are (stacks nudged into a clump): other players first, then mobs and NPCs, the party,
+    -- the target last (its ring on top)
     local r = st.dot;
     local ar = r * 2.2;
     local m = st.markers;
@@ -642,10 +646,10 @@ function M.paint(dl, st)
         fan.stamp, fan.size, fan.r = m.stamp, size, r;
         declutter(m, size, r, st.u, st.v, w);
     end
-    for pass = 1, 3 do
+    for pass = 1, 4 do
         for i = 1, n do
             local kind = m.mk[i];
-            local p = (kind == 'target') and 3 or (kind == 'mob' or kind == 'npc') and 1 or 2;
+            local p = (kind == 'target') and 4 or (kind == 'pc') and 1 or (kind == 'mob' or kind == 'npc') and 2 or 3;
             if (p == pass) then
                 local px, py = mx + m.mu[i] * size + (FOX[i] or 0), my + m.mv[i] * size + (FOY[i] or 0);
                 local rr = FR[i] or r;
@@ -653,7 +657,7 @@ function M.paint(dl, st)
                     P1[1], P1[2] = px, py;
                     dl:AddCircleFilled(P1, rr, COL.outline, 12);
                     dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
-                    if (pass == 3) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
+                    if (pass == 4) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
                 end
             end
         end
@@ -703,8 +707,10 @@ local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom
               dirty_at = nil, zone_name = '' };
 local jobcol = {};
 local grp = {};
--- Entity slots holding something, swept once a second (scans then check only those): static NPCs and mobs 1-1023 and
--- spawned entities from 1792; player slots 1024-1791 skipped (PCs get no dot; XiPackets 0x000E index ranges).
+local mates = {}; -- target index -> scan stamp: in your party / alliance and in this zone at that scan
+-- Entity slots holding something, swept once a second (scans then check only those): static NPCs and mobs 1-1023,
+-- player slots 1024-1791 (only with other players' dots on) and spawned entities from 1792 (XiPackets 0x000E index
+-- ranges).
 local slots = { n = 0, at = 0, zone = -1 };
 -- Floor per entity while it stays put: index -> { x, h, y, floor }.
 local fcache = {};
@@ -725,7 +731,7 @@ local function add(r, u, v, c, kind)
     mk.n, mk.mu[n], mk.mv[n], mk.mc[n], mk.mk[n] = n, u, v, c, kind;
 end
 
--- Dots: party / alliance (job colours / light blue), pet, target, NPCs, mobs. Same floor only.
+-- Dots: party / alliance (job colours / light blue), pet, target, other players, NPCs, mobs. Same floor only.
 local function scan(zone, self_idx, px, py, rec, multi)
     local mm = AshitaCore:GetMemoryManager();
     local ent, party = mm:GetEntity(), mm:GetParty();
@@ -738,8 +744,11 @@ local function scan(zone, self_idx, px, py, rec, multi)
         if (c[1] ~= x or c[2] ~= h or c[3] ~= y) then c[1], c[2], c[3], c[4] = x, h, y, floor_at(x, h, y) or -1; end
         return c[4] == rec.floor;
     end
+    local stamp = mk.stamp;
     for i = 0, 17 do
-        grp[i] = (party:GetMemberIsActive(i) ~= 0) and band(party:GetMemberServerId(i), 0xFFFF) or -1;
+        local on = (party:GetMemberIsActive(i) ~= 0);
+        grp[i] = on and band(party:GetMemberServerId(i), 0xFFFF) or -1;
+        if (on and party:GetMemberZone(i) == zone) then mates[party:GetMemberTargetIndex(i)] = stamp; end
     end
     local pet = ent:GetPetTargetIndex(self_idx) or 0;
     local tgt = mm:GetTarget();
@@ -757,8 +766,8 @@ local function scan(zone, self_idx, px, py, rec, multi)
         add(rec, u, v, c, kind);
     end
 
-    if (cfg.npcs or cfg.mobs) then
-        local n_npc, n_mob = 0, 0;
+    if (cfg.npcs or cfg.mobs or cfg.pcs) then
+        local n_npc, n_mob, n_pc = 0, 0, 0;
         local now = os.clock();
         if (slots.zone ~= zone or now >= slots.at) then
             if (slots.zone ~= zone) then table.clear(fcache); end
@@ -766,6 +775,11 @@ local function scan(zone, self_idx, px, py, rec, multi)
             local lim, n = min(ent:GetEntityMapSize() or 0, 4096), 0;
             for i = 1, min(1023, lim - 1) do
                 if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+            end
+            if (cfg.pcs) then
+                for i = 1024, min(1791, lim - 1) do
+                    if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+                end
             end
             for i = 1792, lim - 1 do
                 if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
@@ -777,10 +791,15 @@ local function scan(zone, self_idx, px, py, rec, multi)
             if (i ~= self_idx and i ~= pet and ent:GetServerId(i) ~= 0) then
                 local rf = ent:GetRenderFlags0(i) or 0;
                 local sf = ent:GetSpawnFlags(i) or 0;
-                if (band(rf, 0x200) ~= 0 and band(rf, 0x4000) == 0 and band(sf, 0x1800) == 0 and band(sf, 0x01) == 0) then
+                if (band(rf, 0x200) ~= 0 and band(rf, 0x4000) == 0 and (band(sf, 0x01) ~= 0 or band(sf, 0x1800) == 0)) then
                     local dx, dy = ent:GetLocalPositionX(i) - px, ent:GetLocalPositionY(i) - py;
                     if (dx * dx + dy * dy <= 14400) then
-                        if (band(sf, 0x102) ~= 0) then
+                        if (band(sf, 0x01) ~= 0) then
+                            if (cfg.pcs and n_pc < 128 and mates[i] ~= stamp and (ent:GetActorPointer(i) or 0) ~= 0) then
+                                n_pc = n_pc + 1;
+                                put(i, COL.pc, 'pc');
+                            end
+                        elseif (band(sf, 0x102) ~= 0) then
                             if (cfg.npcs and n_npc < 128) then n_npc = n_npc + 1; put(i, COL.npc, 'npc'); end
                         elseif (band(sf, 0x10) ~= 0 and cfg.mobs and n_mob < 256 and (ent:GetHPPercent(i) or 0) > 0) then
                             local cl = band(ent:GetClaimStatus(i) or 0, 0xFFFF);
@@ -798,7 +817,8 @@ local function scan(zone, self_idx, px, py, rec, multi)
         end
     end
     for m = 1, 17 do
-        local on = (m < 6) and cfg.party or cfg.alliance;
+        local on = cfg.alliance;
+        if (m < 6) then on = cfg.party; end -- not `and / or`: party off fell through to the alliance switch
         if (on and party:GetMemberIsActive(m) ~= 0 and party:GetMemberZone(m) == zone) then
             local i = party:GetMemberTargetIndex(m);
             if (i ~= 0 and ent:GetServerId(i) == party:GetMemberServerId(m) and (ent:GetActorPointer(i) or 0) ~= 0) then
@@ -809,7 +829,8 @@ local function scan(zone, self_idx, px, py, rec, multi)
     if (cfg.pet and pet ~= 0 and (ent:GetActorPointer(pet) or 0) ~= 0) then put(pet, COL.pet, 'pet'); end
     if (t_idx ~= 0 and not t_done and t_idx ~= self_idx and ent:GetServerId(t_idx) ~= 0) then
         local sf = ent:GetSpawnFlags(t_idx) or 0;
-        local c = (band(sf, 0x01) ~= 0) and COL.party or ((band(sf, 0x102) ~= 0) and COL.npc or COL.mob);
+        local c = (band(sf, 0x01) ~= 0) and ((mates[t_idx] == stamp) and COL.party or COL.pc)
+            or ((band(sf, 0x102) ~= 0) and COL.npc or COL.mob);
         if (band(sf, 0x10) ~= 0) then
             local cl = band(ent:GetClaimStatus(t_idx) or 0, 0xFFFF);
             if (cl ~= 0) then

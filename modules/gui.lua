@@ -503,13 +503,16 @@ local function page_map(c)
     check(c, 'minimap', 'Party##gui_map_party', 'party');
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Alliance##gui_map_ally', 'alliance');
-    check(c, 'minimap', 'Pet##gui_map_pet', 'pet');
+    check(c, 'minimap', 'Players##gui_map_pcs', 'pcs');
+    W.tip('Other players within 120 yalms, not in your party or alliance: small light grey dots, under NPCs and '
+        .. 'monsters.');
     imgui.SameLine(fs * 9);
-    check(c, 'minimap', 'Target ring##gui_map_target', 'target');
+    check(c, 'minimap', 'Pet##gui_map_pet', 'pet');
     check(c, 'minimap', 'NPCs##gui_map_npcs', 'npcs');
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Monsters##gui_map_mobs', 'mobs');
     W.tip('Yellow: unclaimed. Red: claimed by your party or alliance. Pink: claimed by others.');
+    check(c, 'minimap', 'Target ring##gui_map_target', 'target');
 
     W.section('Zones with several maps');
     check(c, 'minimap', 'Ask the game which floor you are on##gui_map_floors', 'floors');

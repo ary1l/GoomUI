@@ -23,12 +23,12 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
 - **Position and zoom**: drag the map to move it; the spot is saved when you let go. Zoom is saved per zone a second
   after you scroll. Both live in this character's `config/addons/goomui/<Name>_<id>/minimap.lua`; `/goomui map info`
   prints the spot, whether this zone has a saved zoom, and that file's folder.
-- **Dots**: you (arrow), party (job colours), alliance, pet, NPCs, monsters (yellow unclaimed, red claimed by your
-  party or alliance, pink claimed by others), a ring on your target. Within 120 yalms. In zones with several maps, only
-  dots on your floor.
+- **Dots**: you (arrow), party (job colours), alliance, pet, other players (light grey, under the rest), NPCs, monsters
+  (yellow unclaimed, red claimed by your party or alliance, pink claimed by others), a ring on your target. Within 120
+  yalms. In zones with several maps, only dots on your floor. Each kind has its own switch (*Dots*).
 - **Stacked dots**: dots stay where the entities are. Dots on top of each other are nudged apart, each at most 0.9 of
-  its radius from its own spot, so a pack reads as a tight clump. Mobs and NPCs are drawn smaller, your target larger
-  with a ring.
+  its radius from its own spot, so a pack reads as a tight clump. Players, mobs and NPCs are drawn smaller, your target
+  larger with a ring.
 - **Zones with several maps** (towns with floors, dungeons): goomui asks the game which floor you are on, by calling
   one of its own functions (XIUI+'s method). If goomui ever reports a crash during `minimap: floor lookup`, switch
   *Ask the game which floor you are on* off: those zones then show no map.
