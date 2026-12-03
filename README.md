@@ -18,6 +18,8 @@ and an auto-attack chart, in one look, saved per character.
 - **Treasure pool:** a one-line summary by the party list, click for the window: items, time left, every lot (high
   to low), passes, who still has to act, which of your boxes can't receive it (full, Rare held); lot / pass (all).
   `/goomui pool mine`: lot on one character and your others pass (MultiSend).
+- **Sortie radar** ([details](docs/bar.md#sortie-radar)): in Outer Ra'Kaznar, the sector's NM and Bitzer:
+  distance, direction, position. Appears in Sortie, gone when you leave.
 - **Rings and cursor** ([details](docs/ring.md)): ground rings under target and sub-target with facing arrow and
   range fill; a target cursor over the head; GEO bubble rings (luopan, Indi, Entrust) and the mobs or members inside.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart under the chat log or docked under the target bar:
@@ -50,6 +52,7 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 | `/goomui ring\|cursor\|geo on\|off` | target rings / cursor / GEO bubbles |
 | `/goomui aaev on\|off\|demo` | auto-attack chart |
 | `/goomui pool [demo\|open\|dock\|mine]` | treasure pool |
+| `/goomui sortie [on\|off]` | Sortie radar |
 | `/goomui applyall` | this character's settings to every character |
 
 [All commands](docs/commands.md) · [Settings and files](docs/settings.md)
@@ -68,6 +71,6 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 ## Credits
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
-Rings: Broguypal (targetring). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
+Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
 Ashita SDK, recast / equipmon / crosshair / hideparty patterns. Thorny: gdifonts, LuAshitacast lookups.
 `modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`: XIUI (GPL-3.0; from mousseng's XITools).

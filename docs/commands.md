@@ -32,6 +32,16 @@
 | `/goomui tdebug` | target / sub-target values per party row (for a missing `>` / highlight) |
 | `/goomui tinfo` | what the target bar reads for your current target and sub-target (for a target it does not show) |
 
+## Sortie radar
+
+| Command | Does |
+|---|---|
+| `/goomui sortie` | Sortie radar on / off (also Target bar page) |
+| `/goomui sortie on\|off` | the same, explicit |
+| `/goomui sortie <A-H\|boss>` | set the sector by hand (the warps set it on their own) |
+| `/goomui sortie index <A-H> <nm\|bitzer> <n>` | this character's index for that NM / Bitzer (Bitzer: E-H) |
+| `/goomui sortie index <A-H> <nm\|bitzer> reset` | back to the built-in index |
+
 ## Treasure pool
 
 | Command | Does |

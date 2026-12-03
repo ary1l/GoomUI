@@ -117,8 +117,13 @@ local function page_bar(c, bar)
     W.tip('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
         .. 'GoomSwap\'s /th is on or you are THF.');
     check(c, 'bar', 'Skillchain and burst window', 'show_sc');
-    W.tip('Under the HP bar: the last skillchain on that mob, its burst elements and the 10 s burst window left. '
-        .. 'Another weapon skill on it ends the window.');
+    W.tip('Own panel right above the target panel: the last skillchain on that mob, its level, step, burst elements '
+        .. 'and the 10 s burst window left. Another weapon skill on it ends the window.');
+
+    W.section('Sortie');
+    check(c, 'bar', 'Sortie radar', 'show_sortie');
+    W.tip('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
+        .. 'Drag to move. Wrong index: /goomui sortie index <A-H> <nm|bitzer> <n>');
 
     W.section('Treasure pool');
     check(c, 'bar', 'Treasure pool window', 'show_pool');
