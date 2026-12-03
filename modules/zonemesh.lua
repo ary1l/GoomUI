@@ -85,7 +85,7 @@ local st = { zone = -1, co = nil, state = 'idle', why = nil, path = nil, files =
     x0 = 0, y0 = 0, span = 1, cx = 0, cy = 0, rec = nil, up = 0, fit = nil, baked_h = nil, bake = nil, tex = nil, took = 0 };
 M.st = st;
 
-local clock = os.clock;
+local clock = require('modules/perf').now; -- os.clock counts whole milliseconds in the game
 local t_slice = 0;
 local function tick()
     if (clock() - t_slice > BUDGET) then coroutine.yield(); t_slice = clock(); end

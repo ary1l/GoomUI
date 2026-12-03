@@ -68,7 +68,9 @@ floor the game gives there: send that line set with any report.
   `(flags & 1 ? 53295 : 5312) + resource`.
 - Position on the map: `u = (x * |scale| / 5 - ox) / 512`, `v = (-y * |scale| / 5 - oy) / 512`.
 - DAT image: the first image chunk (type 0x20): 8-bit palette or DXT1 / DXT3. Decoded, cleaned and halved a few rows
-  per frame (4 ms budget) so a 2048 map does not stall a frame. Checked on Remapster's 1024 and 2048 DATs.
+  per frame (4 ms budget, timed with the high resolution counter) so a 2048 map does not stall a frame. Each texture
+  is made on a frame of its own and filled 256 rows at a time; the work buffer (16 MB for a 2048 map) is kept from
+  map to map. Checked on Remapster's 1024 and 2048 DATs.
 - Full colour art: `assets/minimap/<zone>_<floor>.jpgs`, JPEG strips (quality 70) in one file, each read by
   `D3DXLoadSurfaceFromFileInMemory` (exported by Ashita's addons plugin) into its rows of the map texture; `.msk`: the
   alpha of the torn paper edge. Built by `scripts/build_minimap_art.py` from a Remapster clone (format in its header).

@@ -14,6 +14,7 @@
 --]]
 
 local ffi = require('ffi');
+local clock = require('modules/perf').now; -- os.clock counts whole milliseconds in the game
 local bit = require('bit');
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift;
 
@@ -248,7 +249,7 @@ local function near(rp, q, v, lc, b, g, r, a, n)
     return b, g, r, a, n;
 end
 
--- Steps on until done (true) or os.clock() passes t_end (false: call again).
+-- Steps on until done (true) or clock() (modules/perf.now) passes t_end (false: call again).
 function M.clean(c, t_end)
     local p, w, h, L, S = c.p, c.w, c.h, c.L, c.S;
     if (c.step == 1) then -- luminance
@@ -259,7 +260,7 @@ function M.clean(c, t_end)
                 L[o + x] = rshift(p[q + 2] * 77 + p[q + 1] * 150 + p[q] * 29, 8);
             end
             c.y = c.y + 1;
-            if (os.clock() > t_end) then return false; end
+            if (clock() > t_end) then return false; end
         end
         c.step, c.y = 2, 1;
     end
@@ -279,7 +280,7 @@ function M.clean(c, t_end)
                 end
             end
             c.y = c.y + 1;
-            if (os.clock() > t_end) then return false; end
+            if (clock() > t_end) then return false; end
         end
         c.step, c.y = 3, 1;
     end
@@ -290,7 +291,7 @@ function M.clean(c, t_end)
                 if (S[i] == 1) then clump(c, i); end
             end
             c.y = c.y + 1;
-            if (os.clock() > t_end) then return false; end
+            if (clock() > t_end) then return false; end
         end
         c.step, c.k, c.specks = 4, 1, c.nsp;
     end
@@ -322,7 +323,7 @@ function M.clean(c, t_end)
                         left = left + 1;
                     end
                 end
-                if (k % 4096 == 0 and os.clock() > t_end) then c.k = k + 1; return false; end
+                if (k % 4096 == 0 and clock() > t_end) then c.k = k + 1; return false; end
             end
             c.k = 1;
             if (left == 0 or done == 0) then break; end
@@ -358,7 +359,7 @@ function M.clean(c, t_end)
             end
             c.prev, c.cur = cur, prev;
             c.y = y + 1;
-            if (os.clock() > t_end) then return false; end
+            if (clock() > t_end) then return false; end
         end
         c.step = 6;
     end

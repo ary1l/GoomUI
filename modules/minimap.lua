@@ -47,6 +47,7 @@ local settings = require('settings');
 local theme    = require('modules/theme');
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb');
+local perf     = require('modules/perf');  -- now(): the load budget's clock (os.clock counts whole ms in the game)
 local mapdat   = require('modules/mapdat');
 local zonemesh = require('modules/zonemesh'); -- drawn maps where the client has none
 local d3d8     = require('d3d8');
@@ -384,6 +385,14 @@ local function store(key, lv, src)
     return e;
 end
 
+-- One work buffer for the map being made (a 2048 map's pixels: 16 MB), kept from map to map: a new one each time
+-- (allocated and zeroed) made the map's first frame a long one.
+local work = { buf = nil, n = 0 };
+local function work_buf(n)
+    if (work.n < n) then work.buf, work.n = nil, 0; work.buf, work.n = ffi.new('uint32_t[?]', n), n; end
+    return work.buf;
+end
+
 -- .jpgs: 'GJPS', u16 width, u16 height, u16 strips, u16 strip height; strips x u32 length; then the strips, each a
 -- JPEG file of the full width, top to bottom. A job for image(): D3DX reads a strip or two per frame into the rows of
 -- the map's texture (D3DXLoadSurfaceFromFileInMemory, exported by Ashita's addons plugin), so a 2048 map takes a few
@@ -426,15 +435,15 @@ local function art_step(j, t_end)
             local i = j.next;
             local at, len = j.strips[i + 1][1], j.strips[i + 1][2];
             rect.left, rect.top, rect.right, rect.bottom = 0, i * j.sh, j.w, min(j.h, (i + 1) * j.sh);
-            local t0 = os.clock();
+            local t0 = perf.now();
             crumb.sub('minimap: full colour art');
             local hr = ffi.C.D3DXLoadSurfaceFromFileInMemory(surf, nil, rect, ffi.cast('const uint8_t*', j.s) + at, len,
                 nil, 1, 0, nil); -- 1: D3DX_FILTER_NONE (the strip is the rectangle's size)
             crumb.back();
-            j.ms = j.ms + (os.clock() - t0) * 1000;
+            j.ms = j.ms + (perf.now() - t0) * 1000;
             if (hr ~= ffi.C.S_OK) then surf:Release(); return false, ('D3DX could not read strip %d'):fmt(i + 1); end
             j.next = i + 1;
-        until (j.next >= n or os.clock() >= t_end);
+        until (j.next >= n or perf.now() >= t_end);
         surf:Release();
         return true;
     end
@@ -446,7 +455,7 @@ local function art_step(j, t_end)
     local pitch, bits = tonumber(lr.Pitch) or 0, ffi.cast('uint8_t*', lr.pBits);
     if (pitch < j.w * 4) then j.tex:UnlockRect(0); crumb.back(); return false, 'texture pitch too small'; end
     if (m ~= nil) then apply_mask(m, bits, pitch); end
-    j.buf = ffi.new('uint32_t[?]', j.w * j.h);
+    j.buf = work_buf(j.w * j.h);
     local dst = ffi.cast('uint8_t*', j.buf);
     for y = 0, j.h - 1 do ffi.copy(dst + y * j.w * 4, bits + y * pitch, j.w * 4); end
     j.tex:UnlockRect(0);
@@ -466,13 +475,13 @@ local function load_override(key, path)
     local dev = d3d8.get_device();
     if (s == nil or dev == nil) then return nil, 'cannot read ' .. path; end
     local tp = ffi.new('IDirect3DTexture8*[1]');
-    local t0 = os.clock();
+    local t0 = perf.now();
     crumb.sub('minimap: image file');
     local hr = ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, ffi.cast('const uint8_t*', s), #s, 0xFFFFFFFF, 0xFFFFFFFF,
         1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0, nil, nil, tp);
     crumb.back();
     if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
-    local ms = floor((os.clock() - t0) * 1000 + 0.5);
+    local ms = floor((perf.now() - t0) * 1000 + 0.5);
     local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
     local res, desc = tex:GetLevelDesc(0);
     local w, h, fmt = 0, 0, nil;
@@ -512,6 +521,33 @@ local function make_tex(buf, w, h)
     tex:UnlockRect(0);
     crumb.back();
     return d3d8.gc_safe_release(tex);
+end
+
+-- An empty texture for a map level (made on a frame of its own), then its rows from buf a slice per frame (fill_rows):
+-- the whole 16 MB copy of a 2048 map in one frame was a long one.
+local function new_tex(w, h)
+    local dev = d3d8.get_device();
+    if (dev == nil) then return nil, 'no Direct3D device'; end
+    crumb.sub('minimap: map texture');
+    local res, tex = dev:CreateTexture(w, h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    crumb.back();
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil, 'CreateTexture failed'; end
+    return d3d8.gc_safe_release(tex);
+end
+
+local fill_rect = ffi.new('RECT');
+local function fill_rows(tex, buf, w, y0, y1)
+    fill_rect.left, fill_rect.top, fill_rect.right, fill_rect.bottom = 0, y0, w, y1;
+    crumb.sub('minimap: map texture rows');
+    local hr, lr = tex:LockRect(0, fill_rect, 0);
+    if (hr ~= ffi.C.S_OK or lr == nil) then crumb.back(); return false, 'LockRect failed'; end
+    local pitch = tonumber(lr.Pitch) or 0;
+    if (pitch < w * 4) then tex:UnlockRect(0); crumb.back(); return false, 'texture pitch too small'; end
+    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', buf) + y0 * w * 4;
+    for y = 0, y1 - y0 - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
+    tex:UnlockRect(0);
+    crumb.back();
+    return true;
 end
 
 -- Drawn map buffer (modules/zonemesh.lua) -> texture entry, replacing the zone's last one.
@@ -554,12 +590,14 @@ local function image(r)
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
         local info, why = mapdat.parse(s);
         if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
-        job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0, frow = 0,
+        job = { key = key, s = s, info = info, buf = work_buf(info.w * info.h), row = 0, frow = 0,
                 hrow = 0, w = info.w, h = info.h, lv = {}, src = ('%s (%dx%d %s)%s'):fmt(path, info.w, info.h, info.kind,
                 art_bad[key] and ('; full colour art not read: ' .. art_bad[key]) or '') };
+        return nil, 'loading'; -- decoded from the next frame: reading the file took this one
     end
     -- each step on a time budget per frame, resumed on the next
-    local t_end = os.clock() + DECODE_BUDGET;
+    local t0 = perf.now();
+    local t_end = t0 + DECODE_BUDGET;
     if (job.strips ~= nil) then -- the shipped art
         local ok, why = art_step(job, t_end);
         if (not ok) then art_bad[key], job = why, nil; end -- the DAT from the next frame
@@ -568,8 +606,8 @@ local function image(r)
     local w, h = job.w, job.h;
     if (job.info ~= nil) then -- a DAT (an image file came decoded)
         w, h = job.info.w, job.info.h;
-        while (job.row < h and os.clock() < t_end) do -- DXT in whole 4-row blocks
-            local last = min(h, job.row + 64);
+        while (job.row < h and perf.now() < t_end) do -- DXT in whole 4-row blocks; 16 rows a step keeps the
+            local last = min(h, job.row + 16);         -- frame near its budget
             mapdat.decode(job.s, job.info, job.buf, w, job.row, last);
             job.row = last;
         end
@@ -586,29 +624,43 @@ local function image(r)
         job.cl, job.cleaned = nil, true;
     elseif (kind == 'p8' and w >= 1024 and w < 2048) then
         -- Remapster's 1024 8-bit maps: the dither evened out (mapdat.smooth)
-        while (job.frow < h and os.clock() < t_end) do
+        while (job.frow < h and perf.now() < t_end) do
             local last = min(h, job.frow + 64);
             mapdat.smooth(job.buf, w, h, w, job.frow, last);
             job.frow = last;
         end
         if (job.frow < h) then return nil, 'loading'; end
     end
-    -- the texture, then its smaller copies (halved in place); a texture is made at the start of a frame's budget
+    -- the texture, then its smaller copies (halved in place): each texture made on a frame of its own (as the frame's
+    -- first step), then filled a slice of rows per frame
     while (true) do
         local lw, lh = job.w, job.h;
         local n = #job.lv;
         if (n == 0 or job.lv[n].w ~= lw) then
-            if (os.clock() > t_end - DECODE_BUDGET / 2) then return nil, 'loading'; end
-            local tex, why = make_tex(job.buf, lw, lh);
-            if (tex == nil) then
+            local why = nil;
+            if (job.ltex == nil) then
+                if (perf.now() > t0 + 0.0005) then return nil, 'loading'; end -- as the frame's first step
+                job.ltex, why = new_tex(lw, lh);
+                job.trow = 0;
+                if (job.ltex ~= nil) then return nil, 'loading'; end
+            end
+            while (job.ltex ~= nil and job.trow < lh and perf.now() < t_end) do
+                local last = min(lh, job.trow + 256);
+                local ok, w2 = fill_rows(job.ltex, job.buf, lw, job.trow, last);
+                if (not ok) then job.ltex, why = nil, w2; break; end
+                job.trow = last;
+            end
+            if (job.ltex == nil) then
                 if (n == 0) then failed[key] = why; job = nil; return nil, why; end
                 break; -- keep the copies made so far
             end
-            job.lv[n + 1] = level(tex, lw);
+            if (job.trow < lh) then return nil, 'loading'; end
+            job.lv[n + 1] = level(job.ltex, lw);
+            job.ltex = nil;
         end
         if (lw < 2 * LEVEL_MIN or lw % 2 ~= 0 or lh % 2 ~= 0) then break; end
         local hh = lh / 2;
-        while (job.hrow < hh and os.clock() < t_end) do
+        while (job.hrow < hh and perf.now() < t_end) do
             local last = min(hh, job.hrow + 32);
             mapdat.halve(job.buf, lw, job.hrow, last);
             job.hrow = last;
@@ -1201,6 +1253,7 @@ end
 
 function M.unload()
     job = nil;
+    work.buf, work.n = nil, 0;
     for k, e in pairs(tex_cache) do release(e); tex_cache[k] = nil; end
 end
 
