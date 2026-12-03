@@ -11,7 +11,7 @@
       map file ..... file id = (flags bit 0 and 53295 or 5312) + resource (XIUI+ MinimapNativeFile), its path from
                      IResourceManager:GetFilePath (Ashita v4 SDK); with XIPivot, the first overlay holding that ROM
                      path, as the game reads it (pivot_path below: Remapster).
-      image ........ modules/mapdat.lua (dithered 8-bit maps 1024 wide and up smoothed 2x2: mapdat.smooth). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
+      image ........ modules/mapdat.lua (dithered 8-bit maps: 2048 halved to 1024, then smoothed 2x2). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
                      the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
@@ -362,14 +362,30 @@ local function image(r)
         mapdat.decode(job.s, job.info, job.buf, job.info.w, job.row, last);
         job.row = last;
     end
-    -- then dithered 8-bit maps (Remapster's, 1024 wide and up) smoothed (mapdat.smooth), on the same budget
-    if (job.info.kind ~= 'p8' or job.info.w < 1024) then job.frow = h; end
-    while (job.row >= h and job.frow < h and os.clock() - t0 < DECODE_BUDGET) do
-        local last = min(h, job.frow + 64);
-        mapdat.smooth(job.buf, job.info.w, h, job.info.w, job.frow, last);
-        job.frow = last;
+    if (job.row < h) then return nil, 'loading'; end
+    -- dithered 8-bit maps (Remapster's): 2048 and up halved to 1024 and less (mapdat.halve; a 2x2 average alone left
+    -- specks at 2048: in game, 2026-12), then 1024 and up smoothed (mapdat.smooth); on the same budget
+    if (job.info.kind == 'p8') then
+        while (job.info.w >= 2048 and job.info.w % 2 == 0 and job.info.h % 2 == 0) do
+            local hh = job.info.h / 2;
+            job.hrow = job.hrow or 0;
+            while (job.hrow < hh and os.clock() - t0 < DECODE_BUDGET) do
+                local last = min(hh, job.hrow + 32);
+                mapdat.halve(job.buf, job.info.w, job.hrow, last);
+                job.hrow = last;
+            end
+            if (job.hrow < hh) then return nil, 'loading'; end
+            job.info.w, job.info.h, job.hrow, job.halved = job.info.w / 2, hh, 0, (job.halved or 1) * 2;
+            h = hh;
+        end
+        while (job.info.w >= 1024 and job.frow < h and os.clock() - t0 < DECODE_BUDGET) do
+            local last = min(h, job.frow + 64);
+            mapdat.smooth(job.buf, job.info.w, h, job.info.w, job.frow, last);
+            job.frow = last;
+        end
+        if (job.info.w >= 1024 and job.frow < h) then return nil, 'loading'; end
     end
-    if (job.row < h or job.frow < h) then return nil, 'loading'; end
+    if (job.halved) then job.src = ('%s, shown at %dx%d'):fmt(job.src, job.info.w, job.info.h); job.halved = nil; end
     local j = job;
     job = nil;
     local got, why = upload(j);

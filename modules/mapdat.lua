@@ -133,6 +133,25 @@ function M.decode(s, info, dst, stride, y0, y1)
     return true;
 end
 
+-- Half size by 2x2 average, in place: output row y (w / 2 pixels; output rows w / 2 apart from the buffer's start) from
+-- input rows 2y and 2y + 1 (w pixels each, all four channels). Rows y0 .. y1 - 1, top to bottom in order: the output
+-- never overtakes input still to be read. w even.
+function M.halve(dst, w, y0, y1)
+    local p = ffi.cast('uint8_t*', dst);
+    local hw = w / 2;
+    for y = y0, y1 - 1 do
+        local o = p + y * hw * 4;
+        local a = p + 2 * y * w * 4;
+        local b = a + w * 4;
+        for x = 0, hw - 1 do
+            local i, j = x * 4, x * 8;
+            for c = 0, 3 do
+                o[i + c] = rshift(a[j + c] + a[j + 4 + c] + b[j + c] + b[j + 4 + c] + 2, 2);
+            end
+        end
+    end
+end
+
 -- Remapster's 8-bit maps (1024 and 2048 wide) are dithered: drawn small, the dither shows as dark specks and dotted
 -- lines (Lower Jeuno, ROM\18\77.DAT, in game 2026-12). Each pixel becomes the average of itself and its right, lower and
 -- lower-right neighbours (2x2 box, all four channels), which evens the dither out and softens lines by a pixel. The last

@@ -17,7 +17,9 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
 - **Map brightness**: 0.40 (default) is about as dark and warm as the game's own map window draws the map (fitted on
   in-game screenshots of Port and Lower Jeuno with Remapster). 1 shows the image as it is.
 - **Smoothing**: Remapster's 8-bit maps (1024 and 2048 wide) are dithered; drawn small, the dither showed as dark
-  specks and dotted lines. Those maps get a 2x2 average when loaded (lines soften by a pixel). Other maps are as is.
+  specks and dotted lines. When loaded, 2048 ones are halved to 1024 (2x2 average; a 4 MB texture instead of 16 MB),
+  then all of them get a 2x2 average (lines soften by a pixel). Other maps are as is. `/goomui map info` says
+  `shown at 1024x1024` for a halved one.
 - **Position and zoom**: drag the map to move it; the spot is saved when you let go. Zoom is saved per zone a second
   after you scroll. Both live in this character's `config/addons/goomui/<Name>_<id>/minimap.lua`; `/goomui map info`
   prints the spot, whether this zone has a saved zoom, and that file's folder.
