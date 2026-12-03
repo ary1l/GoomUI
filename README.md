@@ -75,7 +75,7 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 ## Credits
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
-Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Minimap: XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (CC BY-SA 4.0). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
+Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Minimap: XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (CC BY-SA 4.0); drawn maps: Xenonsmurf's FFXI Navmesh Builder (GPL-3.0, after Vulture's dat.cs). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
 Ashita SDK, recast / equipmon / crosshair / hideparty / status icon patterns. Status icon hiding: Heals (statustimers). Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
 (Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research. Odyssey resistances:
 Marian Arlt / Deridjian (sheolhelper, BSD-3-Clause; data and notice in `modules/sheol.lua`).

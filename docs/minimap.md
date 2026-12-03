@@ -40,3 +40,16 @@ any report.
 
 XIUI+ (Team-XIUI, GPL-3.0-or-later): map table and floor lookup signatures, map DAT layout, marker rules.
 Remapster (CC BY-SA 4.0): the map art when you use the pack.
+
+## Drawn maps (no client map)
+
+Where the client has no map (Odyssey's Walk of Echoes [P1] / [P2], Sortie areas without one, ...), gooMinimap draws
+the floor from the zone's collision mesh, read from your own client's zone DAT: your level bright with a dark outline,
+levels up to 12 yalms away faint. Positions are world coordinates, so dots line up with no picture or calibration.
+Built a slice per frame after zoning in (*Drawing map...*), redrawn when you change level by 2 yalms.
+
+- `/goomui map drawn on|off` (default on). `/goomui map info`: the DAT read, triangles, and how far the floor under
+  you is from your height (should be under 1).
+- Untested in game: first build. Report `/goomui map info` if it looks wrong.
+- Format: FFXI Navmesh Builder (Xenonsmurf, GPL-3.0; collision extraction after Vulture's dat.cs). Details in
+  `modules/zonemesh.lua`.

@@ -40,6 +40,7 @@ local theme    = require('modules/theme');
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb');
 local mapdat   = require('modules/mapdat');
+local zonemesh = require('modules/zonemesh'); -- drawn maps where the client has none
 local d3d8     = require('d3d8');
 
 local band = bit.band;
@@ -55,6 +56,7 @@ M.defaults = T{
     zooms    = T{},      -- zone id (string) -> zoom
     edges    = 'map',    -- grid edge: 'map' (the map's own border pinned to the view, XIUI+ style), 'off'
     floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
+    drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
     dot      = 4,        -- dot radius, px
     opacity  = 1.0,      -- map image opacity
@@ -248,6 +250,12 @@ local function upload(j)
     tex:UnlockRect(0);
     crumb.back();
     return store(j.key, d3d8.gc_safe_release(tex), w, j.src);
+end
+
+-- Drawn map buffer (modules/zonemesh.lua) -> texture, replacing the zone's last one.
+local function upload_drawn(key, w, h, buf)
+    if (tex_cache[key] ~= nil) then release(tex_cache[key]); tex_cache[key] = nil; end
+    return (upload({ key = key, info = { w = w, h = h }, buf = buf, src = 'drawn from the zone DAT' }));
 end
 
 -- The texture for map record r: entry, or nil and a state ('loading' / reason).
@@ -675,7 +683,7 @@ function M.render()
 
     local zone = party:GetMemberZone(0);
     local list = nat.byzone[zone];
-    if (list == nil) then return; end -- no map in this zone (boats, Mog House ...)
+    if (list == nil and cfg.drawn == false) then return; end -- no map in this zone (boats, Mog House ...)
     local now = os.clock();
     local px, py, ph = ent:GetLocalPositionX(self_idx), ent:GetLocalPositionY(self_idx), ent:GetLocalPositionZ(self_idx);
     if (px ~= px or py ~= py or ph ~= ph) then return; end
@@ -685,21 +693,31 @@ function M.render()
         cur.zoom = tonumber(cfg.zooms[zoom_key(zone)]) or cfg.zoom;
         cur.zone_name = AshitaCore:GetResourceManager():GetString('zones.names', zone) or ('Zone ' .. zone);
     end
-    local multi = (#list > 1);
+    local multi = (list ~= nil and #list > 1);
     if (multi and now >= cur.floor_at) then
         cur.floor_at = now + 0.1;
         cur.floor = floor_at(px, ph, py);
     end
-    local rec = pick(list, cur.floor);
+    local rec = list and pick(list, cur.floor) or nil;
+    -- No client map here (zone or floor): the drawn one. Its build failed in a zone with no map: no window.
+    local drawn, dwhy = nil, nil;
+    if (rec == nil and cfg.drawn ~= false) then
+        crumb.sub('minimap: drawn map');
+        drawn, dwhy = zonemesh.get(zone, px, py, ph, upload_drawn);
+        crumb.back();
+        if (drawn ~= nil) then rec = dwhy; elseif (list == nil and dwhy ~= 'building') then return; end
+    end
     if (rec ~= cur.rec) then cur.rec, cur.scan_at = rec, 0; end
 
     local w = theme.px(tonumber(cfg.size) or 220);
-    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, drawn and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
     st.tex, st.msg = nil, nil;
     if (rec == nil) then
-        st.msg = (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off' or 'Floor unknown';
+        st.msg = (dwhy == 'building') and 'Drawing map...'
+            or (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off' or 'Floor unknown';
     else
-        local e, why = image(rec);
+        local e, why = drawn, nil;
+        if (e == nil) then e, why = image(rec); end
         if (e == nil) then
             st.msg = (why == 'loading') and 'Loading map...' or 'Map unavailable (/goomui map info)';
         else
@@ -708,7 +726,7 @@ function M.render()
             st.heading = ent:GetHeading(self_idx);
             if (now >= cur.scan_at) then
                 cur.scan_at = now + 0.2;
-                scan(zone, self_idx, px, py, rec, multi);
+                scan(zone, self_idx, px, py, rec, multi and drawn == nil);
             end
         end
     end
@@ -777,6 +795,7 @@ function M.info()
             (r == cur.rec) and ' (shown)' or '', e and e.src or (failed[key] or 'not loaded')));
     end
     say(('Zoom x%.2f (saved for this zone: %s)'):fmt(cur.zoom, tostring(cfg.zooms[zoom_key(zone)] ~= nil)));
+    if (cfg.drawn ~= false) then for _, l in ipairs(zonemesh.info()) do say(l); end end
     return out;
 end
 
@@ -809,6 +828,11 @@ function M.command(args)
         cur.floor, cur.floor_at = nil, 0;
         save();
         return { 'Minimap floor lookup ' .. b .. '.' };
+    elseif (a == 'drawn' and (b == 'on' or b == 'off')) then
+        cfg.drawn = (b == 'on');
+        zonemesh.reset();
+        save();
+        return { 'Minimap drawn maps (zones and floors without a client map) ' .. b .. '.' };
     elseif (a == 'lock') then
         cfg.lock = not cfg.lock;
         save();
@@ -816,9 +840,10 @@ function M.command(args)
     elseif (a == 'reload') then
         M.unload();
         failed = {};
+        zonemesh.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | drawn on|off | lock | reload | info' };
 end
 
 return M;
