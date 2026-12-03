@@ -18,6 +18,8 @@
                      first (mapdat.upscale, cubic). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>
                      .png (.jpg), the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor
                      ids).
+      Sheol ........ Odyssey's Sheol A / B / C floors (zones 298 / 279: no client map): sheolhelper's floor pictures,
+                     placed on the zone (modules/sheolmap.lua); elsewhere in those zones the drawn map.
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
                      chunk holds -312 / -248 for West Ronfaure, the table's offsets).
@@ -51,6 +53,7 @@ local crumb    = require('modules/crumb');
 local perf     = require('modules/perf');  -- now(): the load budget's clock (os.clock counts whole ms in the game)
 local mapdat   = require('modules/mapdat');
 local zonemesh = require('modules/zonemesh'); -- drawn maps where the client has none
+local sheolmap = require('modules/sheolmap'); -- Odyssey's Sheol floors: sheolhelper's pictures
 local d3d8     = require('d3d8');
 
 local band = bit.band;
@@ -72,6 +75,7 @@ M.defaults = T{
     floors   = true,     -- ask the client which floor you are on (calls a game function): several maps, or off one
     drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
     art      = true,     -- Remapster's full colour art (shipped in assets\minimap) for the maps its DATs keep at 8 bits
+    sheol    = true,     -- Odyssey's Sheol A / B / C: sheolhelper's floor pictures (assets\sheol, modules/sheolmap.lua)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
     pcs      = true,     -- other players (not your party / alliance)
     dot      = 4,        -- dot radius, px
@@ -563,13 +567,13 @@ end
 
 -- The texture for map record r: entry, or nil and a state ('loading' / reason).
 local function image(r)
-    local key = ('%d:%d:%d'):fmt(r.zone, r.floor, r.resource);
+    local key = r.key or ('%d:%d:%d'):fmt(r.zone, r.floor, r.resource);
     local e = tex_cache[key];
     if (e ~= nil) then e.used = os.clock(); return e; end
     if (failed[key]) then return nil, failed[key]; end
     if (job ~= nil and job.key ~= key) then job = nil; end -- moved on: drop the old one
     if (job == nil) then
-        local ov = override_path(r);
+        local ov = r.pic or override_path(r); -- Sheol's records name their picture
         if (ov ~= nil) then
             local j, why = load_override(key, ov);
             if (j == nil) then failed[key] = why; return nil, why; end
@@ -1142,7 +1146,8 @@ local p_open = { true };
 local placed, moved = false, false;
 local V2 = { 0, 0 };
 
-local function zoom_key(zone) return tostring(zone); end
+-- Zoom is kept per zone; Sheol's pictures apart from the zone's drawn map (2 yalms a texel against its half yalm).
+local function zoom_key(zone, pic) return pic and (tostring(zone) .. ':sheol') or tostring(zone); end
 
 function M.render()
     if (not cfg.enabled) then placed = false; return; end
@@ -1157,14 +1162,14 @@ function M.render()
 
     local zone = party:GetMemberZone(0);
     local list = nat.byzone[zone];
-    if (list == nil and cfg.drawn == false) then return; end -- no map in this zone (boats, Mog House ...)
+    local sheol = (cfg.sheol ~= false) and sheolmap.has(zone);
+    if (list == nil and cfg.drawn == false and not sheol) then return; end -- no map in this zone (boats, Mog House ...)
     local now = os.clock();
     local px, py, ph = ent:GetLocalPositionX(self_idx), ent:GetLocalPositionY(self_idx), ent:GetLocalPositionZ(self_idx);
     if (px ~= px or py ~= py or ph ~= ph) then return; end
 
     if (zone ~= cur.zone) then
-        cur.zone, cur.rec, cur.floor, cur.floor_at, cur.scan_at = zone, nil, nil, 0, 0;
-        cur.zoom = tonumber(cfg.zooms[zoom_key(zone)]) or cfg.zoom;
+        cur.zone, cur.rec, cur.floor, cur.floor_at, cur.scan_at, cur.zkey = zone, nil, nil, 0, 0, nil;
         cur.zone_name = AshitaCore:GetResourceManager():GetString('zones.names', zone) or ('Zone ' .. zone);
     end
     local multi = (list ~= nil and #list > 1);
@@ -1174,6 +1179,13 @@ function M.render()
         cur.floor = floor_at(px, ph, py) or cur.floor;
     end
     local rec = list and pick(list, cur.floor) or nil;
+    -- Sheol A / B / C: sheolhelper's picture of the floor you stand on (modules/sheolmap.lua); the drawn map when the
+    -- picture could not be read
+    local pic = nil;
+    if (rec == nil and sheol) then
+        pic = sheolmap.find(zone, px, py);
+        if (pic ~= nil and failed[pic.key] == nil) then rec = pic; else pic = nil; end
+    end
     -- No client map here (zone or floor): the drawn one. Its build failed in a zone with no map: no window.
     local drawn, dwhy = nil, nil;
     if (rec == nil and cfg.drawn ~= false) then
@@ -1182,11 +1194,21 @@ function M.render()
         crumb.back();
         if (drawn ~= nil) then rec = dwhy; elseif (list == nil and dwhy ~= 'building') then return; end
     end
+    if (rec == nil and list == nil and dwhy ~= 'building') then return; end -- Sheol, off its floors, drawn maps off
     if (rec ~= cur.rec) then cur.rec, cur.scan_at = rec, 0; end
+    local zk = zoom_key(zone, pic ~= nil);
+    if (zk ~= cur.zkey) then -- a picture's first zoom: twice the zone's, the same yalms across
+        cur.zkey = zk;
+        local z = tonumber(cfg.zooms[zk]);
+        if (z == nil and pic ~= nil) then z = min(8, 2 * (tonumber(cfg.zooms[zoom_key(zone)]) or cfg.zoom)); end
+        cur.zoom = z or cfg.zoom;
+    end
 
     local w = theme.px(tonumber(cfg.size) or 220);
-    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, drawn and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
-    st.bright = drawn and 1 or tonumber(cfg.bright) or 1;
+    -- drawn maps and Sheol's pictures: no grid (not the game's map frame), their own brightness
+    local own = (drawn ~= nil or pic ~= nil);
+    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, own and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.bright = own and 1 or tonumber(cfg.bright) or 1;
     st.tex, st.msg = nil, nil;
     if (rec == nil) then
         st.msg = (dwhy == 'building') and 'Drawing map...'
@@ -1232,7 +1254,7 @@ function M.render()
             local wheel = imgui.GetIO().MouseWheel or 0;
             if (wheel ~= 0) then
                 cur.zoom = max(1, min(8, floor((cur.zoom + wheel * 0.25) * 4 + 0.5) / 4));
-                cfg.zooms[zoom_key(zone)] = cur.zoom;
+                cfg.zooms[cur.zkey or zoom_key(zone)] = cur.zoom;
                 cur.dirty_at = now;
             end
         end
@@ -1325,13 +1347,26 @@ function M.info()
     end
     say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
         or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
-    say(('Zoom x%.2f (saved for this zone: %s); spot %d,%d; saved in %sminimap.lua'):fmt(cur.zoom,
-        tostring(cfg.zooms[zoom_key(zone)] ~= nil), cfg.x or 0, cfg.y or 0, settings.settings_path()));
+    if (sheolmap.has(zone)) then
+        local r = (cur.rec ~= nil and cur.rec.sheol ~= nil) and cur.rec or nil;
+        if (r ~= nil) then
+            local e = tex_cache[r.key];
+            say(('Sheol floor %s: sheolhelper\'s picture, %.2f yalms a pixel, fit overlap %.2f: %s'):fmt(r.sheol,
+                5 / r.scale, r.fit or 0, e and e.src or (failed[r.key] or 'not loaded')));
+        else
+            say(('Sheol floor pictures: %s'):fmt((cfg.sheol == false) and 'turned off'
+                or 'none here (a floor\'s area only; else the drawn map)'));
+        end
+    end
+    say(('Zoom x%.2f (saved for this %s: %s); spot %d,%d; saved in %sminimap.lua'):fmt(cur.zoom,
+        (cur.rec ~= nil and cur.rec.sheol ~= nil) and 'zone\'s Sheol pictures' or 'zone',
+        tostring(cfg.zooms[cur.zkey or zoom_key(zone)] ~= nil), cfg.x or 0, cfg.y or 0, settings.settings_path()));
     if (cfg.drawn ~= false) then for _, l in ipairs(zonemesh.info()) do say(l); end end
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|drawn on|off|art on|off|lock|reload|info]
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|drawn on|off|art on|off|sheol on|off|lock|
+-- reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     local b = args[4] and args[4]:lower() or nil;
@@ -1344,7 +1379,7 @@ function M.command(args)
         return M.info();
     elseif (a == 'zoom' and tonumber(b) ~= nil) then
         cur.zoom = max(1, min(8, tonumber(b)));
-        if (cur.zone > 0) then cfg.zooms[zoom_key(cur.zone)] = cur.zoom; end
+        if (cur.zone > 0) then cfg.zooms[cur.zkey or zoom_key(cur.zone)] = cur.zoom; end
         save();
         return { ('Minimap zoom x%.2f for this zone.'):fmt(cur.zoom) };
     elseif (a == 'size' and tonumber(b) ~= nil) then
@@ -1371,6 +1406,10 @@ function M.command(args)
         failed, art_bad = {}, {};
         save();
         return { 'Minimap full colour art for the 8-bit maps (Remapster, shipped with goomui) ' .. b .. '.' };
+    elseif (a == 'sheol' and (b == 'on' or b == 'off')) then
+        cfg.sheol = (b == 'on');
+        save();
+        return { 'Minimap Sheol floor pictures (Odyssey, sheolhelper\'s, shipped with goomui) ' .. b .. '.' };
     elseif (a == 'lock') then
         cfg.lock = not cfg.lock;
         save();
@@ -1381,9 +1420,10 @@ function M.command(args)
         pivot = nil;
         art_index, art_masks, art_bad = nil, {}, {};
         zonemesh.reset();
+        sheolmap.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | art on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | art on|off | sheol on|off | lock | reload | info' };
 end
 
 return M;
