@@ -552,6 +552,9 @@ local function menu_selected_raw(sel_sig, getitem_fn)
     return getitem_fn(obj, idx)
 end
 
+-- The game's own list function (__thiscall) is called interpreted, as before goomui turned the compiler on.
+if (jit ~= nil and jit.off ~= nil) then jit.off(menu_selected_raw); end
+
 local function menu_selected_id(sel_sig, getitem_fn)
     crumb.sub('target bar: menu item (game call)')
     local id = menu_selected_raw(sel_sig, getitem_fn)

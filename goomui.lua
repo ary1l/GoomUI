@@ -5,6 +5,14 @@ addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubb
 addon.link    = 'https://github.com/ary1l/goomui';
 
 require('common');
+-- Ashita v4 runs an addon's LuaJIT with the compiler off; its own addons that loop over data turn it on (chatfix and
+-- gateway, atom0s & Thorny: "Enable jitting.."). Compiled, goomui's map work (decode, clean and copies of a map
+-- image, drawn maps) runs about 35 times faster: interpreted, Lower Jeuno's 2048 map took about a minute to show
+-- (in game, 2026-12; 1421 frames of 4 ms in tests against 48 compiled). Calls into the game's own code stay
+-- interpreted (jit.off on the functions making them: minimap floor_at, bar menu_selected_raw, rings head_offset).
+local jit = require('jit');
+local jit_at_load = jit.status();
+jit.on();
 local chat     = require('chat');
 local settings = require('settings');
 local bar      = require('modules/bar');
@@ -21,6 +29,7 @@ local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer R
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
+minimap.jit_at_load = jit_at_load;
 
 --[[
 * Settings: Ashita's settings lib is per-character by design.

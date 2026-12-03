@@ -171,6 +171,8 @@ local function floor_at(x, h, y)
     if (f < 0 or f >= 128) then return nil, f; end
     return f, f;
 end
+-- The game's own function (__thiscall) is called interpreted, as before goomui turned the compiler on.
+if (jit ~= nil and jit.off ~= nil) then jit.off(floor_at); end
 
 -- The record for floor fl (nil: not known). A zone's one map, unless the lookup names another floor: a place that
 -- map leaves out, where the game shows (?-?) (Reisenjima's Domain Invasion area: floor 0, the map's floor 1; in game,
@@ -221,11 +223,19 @@ local function read_file(path)
     return s;
 end
 
+-- <zone>_<floor>.png / .jpg in config\addons\goomui\maps, or nil. Remapster's minimaps/ffxidb set uses the client's
+-- floor numbers (184_15, 184_1 ...; 291_1) and names a zone it holds one map for <zone>_0 (scripts/ffxidb.ps1), so
+-- for a zone with one map _0 is tried too.
 local function override_path(r)
     local dir = ('%s\\config\\addons\\goomui\\maps\\'):fmt(AshitaCore:GetInstallPath());
-    for _, ext in ipairs({ 'png', 'jpg' }) do
-        local p = ('%s%d_%d.%s'):fmt(dir, r.zone, r.floor, ext);
-        if (ashita.fs.exists(p)) then return p; end
+    local list = nat.byzone and nat.byzone[r.zone];
+    local floors = { r.floor };
+    if (r.floor ~= 0 and list ~= nil and #list == 1) then floors[2] = 0; end
+    for _, fl in ipairs(floors) do
+        for _, ext in ipairs({ 'png', 'jpg' }) do
+            local p = ('%s%d_%d.%s'):fmt(dir, r.zone, fl, ext);
+            if (ashita.fs.exists(p)) then return p; end
+        end
     end
     return nil;
 end
@@ -308,7 +318,8 @@ local function store(key, lv, src)
     return e;
 end
 
--- PNG / JPG through D3DX (as the party list loads its icons).
+-- PNG / JPG through D3DX (as the party list loads its icons), in one go. A job for image() holding the texture and,
+-- when it is big enough for smaller copies, its pixels (the copies are made from them); or nil and why.
 local function load_override(key, path)
     local s = read_file(path);
     local dev = d3d8.get_device();
@@ -320,7 +331,25 @@ local function load_override(key, path)
     crumb.back();
     if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
     local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
-    return store(key, { level(tex, 0) }, 'file ' .. path);
+    local res, desc = tex:GetLevelDesc(0);
+    local w, h = 0, 0;
+    if (res == ffi.C.S_OK and desc ~= nil) then w, h = tonumber(desc.Width), tonumber(desc.Height); end
+    local j = { key = key, w = w, h = h, hrow = 0, lv = { level(tex, w) }, src = ('file %s (%dx%d)'):fmt(path, w, h) };
+    if (w >= 2 * LEVEL_MIN and desc.Format == ffi.C.D3DFMT_A8R8G8B8) then
+        crumb.sub('minimap: image file pixels');
+        local hr2, lr = tex:LockRect(0, nil, 0x10); -- D3DLOCK_READONLY
+        if (hr2 == ffi.C.S_OK and lr ~= nil) then
+            local pitch = tonumber(lr.Pitch) or 0;
+            if (pitch >= w * 4) then
+                j.buf = ffi.new('uint32_t[?]', w * h);
+                local dst, src = ffi.cast('uint8_t*', j.buf), ffi.cast('uint8_t*', lr.pBits);
+                for y = 0, h - 1 do ffi.copy(dst + y * w * 4, src + y * pitch, w * 4); end
+            end
+            tex:UnlockRect(0);
+        end
+        crumb.back();
+    end
+    return j;
 end
 
 -- ARGB buffer (rows w pixels apart) -> texture, or nil and why.
@@ -359,9 +388,11 @@ local function image(r)
     if (job == nil) then
         local ov = override_path(r);
         if (ov ~= nil) then
-            local got, why = load_override(key, ov);
-            if (got == nil) then failed[key] = why; end
-            return got, why;
+            local j, why = load_override(key, ov);
+            if (j == nil) then failed[key] = why; return nil, why; end
+            if (j.buf == nil) then return store(key, j.lv, j.src); end -- no copies to make
+            job = j;
+            return nil, 'loading'; -- the copies from the next frame: the file took this one
         end
         -- cut at the first NUL: the path can come back padded (map info then lost what followed it)
         local path = (AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or ''):match('^[^%z]*');
@@ -376,22 +407,26 @@ local function image(r)
     end
     -- each step on a time budget per frame, resumed on the next
     local t_end = os.clock() + DECODE_BUDGET;
-    local w, h = job.info.w, job.info.h;
-    while (job.row < h and os.clock() < t_end) do -- DXT in whole 4-row blocks
-        local last = min(h, job.row + 64);
-        mapdat.decode(job.s, job.info, job.buf, w, job.row, last);
-        job.row = last;
+    local w, h = job.w, job.h;
+    if (job.info ~= nil) then -- a DAT (an image file came decoded)
+        w, h = job.info.w, job.info.h;
+        while (job.row < h and os.clock() < t_end) do -- DXT in whole 4-row blocks
+            local last = min(h, job.row + 64);
+            mapdat.decode(job.s, job.info, job.buf, w, job.row, last);
+            job.row = last;
+        end
+        if (job.row < h) then return nil, 'loading'; end
+        job.s = nil;
     end
-    if (job.row < h) then return nil, 'loading'; end
-    job.s = nil;
-    if (job.info.kind == 'p8' and w >= 2048 and not job.cleaned) then
+    local kind = job.info and job.info.kind;
+    if (kind == 'p8' and w >= 2048 and not job.cleaned) then
         -- Remapster's 2048 8-bit maps: specks and dither out, lines kept (mapdat.clean; averaging smeared the specks
         -- into smudges: Lower Jeuno, in game, 2026-12)
         job.cl = job.cl or mapdat.cleaner(job.buf, w, h);
         if (not mapdat.clean(job.cl, t_end)) then return nil, 'loading'; end
         job.src = ('%s, %d speck pixels filled'):fmt(job.src, job.cl.specks);
         job.cl, job.cleaned = nil, true;
-    elseif (job.info.kind == 'p8' and w >= 1024 and w < 2048) then
+    elseif (kind == 'p8' and w >= 1024 and w < 2048) then
         -- Remapster's 1024 8-bit maps: the dither evened out (mapdat.smooth)
         while (job.frow < h and os.clock() < t_end) do
             local last = min(h, job.frow + 64);
@@ -1018,6 +1053,10 @@ function M.info()
     if (nat.step < 6) then say('Still looking up the client\'s map data; try again in a moment.'); return out; end
     say(('Map table: %s'):fmt(nat.byzone and ('%d maps'):fmt(nat.count) or ('not read: ' .. tostring(nat.why))));
     say(('Floor lookup: %s'):fmt(nat.floor_fn and (cfg.floors and 'on' or 'found, turned off') or 'not found'));
+    if (jit ~= nil) then
+        say(('Lua: %s, compiler %s (%s when goomui loaded)'):fmt(jit.version or '?', jit.status() and 'on' or 'off',
+            (M.jit_at_load == nil) and '?' or (M.jit_at_load and 'on' or 'off')));
+    end
     local party = AshitaCore:GetMemoryManager():GetParty();
     local zone = party:GetMemberZone(0);
     local list = nat.byzone and nat.byzone[zone] or nil;
@@ -1048,6 +1087,8 @@ function M.info()
         local rp = raw:match('^[^%z]*');
         say(('    XIPivot: %s; path from Ashita %d bytes, %d after the first NUL'):fmt(pivot_seen[rp] or 'not looked up',
             #rp, #raw - #rp));
+        say(('    image file: %s'):fmt(override_path(r)
+            or ('none (full colour: config\\addons\\goomui\\maps\\%d_%d.png, Remapster minimaps/ffxidb)'):fmt(r.zone, r.floor)));
     end
     say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
         or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));

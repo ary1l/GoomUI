@@ -6,8 +6,13 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   goomui reads XIPivot's overlay list (its loaded settings, else `config/pivot/pivot.ini`) and opens the first overlay
   holding that DAT, as the game does. XIPivot's own redirect does not reach addon file reads. `/goomui map info` lists
   the overlays found and the file each map came from.
-- **Your own images** (optional): `config/addons/goomui/maps/<zone id>_<floor>.png` (or `.jpg`) is used in place of
-  the DAT. That is the naming of Remapster's `minimaps/ffxidb` PNGs.
+- **Full colour maps** (recommended with Remapster): Remapster's DATs for the older zones (Ronfaure, the three
+  nations, Jeuno, ...) are 8-bit: 256 colours, dithered, icons turned grey. They look the same in the game's own map
+  window. Remapster's full colour PNGs of the same maps look far better and line up the same. Get a zone's file from
+  the `minimaps/ffxidb` folder of Remapster's repository (https://github.com/AkadenTK/remapster_maps, about 6 MB
+  each) and put it in `config/addons/goomui/maps/`, name unchanged: `<zone id>_<floor>.png`, for Lower Jeuno
+  `245_0.png`. goomui then uses it in place of the DAT. `/goomui map info` names the file it looks for (`image
+  file:`). A PNG is decoded in one go when its map first shows: a short hitch. `.jpg` works too.
 - **Zoom**: mouse wheel over the map, x1 to x8. Kept per zone and per character
   (`config/addons/goomui/<Name>_<id>/minimap.lua`). A new zone starts at *Zoom in a new zone*.
 - **Grid edge**: *Letters* (default): the grid's letters (columns, top and bottom) and numbers (rows, left and right)
@@ -21,9 +26,12 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   of up to 6 pixels, filled from the pixels around them; lines and text are bigger and stay) and gets a 3x3 average of
   only the neighbours of similar brightness, so edges stay sharp. A 1024 map gets a 2x2 average (lines soften by a
   pixel). Other maps are as is. `/goomui map info` gives the number of speck pixels filled.
-- **Smaller copies**: each map also keeps half size copies down to 512 wide (a 2048 map: 1024 and 512). The largest
-  copy at most 1.67 times the size it is drawn at is shown, so zoomed out lines do not shimmer. `/goomui map info`
-  names the copy in use.
+- **Smaller copies**: each map, DAT or PNG, also keeps half size copies down to 512 wide (a 2048 map: 1024 and
+  512). The largest copy at most 1.67 times the size it is drawn at is shown, so zoomed out lines do not shimmer.
+  `/goomui map info` names the copy in use.
+- **Load time**: a 2048 DAT map is decoded, cleaned and copied in about 50 frames. goomui turns on LuaJIT's compiler
+  (Ashita starts addons with it off, as its own chatfix and gateway note); without it the same work took about a
+  minute. `/goomui map info` shows the compiler state.
 - **Position and zoom**: drag the map to move it; the spot is saved when you let go. Zoom is saved per zone a second
   after you scroll. Both live in this character's `config/addons/goomui/<Name>_<id>/minimap.lua`; `/goomui map info`
   prints the spot, whether this zone has a saved zoom, and that file's folder.
