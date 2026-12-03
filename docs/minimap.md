@@ -33,16 +33,19 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
 - **Stacked dots**: dots stay where the entities are. Dots on top of each other are nudged apart, each at most 0.9 of
   its radius from its own spot, so a pack reads as a tight clump. Players, mobs and NPCs are drawn smaller, your target
   larger with a ring.
-- **Zones with several maps** (towns with floors, dungeons): goomui asks the game which floor you are on, by calling
-  one of its own functions (XIUI+'s method). If goomui ever reports a crash during `minimap: floor lookup`, switch
-  *Ask the game which floor you are on* off: those zones then show no map.
+- **Floors**: goomui asks the game which floor you are on, by calling one of its own functions (XIUI+'s method). Zones
+  with several maps (towns with floors, dungeons) show that floor's map. A zone with one map shows it, unless the game
+  names another floor: a place the map leaves out, where the game's own position reads `(?-?)` (Reisenjima's Domain
+  Invasion area: floor 0, the map is floor 1). There the floor is drawn instead (*Drawn maps* below). If goomui ever
+  reports a crash during `minimap: floor lookup`, switch *Ask the game which floor you are on* off: zones with
+  several maps then show no map, zones with one map always show it.
 - Unload atom0s' Minimap plugin while you use this one.
 
 ## Not yet checked in game
 
-The client signatures (map table, floor lookup), the floor call itself, and whether the mouse wheel over the map
-also turns the game camera. `/goomui map info` prints what was found for the current zone: send that line set with
-any report.
+Whether the mouse wheel over the map also turns the game camera. Checked (2026-12): the map table (645 maps) and
+the floor call (Reisenjima). `/goomui map info` prints what was found for the current zone, your position and the
+floor the game gives there: send that line set with any report.
 
 ## How it works
 

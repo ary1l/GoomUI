@@ -514,10 +514,11 @@ local function page_map(c)
     W.tip('Yellow: unclaimed. Red: claimed by your party or alliance. Pink: claimed by others.');
     check(c, 'minimap', 'Target ring##gui_map_target', 'target');
 
-    W.section('Zones with several maps');
+    W.section('Floors');
     check(c, 'minimap', 'Ask the game which floor you are on##gui_map_floors', 'floors');
-    W.tip('Calls one of the game\'s own functions (XIUI+ method). If goomui ever reports a crash during '
-        .. '"minimap: floor lookup", switch this off: those zones then show no map.');
+    W.tip('Calls one of the game\'s own functions (XIUI+ method). Picks the map in zones with several maps, and '
+        .. 'tells spots a zone\'s one map leaves out (Reisenjima\'s Domain Invasion area). If goomui ever reports a '
+        .. 'crash during "minimap: floor lookup", switch this off: zones with several maps then show no map.');
     if (imgui.Button('Map info to chat##gui_map_info')) then map_cmd('info'); end
     imgui.SameLine();
     if (imgui.Button('Reload map images##gui_map_reload')) then map_cmd('reload'); end

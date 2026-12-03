@@ -18,10 +18,11 @@
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
                      chunk holds -312 / -248 for West Ronfaure, the table's offsets).
-      floor ........ zones with several maps: the client's own lookup, int __thiscall f(terrain, x, height, y)
-                     (XIUI+: call 8B0D????????565057E8????????, function 8B542408568D4424108BF18B4C2410508B44240C,
-                     the call's target checked to be that function, terrain = u32 at the call's +2). Off: those
-                     zones show no map (XIUI+ never guesses a floor either).
+      floor ........ the client's own lookup, int __thiscall f(terrain, x, height, y) (XIUI+: call
+                     8B0D????????565057E8????????, function 8B542408568D4424108BF18B4C2410508B44240C, the call's
+                     target checked to be that function, terrain = u32 at the call's +2). Zones with several maps:
+                     the map of that floor; off, they show no map (XIUI+ never guesses a floor either). A zone with
+                     one map: that map, unless the lookup names another floor (pick below).
       grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
                      A-O / 1-15 labels in that border. Edge 'labels' (default): goomui's own letters and numbers
                      in strips at the view's sides, readable at any zoom. Edge 'map': that border pinned to the
@@ -64,7 +65,7 @@ M.defaults = T{
     bright   = 0.40,     -- map image brightness, times WARM per channel: 0.40 is about how dark and warm the game's own
                          -- map window draws it (fitted on in-game screenshots of Port and Lower Jeuno with Remapster,
                          -- 2026-12: the minimap at 0.58 grey showed 161,136,81 where the game's map showed 109,90,47)
-    floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
+    floors   = true,     -- ask the client which floor you are on (calls a game function): several maps, or off one
     drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
     pcs      = true,     -- other players (not your party / alliance)
@@ -171,8 +172,11 @@ local function floor_at(x, h, y)
     return f, f;
 end
 
+-- The record for floor fl (nil: not known). A zone's one map, unless the lookup names another floor: a place that
+-- map leaves out, where the game shows (?-?) (Reisenjima's Domain Invasion area: floor 0, the map's floor 1; in game,
+-- 2026-12). Several maps: only the exact floor.
 local function pick(list, fl)
-    if (#list == 1) then return list[1]; end
+    if (#list == 1 and (fl == nil or fl == list[1].floor)) then return list[1]; end
     if (fl == nil) then return nil; end
     for _, r in ipairs(list) do if (r.floor == fl) then return r; end end
     return nil;
@@ -905,9 +909,10 @@ function M.render()
         cur.zone_name = AshitaCore:GetResourceManager():GetString('zones.names', zone) or ('Zone ' .. zone);
     end
     local multi = (list ~= nil and #list > 1);
-    if (multi and now >= cur.floor_at) then
+    -- the floor, in zones with one map too (pick); a failed lookup keeps the last floor
+    if (list ~= nil and now >= cur.floor_at) then
         cur.floor_at = now + 0.1;
-        cur.floor = floor_at(px, ph, py);
+        cur.floor = floor_at(px, ph, py) or cur.floor;
     end
     local rec = list and pick(list, cur.floor) or nil;
     -- No client map here (zone or floor): the drawn one. Its build failed in a zone with no map: no window.
@@ -926,7 +931,8 @@ function M.render()
     st.tex, st.msg = nil, nil;
     if (rec == nil) then
         st.msg = (dwhy == 'building') and 'Drawing map...'
-            or (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off' or 'Floor unknown';
+            or (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off'
+            or (cur.floor ~= nil) and ('No map here (floor %d)'):fmt(cur.floor) or 'Floor unknown';
     else
         local e, why = drawn, nil;
         if (e == nil) then e, why = image(rec); end
