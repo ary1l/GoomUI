@@ -14,6 +14,9 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
 - **Dots**: you (arrow), party (job colours), alliance, pet, NPCs, monsters (yellow unclaimed, red claimed by your
   party or alliance, pink claimed by others), a ring on your target. Within 120 yalms. In zones with several maps, only
   dots on your floor.
+- **Close dots fan out**: dots that would overlap spread onto a small ring round where they are, each on the side it
+  really lies (a crowd of more than 8 packs into a disc). Party members standing on you ring your arrow. One dot per
+  entity: your target's own dot gets the ring.
 - **Zones with several maps** (towns with floors, dungeons): goomui asks the game which floor you are on, by calling
   one of its own functions (XIUI+'s method). If goomui ever reports a crash during `minimap: floor lookup`, switch
   *Ask the game which floor you are on* off: those zones then show no map.

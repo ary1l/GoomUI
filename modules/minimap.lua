@@ -335,6 +335,96 @@ local function alpha(c, a) -- imgui U32 (AABBGGRR) times a
     return bit.bor(band(c, 0x00FFFFFF), bit.lshift(ca, 24));
 end
 
+-- Close dots fan out. Dots that would overlap form a group: up to FAN_RING of them sit on a ring round the group's
+-- centre, in the order they really lie round it; more, a packed disc (sunflower). Dots under your arrow ring the
+-- arrow. Worked out once per dot scan or zoom change (pairs of dots near the view; a scan holds a few hundred).
+local FAN_RING = 8;
+local TAU = 2 * math.pi;
+local fan = { stamp = nil, size = 0, r = 0 };
+local FX, FY, FOX, FOY, FME = {}, {}, {}, {}, {}; -- true spot (px from you), fanned offset (px), on your ring
+local par, ang = {}, {};
+
+local function root(i)
+    while (par[i] ~= i) do par[i] = par[par[i]]; i = par[i]; end
+    return i;
+end
+
+local function join(a, b)
+    a, b = root(a), root(b);
+    if (a < b) then par[b] = a; elseif (b < a) then par[a] = b; end -- the lower wins: 0 (you) stays the root
+end
+
+local function by_ang(a, b) return ang[a] < ang[b]; end
+
+local function fan_out(m, size, r, ar, u, v, reach)
+    local n = m.n;
+    local d = 2 * r + 1;  -- closer than this, two dots overlap
+    local hd = ar + r;    -- closer to you than this, a dot is under your arrow
+    par[0] = 0;
+    for i = 1, n do
+        FX[i], FY[i] = (m.mu[i] - u) * size, (m.mv[i] - v) * size;
+        FOX[i], FOY[i], FME[i], par[i] = 0, 0, false, i;
+    end
+    for i = 1, n do
+        local xi, yi = FX[i], FY[i];
+        if (abs(xi) < reach and abs(yi) < reach) then
+            if (xi * xi + yi * yi < hd * hd) then join(i, 0); end
+            for j = i + 1, n do
+                local dx, dy = FX[j] - xi, FY[j] - yi;
+                if (abs(dx) < d and abs(dy) < d and dx * dx + dy * dy < d * d) then join(i, j); end
+            end
+        end
+    end
+    local groups = {};
+    for i = 1, n do
+        local g = root(i);
+        local l = groups[g];
+        if (l == nil) then l = {}; groups[g] = l; end
+        l[#l + 1] = i;
+    end
+    for g, l in pairs(groups) do
+        local k, mine = #l, (g == 0);
+        if (mine or k > 1) then
+            local gx, gy = 0, 0;
+            if (not mine) then
+                for _, i in ipairs(l) do gx, gy = gx + FX[i], gy + FY[i]; end
+                gx, gy = gx / k, gy / k;
+            end
+            if (mine or k <= FAN_RING) then
+                for t, i in ipairs(l) do
+                    local dx, dy = FX[i] - gx, FY[i] - gy;
+                    ang[i] = (dx * dx + dy * dy > 0.01) and math.atan2(dy, dx) or (t * TAU / k);
+                end
+                table.sort(l, by_ang);
+                local R = (k > 1) and d / (2 * math.sin(math.pi / k)) or 0;
+                R = mine and max(R, hd + 1) or max(R, r + 0.5);
+                -- evenly spaced in that order, turned to sit closest to where they really are
+                local sn, cs = 0, 0;
+                for t, i in ipairs(l) do
+                    local dl = ang[i] - (t - 1) * TAU / k;
+                    sn, cs = sn + math.sin(dl), cs + math.cos(dl);
+                end
+                local phi = math.atan2(sn, cs);
+                for t, i in ipairs(l) do
+                    local a = phi + (t - 1) * TAU / k;
+                    FOX[i], FOY[i], FME[i] = gx + R * math.cos(a) - FX[i], gy + R * math.sin(a) - FY[i], mine;
+                end
+            else
+                for _, i in ipairs(l) do
+                    local dx, dy = FX[i] - gx, FY[i] - gy;
+                    ang[i] = dx * dx + dy * dy; -- nearest the centre first
+                end
+                table.sort(l, by_ang);
+                local c = 0.62 * d;
+                for t, i in ipairs(l) do
+                    local rr, a = c * math.sqrt(t - 0.5), t * 2.39996;
+                    FOX[i], FOY[i] = gx + rr * math.cos(a) - FX[i], gy + rr * math.sin(a) - FY[i];
+                end
+            end
+        end
+    end
+end
+
 -- Image piece: screen [a0, a1] along the edge shows texture [t0, t1] along it; across, screen [b0, b1] shows [s0, s1].
 -- Clipped to [lo, hi] along. horiz: along = x (top / bottom edge), else along = y.
 local function piece(dl, id, horiz, a0, a1, t0, t1, b0, b1, s0, s1, lo, hi, col)
@@ -406,14 +496,22 @@ function M.paint(dl, st)
     local tint = alpha(0xFFFFFFFF, st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
 
-    -- dots (target last: its ring on top)
+    -- dots, fanned out where they would overlap (target last: its ring on top)
     local r = st.dot;
+    local ar = r * 2.2;
     local m = st.markers;
+    local n = m and m.n or 0;
+    if (n > 0 and (m.stamp == nil or m.stamp ~= fan.stamp or size ~= fan.size or r ~= fan.r)) then
+        fan.stamp, fan.size, fan.r = m.stamp, size, r;
+        fan_out(m, size, r, ar, st.u, st.v, w);
+    end
     for pass = 1, 2 do
-        for i = 1, (m and m.n or 0) do
+        for i = 1, n do
             local tgt = (m.mk[i] == 'target');
             if (tgt == (pass == 2)) then
-                local px, py = mx + m.mu[i] * size, my + m.mv[i] * size;
+                local px, py;
+                if (FME[i]) then px, py = cx + FX[i] + FOX[i], cy + FY[i] + FOY[i]; -- on the ring round your arrow
+                else px, py = mx + m.mu[i] * size + FOX[i], my + m.mv[i] * size + FOY[i]; end
                 local rr = tgt and r * 1.25 or r;
                 if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
                     P1[1], P1[2] = px, py;
@@ -427,7 +525,7 @@ function M.paint(dl, st)
 
     -- you: a white arrow (XIUI+'s shape: tip 1, base 0.6 back and 0.6 to each side), outlined
     local h = st.heading or -math.pi / 2;
-    local hx, hy, ar = math.cos(h), math.sin(h), r * 2.2;
+    local hx, hy = math.cos(h), math.sin(h);
     local k = ar * 0.6;
     P1[1], P1[2] = cx + hx * ar, cy + hy * ar;
     P2[1], P2[2] = cx - (hx + hy) * k, cy - (hy - hx) * k;
@@ -480,16 +578,11 @@ end
 local function scan(zone, self_idx, px, py, rec, multi)
     local mm = AshitaCore:GetMemoryManager();
     local ent, party = mm:GetEntity(), mm:GetParty();
-    mk.n = 0;
+    mk.n, mk.stamp = 0, (mk.stamp or 0) + 1;
     local function same_floor(i)
         if (not multi) then return true; end
         local f = floor_at(ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i));
         return f ~= nil and f == rec.floor;
-    end
-    local function put(i, c, kind)
-        if (not same_floor(i)) then return; end
-        local u, v = to_uv(rec, ent:GetLocalPositionX(i), ent:GetLocalPositionY(i));
-        add(rec, u, v, c, kind);
     end
     for i = 0, 17 do
         grp[i] = (party:GetMemberIsActive(i) ~= 0) and band(party:GetMemberServerId(i), 0xFFFF) or -1;
@@ -497,6 +590,18 @@ local function scan(zone, self_idx, px, py, rec, multi)
     local pet = ent:GetPetTargetIndex(self_idx) or 0;
     local tgt = mm:GetTarget();
     local t_idx = tgt and ((tgt:GetIsSubTargetActive() ~= 0) and tgt:GetTargetIndex(1) or tgt:GetTargetIndex(0)) or 0;
+    if (not cfg.target) then t_idx = 0; end
+    local t_done = false;
+    -- one dot per entity: your target's own dot gets the ring
+    local function put(i, c, kind)
+        if (i == t_idx) then
+            if (t_done) then return; end
+            kind, t_done = 'target', true;
+        end
+        if (not same_floor(i)) then return; end
+        local u, v = to_uv(rec, ent:GetLocalPositionX(i), ent:GetLocalPositionY(i));
+        add(rec, u, v, c, kind);
+    end
 
     if (cfg.npcs or cfg.mobs) then
         local n_npc, n_mob = 0, 0;
@@ -535,7 +640,7 @@ local function scan(zone, self_idx, px, py, rec, multi)
         end
     end
     if (cfg.pet and pet ~= 0 and (ent:GetActorPointer(pet) or 0) ~= 0) then put(pet, COL.pet, 'pet'); end
-    if (cfg.target and t_idx ~= 0 and t_idx ~= self_idx and ent:GetServerId(t_idx) ~= 0) then
+    if (t_idx ~= 0 and not t_done and t_idx ~= self_idx and ent:GetServerId(t_idx) ~= 0) then
         local sf = ent:GetSpawnFlags(t_idx) or 0;
         local c = (band(sf, 0x01) ~= 0) and COL.party or ((band(sf, 0x102) ~= 0) and COL.npc or COL.mob);
         if (band(sf, 0x10) ~= 0) then
