@@ -50,7 +50,7 @@
 | `/goomui map on\|off` | the same, explicit |
 | `/goomui map zoom <1-8>` | zoom for this zone (the mouse wheel over the map does the same) |
 | `/goomui map size <120-600>` | view size, px |
-| `/goomui map edges map\|fixed\|off` | grid edge: the map's own border / goomui letters / none |
+| `/goomui map edges map\|off` | grid edge: the map's own border / none |
 | `/goomui map floors on\|off` | ask the game which floor you are on (zones with several maps) |
 | `/goomui map lock` | lock / unlock dragging |
 | `/goomui map reload` | load the map images again (after changing a pack or your own images) |

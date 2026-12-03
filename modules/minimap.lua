@@ -1,7 +1,7 @@
 --[[
     goomui: gooMinimap. A north-up map around your character: the client's own map image for the zone and floor, or
-    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, NPC and mob dots, a grid edge, the zone
-    name and your grid square. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
+    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, NPC and mob dots and the map's own grid
+    edge. No text. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
 
     Sources (checked 2026-12):
       map table .... XIUI+ src/runtime/modules/minimap/minimap_source.cpp (GPL-3.0-or-later): FFXiMain.dll pattern
@@ -20,8 +20,10 @@
                      (XIUI+: call 8B0D????????565057E8????????, function 8B542408568D4424108BF18B4C2410508B44240C,
                      the call's target checked to be that function, terrain = u32 at the call's +2). Off: those
                      zones show no map (XIUI+ never guesses a floor either).
-      grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame: column (u * 256 - 8) / 16 -> A-O,
-                     row -> 1-15 (XIUI+; the labels on the map images sit in that border).
+      grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
+                     A-O / 1-15 labels in that border. The edge pins it to the view's sides (XIUI+), no thicker
+                     than EDGE_MAX px: past that, each label square keeps its own proportions and the plain parts
+                     of the square stretch to the zoomed square's width.
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
                      flags 0x200 set, 0x4000 clear; mobs above 0 HP; within 120 of you. Claim: low 16 bits of the
                      claim id against your party / alliance; colours as the game's names (yellow, red, purple).
@@ -51,23 +53,19 @@ M.defaults = T{
     size     = 220,      -- view width and height, px (UI scale applies)
     zoom     = 4,        -- zoom in zones with none saved yet
     zooms    = T{},      -- zone id (string) -> zoom
-    edges    = 'map',    -- grid edge: 'map' (the map's own border, XIUI+ style; follows zoom), 'fixed' (goomui labels,
-                         -- one size at every zoom), 'off'
+    edges    = 'map',    -- grid edge: 'map' (the map's own border pinned to the view, XIUI+ style), 'off'
     floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
     dot      = 4,        -- dot radius, px
     opacity  = 1.0,      -- map image opacity
-    caption  = true,     -- zone name and grid square under the map
-    north    = true,     -- N at the top
     lock     = false,    -- no dragging
 };
 local cfg = M.defaults;
 
 local BAND = 16 / 512;   -- the grid border of the 512 frame
-local CELL = 32 / 512;
-local LETTERS = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O' };
-local NUMBERS = {};
-for i = 1, 15 do NUMBERS[i] = tostring(i); end
+local CELL = 32 / 512;   -- a grid square
+local EDGE_MAX = 10;     -- edge thickness cap, px (UI scale applies)
+local CAP, MID = 0.15, 0.5; -- of a label square: each end, and the middle with the label, kept in proportion
 
 ------------------------------------------------------------
 -- The client's map table and floor lookup (found once, a scan per frame)
@@ -297,9 +295,6 @@ local COL = {
     plate   = theme.u32(12, 14, 22, 215),
     rim     = theme.u32(0, 0, 0, 235),
     strip   = theme.u32(10, 12, 18, 225),
-    label   = theme.u32(196, 200, 210),
-    here    = theme.u32(255, 214, 102),
-    text    = theme.u32(235, 238, 245),
     dim     = theme.u32(160, 166, 178),
     outline = theme.u32(0, 0, 0, 230),
     me      = theme.u32(255, 255, 255),
@@ -318,8 +313,7 @@ M.COL = COL;
 -- Paint: everything drawn, from plain numbers (no game reads), so it can be previewed
 ------------------------------------------------------------
 -- st: x, y, w (view, px); tex (imgui texture id or nil); u, v (you on the map, 0-1); heading; zoom;
--- edges; dot; opacity; north; msg (shown instead of a map); caption, grid ('(H-8)'); zoom_txt;
--- markers: n, mu[], mv[], mc[], mk[] ('target' = ring)
+-- edges; dot; opacity; msg (shown instead of a map); markers: n, mu[], mv[], mc[], mk[] ('target' = ring)
 local P1, P2, P3, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 
 local function rect(dl, x1, y1, x2, y2, col, r)
@@ -341,118 +335,118 @@ local function alpha(c, a) -- imgui U32 (AABBGGRR) times a
     return bit.bor(band(c, 0x00FFFFFF), bit.lshift(ca, 24));
 end
 
+-- Image piece: screen [a0, a1] along the edge shows texture [t0, t1] along it; across, screen [b0, b1] shows [s0, s1].
+-- Clipped to [lo, hi] along. horiz: along = x (top / bottom edge), else along = y.
+local function piece(dl, id, horiz, a0, a1, t0, t1, b0, b1, s0, s1, lo, hi, col)
+    if (a1 <= a0 or a1 <= lo or a0 >= hi) then return; end
+    local c0, c1 = max(a0, lo), min(a1, hi);
+    local k = (t1 - t0) / (a1 - a0);
+    local u0, u1 = t0 + (c0 - a0) * k, t0 + (c1 - a0) * k;
+    if (horiz) then img(dl, id, c0, b0, c1, b1, u0, s0, u1, s1, col);
+    else img(dl, id, b0, c0, b1, c1, s0, u0, s1, u1, col); end
+end
+
+-- One edge: the map's labelled border from m0 (the frame's start on screen, along) at map size `size`, drawn across
+-- [b0, b1] (thickness e) from texture [s0, s1] across. At its own thickness (e = size * BAND) it is the image as is;
+-- thinner, each label square keeps its proportions (2e wide) and its plain parts stretch to the square's width.
+local function edge(dl, id, horiz, m0, size, e, b0, b1, s0, s1, lo, hi, col)
+    local sq = CELL * size;
+    if (e >= size * BAND - 0.5) then
+        piece(dl, id, horiz, m0, m0 + size, 0, 1, b0, b1, s0, s1, lo, hi, col);
+        return;
+    end
+    local cw = 2 * e;
+    local cap, mid = cw * CAP, cw * MID;
+    local tc, tm = CELL * CAP, CELL * MID;
+    -- the frame's own corner squares at the ends of the row of labels
+    piece(dl, id, horiz, m0 + BAND * size - e, m0 + BAND * size, 0, BAND, b0, b1, s0, s1, lo, hi, col);
+    piece(dl, id, horiz, m0 + (1 - BAND) * size, m0 + (1 - BAND) * size + e, 1 - BAND, 1, b0, b1, s0, s1, lo, hi, col);
+    for i = 0, 14 do
+        local a0 = m0 + (BAND + i * CELL) * size;
+        local a1 = a0 + sq;
+        if (a1 > lo and a0 < hi) then
+            local t0 = BAND + i * CELL;
+            local t1 = t0 + CELL;
+            local ac, tmid = (a0 + a1) / 2, t0 + CELL / 2;
+            piece(dl, id, horiz, a0, a0 + cap, t0, t0 + tc, b0, b1, s0, s1, lo, hi, col);
+            piece(dl, id, horiz, a0 + cap, ac - mid / 2, t0 + tc, tmid - tm / 2, b0, b1, s0, s1, lo, hi, col);
+            piece(dl, id, horiz, ac - mid / 2, ac + mid / 2, tmid - tm / 2, tmid + tm / 2, b0, b1, s0, s1, lo, hi, col);
+            piece(dl, id, horiz, ac + mid / 2, a1 - cap, tmid + tm / 2, t1 - tc, b0, b1, s0, s1, lo, hi, col);
+            piece(dl, id, horiz, a1 - cap, a1, t1 - tc, t1, b0, b1, s0, s1, lo, hi, col);
+        end
+    end
+end
+
 function M.paint(dl, st)
     local x, y, w = st.x, st.y, st.w;
     local x2, y2 = x + w, y + w;
     local cx, cy = x + w / 2, y + w / 2;
-    local fs = imgui.GetFontSize();
     rect(dl, x - 1, y - 1, x2 + 1, y2 + 1, COL.rim, 3);
     rect(dl, x, y, x2, y2, COL.plate, 2);
 
     if (st.tex == nil) then
         local s = st.msg or 'No map';
+        local fs = imgui.GetFontSize();
         theme.text_outlined(dl, cx - text_w(s) / 2, cy - fs / 2, COL.dim, s);
-    else
-        local size = w * st.zoom;
-        local mx, my = cx - st.u * size, cy - st.v * size;   -- the 512 frame's top-left on screen
-        local edges = st.edges;
-        local e = 0;                                        -- edge strip thickness
-        if (edges == 'fixed') then e = floor(fs + theme.px(4));
-        elseif (edges == 'map') then e = size * BAND; end
-        -- content (inside the strips) and the artwork (the frame less its own border when strips replace it)
-        local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
-        local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
-        if (edges ~= 'off') then
-            local b = size * BAND;
-            ax1, ay1, ax2, ay2 = ax1 + b, ay1 + b, ax2 - b, ay2 - b;
-        end
-        local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
-        local tint = alpha(0xFFFFFFFF, st.opacity or 1);
-        img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
+        return;
+    end
 
-        -- dots (target last: its ring on top)
-        local r = st.dot;
-        local m = st.markers;
-        for pass = 1, 2 do
-            for i = 1, (m and m.n or 0) do
-                local tgt = (m.mk[i] == 'target');
-                if (tgt == (pass == 2)) then
-                    local px, py = mx + m.mu[i] * size, my + m.mv[i] * size;
-                    local rr = tgt and r * 1.25 or r;
-                    if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
-                        P1[1], P1[2] = px, py;
-                        dl:AddCircleFilled(P1, rr, COL.outline, 12);
-                        dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
-                        if (tgt) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
-                    end
+    local size = w * st.zoom;
+    local mx, my = cx - st.u * size, cy - st.v * size;   -- the 512 frame's top-left on screen
+    local on = (st.edges ~= 'off');
+    local e = on and floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5) or 0; -- edge thickness, px
+    -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it)
+    local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
+    local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
+    if (on) then
+        local b = size * BAND;
+        ax1, ay1, ax2, ay2 = ax1 + b, ay1 + b, ax2 - b, ay2 - b;
+    end
+    local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
+    local tint = alpha(0xFFFFFFFF, st.opacity or 1);
+    img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
+
+    -- dots (target last: its ring on top)
+    local r = st.dot;
+    local m = st.markers;
+    for pass = 1, 2 do
+        for i = 1, (m and m.n or 0) do
+            local tgt = (m.mk[i] == 'target');
+            if (tgt == (pass == 2)) then
+                local px, py = mx + m.mu[i] * size, my + m.mv[i] * size;
+                local rr = tgt and r * 1.25 or r;
+                if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
+                    P1[1], P1[2] = px, py;
+                    dl:AddCircleFilled(P1, rr, COL.outline, 12);
+                    dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
+                    if (tgt) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
                 end
             end
-        end
-
-        -- you: a white arrow (XIUI+'s shape: tip 1, base 0.6 back and 0.6 to each side), outlined
-        local h = st.heading or -math.pi / 2;
-        local hx, hy, ar = math.cos(h), math.sin(h), r * 2.2;
-        local k = ar * 0.6;
-        P1[1], P1[2] = cx + hx * ar, cy + hy * ar;
-        P2[1], P2[2] = cx - (hx + hy) * k, cy - (hy - hx) * k;
-        P3[1], P3[2] = cx - (hx - hy) * k, cy - (hy + hx) * k;
-        dl:AddTriangleFilled(P1, P2, P3, COL.me);
-        dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
-
-        -- grid edge
-        if (edges == 'map') then
-            -- the map's own border, pinned to the view's sides (follows zoom, as XIUI+ draws it)
-            local hx1, hx2 = max(c1x, mx), min(c2x, mx + size);
-            local vy1, vy2 = max(c1y, my), min(c2y, my + size);
-            local hu0, hu1 = (hx1 - mx) / size, (hx2 - mx) / size;
-            local vv0, vv1 = (vy1 - my) / size, (vy2 - my) / size;
-            rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
-            rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
-            img(dl, st.tex, hx1, y, hx2, y + e, hu0, 0, hu1, BAND, tint);
-            img(dl, st.tex, hx1, y2 - e, hx2, y2, hu0, 1 - BAND, hu1, 1, tint);
-            img(dl, st.tex, x, vy1, x + e, vy2, 0, vv0, BAND, vv1, tint);
-            img(dl, st.tex, x2 - e, vy1, x2, vy2, 1 - BAND, vv0, 1, vv1, tint);
-        elseif (edges == 'fixed') then
-            -- goomui's own letters and numbers: one size at every zoom, on every map (burnt-edge art included)
-            rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
-            rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
-            local col_here = floor((st.u * 256 - 8) / 16);
-            local row_here = floor((st.v * 256 - 8) / 16);
-            local ty = (e - fs) / 2;
-            for i = 0, 14 do
-                local sx = mx + (BAND + (i + 0.5) * CELL) * size;
-                local s = LETTERS[i + 1];
-                local tw = text_w(s);
-                if (sx - tw / 2 >= c1x and sx + tw / 2 <= c2x) then
-                    local col = (i == col_here) and COL.here or COL.label;
-                    theme.text_outlined(dl, sx - tw / 2, y + ty, col, s);
-                    theme.text_outlined(dl, sx - tw / 2, y2 - e + ty, col, s);
-                end
-                local sy = my + (BAND + (i + 0.5) * CELL) * size;
-                s = NUMBERS[i + 1];
-                tw = text_w(s);
-                if (sy - fs / 2 >= c1y and sy + fs / 2 <= c2y) then
-                    local col = (i == row_here) and COL.here or COL.label;
-                    theme.text_outlined(dl, x + (e - tw) / 2, sy - fs / 2, col, s);
-                    theme.text_outlined(dl, x2 - e + (e - tw) / 2, sy - fs / 2, col, s);
-                end
-            end
-        end
-
-        if (st.north) then theme.text_outlined(dl, cx - text_w('N') / 2, c1y + theme.px(3), COL.here, 'N'); end
-        if (st.zoom_txt) then
-            local tw = text_w(st.zoom_txt);
-            theme.text_outlined(dl, c2x - tw - theme.px(5), c2y - fs - theme.px(4), COL.text, st.zoom_txt);
         end
     end
 
-    if (st.caption) then
-        local ly = y2 + theme.px(4);
-        theme.text_outlined(dl, x, ly, COL.text, st.caption);
-        if (st.grid) then
-            local tw = text_w(st.grid);
-            theme.text_outlined(dl, x2 - tw, ly, COL.here, st.grid);
-        end
+    -- you: a white arrow (XIUI+'s shape: tip 1, base 0.6 back and 0.6 to each side), outlined
+    local h = st.heading or -math.pi / 2;
+    local hx, hy, ar = math.cos(h), math.sin(h), r * 2.2;
+    local k = ar * 0.6;
+    P1[1], P1[2] = cx + hx * ar, cy + hy * ar;
+    P2[1], P2[2] = cx - (hx + hy) * k, cy - (hy - hx) * k;
+    P3[1], P3[2] = cx - (hx - hy) * k, cy - (hy + hx) * k;
+    dl:AddTriangleFilled(P1, P2, P3, COL.me);
+    dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
+
+    -- the map's own border, pinned to the view's sides; the frame's corner squares in the view's corners
+    if (on) then
+        rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
+        rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+        edge(dl, st.tex, true, mx, size, e, y, y + e, 0, BAND, c1x, c2x, tint);
+        edge(dl, st.tex, true, mx, size, e, y2 - e, y2, 1 - BAND, 1, c1x, c2x, tint);
+        edge(dl, st.tex, false, my, size, e, x, x + e, 0, BAND, c1y, c2y, tint);
+        edge(dl, st.tex, false, my, size, e, x2 - e, x2, 1 - BAND, 1, c1y, c2y, tint);
+        img(dl, st.tex, x, y, x + e, y + e, 0, 0, BAND, BAND, tint);
+        img(dl, st.tex, x2 - e, y, x2, y + e, 1 - BAND, 0, 1, BAND, tint);
+        img(dl, st.tex, x, y2 - e, x + e, y2, 0, 1 - BAND, BAND, 1, tint);
+        img(dl, st.tex, x2 - e, y2 - e, x2, y2, 1 - BAND, 1 - BAND, 1, 1, tint);
     end
 end
 
@@ -461,7 +455,7 @@ end
 ------------------------------------------------------------
 local mk = { n = 0, mu = {}, mv = {}, mc = {}, mk = {} };
 local st = { markers = mk };
-local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom = 4, zoom_shown = -100,
+local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom = 4,
               dirty_at = nil, zone_name = '' };
 local jobcol = {};
 local grp = {};
@@ -481,13 +475,6 @@ local function add(r, u, v, c, kind)
     local n = mk.n + 1;
     mk.n, mk.mu[n], mk.mv[n], mk.mc[n], mk.mk[n] = n, u, v, c, kind;
 end
-
-local function grid_text(u, v)
-    local c, r = floor((u * 256 - 8) / 16), floor((v * 256 - 8) / 16);
-    if (c < 0 or c > 14 or r < 0 or r > 14) then return nil; end
-    return ('(%s-%d)'):fmt(LETTERS[c + 1], r + 1);
-end
-M.grid_text = grid_text;
 
 -- Dots: party / alliance (job colours / light blue), pet, target, NPCs, mobs. Same floor only.
 local function scan(zone, self_idx, px, py, rec, multi)
@@ -602,10 +589,8 @@ function M.render()
     if (rec ~= cur.rec) then cur.rec, cur.scan_at = rec, 0; end
 
     local w = theme.px(tonumber(cfg.size) or 220);
-    st.w, st.zoom, st.edges, st.dot, st.opacity, st.north = w, cur.zoom, cfg.edges, theme.px(cfg.dot or 4), cfg.opacity,
-        cfg.north;
-    st.tex, st.msg, st.grid = nil, nil, nil;
-    st.caption = cfg.caption and cur.zone_name or nil;
+    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.tex, st.msg = nil, nil;
     if (rec == nil) then
         st.msg = (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off' or 'Floor unknown';
     else
@@ -616,24 +601,19 @@ function M.render()
             st.tex = e.id;
             st.u, st.v = to_uv(rec, px, py);
             st.heading = ent:GetHeading(self_idx);
-            st.grid = grid_text(st.u, st.v);
-            if (multi and st.caption) then st.caption = ('%s  Map %d'):fmt(st.caption, rec.number); end
             if (now >= cur.scan_at) then
                 cur.scan_at = now + 0.2;
                 scan(zone, self_idx, px, py, rec, multi);
             end
         end
     end
-    st.zoom_txt = (now - cur.zoom_shown < 1.5) and ('x%.2f'):fmt(cur.zoom) or nil;
-
-    -- window: the view plus the caption line
-    local fs = imgui.GetFontSize();
+    -- window: the view and its 1 px rim
     if (not placed) then
         V2[1], V2[2] = cfg.x, cfg.y;
         imgui.SetNextWindowPos(V2, ImGuiCond_Always);
         placed = true;
     end
-    V2[1], V2[2] = w + 2, w + 2 + (st.caption and (fs + theme.px(6)) or 0);
+    V2[1], V2[2] = w + 2, w + 2;
     imgui.SetNextWindowSize(V2, ImGuiCond_Always);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
     p_open[1] = true;
@@ -647,7 +627,7 @@ function M.render()
             if (wheel ~= 0) then
                 cur.zoom = max(1, min(8, floor((cur.zoom + wheel * 0.25) * 4 + 0.5) / 4));
                 cfg.zooms[zoom_key(zone)] = cur.zoom;
-                cur.zoom_shown, cur.dirty_at = now, now;
+                cur.dirty_at = now;
             end
         end
         local nx, ny = floor(wx + 0.5), floor(wy + 0.5);
@@ -695,7 +675,7 @@ function M.info()
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges fixed|map|off|floors on|off|lock|reload|info]
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges map|off|floors on|off|lock|reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     local b = args[4] and args[4]:lower() or nil;
@@ -709,14 +689,13 @@ function M.command(args)
     elseif (a == 'zoom' and tonumber(b) ~= nil) then
         cur.zoom = max(1, min(8, tonumber(b)));
         if (cur.zone > 0) then cfg.zooms[zoom_key(cur.zone)] = cur.zoom; end
-        cur.zoom_shown = os.clock();
         save();
         return { ('Minimap zoom x%.2f for this zone.'):fmt(cur.zoom) };
     elseif (a == 'size' and tonumber(b) ~= nil) then
         cfg.size = max(120, min(600, floor(tonumber(b))));
         save();
         return { ('Minimap size %d px.'):fmt(cfg.size) };
-    elseif (a == 'edges' and (b == 'fixed' or b == 'map' or b == 'off')) then
+    elseif (a == 'edges' and (b == 'map' or b == 'off')) then
         cfg.edges = b;
         save();
         return { 'Minimap grid edge: ' .. b .. '.' };
@@ -734,7 +713,7 @@ function M.command(args)
         failed = {};
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges fixed|map|off | floors on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | lock | reload | info' };
 end
 
 return M;

@@ -471,7 +471,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Minimap (test)
 ----------------------------------------------------------------------------------------------------
-local EDGES = { { 'map', 'Map edge' }, { 'fixed', 'Fixed letters' }, { 'off', 'None' } };
+local EDGES = { { 'map', 'Map edge' }, { 'off', 'None' } };
 
 local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/goomui map ' .. s); end
 
@@ -486,12 +486,10 @@ local function page_map(c)
     W.tip('Zones you zoomed in keep their own zoom.');
     local pick = W.choice_row('Grid edge', EDGES, c.edges, 'gui_map_edges', fs * 7);
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
-    W.tip('Map edge: the map\'s own lettered border at the view\'s sides; it grows with zoom (XIUI+ style). '
-        .. 'Fixed letters: goomui\'s A-O / 1-15, one size at every zoom, also on maps with no printed grid.');
+    W.tip('The map\'s own lettered border, pinned to the view\'s sides (XIUI+ style). '
+        .. 'It stays thin when you zoom in: the labels keep their size.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
     slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
-    check(c, 'minimap', 'Zone name and grid square##gui_map_cap', 'caption');
-    check(c, 'minimap', 'N at the top##gui_map_north', 'north');
 
     W.section('Dots');
     check(c, 'minimap', 'Party##gui_map_party', 'party');

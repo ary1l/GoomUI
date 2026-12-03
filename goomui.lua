@@ -382,7 +382,7 @@ local HELP = {
     '/goomui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
     '/goomui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
     '/goomui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
-    '/goomui map zoom <1-8> | size <120-600> | edges map|fixed|off | floors on|off | lock',
+    '/goomui map zoom <1-8> | size <120-600> | edges map|off | floors on|off | lock',
     '/goomui applyall                copy ALL this character\'s settings to every character folder',
     '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
     '/goomui ring                    ring status',

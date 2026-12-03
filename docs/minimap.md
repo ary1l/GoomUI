@@ -1,6 +1,6 @@
 # Minimap (test build)
 
-The game's own map of the zone you are in, with dots, in a small goomui window. Settings window > *Minimap*.
+The game's own map of the zone you are in, with dots, in a small goomui window. No text: map, dots, edge. Settings window > *Minimap*.
 
 - **Map art**: read from the zone's map DAT. With XIPivot (4.1.502 or newer) and a map pack such as Remapster, the
   pack's map is used: XIPivot points Ashita's resource lookup at its overlay.
@@ -8,9 +8,9 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   the DAT. That is the naming of Remapster's `minimaps/ffxidb` PNGs.
 - **Zoom**: mouse wheel over the map, x1 to x8. Kept per zone and per character
   (`config/addons/goomui/<Name>_<id>/minimap.lua`). A new zone starts at *Zoom in a new zone*.
-- **Grid edge**: *Map edge* (default) pins the map's own lettered border to the view's sides, so the letters and
-  numbers stay readable at any zoom (XIUI+ style); it grows with zoom. *Fixed letters* draws goomui's A-O / 1-15 at one
-  size at every zoom, also on maps with no printed grid. The current column and row are gold.
+- **Grid edge**: *Map edge* (default) pins the map's own lettered border to the view's sides (XIUI+ style). It
+  stays thin when you zoom in (10 px at most): each label keeps its proportions and the plain parts of the border
+  stretch. The view's corners show the map's own corner art. *None*: map only. No text is drawn over the map.
 - **Dots**: you (arrow), party (job colours), alliance, pet, NPCs, monsters (yellow unclaimed, red claimed by your
   party or alliance, pink claimed by others), a ring on your target. Within 120 yalms. In zones with several maps, only
   dots on your floor.
