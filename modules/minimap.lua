@@ -529,6 +529,11 @@ local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom
               dirty_at = nil, zone_name = '' };
 local jobcol = {};
 local grp = {};
+-- Entity slots holding something, swept once a second (scans then check only those): static NPCs and mobs 1-1023 and
+-- spawned entities from 1792; player slots 1024-1791 skipped (PCs get no dot; XiPackets 0x000E index ranges).
+local slots = { n = 0, at = 0, zone = -1 };
+-- Floor per entity while it stays put: index -> { x, h, y, floor }.
+local fcache = {};
 
 local function job_colour(id)
     local c = jobcol[id];
@@ -553,8 +558,11 @@ local function scan(zone, self_idx, px, py, rec, multi)
     mk.n, mk.stamp = 0, (mk.stamp or 0) + 1;
     local function same_floor(i)
         if (not multi) then return true; end
-        local f = floor_at(ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i));
-        return f ~= nil and f == rec.floor;
+        local x, h, y = ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i);
+        local c = fcache[i];
+        if (c == nil) then c = {}; fcache[i] = c; end
+        if (c[1] ~= x or c[2] ~= h or c[3] ~= y) then c[1], c[2], c[3], c[4] = x, h, y, floor_at(x, h, y) or -1; end
+        return c[4] == rec.floor;
     end
     for i = 0, 17 do
         grp[i] = (party:GetMemberIsActive(i) ~= 0) and band(party:GetMemberServerId(i), 0xFFFF) or -1;
@@ -577,8 +585,21 @@ local function scan(zone, self_idx, px, py, rec, multi)
 
     if (cfg.npcs or cfg.mobs) then
         local n_npc, n_mob = 0, 0;
-        local lim = min(ent:GetEntityMapSize() or 0, 4096);
-        for i = 1, lim - 1 do
+        local now = os.clock();
+        if (slots.zone ~= zone or now >= slots.at) then
+            if (slots.zone ~= zone) then table.clear(fcache); end
+            slots.zone, slots.at = zone, now + 1;
+            local lim, n = min(ent:GetEntityMapSize() or 0, 4096), 0;
+            for i = 1, min(1023, lim - 1) do
+                if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+            end
+            for i = 1792, lim - 1 do
+                if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+            end
+            slots.n = n;
+        end
+        for si = 1, slots.n do
+            local i = slots[si];
             if (i ~= self_idx and i ~= pet and ent:GetServerId(i) ~= 0) then
                 local rf = ent:GetRenderFlags0(i) or 0;
                 local sf = ent:GetSpawnFlags(i) or 0;

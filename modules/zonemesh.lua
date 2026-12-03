@@ -91,12 +91,24 @@ local function tick()
     if (clock() - t_slice > BUDGET) then coroutine.yield(); t_slice = clock(); end
 end
 
+-- A file into a byte buffer, 1 MB per slice (big zone DATs would stall a frame read at once): buffer and size, or nil.
 local function read_file(path)
     local f = io.open(path, 'rb');
     if (f == nil) then return nil; end
-    local s = f:read('*a');
+    local n = f:seek('end') or 0;
+    f:seek('set', 0);
+    if (n <= 16) then f:close(); return nil; end
+    local buf, off = ffi.new('uint8_t[?]', n), 0;
+    while (off < n) do
+        local s = f:read(min(1048576, n - off));
+        if (s == nil or #s == 0) then break; end
+        ffi.copy(buf + off, s, #s);
+        off = off + #s;
+        tick();
+    end
     f:close();
-    return s;
+    if (off < n) then return nil; end
+    return buf, n;
 end
 
 local scratch = { cap = 0, x = nil, y = nil, z = nil };
@@ -124,6 +136,7 @@ local function mzb(p, size)
             count = count + 1;
             key = key + count;
             pos = pos + run;
+            if (band(count, 4095) == 0) then tick(); end
         end
         local nodes = band(i32(4), 0xFFFFFF);
         for i = 0, nodes - 1 do
@@ -141,6 +154,7 @@ local function mzb(p, size)
     local gw, gh = p[0x0C] * 10, p[0x0D] * 10;
     local seen = {};
     for cy = 0, gh - 1 do
+        tick();
         for cx = 0, gw - 1 do
             local co = grid + (cy * gw + cx) * 4;
             if (co + 4 > size) then break; end
@@ -195,10 +209,7 @@ local function mzb(p, size)
 end
 
 -- Walk a DAT's chunks: MZB blocks parsed; RID 'M' entries' file ids returned.
-local function walk(s, subs)
-    local n = #s;
-    local buf = ffi.new('uint8_t[?]', n);
-    ffi.copy(buf, s, n);
+local function walk(buf, n, subs)
     local pos = 0;
     while (pos + 16 <= n) do
         local info = ffi.cast(P32, buf + pos + 4)[0];
@@ -234,20 +245,22 @@ local function build(zone)
     local path = rm:GetFilePath(id);
     st.path = path;
     if (path == nil or path == '') then st.state, st.why = 'failed', ('no file for id %d'):format(id); return; end
-    local s = read_file(path);
-    if (s == nil) then st.state, st.why = 'failed', 'cannot read ' .. path; return; end
+    local buf, n = read_file(path);
+    if (buf == nil) then st.state, st.why = 'failed', 'cannot read ' .. path; return; end
     local subs, done = {}, { [id] = true };
-    walk(s, subs);
+    walk(buf, n, subs);
     st.files = 1;
-    s = nil;
+    buf = nil;
     for _, sid in ipairs(subs) do
         if (not done[sid]) then
             done[sid] = true;
             local sp = rm:GetFilePath(sid);
-            local ss = (sp ~= nil and sp ~= '') and read_file(sp) or nil;
-            if (ss ~= nil) then walk(ss, nil); st.files = st.files + 1; end
+            local sb, sn = nil, 0;
+            if (sp ~= nil and sp ~= '') then sb, sn = read_file(sp); end
+            if (sb ~= nil) then walk(sb, sn, nil); st.files = st.files + 1; end
         end
     end
+    collectgarbage('step', 4096);
     if (tri.n == 0) then st.state, st.why = 'failed', 'no floor found in ' .. path; return; end
     local x0, y0, x1, y1 = 1e9, 1e9, -1e9, -1e9;
     local xy = tri.xy;
@@ -303,7 +316,10 @@ local function bake(px, py, ph, cx, cy)
         if (i ~= nil and d < 2.5) then st.up = tri.side[i]; end
     end
     tick();
-    local lv = ffi.new('uint8_t[?]', N * N);
+    st.lv = st.lv or ffi.new('uint8_t[?]', N * N);
+    st.px = st.px or ffi.new('uint32_t[?]', N * N);
+    local lv = st.lv;
+    ffi.fill(lv, N * N, 0);
     local k = N / WIN;
     local x0, top = cx - WIN / 2, cy + WIN / 2;
     local x1, bottom = x0 + WIN, top - WIN;
@@ -358,7 +374,7 @@ local function bake(px, py, ph, cx, cy)
         end
         if (band(yy, 127) == 0) then tick(); end
     end
-    local buf = ffi.new('uint32_t[?]', N * N);
+    local buf = st.px;
     for yy = 0, N - 1 do
         local r = yy * N;
         for xx = 0, N - 1 do
