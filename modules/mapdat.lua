@@ -133,4 +133,20 @@ function M.decode(s, info, dst, stride, y0, y1)
     return true;
 end
 
+-- Remapster's 8-bit maps (1024 and 2048 wide) are dithered: drawn small, the dither shows as dark specks and dotted
+-- lines (Lower Jeuno, ROM\18\77.DAT, in game 2026-12). Each pixel becomes the average of itself and its right, lower and
+-- lower-right neighbours (2x2 box, all four channels), which evens the dither out and softens lines by a pixel. The last
+-- row and column stay. Rows y0 .. y1 - 1 of dst (w x h, rows `stride` pixels apart), called top to bottom in order:
+-- each row reads the next one before it changes.
+function M.smooth(dst, w, h, stride, y0, y1)
+    local px = ffi.cast('uint8_t*', dst);
+    for y = y0, math.min(y1, h - 1) - 1 do
+        local r0 = px + y * stride * 4;
+        local r1 = r0 + stride * 4;
+        for i = 0, (w - 1) * 4 - 1 do
+            r0[i] = rshift(r0[i] + r0[i + 4] + r1[i] + r1[i + 4] + 2, 2);
+        end
+    end
+end
+
 return M;

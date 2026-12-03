@@ -11,7 +11,7 @@
       map file ..... file id = (flags bit 0 and 53295 or 5312) + resource (XIUI+ MinimapNativeFile), its path from
                      IResourceManager:GetFilePath (Ashita v4 SDK); with XIPivot, the first overlay holding that ROM
                      path, as the game reads it (pivot_path below: Remapster).
-      image ........ modules/mapdat.lua. PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
+      image ........ modules/mapdat.lua (dithered 8-bit maps 1024 wide and up smoothed 2x2: mapdat.smooth). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
                      the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
@@ -57,8 +57,9 @@ M.defaults = T{
     zooms    = T{},      -- zone id (string) -> zoom
     edges    = 'labels', -- grid edge: 'labels' (letters and numbers in goomui's font), 'map' (the map's own border
                          -- pinned to the view, XIUI+ style), 'off'
-    bright   = 0.58,     -- map image brightness: 0.58 is about how dark the game's own map window draws it (fitted
-                         -- on an in-game screenshot, 2026-12; R 0.59 G 0.55 B 0.63)
+    bright   = 0.40,     -- map image brightness, times WARM per channel: 0.40 is about how dark and warm the game's own
+                         -- map window draws it (fitted on in-game screenshots of Port and Lower Jeuno with Remapster,
+                         -- 2026-12: the minimap at 0.58 grey showed 161,136,81 where the game's map showed 109,90,47)
     floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
     drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
@@ -71,6 +72,7 @@ local cfg = M.defaults;
 local BAND = 16 / 512;   -- the grid border of the 512 frame
 local CELL = 32 / 512;   -- a grid square
 local EDGE_MAX = 10;     -- edge thickness cap, px (UI scale applies)
+local WARM = { 1.0, 0.95, 0.85 }; -- map image tint per channel (R, G, B) at brightness 1: the game's map is warmer
 local CAP, MID = 0.15, 0.5; -- of a label square: each end, and the middle with the label, kept in proportion
 
 ------------------------------------------------------------
@@ -350,7 +352,7 @@ local function image(r)
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
         local info, why = mapdat.parse(s);
         if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
-        job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0,
+        job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0, frow = 0,
                 src = ('%s (%dx%d %s)'):fmt(path, info.w, info.h, info.kind) };
     end
     -- a time budget of rows per frame; DXT in whole 4-row blocks
@@ -360,7 +362,14 @@ local function image(r)
         mapdat.decode(job.s, job.info, job.buf, job.info.w, job.row, last);
         job.row = last;
     end
-    if (job.row < h) then return nil, 'loading'; end
+    -- then dithered 8-bit maps (Remapster's, 1024 wide and up) smoothed (mapdat.smooth), on the same budget
+    if (job.info.kind ~= 'p8' or job.info.w < 1024) then job.frow = h; end
+    while (job.row >= h and job.frow < h and os.clock() - t0 < DECODE_BUDGET) do
+        local last = min(h, job.frow + 64);
+        mapdat.smooth(job.buf, job.info.w, h, job.info.w, job.frow, last);
+        job.frow = last;
+    end
+    if (job.row < h or job.frow < h) then return nil, 'loading'; end
     local j = job;
     job = nil;
     local got, why = upload(j);
@@ -599,8 +608,12 @@ function M.paint(dl, st)
         ax1, ay1, ax2, ay2 = ax1 + b, ay1 + b, ax2 - b, ay2 - b;
     end
     local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
-    local lv = floor(255 * max(0.1, min(1, st.bright or 1)) + 0.5);
-    local tint = alpha(bit.bor(0xFF000000, lv * 0x10101), st.opacity or 1);
+    local br = max(0.1, min(1, st.bright or 1));
+    local tint = 0xFFFFFFFF;
+    if (br < 1) then
+        tint = theme.u32(floor(255 * br * WARM[1] + 0.5), floor(255 * br * WARM[2] + 0.5), floor(255 * br * WARM[3] + 0.5));
+    end
+    tint = alpha(tint, st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
 
     -- dots where the entities are (stacks nudged into a clump): mobs and NPCs first, then the party, the target last
@@ -904,6 +917,11 @@ function M.set_cfg(t)
     if (cfg.edges_v == nil) then
         if (cfg.edges == 'map') then cfg.edges = 'labels'; end
         cfg.edges_v = 1;
+    end
+    -- 0.58 grey was the first brightness default: moved once to the fitted warm 0.40
+    if (cfg.bright_v == nil) then
+        if (cfg.bright == 0.58) then cfg.bright = 0.40; end
+        cfg.bright_v = 1;
     end
     placed, cur.zone = false, -1;
 end
