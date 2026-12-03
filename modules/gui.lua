@@ -1,6 +1,6 @@
 --[[
 * goomui: settings window. Every value here lives in the settings lib's
-* per-character files: config/addons/goomui/<Name>_<id>/{bar,ring,aaev,settings}.lua
+* per-character files: config/addons/goomui/<Name>_<id>/{bar,ring,aaev,settings,minimap}.lua
 * (settings.lua = party list). Layout: page list on the left, the page on the right (scrolls).
 --]]
 
@@ -469,6 +469,50 @@ local function page_party(party, c)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Minimap (test)
+----------------------------------------------------------------------------------------------------
+local EDGES = { { 'map', 'Map edge' }, { 'off', 'None' } };
+
+local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/goomui map ' .. s); end
+
+local function page_map(c)
+    local fs = imgui.GetFontSize();
+    W.section('Minimap', 'The game\'s own map of the zone (an XIPivot overlay such as Remapster when you use one), '
+        .. 'with dots. Mouse wheel over it: zoom, kept per zone and per character. Unload the Minimap plugin.');
+    check(c, 'minimap', 'Show the minimap##gui_map_on', 'enabled');
+    check(c, 'minimap', 'Lock position##gui_map_lock', 'lock');
+    slider(c, 'minimap', 'Size##gui_map_size', 'size', 120, 600, '%.0f px', true);
+    slider(c, 'minimap', 'Zoom in a new zone##gui_map_zoom', 'zoom', 1, 8, 'x%.2f');
+    W.tip('Zones you zoomed in keep their own zoom.');
+    local pick = W.choice_row('Grid edge', EDGES, c.edges, 'gui_map_edges', fs * 7);
+    if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
+    W.tip('The map\'s own lettered border, pinned to the view\'s sides (XIUI+ style). '
+        .. 'It stays thin when you zoom in: the labels keep their size.');
+    slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
+    slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
+
+    W.section('Dots');
+    check(c, 'minimap', 'Party##gui_map_party', 'party');
+    imgui.SameLine(fs * 9);
+    check(c, 'minimap', 'Alliance##gui_map_ally', 'alliance');
+    check(c, 'minimap', 'Pet##gui_map_pet', 'pet');
+    imgui.SameLine(fs * 9);
+    check(c, 'minimap', 'Target ring##gui_map_target', 'target');
+    check(c, 'minimap', 'NPCs##gui_map_npcs', 'npcs');
+    imgui.SameLine(fs * 9);
+    check(c, 'minimap', 'Monsters##gui_map_mobs', 'mobs');
+    W.tip('Yellow: unclaimed. Red: claimed by your party or alliance. Pink: claimed by others.');
+
+    W.section('Zones with several maps');
+    check(c, 'minimap', 'Ask the game which floor you are on##gui_map_floors', 'floors');
+    W.tip('Calls one of the game\'s own functions (XIUI+ method). If goomui ever reports a crash during '
+        .. '"minimap: floor lookup", switch this off: those zones then show no map.');
+    if (imgui.Button('Map info to chat##gui_map_info')) then map_cmd('info'); end
+    imgui.SameLine();
+    if (imgui.Button('Reload map images##gui_map_reload')) then map_cmd('reload'); end
+end
+
+----------------------------------------------------------------------------------------------------
 -- AAEV
 ----------------------------------------------------------------------------------------------------
 local function page_aaev(c, aaev)
@@ -498,6 +542,7 @@ local PAGES = {
     { 'ring',   'Rings' },
     { 'cursor', 'Cursor' },
     { 'geo',    'GEO' },
+    { 'map',    'Minimap' },
     { 'aaev',   'AAEV' },
 };
 local nav_w = { fs = nil, w = 0 };
@@ -572,6 +617,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'ring') then page_ring(ring_cfg, ring);
         elseif (p == 'cursor') then page_cursor(ring_cfg, ring);
         elseif (p == 'geo') then page_geo(ring_cfg, ring);
+        elseif (p == 'map' and cfg.map ~= nil) then page_map(cfg.map);
         elseif (p == 'aaev') then page_aaev(aaev_cfg, aaev);
         end
         imgui.PopItemWidth();
@@ -585,6 +631,7 @@ function G.render(cfg, bar, ring, aaev, party)
         settings.save('bar');
         settings.save('ring');
         settings.save('aaev');
+        if (cfg.map ~= nil) then settings.save('minimap'); end
         if (party ~= nil and party.in_setup()) then party.toggle_setup(); end
     end
 end

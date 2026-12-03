@@ -18,6 +18,7 @@ local mobmarks = require('modules/mobmarks'); -- TH tag / level, skillchain burs
 local absorb   = require('modules/absorb');   -- Absorb-TP row on the target bar (Target bar page)
 local pool     = require('modules/pool');
 local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer Ra'Kaznar)
+local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 
@@ -30,7 +31,7 @@ local crumb    = require('modules/crumb');  -- crash marker: names the step a na
 * settings.register callbacks. Modules must adopt that table (the lib saves by
 * reference), which is what set_cfg does.
 --]]
-local cfg = { bar = nil, ring = nil, aaev = nil };
+local cfg = { bar = nil, ring = nil, aaev = nil, map = nil };
 
 local function say(s) print(chat.header(addon.name):append(chat.message(s))); end
 
@@ -162,8 +163,13 @@ local function adopt_aaev(s)
     aaev.set_cfg(s);
 end
 
+local function adopt_map(s)
+    cfg.map = s;
+    minimap.set_cfg(s);
+end
+
 -- Every settings file this addon writes per character (settings = party list).
-local ALIASES = { 'bar', 'ring', 'aaev', 'settings' };
+local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap' };
 
 -- Copies this character's files over every other <Name>_<id> folder, then asks logged-in
 -- boxes (/mss, MultiSend) to reload from disk so their open tables do not save the old values back.
@@ -207,6 +213,7 @@ ashita.events.register('load', 'thud_load', function ()
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
+    adopt_map(settings.load(minimap.defaults, 'minimap'));
     aaev.init();
     aaev.on_config = gui.open_window;
     party.on_setup = function (on) if (on) then gui.show_page('party'); end end; -- setup options live on that page
@@ -244,16 +251,19 @@ ashita.events.register('load', 'thud_load', function ()
     settings.register('bar',  'thud_bar_switch',  adopt_bar);
     settings.register('ring', 'thud_ring_switch', adopt_ring);
     settings.register('aaev', 'thud_aaev_switch', adopt_aaev);
+    settings.register('minimap', 'thud_map_switch', adopt_map);
 end);
 
 ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
     pcall(sortie.unload);  -- ends NM tracking
+    pcall(minimap.unload); -- frees the map textures
     bar.unload();
     aaev.unload();
     settings.save('bar');
     settings.save('ring');
     settings.save('aaev');
+    settings.save('minimap');
 end);
 
 -- Separate registrations: an error in one module cannot stop the other.
@@ -310,6 +320,7 @@ ashita.events.register('d3d_present', 'thud_ring_draw', guard('Rings', function 
 ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', function () bar.render(); end));
 ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(); end));
+ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
@@ -370,6 +381,8 @@ local HELP = {
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
     '/goomui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
     '/goomui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
+    '/goomui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
+    '/goomui map zoom <1-8> | size <120-600> | edges map|off | floors on|off | lock',
     '/goomui applyall                copy ALL this character\'s settings to every character folder',
     '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
     '/goomui ring                    ring status',
@@ -401,6 +414,8 @@ ashita.events.register('command', 'thud_command', function (e)
     elseif (sub == 'sortie') then
         local m = sortie.command(args);
         if (m ~= nil) then say(m); end
+    elseif (sub == 'map') then
+        for _, line in ipairs(minimap.command(args)) do say(line); end
     elseif (sub == 'applyall') then
         apply_all();
     elseif (sub == 'reloadcfg') then
