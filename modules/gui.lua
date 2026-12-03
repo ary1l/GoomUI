@@ -476,7 +476,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Minimap (test)
 ----------------------------------------------------------------------------------------------------
-local EDGES = { { 'map', 'Map edge' }, { 'off', 'None' } };
+local EDGES = { { 'labels', 'Letters' }, { 'map', 'Map edge' }, { 'off', 'None' } };
 
 local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/goomui map ' .. s); end
 
@@ -491,8 +491,11 @@ local function page_map(c)
     W.tip('Zones you zoomed in keep their own zoom.');
     local pick = W.choice_row('Grid edge', EDGES, c.edges, 'gui_map_edges', fs * 7);
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
-    W.tip('The map\'s own lettered border, pinned to the view\'s sides (XIUI+ style). '
-        .. 'It stays thin when you zoom in: the labels keep their size.');
+    W.tip('Letters: the grid\'s letters and numbers in goomui\'s font at the view\'s sides, readable at any zoom; '
+        .. 'the square you are in is gold. Map edge: the map\'s own lettered border pinned to the sides (XIUI+ '
+        .. 'style), kept thin when you zoom in.');
+    slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
+    W.tip('0.58: about as dark as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
     slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
 

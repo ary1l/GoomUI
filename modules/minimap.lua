@@ -21,9 +21,10 @@
                      the call's target checked to be that function, terrain = u32 at the call's +2). Off: those
                      zones show no map (XIUI+ never guesses a floor either).
       grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
-                     A-O / 1-15 labels in that border. The edge pins it to the view's sides (XIUI+), no thicker
-                     than EDGE_MAX px: past that, each label square keeps its own proportions and the plain parts
-                     of the square stretch to the zoomed square's width.
+                     A-O / 1-15 labels in that border. Edge 'labels' (default): goomui's own letters and numbers
+                     in strips at the view's sides, readable at any zoom. Edge 'map': that border pinned to the
+                     view's sides (XIUI+), no thicker than EDGE_MAX px: past that, each label square keeps its own
+                     proportions and the plain parts of the square stretch to the zoomed square's width.
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
                      flags 0x200 set, 0x4000 clear; mobs above 0 HP; within 120 of you. Claim: low 16 bits of the
                      claim id against your party / alliance; colours as the game's names (yellow, red, purple).
@@ -54,7 +55,10 @@ M.defaults = T{
     size     = 220,      -- view width and height, px (UI scale applies)
     zoom     = 4,        -- zoom in zones with none saved yet
     zooms    = T{},      -- zone id (string) -> zoom
-    edges    = 'map',    -- grid edge: 'map' (the map's own border pinned to the view, XIUI+ style), 'off'
+    edges    = 'labels', -- grid edge: 'labels' (letters and numbers in goomui's font), 'map' (the map's own border
+                         -- pinned to the view, XIUI+ style), 'off'
+    bright   = 0.58,     -- map image brightness: 0.58 is about how dark the game's own map window draws it (fitted
+                         -- on an in-game screenshot, 2026-12; R 0.59 G 0.55 B 0.63)
     floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
     drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
@@ -371,6 +375,9 @@ local COL = {
     plate   = theme.u32(12, 14, 22, 215),
     rim     = theme.u32(0, 0, 0, 235),
     strip   = theme.u32(10, 12, 18, 225),
+    label   = theme.u32(222, 226, 234),
+    here    = theme.u32(255, 214, 102),   -- the square you are in
+    tick    = theme.u32(255, 255, 255, 60),
     dim     = theme.u32(160, 166, 178),
     outline = theme.u32(0, 0, 0, 230),
     me      = theme.u32(255, 255, 255),
@@ -507,6 +514,62 @@ local function edge(dl, id, horiz, m0, size, e, b0, b1, s0, s1, lo, hi, col)
     end
 end
 
+-- Grid labels in goomui's font: letters (columns, top and bottom) and numbers (rows, left and right), each centred on
+-- the visible part of its square, a faint tick where squares meet; the square you are in, gold. Squares too narrow
+-- for a label get one every 2nd / 3rd ... square.
+local NAMES = { cols = {}, rows = {} };
+for i = 0, 14 do NAMES.cols[i] = string.char(65 + i); NAMES.rows[i] = tostring(i + 1); end -- A-O, 1-15
+local LBL = { fs = 0, w = {}, cols = 0, rows = 0 };
+
+local function lbl_w(s)
+    local fs = imgui.GetFontSize();
+    if (fs ~= LBL.fs) then
+        LBL.fs, LBL.w, LBL.cols, LBL.rows = fs, {}, 0, 0;
+        for i = 0, 14 do
+            LBL.cols = max(LBL.cols, text_w(NAMES.cols[i]));
+            LBL.rows = max(LBL.rows, text_w(NAMES.rows[i]));
+        end
+    end
+    local v = LBL.w[s];
+    if (v == nil) then v = text_w(s); LBL.w[s] = v; end
+    return v;
+end
+
+-- One side: along x (horiz) from the frame's start m0 at map size `size`, the strip across [b0, b0 + e], visible along
+-- [lo, hi]; here: the square you are in (0-14) or -1.
+local function labels(dl, horiz, m0, size, e, b0, lo, hi, here)
+    local names = horiz and NAMES.cols or NAMES.rows;
+    lbl_w('A');
+    local wide = (horiz and LBL.cols or LBL.rows) + theme.px(4);
+    local sq = CELL * size;
+    local step = 1;
+    while (sq * step < wide and step < 15) do step = step + 1; end
+    local fs = LBL.fs;
+    for i = 0, 15 do
+        local a0 = m0 + (BAND + i * CELL) * size;
+        if (a0 > lo and a0 < hi) then
+            if (horiz) then P1[1], P1[2], P2[1], P2[2] = a0, b0 + 2, a0, b0 + e - 2;
+            else P1[1], P1[2], P2[1], P2[2] = b0 + 2, a0, b0 + e - 2, a0; end
+            dl:AddLine(P1, P2, COL.tick, 1);
+        end
+        local a1 = a0 + sq;
+        if (i < 15 and a1 > lo and a0 < hi
+            and (i == here or (i % step == 0 and (here < 0 or abs(i - here) * sq >= wide)))) then
+            local s = names[i];
+            local tw = lbl_w(s);
+            local v0, v1 = max(a0, lo), min(a1, hi);
+            local c = (v0 + v1) / 2;
+            -- one per square: inside its square; sparser: may run over the skipped neighbours, not past the view
+            if ((step == 1 and v1 - v0 >= tw + 2)
+                or (step > 1 and v1 - v0 >= sq * 0.5 and c - tw / 2 >= lo and c + tw / 2 <= hi)) then
+                local col = (i == here) and COL.here or COL.label;
+                if (horiz) then theme.text_outlined(dl, floor(c - tw / 2 + 0.5), floor(b0 + (e - fs) / 2 + 0.5), col, s);
+                else theme.text_outlined(dl, floor(b0 + (e - tw) / 2 + 0.5), floor(c - fs / 2 + 0.5), col, s); end
+            end
+        end
+    end
+end
+
 function M.paint(dl, st)
     local x, y, w = st.x, st.y, st.w;
     local x2, y2 = x + w, y + w;
@@ -523,8 +586,11 @@ function M.paint(dl, st)
 
     local size = w * st.zoom;
     local mx, my = cx - st.u * size, cy - st.v * size;   -- the 512 frame's top-left on screen
-    local on = (st.edges ~= 'off');
-    local e = on and floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5) or 0; -- edge thickness, px
+    local mode = st.edges or 'off';
+    local on = (mode == 'map' or mode == 'labels');
+    local e = 0; -- edge thickness, px
+    if (mode == 'map') then e = floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5);
+    elseif (mode == 'labels') then e = floor(min(imgui.GetFontSize() + theme.px(3), w / 6) + 0.5); end
     -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it)
     local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
     local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
@@ -533,7 +599,8 @@ function M.paint(dl, st)
         ax1, ay1, ax2, ay2 = ax1 + b, ay1 + b, ax2 - b, ay2 - b;
     end
     local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
-    local tint = alpha(0xFFFFFFFF, st.opacity or 1);
+    local lv = floor(255 * max(0.1, min(1, st.bright or 1)) + 0.5);
+    local tint = alpha(bit.bor(0xFF000000, lv * 0x10101), st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
 
     -- dots where the entities are (stacks nudged into a clump): mobs and NPCs first, then the party, the target last
@@ -573,10 +640,20 @@ function M.paint(dl, st)
     dl:AddTriangleFilled(P1, P2, P3, COL.me);
     dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
 
-    -- the map's own border, pinned to the view's sides; the frame's corner squares in the view's corners
+    -- the grid edge at the view's sides: goomui's labels, or the map's own border (its corner squares in the corners)
     if (on) then
         rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
         rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+        if (mode == 'labels') then
+            local col, row = floor((st.u - BAND) / CELL), floor((st.v - BAND) / CELL);
+            col = (col >= 0 and col <= 14) and col or -1;
+            row = (row >= 0 and row <= 14) and row or -1;
+            labels(dl, true, mx, size, e, y, c1x, c2x, col);
+            labels(dl, true, mx, size, e, y2 - e, c1x, c2x, col);
+            labels(dl, false, my, size, e, x, c1y, c2y, row);
+            labels(dl, false, my, size, e, x2 - e, c1y, c2y, row);
+            return;
+        end
         edge(dl, st.tex, true, mx, size, e, y, y + e, 0, BAND, c1x, c2x, tint);
         edge(dl, st.tex, true, mx, size, e, y2 - e, y2, 1 - BAND, 1, c1x, c2x, tint);
         edge(dl, st.tex, false, my, size, e, x, x + e, 0, BAND, c1y, c2y, tint);
@@ -764,6 +841,7 @@ function M.render()
 
     local w = theme.px(tonumber(cfg.size) or 220);
     st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, drawn and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.bright = drawn and 1 or tonumber(cfg.bright) or 1;
     st.tex, st.msg = nil, nil;
     if (rec == nil) then
         st.msg = (dwhy == 'building') and 'Drawing map...'
@@ -822,6 +900,11 @@ end
 function M.set_cfg(t)
     cfg = t;
     if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end
+    -- 'map' was the default edge before the labels: moved once to the labels (edges_v marks it done)
+    if (cfg.edges_v == nil) then
+        if (cfg.edges == 'map') then cfg.edges = 'labels'; end
+        cfg.edges_v = 1;
+    end
     placed, cur.zone = false, -1;
 end
 
@@ -853,12 +936,13 @@ function M.info()
     end
     say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
         or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
-    say(('Zoom x%.2f (saved for this zone: %s)'):fmt(cur.zoom, tostring(cfg.zooms[zoom_key(zone)] ~= nil)));
+    say(('Zoom x%.2f (saved for this zone: %s); spot %d,%d; saved in %sminimap.lua'):fmt(cur.zoom,
+        tostring(cfg.zooms[zoom_key(zone)] ~= nil), cfg.x or 0, cfg.y or 0, settings.settings_path()));
     if (cfg.drawn ~= false) then for _, l in ipairs(zonemesh.info()) do say(l); end end
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges map|off|floors on|off|lock|reload|info]
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|lock|reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     local b = args[4] and args[4]:lower() or nil;
@@ -878,7 +962,7 @@ function M.command(args)
         cfg.size = max(120, min(600, floor(tonumber(b))));
         save();
         return { ('Minimap size %d px.'):fmt(cfg.size) };
-    elseif (a == 'edges' and (b == 'map' or b == 'off')) then
+    elseif (a == 'edges' and (b == 'labels' or b == 'map' or b == 'off')) then
         cfg.edges = b;
         save();
         return { 'Minimap grid edge: ' .. b .. '.' };
@@ -903,7 +987,7 @@ function M.command(args)
         zonemesh.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | drawn on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | lock | reload | info' };
 end
 
 return M;

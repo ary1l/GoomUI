@@ -1,6 +1,6 @@
 # Minimap (test build)
 
-The game's own map of the zone you are in, with dots, in a small goomui window. No text: map, dots, edge. Settings window > *Minimap*.
+The game's own map of the zone you are in, with dots, in a small goomui window. Settings window > *Minimap*.
 
 - **Map art**: read from the zone's map DAT. With XIPivot and a map pack such as Remapster, the pack's map is used:
   goomui reads XIPivot's overlay list (its loaded settings, else `config/pivot/pivot.ini`) and opens the first overlay
@@ -10,15 +10,21 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   the DAT. That is the naming of Remapster's `minimaps/ffxidb` PNGs.
 - **Zoom**: mouse wheel over the map, x1 to x8. Kept per zone and per character
   (`config/addons/goomui/<Name>_<id>/minimap.lua`). A new zone starts at *Zoom in a new zone*.
-- **Grid edge**: *Map edge* (default) pins the map's own lettered border to the view's sides (XIUI+ style). It
-  stays thin when you zoom in (10 px at most): each label keeps its proportions and the plain parts of the border
-  stretch. The view's corners show the map's own corner art. *None*: map only. No text is drawn over the map.
+- **Grid edge**: *Letters* (default): the grid's letters (columns, top and bottom) and numbers (rows, left and right)
+  in goomui's font, in strips at the view's sides, each on the visible part of its square. The square you are in is
+  gold, so `F-8` reads at a glance. Zoomed out, labels thin to every 2nd or 3rd square. *Map edge*: the map's own
+  lettered border pinned to the view's sides (XIUI+ style), at most 10 px thick. *None*: map only.
+- **Map brightness**: 0.58 (default) is about as dark as the game's own map window draws the map (fitted on an
+  in-game screenshot against the Remapster image). 1 shows the image as it is.
+- **Position and zoom**: drag the map to move it; the spot is saved when you let go. Zoom is saved per zone a second
+  after you scroll. Both live in this character's `config/addons/goomui/<Name>_<id>/minimap.lua`; `/goomui map info`
+  prints the spot, whether this zone has a saved zoom, and that file's folder.
 - **Dots**: you (arrow), party (job colours), alliance, pet, NPCs, monsters (yellow unclaimed, red claimed by your
   party or alliance, pink claimed by others), a ring on your target. Within 120 yalms. In zones with several maps, only
   dots on your floor.
-- **Close dots fan out**: dots that would overlap spread onto a small ring round where they are, each on the side it
-  really lies (a crowd of more than 8 packs into a disc). Party members standing on you ring your arrow. One dot per
-  entity: your target's own dot gets the ring.
+- **Stacked dots**: dots stay where the entities are. Dots on top of each other are nudged apart, each at most 0.9 of
+  its radius from its own spot, so a pack reads as a tight clump. Mobs and NPCs are drawn smaller, your target larger
+  with a ring.
 - **Zones with several maps** (towns with floors, dungeons): goomui asks the game which floor you are on, by calling
   one of its own functions (XIUI+'s method). If goomui ever reports a crash during `minimap: floor lookup`, switch
   *Ask the game which floor you are on* off: those zones then show no map.
