@@ -16,6 +16,28 @@ Per character, `Ashita/config/addons/goomui/<Name>_<id>/` (before login: `.../go
 | `bar.lua` | target bar |
 | `ring.lua` | rings and GEO |
 | `aaev.lua` | AAEV |
+| `minimap.lua` | minimap |
+
+## Starter settings
+
+A new character's files start from goomui's defaults with the **starter** laid over them: one player's own settings,
+scaled to your screen. A character that already has its files keeps them.
+
+- **Where:** `Ashita/config/addons/goomui/starter.lua` when there is one, else `starter.lua` in the addon folder
+  (shipped with goomui).
+- **Make one:** `/goomui starter save` on the character whose settings you want to share. It writes
+  `config/addons/goomui/starter.lua`: the screen size, the settings that differ from goomui's defaults, every window
+  position and the UI scale. Left out (each character keeps its own): map zooms per zone, the import flags, Sortie
+  index fixes, *pool mine*, low-fi mode and the crew port. New characters on that PC start with it at once; to share
+  it, put the file in the other player's `addons/goomui` folder.
+- **Scaled to your screen** (the game's window resolution): the UI scale times your screen's height / the saved
+  screen's height (0.5–3), so goomui takes the same share of the screen's height. Windows keep to the side of the
+  screen they were on (left, middle or right third; top, middle or bottom): on a screen of the same shape every
+  position scales with the resolution, on a wider or narrower one windows at the sides stay at the sides. Each window
+  stays on screen. The party lists move as one.
+- **Use it on a character that has files:** `/goomui starter apply`. Its old files are copied to
+  `<Name>_<id>/backup/` first.
+- `/goomui starter`: the starter in use, the screen it was saved on and its scale on this screen.
 
 ## Imports
 

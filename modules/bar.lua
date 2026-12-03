@@ -63,6 +63,7 @@ local default_cfg = T{
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
     show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
+    show_sheol    = true,    -- Odyssey resistance row (Nostos / Agon mobs) after the Absorb-TP row (modules/sheol.lua)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
     single_bar    = false,   -- only the target panel: no pet / sub-target / cast / JA / menu panels
@@ -315,7 +316,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, bar_dx = 12, dock_h = 0 }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, bar_dx = 12, dock_h = 0 }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -550,6 +551,9 @@ local function menu_selected_raw(sel_sig, getitem_fn)
     local idx = ashita.memory.read_int32(obj + 0x30)
     return getitem_fn(obj, idx)
 end
+
+-- The game's own list function (__thiscall) is called interpreted, as before goomui turned the compiler on.
+if (jit ~= nil and jit.off ~= nil) then jit.off(menu_selected_raw); end
 
 local function menu_selected_id(sel_sig, getitem_fn)
     crumb.sub('target bar: menu item (game call)')
@@ -1500,6 +1504,63 @@ end
 -- render reaches both through ab: one upvalue (LuaJIT allows a function 60, render is near that).
 ab.get, ab.draw = absorb.get, draw_absorb_row
 
+-- Odyssey resistance row (modules/sheol.lua, sheolhelper's table): for a Nostos / Agon mob. Line 1: its type, the three
+-- weapon types, a CJ pill at the right end (filled green: Cruel Joke lands; red outline: it cannot). Then the eight
+-- elements, label in the element's colour: one line when they fit the bar width, else two aligned lines of four.
+-- Weapon labels shorten (Sl / Pi / Bl) when the long ones do not fit. In the target panel's colours, after Absorb-TP.
+ab.sheol = require('modules/sheol').get
+ab.sheol_short = { 'Sl', 'Pi', 'Bl' }
+function ab.sheol_draw(px, py, s, data, force_blue)
+    local panel_col, accent = panel_colors(data, force_blue)
+    local opened, dl, win_h = begin_panel('##thud_sheol', px, py, panel_col, accent)
+    if opened then
+        local bw = rcache.bw
+        local base = imgui.GetCursorPosX() + PANEL_PADDING
+        local gap, sep, pad = theme.px(3), theme.px(9), theme.px(4)
+        local pill_w = text_w('CJ') + 2 * pad
+        -- line 1: long weapon labels when everything fits, else short ones
+        local need = text_w(s.type) + pill_w + sep
+        for i = 1, 3 do need = need + sep + text_w(s.w[i][1]) + gap + text_w(s.w[i][2]) end
+        local short = need > bw
+        imgui.SetCursorPosX(base)
+        imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
+        imgui.TextColored(mark.gold, s.type)
+        for i = 1, 3 do
+            local w = s.w[i]
+            imgui.SameLine(0, sep)
+            imgui.TextColored(mark.dim, short and ab.sheol_short[i] or w[1])
+            imgui.SameLine(0, gap)
+            imgui.TextColored(w[3], w[2])
+        end
+        imgui.SameLine(base + bw - pill_w + pad)
+        local tx, ty = imgui.GetCursorScreenPos()
+        if dl then
+            local x1, x2, y2 = tx - pad, tx - pad + pill_w, ty + imgui.GetFontSize()
+            if s.joke then
+                theme.frect(dl, x1, ty, x2, y2, ab.cj_on, 3)
+            else
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x1, ty, x2, y2
+                dl:AddRect(v_p1, v_p2, ab.cj_off, 3, 0, 1.5)
+            end
+        end
+        imgui.TextColored(s.joke and mark.dark or ab.cj_off_f4, 'CJ')
+        -- elements: even cells
+        local cellw = text_w('Wa') + gap + text_w('125') + theme.px(6)
+        local per = (cellw * 8 <= bw) and 8 or 4
+        local cell = bw / per
+        for i = 1, 8 do
+            local e, col = s.e[i], (i - 1) % per
+            if col == 0 then imgui.SetCursorPosX(base) else imgui.SameLine(base + col * cell) end
+            imgui.TextColored(mark.elem_f4[e[4]] or mark.white, e[1])
+            imgui.SameLine(0, gap)
+            imgui.TextColored(e[3], e[2])
+        end
+    end
+    imgui.End()
+    return win_h
+end
+ab.cj_on, ab.cj_off, ab.cj_off_f4 = theme.u32(90, 210, 100), theme.u32(235, 90, 90), {0.92, 0.35, 0.35, 1.0}
+
 ------------------------------------------------------------
 -- DRAW: CAST BAR
 ------------------------------------------------------------
@@ -2004,12 +2065,15 @@ function M.render()
     -- Absorb-TP row: while your target has one (Single bar too: like the debuff row, it is about the mob).
     local ab_amount, ab_ago, ab_ws
     if cfg.show_absorb ~= false and main_data then ab_amount, ab_ago, ab_ws = ab.get(main_data.sid) end
+    -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
+    local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
         local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + pet.bar_h + rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP
             + rcache.h_cast + rcache.h_ja + rcache.h_menu + (ab_amount and rcache.h_absorb or 0)
+            + (sheol_row and rcache.h_sheol or 0)
         down = cfg.pos_y < tallest
     end
     local y = cfg.pos_y
@@ -2068,6 +2132,12 @@ function M.render()
         local ah = ab.draw(px, slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, main_data, main_blue)
         if ah and ah > 0 then rcache.h_absorb = ah end
         advance(rcache.h_absorb)
+    end
+
+    if sheol_row then
+        local sh = ab.sheol_draw(px, slot(rcache.h_sheol), sheol_row, main_data, main_blue)
+        if sh and sh > 0 then rcache.h_sheol = sh end
+        advance(rcache.h_sheol)
     end
 
     if extras and pet.data then

@@ -1,7 +1,7 @@
 --[[
     goomui: gooMinimap. A north-up map around your character: the client's own map image for the zone and floor, or
-    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, NPC and mob dots and the map's own grid
-    edge. No text. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
+    the XIPivot overlay of it (Remapster), with party, alliance, pet, target, other player, NPC and mob dots and the
+    map's grid edge. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
 
     Sources (checked 2026-12):
       map table .... XIUI+ src/runtime/modules/minimap/minimap_source.cpp (GPL-3.0-or-later): FFXiMain.dll pattern
@@ -9,24 +9,33 @@
                      14-byte rows until scale 0: i16 zone, i8 floor, u8 map number, u8 flags, i8 scale, i8 texture,
                      i8 ?, u16 resource, i16 offset x, i16 offset y. Maps: scale ~= 0 and texture > 0.
       map file ..... file id = (flags bit 0 and 53295 or 5312) + resource (XIUI+ MinimapNativeFile), its path from
-                     IResourceManager:GetFilePath (Ashita v4 SDK). XIPivot 4.1.502 and later sends that lookup to
-                     its overlays (option on by default), so a Remapster overlay is what gets read.
-      image ........ modules/mapdat.lua. PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg),
-                     the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
+                     IResourceManager:GetFilePath (Ashita v4 SDK); with XIPivot, the first overlay holding that ROM
+                     path, as the game reads it (pivot_path below: Remapster).
+      image ........ modules/mapdat.lua. Remapster's 8-bit maps: 2048 ones cleaned (mapdat.clean: specks and dither
+                     out, lines kept), 1024 ones smoothed 2x2. Then copies at half size down to LEVEL_MIN for zoomed
+                     out views. Those 8-bit maps come in full colour from assets/minimap instead (art_for below:
+                     Remapster's own art, CC BY-SA 4.0). Maps under UP_W wide (the game's own, 512) are enlarged to it
+                     first (mapdat.upscale, cubic). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>
+                     .png (.jpg), the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor
+                     ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
                      chunk holds -312 / -248 for West Ronfaure, the table's offsets).
-      floor ........ zones with several maps: the client's own lookup, int __thiscall f(terrain, x, height, y)
-                     (XIUI+: call 8B0D????????565057E8????????, function 8B542408568D4424108BF18B4C2410508B44240C,
-                     the call's target checked to be that function, terrain = u32 at the call's +2). Off: those
-                     zones show no map (XIUI+ never guesses a floor either).
+      floor ........ the client's own lookup, int __thiscall f(terrain, x, height, y) (XIUI+: call
+                     8B0D????????565057E8????????, function 8B542408568D4424108BF18B4C2410508B44240C, the call's
+                     target checked to be that function, terrain = u32 at the call's +2). Zones with several maps:
+                     the map of that floor; off, they show no map (XIUI+ never guesses a floor either). A zone with
+                     one map: that map, unless the lookup names another floor (pick below).
       grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
-                     A-O / 1-15 labels in that border. The edge pins it to the view's sides (XIUI+), no thicker
-                     than EDGE_MAX px: past that, each label square keeps its own proportions and the plain parts
-                     of the square stretch to the zoomed square's width.
+                     A-O / 1-15 labels in that border. Edge 'labels' (default): goomui's own letters and numbers
+                     in strips at the view's sides, readable at any zoom. Edge 'map': that border pinned to the
+                     view's sides (XIUI+), no thicker than EDGE_MAX px: past that, each label square keeps its own
+                     proportions and the plain parts of the square stretch to the zoomed square's width.
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
                      flags 0x200 set, 0x4000 clear; mobs above 0 HP; within 120 of you. Claim: low 16 bits of the
                      claim id against your party / alliance; colours as the game's names (yellow, red, purple).
+                     Other players: spawn flag 0x01, the same render flags, an actor (XIUI+ chat bubbles'
+                     SpeakerAvailable), not in your party / alliance; slots 1024-1791 (XiPackets 0x000E ranges).
       heading ...... IEntity:GetHeading; on screen (cos h, sin h) (XIUI+).
       zoom ......... map width = view width x zoom, 1-8, wheel step 0.25 (XIUI+).
 --]]
@@ -39,7 +48,9 @@ local settings = require('settings');
 local theme    = require('modules/theme');
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb');
+local perf     = require('modules/perf');  -- now(): the load budget's clock (os.clock counts whole ms in the game)
 local mapdat   = require('modules/mapdat');
+local zonemesh = require('modules/zonemesh'); -- drawn maps where the client has none
 local d3d8     = require('d3d8');
 
 local band = bit.band;
@@ -53,9 +64,16 @@ M.defaults = T{
     size     = 220,      -- view width and height, px (UI scale applies)
     zoom     = 4,        -- zoom in zones with none saved yet
     zooms    = T{},      -- zone id (string) -> zoom
-    edges    = 'map',    -- grid edge: 'map' (the map's own border pinned to the view, XIUI+ style), 'off'
-    floors   = true,     -- zones with several maps: ask the client which floor (calls a game function)
+    edges    = 'labels', -- grid edge: 'labels' (letters and numbers in goomui's font), 'map' (the map's own border
+                         -- pinned to the view, XIUI+ style), 'off'
+    bright   = 0.40,     -- map image brightness, times WARM per channel: 0.40 is about how dark and warm the game's own
+                         -- map window draws it (fitted on in-game screenshots of Port and Lower Jeuno with Remapster,
+                         -- 2026-12: the minimap at 0.58 grey showed 161,136,81 where the game's map showed 109,90,47)
+    floors   = true,     -- ask the client which floor you are on (calls a game function): several maps, or off one
+    drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
+    art      = true,     -- Remapster's full colour art (shipped in assets\minimap) for the maps its DATs keep at 8 bits
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
+    pcs      = true,     -- other players (not your party / alliance)
     dot      = 4,        -- dot radius, px
     opacity  = 1.0,      -- map image opacity
     lock     = false,    -- no dragging
@@ -65,6 +83,7 @@ local cfg = M.defaults;
 local BAND = 16 / 512;   -- the grid border of the 512 frame
 local CELL = 32 / 512;   -- a grid square
 local EDGE_MAX = 10;     -- edge thickness cap, px (UI scale applies)
+local WARM = { 1.0, 0.95, 0.85 }; -- map image tint per channel (R, G, B) at brightness 1: the game's map is warmer
 local CAP, MID = 0.15, 0.5; -- of a label square: each end, and the middle with the label, kept in proportion
 
 ------------------------------------------------------------
@@ -146,7 +165,7 @@ local function warm()
     return nat.step >= 6;
 end
 
--- The client's floor number at a position, or nil.
+-- The client's floor number at a position, or nil; then what the call returned (nil: not called).
 local function floor_at(x, h, y)
     if (nat.floor_fn == nil or not cfg.floors) then return nil; end
     local terrain = ashita.memory.read_uint32(nat.terrain);
@@ -154,12 +173,17 @@ local function floor_at(x, h, y)
     crumb.sub('minimap: floor lookup');
     local f = nat.floor_fn(ffi.cast('void*', terrain), x, h, y);
     crumb.back();
-    if (f < 0 or f >= 128) then return nil; end
-    return f;
+    if (f < 0 or f >= 128) then return nil, f; end
+    return f, f;
 end
+-- The game's own function (__thiscall) is called interpreted, as before goomui turned the compiler on.
+if (jit ~= nil and jit.off ~= nil) then jit.off(floor_at); end
 
+-- The record for floor fl (nil: not known). A zone's one map, unless the lookup names another floor: a place that
+-- map leaves out, where the game shows (?-?) (Reisenjima's Domain Invasion area: floor 0, the map's floor 1; in game,
+-- 2026-12). Several maps: only the exact floor.
 local function pick(list, fl)
-    if (#list == 1) then return list[1]; end
+    if (#list == 1 and (fl == nil or fl == list[1].floor)) then return list[1]; end
     if (fl == nil) then return nil; end
     for _, r in ipairs(list) do if (r.floor == fl) then return r; end end
     return nil;
@@ -174,15 +198,27 @@ M.to_uv = to_uv;
 ------------------------------------------------------------
 -- Map images (decoded a few rows per frame, then one texture)
 ------------------------------------------------------------
-local tex_cache = {};   -- key -> { tex, id, w, used, src }
-local job = nil;        -- the image being decoded: { key, s, info, buf, row, src, path }
+local tex_cache = {};   -- key -> { lv = { { tex, id, w }, ... } (the texture, then its smaller copies), id, w, used, src }
+local job = nil;        -- the image being made: { key, s, info, buf, row, w, h, lv, src, ... }
 local failed = {};      -- key -> reason (not retried until /goomui map reload)
+local art_bad = {};     -- key -> why the shipped full colour art could not be read (the DAT is used)
 local DECODE_BUDGET = 0.004;
 local MAX_TEX = 3;
+-- Smaller copies of a map for zoomed out views, each half the one before (2x2 average), down to LEVEL_MIN wide. The
+-- view draws the largest copy that comes out at LEVEL_PX screen px per texel or more: a texture drawn much smaller
+-- than it is skips texels, which thins lines and breaks them up.
+local LEVEL_MIN, LEVEL_PX = 512, 0.6;
+-- Maps narrower than this (the game's own, 512) are enlarged to it with a cubic filter (mapdat.upscale).
+local UP_W = 2048;
 
 local function release(e)
-    if (e.tex ~= nil) then ffi.gc(e.tex, nil); e.tex:Release(); e.tex = nil; end
+    for _, l in ipairs(e.lv) do
+        if (l.tex ~= nil) then ffi.gc(l.tex, nil); l.tex:Release(); l.tex, l.id = nil, nil; end
+    end
+    e.id = nil;
 end
+
+local function level(tex, w) return { tex = tex, id = tonumber(ffi.cast('uint32_t', tex)), w = w }; end
 
 local function file_id(r) return ((band(r.flags, 1) ~= 0) and 53295 or 5312) + r.resource; end
 M.file_id = file_id;
@@ -195,59 +231,334 @@ local function read_file(path)
     return s;
 end
 
+-- <zone>_<floor>.png / .jpg in config\addons\goomui\maps, or nil. Remapster's minimaps/ffxidb set uses the client's
+-- floor numbers (184_15, 184_1 ...; 291_1) and names a zone it holds one map for <zone>_0 (scripts/ffxidb.ps1), so
+-- for a zone with one map _0 is tried too.
 local function override_path(r)
     local dir = ('%s\\config\\addons\\goomui\\maps\\'):fmt(AshitaCore:GetInstallPath());
-    for _, ext in ipairs({ 'png', 'jpg' }) do
-        local p = ('%s%d_%d.%s'):fmt(dir, r.zone, r.floor, ext);
-        if (ashita.fs.exists(p)) then return p; end
+    local list = nat.byzone and nat.byzone[r.zone];
+    local floors = { r.floor };
+    if (r.floor ~= 0 and list ~= nil and #list == 1) then floors[2] = 0; end
+    for _, fl in ipairs(floors) do
+        for _, ext in ipairs({ 'png', 'jpg' }) do
+            local p = ('%s%d_%d.%s'):fmt(dir, r.zone, fl, ext);
+            if (ashita.fs.exists(p)) then return p; end
+        end
     end
     return nil;
 end
 
-local function store(key, tex, w, src)
+-- Remapster's full colour art for the maps its DATs keep at 8 bits (256 colours, dithered), shipped in assets\minimap
+-- (CC BY-SA 4.0: NOTICES.txt there; built by scripts/build_minimap_art.py): <zone>_<floor>.jpgs, 2048 wide, moved
+-- onto the frame of Remapster's own 2048 DATs (the image the game's map window draws), and a picture's torn paper edge
+-- in a .msk alpha mask. index.lua: the DAT the game names for a map (ROM\17\65.DAT) -> { picture, mask or nil }.
+local art_index = nil; -- nil not read yet, false none
+local art_masks = {};  -- mask name -> { w, h, n, sp (y, x, length per span), a (alpha bytes) }, or false
+
+local function art_dir() return ('%s\\assets\\minimap\\'):fmt(addon.path); end
+
+-- The picture's path and mask name for a map's DAT path, or nil.
+local function art_for(path)
+    if (art_index == nil) then
+        local f = loadfile(art_dir() .. 'index.lua');
+        local ok, t = false, nil;
+        if (f ~= nil) then ok, t = pcall(f); end
+        art_index = (ok and type(t) == 'table') and t or false;
+    end
+    if (not art_index) then return nil; end
+    local rel = (path:upper():gsub('/', '\\')):match('\\(ROM%d*\\%d+\\%d+%.DAT)$');
+    local e = rel and art_index[rel];
+    if (e == nil) then return nil; end
+    return art_dir() .. e[1] .. '.jpgs', e[2];
+end
+
+-- .msk: 'GMSK', u16 width, u16 height, u32 spans; spans x (u16 y, u16 x, u16 length); then every span's alpha bytes.
+-- Pixels outside the spans are opaque.
+local function art_mask(name)
+    local m = art_masks[name];
+    if (m ~= nil) then return m or nil; end
+    art_masks[name] = false;
+    local s = read_file(art_dir() .. name .. '.msk');
+    if (s == nil or #s < 12 or s:sub(1, 4) ~= 'GMSK') then return nil; end
+    local p = ffi.cast('const uint8_t*', s);
+    local w, h = p[4] + p[5] * 256, p[6] + p[7] * 256;
+    local n = p[8] + p[9] * 256 + p[10] * 65536 + p[11] * 16777216;
+    if (#s < 12 + 6 * n) then return nil; end
+    local sp = ffi.new('uint16_t[?]', 3 * n + 1);
+    ffi.copy(sp, p + 12, 6 * n);
+    local total = 0;
+    for i = 0, n - 1 do
+        if (sp[3 * i] >= h or sp[3 * i + 1] + sp[3 * i + 2] > w) then return nil; end
+        total = total + sp[3 * i + 2];
+    end
+    if (#s ~= 12 + 6 * n + total) then return nil; end
+    local a = ffi.new('uint8_t[?]', total + 1);
+    ffi.copy(a, p + 12 + 6 * n, total);
+    m = { w = w, h = h, n = n, sp = sp, a = a };
+    art_masks[name] = m;
+    return m;
+end
+
+-- Mask m into the alpha bytes of A8R8G8B8 pixels at bits, rows pitch bytes apart.
+local function apply_mask(m, bits, pitch)
+    local sp, a, k = m.sp, m.a, 0;
+    for i = 0, m.n - 1 do
+        local len = sp[3 * i + 2];
+        local d = bits + sp[3 * i] * pitch + sp[3 * i + 1] * 4 + 3;
+        for j = 0, len - 1 do d[j * 4] = a[k + j]; end
+        k = k + len;
+    end
+end
+
+-- XIPivot (shirk/xipivot, Ashita v4 POL plugin 'pivot'): the game reads a DAT from the first overlay holding it,
+-- <root_path>\<overlay>\ROM*\<dir>\<file>.DAT, overlays in [overlays] 0, 1, ... order (XIPivot.Core
+-- Redirector::scanOverlayPath keeps the first). Its redirect_fopens hook covers Ashita's own fopen_s reads, not Lua's
+-- io.open (LuaJIT calls fopen), so the overlay is looked up here: XIPivot's loaded settings (config alias 'pivot'),
+-- else config\pivot\pivot.ini (its default file). pivot: nil not read yet, false none, { root, list } overlays.
+local pivot = nil;
+
+local function pivot_ini()
+    local f = io.open(AshitaCore:GetInstallPath() .. '\\config\\pivot\\pivot.ini', 'r');
+    if (f == nil) then return nil, {}; end
+    local sec, root, list = '', nil, {};
+    for line in f:lines() do
+        local s = line:match('^%s*%[(.-)%]');
+        if (s ~= nil) then
+            sec = s:lower();
+        else
+            local k, v = line:match('^%s*([^=;#]-)%s*=%s*(.-)%s*$');
+            if (k ~= nil) then
+                if (sec == 'settings' and k:lower() == 'root_path') then root = v; end
+                if (sec == 'overlays' and tonumber(k) ~= nil and v ~= '') then list[#list + 1] = { tonumber(k), v }; end
+            end
+        end
+    end
+    f:close();
+    table.sort(list, function (a, b) return a[1] < b[1]; end);
+    for i, e in ipairs(list) do list[i] = e[2]; end
+    return root, list;
+end
+
+local function pivot_loaded()
+    local cm = AshitaCore:GetConfigurationManager();
+    local root = cm and cm:GetString('pivot', 'settings', 'root_path') or nil;
+    if (root == nil or root == '') then return nil, {}; end
+    local list = {};
+    for i = 0, 255 do
+        local o = cm:GetString('pivot', 'overlays', tostring(i));
+        if (o == nil) then break; end
+        if (o ~= '') then list[#list + 1] = o; end
+    end
+    return root, list;
+end
+
+local function pivot_read()
+    local ok, root, list = pcall(pivot_loaded);
+    if (not ok or root == nil) then ok, root, list = pcall(pivot_ini); end
+    if (not ok or root == nil or root == '' or #list == 0) then return false; end
+    return { root = root:gsub('[\\/]+$', ''), list = list };
+end
+
+-- The overlay copy of a ROM path and its overlay's name, or nil. pivot_seen[path]: what the lookup found, for map info.
+local pivot_seen = {};
+local function pivot_path(path)
+    if (pivot == nil) then pivot = pivot_read(); end
+    if (not pivot) then return nil; end
+    path = path:match('^[^%z]*');
+    local at = path:lower():find('[\\/]rom%d*[\\/]%d+[\\/]%d+%.dat$');
+    if (at == nil) then pivot_seen[path] = 'not a ROM path'; return nil; end
+    local rel = path:sub(at + 1):gsub('/', '\\');
+    for _, o in ipairs(pivot.list) do
+        local p = ('%s\\%s\\%s'):fmt(pivot.root, o, rel);
+        if (ashita.fs.exists(p)) then pivot_seen[path] = ('%s has %s'):fmt(o, rel); return p, o; end
+    end
+    pivot_seen[path] = ('no overlay has %s'):fmt(rel);
+    return nil;
+end
+
+local function store(key, lv, src)
     local n, oldest = 0, nil;
     for k, e in pairs(tex_cache) do
         n = n + 1;
         if (oldest == nil or e.used < tex_cache[oldest].used) then oldest = k; end
     end
     if (n >= MAX_TEX and oldest ~= nil) then release(tex_cache[oldest]); tex_cache[oldest] = nil; end
-    local e = { tex = tex, id = tonumber(ffi.cast('uint32_t', tex)), w = w, used = os.clock(), src = src };
+    local e = { lv = lv, id = lv[1].id, w = lv[1].w, used = os.clock(), src = src };
     tex_cache[key] = e;
     return e;
 end
 
--- PNG / JPG through D3DX (as the party list loads its icons).
+-- One work buffer for the map being made (a 2048 map's pixels: 16 MB), kept from map to map: a new one each time
+-- (allocated and zeroed) made the map's first frame a long one.
+local work = { buf = nil, n = 0 };
+local function work_buf(n)
+    if (work.n < n) then work.buf, work.n = nil, 0; work.buf, work.n = ffi.new('uint32_t[?]', n), n; end
+    return work.buf;
+end
+
+-- .jpgs: 'GJPS', u16 width, u16 height, u16 strips, u16 strip height; strips x u32 length; then the strips, each a
+-- JPEG file of the full width, top to bottom. A job for image(): D3DX reads a strip or two per frame into the rows of
+-- the map's texture (D3DXLoadSurfaceFromFileInMemory, exported by Ashita's addons plugin), so a 2048 map takes a few
+-- short frames, not one long one. Or nil and why.
+local function art_job(key, path, mname)
+    local s = read_file(path);
+    if (s == nil or #s < 12 or s:sub(1, 4) ~= 'GJPS') then return nil, 'cannot read ' .. path; end
+    local p = ffi.cast('const uint8_t*', s);
+    local w, h, n, sh = p[4] + p[5] * 256, p[6] + p[7] * 256, p[8] + p[9] * 256, p[10] + p[11] * 256;
+    local at, strips = 12 + 4 * n, {};
+    for i = 0, n - 1 do
+        local o = 12 + 4 * i;
+        local len = p[o] + p[o + 1] * 256 + p[o + 2] * 65536 + p[o + 3] * 16777216;
+        strips[i + 1] = { at, len };
+        at = at + len;
+    end
+    if (n == 0 or at ~= #s or sh * n < h or w < 2 * LEVEL_MIN or w % 2 ~= 0 or h % 2 ~= 0) then
+        return nil, 'not a goomui map file: ' .. path;
+    end
+    local dev = d3d8.get_device();
+    if (dev == nil) then return nil, 'no Direct3D device'; end
+    crumb.sub('minimap: map texture');
+    local res, tex = dev:CreateTexture(w, h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    crumb.back();
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil, 'CreateTexture failed'; end
+    return { key = key, s = s, strips = strips, sh = sh, next = 0, tex = d3d8.gc_safe_release(tex), w = w, h = h,
+             hrow = 0, lv = {}, mname = mname, ms = 0, path = path };
+end
+
+-- The next strips of an art job into its texture: at least one, more while the frame's budget lasts. Then, on a frame
+-- of its own, the edge mask and the pixels for the smaller copies, in one lock. False and why when D3DX fails.
+local function art_step(j, t_end)
+    local n = #j.strips;
+    j.frames = (j.frames or 0) + 1;
+    if (j.next < n) then
+        local res, surf = j.tex:GetSurfaceLevel(0);
+        if (res ~= ffi.C.S_OK or surf == nil) then return false, 'GetSurfaceLevel failed'; end
+        local rect = ffi.new('RECT');
+        repeat
+            local i = j.next;
+            local at, len = j.strips[i + 1][1], j.strips[i + 1][2];
+            rect.left, rect.top, rect.right, rect.bottom = 0, i * j.sh, j.w, min(j.h, (i + 1) * j.sh);
+            local t0 = perf.now();
+            crumb.sub('minimap: full colour art');
+            local hr = ffi.C.D3DXLoadSurfaceFromFileInMemory(surf, nil, rect, ffi.cast('const uint8_t*', j.s) + at, len,
+                nil, 1, 0, nil); -- 1: D3DX_FILTER_NONE (the strip is the rectangle's size)
+            crumb.back();
+            j.ms = j.ms + (perf.now() - t0) * 1000;
+            if (hr ~= ffi.C.S_OK) then surf:Release(); return false, ('D3DX could not read strip %d'):fmt(i + 1); end
+            j.next = i + 1;
+        until (j.next >= n or perf.now() >= t_end);
+        surf:Release();
+        return true;
+    end
+    local m = (j.mname ~= nil) and art_mask(j.mname) or nil;
+    if (m ~= nil and (m.w ~= j.w or m.h ~= j.h)) then m = nil; end
+    crumb.sub('minimap: full colour art pixels');
+    local hr, lr = j.tex:LockRect(0, nil, (m ~= nil) and 0 or 0x10); -- 0x10 D3DLOCK_READONLY
+    if (hr ~= ffi.C.S_OK or lr == nil) then crumb.back(); return false, 'LockRect failed'; end
+    local pitch, bits = tonumber(lr.Pitch) or 0, ffi.cast('uint8_t*', lr.pBits);
+    if (pitch < j.w * 4) then j.tex:UnlockRect(0); crumb.back(); return false, 'texture pitch too small'; end
+    if (m ~= nil) then apply_mask(m, bits, pitch); end
+    j.buf = work_buf(j.w * j.h);
+    local dst = ffi.cast('uint8_t*', j.buf);
+    for y = 0, j.h - 1 do ffi.copy(dst + y * j.w * 4, bits + y * pitch, j.w * 4); end
+    j.tex:UnlockRect(0);
+    crumb.back();
+    j.lv = { level(j.tex, j.w) };
+    j.src = ('full colour art %s (%dx%d, %d strips read in %d ms over %d frames%s)'):fmt(j.path, j.w, j.h, n,
+        floor(j.ms + 0.5), j.frames,
+        j.mname and (', edge mask ' .. j.mname .. (m and '' or ' not read')) or '');
+    j.strips, j.s, j.tex = nil, nil, nil;
+    return true;
+end
+
+-- PNG / JPG through D3DX (as the party list loads its icons), in one go. A job for image() holding the texture and,
+-- when it is big enough for smaller copies, its pixels (the copies are made from them); or nil and why.
 local function load_override(key, path)
     local s = read_file(path);
     local dev = d3d8.get_device();
     if (s == nil or dev == nil) then return nil, 'cannot read ' .. path; end
     local tp = ffi.new('IDirect3DTexture8*[1]');
+    local t0 = perf.now();
     crumb.sub('minimap: image file');
     local hr = ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, ffi.cast('const uint8_t*', s), #s, 0xFFFFFFFF, 0xFFFFFFFF,
         1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0, nil, nil, tp);
     crumb.back();
     if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
+    local ms = floor((perf.now() - t0) * 1000 + 0.5);
     local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
-    return store(key, tex, 0, 'file ' .. path);
+    local res, desc = tex:GetLevelDesc(0);
+    local w, h, fmt = 0, 0, nil;
+    if (res == ffi.C.S_OK and desc ~= nil) then w, h, fmt = tonumber(desc.Width), tonumber(desc.Height), desc.Format; end
+    local j = { key = key, w = w, h = h, hrow = 0, lv = { level(tex, w) },
+                src = ('file %s (%dx%d, read in %d ms)'):fmt(path, w, h, ms) };
+    if (w >= 2 * LEVEL_MIN and fmt == ffi.C.D3DFMT_A8R8G8B8) then
+        crumb.sub('minimap: image file pixels');
+        local hr2, lr = tex:LockRect(0, nil, 0x10); -- D3DLOCK_READONLY
+        if (hr2 == ffi.C.S_OK and lr ~= nil) then
+            local pitch = tonumber(lr.Pitch) or 0;
+            if (pitch >= w * 4) then
+                j.buf = ffi.new('uint32_t[?]', w * h);
+                local dst, src = ffi.cast('uint8_t*', j.buf), ffi.cast('uint8_t*', lr.pBits);
+                for y = 0, h - 1 do ffi.copy(dst + y * w * 4, src + y * pitch, w * 4); end
+            end
+            tex:UnlockRect(0);
+        end
+        crumb.back();
+    end
+    return j;
 end
 
--- Decoded buffer -> texture.
-local function upload(j)
+-- ARGB buffer (rows w pixels apart) -> texture, or nil and why.
+local function make_tex(buf, w, h)
     local dev = d3d8.get_device();
     if (dev == nil) then return nil, 'no Direct3D device'; end
     crumb.sub('minimap: map texture');
-    local res, tex = dev:CreateTexture(j.info.w, j.info.h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    local res, tex = dev:CreateTexture(w, h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
     if (res ~= ffi.C.S_OK or tex == nil) then crumb.back(); return nil, 'CreateTexture failed'; end
     local hr, lr = tex:LockRect(0, nil, 0);
     if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); crumb.back(); return nil, 'LockRect failed'; end
     local pitch = tonumber(lr.Pitch) or 0;
-    local w = j.info.w;
     if (pitch < w * 4) then tex:UnlockRect(0); tex:Release(); crumb.back(); return nil, 'texture pitch too small'; end
-    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', j.buf);
-    for y = 0, j.info.h - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
+    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', buf);
+    for y = 0, h - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
     tex:UnlockRect(0);
     crumb.back();
-    return store(j.key, d3d8.gc_safe_release(tex), w, j.src);
+    return d3d8.gc_safe_release(tex);
+end
+
+-- An empty texture for a map level (made on a frame of its own), then its rows from buf a slice per frame (fill_rows):
+-- the whole 16 MB copy of a 2048 map in one frame was a long one.
+local function new_tex(w, h)
+    local dev = d3d8.get_device();
+    if (dev == nil) then return nil, 'no Direct3D device'; end
+    crumb.sub('minimap: map texture');
+    local res, tex = dev:CreateTexture(w, h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    crumb.back();
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil, 'CreateTexture failed'; end
+    return d3d8.gc_safe_release(tex);
+end
+
+local fill_rect = ffi.new('RECT');
+local function fill_rows(tex, buf, w, y0, y1)
+    fill_rect.left, fill_rect.top, fill_rect.right, fill_rect.bottom = 0, y0, w, y1;
+    crumb.sub('minimap: map texture rows');
+    local hr, lr = tex:LockRect(0, fill_rect, 0);
+    if (hr ~= ffi.C.S_OK or lr == nil) then crumb.back(); return false, 'LockRect failed'; end
+    local pitch = tonumber(lr.Pitch) or 0;
+    if (pitch < w * 4) then tex:UnlockRect(0); crumb.back(); return false, 'texture pitch too small'; end
+    local dst, src = ffi.cast('uint8_t*', lr.pBits), ffi.cast('uint8_t*', buf) + y0 * w * 4;
+    for y = 0, y1 - y0 - 1 do ffi.copy(dst + y * pitch, src + y * w * 4, w * 4); end
+    tex:UnlockRect(0);
+    crumb.back();
+    return true;
+end
+
+-- Drawn map buffer (modules/zonemesh.lua) -> texture entry, replacing the zone's last one.
+local function upload_drawn(key, w, h, buf)
+    if (tex_cache[key] ~= nil) then release(tex_cache[key]); tex_cache[key] = nil; end
+    local tex = make_tex(buf, w, h);
+    if (tex == nil) then return nil; end
+    return store(key, { level(tex, w) }, 'drawn from the zone DAT');
 end
 
 -- The texture for map record r: entry, or nil and a state ('loading' / reason).
@@ -260,32 +571,123 @@ local function image(r)
     if (job == nil) then
         local ov = override_path(r);
         if (ov ~= nil) then
-            local got, why = load_override(key, ov);
-            if (got == nil) then failed[key] = why; end
-            return got, why;
+            local j, why = load_override(key, ov);
+            if (j == nil) then failed[key] = why; return nil, why; end
+            if (j.buf == nil) then return store(key, j.lv, j.src); end -- no copies to make
+            job = j;
+            return nil, 'loading'; -- the copies from the next frame: the file took this one
         end
-        local path = AshitaCore:GetResourceManager():GetFilePath(file_id(r));
-        if (path == nil or path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
+        -- cut at the first NUL: the path can come back padded (map info then lost what followed it)
+        local path = (AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or ''):match('^[^%z]*');
+        if (path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
+        if (cfg.art ~= false and art_bad[key] == nil) then
+            local pic, mn = art_for(path);
+            if (pic ~= nil and ashita.fs.exists(pic)) then
+                local j, why = art_job(key, pic, mn);
+                if (j ~= nil) then job = j; return nil, 'loading'; end -- the strips from the next frame
+                art_bad[key] = why; -- the DAT instead
+            end
+        end
+        path = pivot_path(path) or path;
         local s = read_file(path);
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
         local info, why = mapdat.parse(s);
         if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
-        job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0,
-                src = ('%s (%dx%d %s)'):fmt(path, info.w, info.h, info.kind) };
+        -- a map under UP_W wide (the game's own: 512) is decoded into a buffer of its own, then enlarged into the work
+        -- buffer (mapdat.upscale)
+        local up = (info.w == info.h and info.w >= 128 and info.w < UP_W and UP_W % info.w == 0) and (UP_W / info.w) or nil;
+        job = { key = key, s = s, info = info, buf = up and ffi.new('uint32_t[?]', info.w * info.h) or work_buf(info.w * info.h),
+                up_s = up, row = 0, frow = 0, hrow = 0, w = info.w, h = info.h, lv = {},
+                src = ('%s (%dx%d %s)%s'):fmt(path, info.w, info.h, info.kind,
+                art_bad[key] and ('; full colour art not read: ' .. art_bad[key]) or '') };
+        return nil, 'loading'; -- decoded from the next frame: reading the file took this one
     end
-    -- a time budget of rows per frame; DXT in whole 4-row blocks
-    local t0, h = os.clock(), job.info.h;
-    while (job.row < h and os.clock() - t0 < DECODE_BUDGET) do
-        local last = min(h, job.row + 64);
-        mapdat.decode(job.s, job.info, job.buf, job.info.w, job.row, last);
-        job.row = last;
+    -- each step on a time budget per frame, resumed on the next
+    local t0 = perf.now();
+    local t_end = t0 + DECODE_BUDGET;
+    if (job.strips ~= nil) then -- the shipped art
+        local ok, why = art_step(job, t_end);
+        if (not ok) then art_bad[key], job = why, nil; end -- the DAT from the next frame
+        return nil, 'loading';
     end
-    if (job.row < h) then return nil, 'loading'; end
+    local w, h = job.w, job.h;
+    if (job.info ~= nil) then -- a DAT (an image file came decoded)
+        w, h = job.info.w, job.info.h;
+        while (job.row < h and perf.now() < t_end) do -- DXT in whole 4-row blocks; 16 rows a step keeps the
+            local last = min(h, job.row + 16);         -- frame near its budget
+            mapdat.decode(job.s, job.info, job.buf, w, job.row, last);
+            job.row = last;
+        end
+        if (job.row < h) then return nil, 'loading'; end
+        job.s = nil;
+    end
+    local kind = job.info and job.info.kind;
+    if (kind == 'p8' and w >= 2048 and not job.cleaned) then
+        -- Remapster's 2048 8-bit maps: specks and dither out, lines kept (mapdat.clean; averaging smeared the specks
+        -- into smudges: Lower Jeuno, in game, 2026-12)
+        job.cl = job.cl or mapdat.cleaner(job.buf, w, h);
+        if (not mapdat.clean(job.cl, t_end)) then return nil, 'loading'; end
+        job.src = ('%s, %d speck pixels filled'):fmt(job.src, job.cl.specks);
+        job.cl, job.cleaned = nil, true;
+    elseif (kind == 'p8' and w >= 1024 and w < 2048) then
+        -- Remapster's 1024 8-bit maps: the dither evened out (mapdat.smooth)
+        while (job.frow < h and perf.now() < t_end) do
+            local last = min(h, job.frow + 64);
+            mapdat.smooth(job.buf, w, h, w, job.frow, last);
+            job.frow = last;
+        end
+        if (job.frow < h) then return nil, 'loading'; end
+    end
+    if (job.up_s ~= nil) then -- enlarged to UP_W (cubic): zoomed in, it stays sharp where bilinear blurs
+        job.up = job.up or mapdat.upscaler(job.buf, w, h, job.up_s, work_buf(w * job.up_s * h * job.up_s));
+        if (not mapdat.upscale(job.up, t_end)) then return nil, 'loading'; end
+        job.buf, job.w, job.h = job.up.dst, w * job.up_s, h * job.up_s;
+        job.up, job.up_s = nil, nil;
+        job.src = ('%s; enlarged to %dx%d (cubic)'):fmt(job.src, job.w, job.h);
+    end
+    -- the texture, then its smaller copies (halved in place): each texture made on a frame of its own (as the frame's
+    -- first step), then filled a slice of rows per frame
+    while (true) do
+        local lw, lh = job.w, job.h;
+        local n = #job.lv;
+        if (n == 0 or job.lv[n].w ~= lw) then
+            local why = nil;
+            if (job.ltex == nil) then
+                if (perf.now() > t0 + 0.0005) then return nil, 'loading'; end -- as the frame's first step
+                job.ltex, why = new_tex(lw, lh);
+                job.trow = 0;
+                if (job.ltex ~= nil) then return nil, 'loading'; end
+            end
+            while (job.ltex ~= nil and job.trow < lh and perf.now() < t_end) do
+                local last = min(lh, job.trow + 256);
+                local ok, w2 = fill_rows(job.ltex, job.buf, lw, job.trow, last);
+                if (not ok) then job.ltex, why = nil, w2; break; end
+                job.trow = last;
+            end
+            if (job.ltex == nil) then
+                if (n == 0) then failed[key] = why; job = nil; return nil, why; end
+                break; -- keep the copies made so far
+            end
+            if (job.trow < lh) then return nil, 'loading'; end
+            job.lv[n + 1] = level(job.ltex, lw);
+            job.ltex = nil;
+        end
+        if (lw < 2 * LEVEL_MIN or lw % 2 ~= 0 or lh % 2 ~= 0) then break; end
+        local hh = lh / 2;
+        while (job.hrow < hh and perf.now() < t_end) do
+            local last = min(hh, job.hrow + 32);
+            mapdat.halve(job.buf, lw, job.hrow, last);
+            job.hrow = last;
+        end
+        if (job.hrow < hh) then return nil, 'loading'; end
+        job.w, job.h, job.hrow = lw / 2, hh, 0;
+    end
     local j = job;
     job = nil;
-    local got, why = upload(j);
-    if (got == nil) then failed[key] = why; end
-    return got, why;
+    local ws = {};
+    for i = 2, #j.lv do ws[#ws + 1] = tostring(j.lv[i].w); end
+    if (#ws > 0) then j.src = ('%s; copies %s wide for zoomed out views'):fmt(j.src, table.concat(ws, ', ')); end
+    return store(key, j.lv, j.src);
 end
 
 ------------------------------------------------------------
@@ -295,6 +697,9 @@ local COL = {
     plate   = theme.u32(12, 14, 22, 215),
     rim     = theme.u32(0, 0, 0, 235),
     strip   = theme.u32(10, 12, 18, 225),
+    label   = theme.u32(222, 226, 234),
+    here    = theme.u32(255, 214, 102),   -- the square you are in
+    tick    = theme.u32(255, 255, 255, 60),
     dim     = theme.u32(160, 166, 178),
     outline = theme.u32(0, 0, 0, 230),
     me      = theme.u32(255, 255, 255),
@@ -302,6 +707,7 @@ local COL = {
     ally    = theme.u32(158, 189, 241),
     pet     = theme.u32(240, 200, 132),
     npc     = theme.u32(85, 221, 119),
+    pc      = theme.u32(214, 220, 232),   -- other players: the game's white names, a shade dimmer
     mob     = theme.u32(247, 237, 140),   -- unclaimed: the game's yellow name
     claim   = theme.u32(255, 77, 77),     -- your party / alliance's
     other   = theme.u32(255, 130, 255),   -- someone else's
@@ -335,92 +741,56 @@ local function alpha(c, a) -- imgui U32 (AABBGGRR) times a
     return bit.bor(band(c, 0x00FFFFFF), bit.lshift(ca, 24));
 end
 
--- Close dots fan out. Dots that would overlap form a group: up to FAN_RING of them sit on a ring round the group's
--- centre, in the order they really lie round it; more, a packed disc (sunflower). Dots under your arrow ring the
--- arrow. Worked out once per dot scan or zoom change (pairs of dots near the view; a scan holds a few hundred).
-local FAN_RING = 8;
-local TAU = 2 * math.pi;
+-- Dots stay where the entities are. Dots stacked on each other are nudged apart, each at most NUDGE of its radius
+-- from its own spot, so a pack of mobs reads as a tight clump where it stands. Worked out once per dot scan or zoom
+-- change (pairs of dots near the view, a few relaxation passes).
+local NUDGE = 0.9;
 local fan = { stamp = nil, size = 0, r = 0 };
-local FX, FY, FOX, FOY, FME = {}, {}, {}, {}, {}; -- true spot (px from you), fanned offset (px), on your ring
-local par, ang = {}, {};
+local FX, FY, FOX, FOY, FR = {}, {}, {}, {}, {}; -- spot (px from you, at the scan), nudge (px), radius (px)
 
-local function root(i)
-    while (par[i] ~= i) do par[i] = par[par[i]]; i = par[i]; end
-    return i;
+-- Radius of a dot of this kind: other players, mobs and NPCs smaller, the target larger.
+local function dot_r(kind, r)
+    if (kind == 'mob' or kind == 'npc' or kind == 'pc') then return r * 0.75; end
+    if (kind == 'target') then return r * 1.25; end
+    return r;
 end
 
-local function join(a, b)
-    a, b = root(a), root(b);
-    if (a < b) then par[b] = a; elseif (b < a) then par[a] = b; end -- the lower wins: 0 (you) stays the root
-end
-
-local function by_ang(a, b) return ang[a] < ang[b]; end
-
-local function fan_out(m, size, r, ar, u, v, reach)
+local function declutter(m, size, r, u, v, reach)
     local n = m.n;
-    local d = 2 * r + 1;  -- closer than this, two dots overlap
-    local hd = ar + r;    -- closer to you than this, a dot is under your arrow
-    par[0] = 0;
+    local near = {};
     for i = 1, n do
         FX[i], FY[i] = (m.mu[i] - u) * size, (m.mv[i] - v) * size;
-        FOX[i], FOY[i], FME[i], par[i] = 0, 0, false, i;
+        FOX[i], FOY[i], FR[i] = 0, 0, dot_r(m.mk[i], r);
+        if (abs(FX[i]) < reach and abs(FY[i]) < reach) then near[#near + 1] = i; end
     end
-    for i = 1, n do
-        local xi, yi = FX[i], FY[i];
-        if (abs(xi) < reach and abs(yi) < reach) then
-            if (xi * xi + yi * yi < hd * hd) then join(i, 0); end
-            for j = i + 1, n do
-                local dx, dy = FX[j] - xi, FY[j] - yi;
-                if (abs(dx) < d and abs(dy) < d and dx * dx + dy * dy < d * d) then join(i, j); end
+    local k = #near;
+    if (k < 2 or k > 160) then return; end
+    for _ = 1, 4 do
+        for a = 1, k - 1 do
+            local i = near[a];
+            for b = a + 1, k do
+                local j = near[b];
+                local dx = (FX[j] + FOX[j]) - (FX[i] + FOX[i]);
+                local dy = (FY[j] + FOY[j]) - (FY[i] + FOY[i]);
+                local want = (FR[i] + FR[j]) * 0.8;
+                local d2 = dx * dx + dy * dy;
+                if (d2 < want * want) then
+                    local d = math.sqrt(d2);
+                    if (d < 0.01) then -- same spot: split along a fixed direction per pair
+                        local t = (i * 7 + j * 13) % 16 * (math.pi / 8);
+                        dx, dy, d = math.cos(t), math.sin(t), 1;
+                    end
+                    local push = (want - d) * 0.5 / d;
+                    FOX[i], FOY[i] = FOX[i] - dx * push, FOY[i] - dy * push;
+                    FOX[j], FOY[j] = FOX[j] + dx * push, FOY[j] + dy * push;
+                end
             end
         end
-    end
-    local groups = {};
-    for i = 1, n do
-        local g = root(i);
-        local l = groups[g];
-        if (l == nil) then l = {}; groups[g] = l; end
-        l[#l + 1] = i;
-    end
-    for g, l in pairs(groups) do
-        local k, mine = #l, (g == 0);
-        if (mine or k > 1) then
-            local gx, gy = 0, 0;
-            if (not mine) then
-                for _, i in ipairs(l) do gx, gy = gx + FX[i], gy + FY[i]; end
-                gx, gy = gx / k, gy / k;
-            end
-            if (mine or k <= FAN_RING) then
-                for t, i in ipairs(l) do
-                    local dx, dy = FX[i] - gx, FY[i] - gy;
-                    ang[i] = (dx * dx + dy * dy > 0.01) and math.atan2(dy, dx) or (t * TAU / k);
-                end
-                table.sort(l, by_ang);
-                local R = (k > 1) and d / (2 * math.sin(math.pi / k)) or 0;
-                R = mine and max(R, hd + 1) or max(R, r + 0.5);
-                -- evenly spaced in that order, turned to sit closest to where they really are
-                local sn, cs = 0, 0;
-                for t, i in ipairs(l) do
-                    local dl = ang[i] - (t - 1) * TAU / k;
-                    sn, cs = sn + math.sin(dl), cs + math.cos(dl);
-                end
-                local phi = math.atan2(sn, cs);
-                for t, i in ipairs(l) do
-                    local a = phi + (t - 1) * TAU / k;
-                    FOX[i], FOY[i], FME[i] = gx + R * math.cos(a) - FX[i], gy + R * math.sin(a) - FY[i], mine;
-                end
-            else
-                for _, i in ipairs(l) do
-                    local dx, dy = FX[i] - gx, FY[i] - gy;
-                    ang[i] = dx * dx + dy * dy; -- nearest the centre first
-                end
-                table.sort(l, by_ang);
-                local c = 0.62 * d;
-                for t, i in ipairs(l) do
-                    local rr, a = c * math.sqrt(t - 0.5), t * 2.39996;
-                    FOX[i], FOY[i] = gx + rr * math.cos(a) - FX[i], gy + rr * math.sin(a) - FY[i];
-                end
-            end
+        for a = 1, k do -- each at most NUDGE of its radius from its own spot
+            local i = near[a];
+            local cap = FR[i] * NUDGE;
+            local o = math.sqrt(FOX[i] * FOX[i] + FOY[i] * FOY[i]);
+            if (o > cap) then FOX[i], FOY[i] = FOX[i] * cap / o, FOY[i] * cap / o; end
         end
     end
 end
@@ -467,6 +837,62 @@ local function edge(dl, id, horiz, m0, size, e, b0, b1, s0, s1, lo, hi, col)
     end
 end
 
+-- Grid labels in goomui's font: letters (columns, top and bottom) and numbers (rows, left and right), each centred on
+-- the visible part of its square, a faint tick where squares meet; the square you are in, gold. Squares too narrow
+-- for a label get one every 2nd / 3rd ... square.
+local NAMES = { cols = {}, rows = {} };
+for i = 0, 14 do NAMES.cols[i] = string.char(65 + i); NAMES.rows[i] = tostring(i + 1); end -- A-O, 1-15
+local LBL = { fs = 0, w = {}, cols = 0, rows = 0 };
+
+local function lbl_w(s)
+    local fs = imgui.GetFontSize();
+    if (fs ~= LBL.fs) then
+        LBL.fs, LBL.w, LBL.cols, LBL.rows = fs, {}, 0, 0;
+        for i = 0, 14 do
+            LBL.cols = max(LBL.cols, text_w(NAMES.cols[i]));
+            LBL.rows = max(LBL.rows, text_w(NAMES.rows[i]));
+        end
+    end
+    local v = LBL.w[s];
+    if (v == nil) then v = text_w(s); LBL.w[s] = v; end
+    return v;
+end
+
+-- One side: along x (horiz) from the frame's start m0 at map size `size`, the strip across [b0, b0 + e], visible along
+-- [lo, hi]; here: the square you are in (0-14) or -1.
+local function labels(dl, horiz, m0, size, e, b0, lo, hi, here)
+    local names = horiz and NAMES.cols or NAMES.rows;
+    lbl_w('A');
+    local wide = (horiz and LBL.cols or LBL.rows) + theme.px(4);
+    local sq = CELL * size;
+    local step = 1;
+    while (sq * step < wide and step < 15) do step = step + 1; end
+    local fs = LBL.fs;
+    for i = 0, 15 do
+        local a0 = m0 + (BAND + i * CELL) * size;
+        if (a0 > lo and a0 < hi) then
+            if (horiz) then P1[1], P1[2], P2[1], P2[2] = a0, b0 + 2, a0, b0 + e - 2;
+            else P1[1], P1[2], P2[1], P2[2] = b0 + 2, a0, b0 + e - 2, a0; end
+            dl:AddLine(P1, P2, COL.tick, 1);
+        end
+        local a1 = a0 + sq;
+        if (i < 15 and a1 > lo and a0 < hi
+            and (i == here or (i % step == 0 and (here < 0 or abs(i - here) * sq >= wide)))) then
+            local s = names[i];
+            local tw = lbl_w(s);
+            local v0, v1 = max(a0, lo), min(a1, hi);
+            local c = (v0 + v1) / 2;
+            -- one per square: inside its square; sparser: may run over the skipped neighbours, not past the view
+            if ((step == 1 and v1 - v0 >= tw + 2)
+                or (step > 1 and v1 - v0 >= sq * 0.5 and c - tw / 2 >= lo and c + tw / 2 <= hi)) then
+                local col = (i == here) and COL.here or COL.label;
+                if (horiz) then theme.text_outlined(dl, floor(c - tw / 2 + 0.5), floor(b0 + (e - fs) / 2 + 0.5), col, s);
+                else theme.text_outlined(dl, floor(b0 + (e - tw) / 2 + 0.5), floor(c - fs / 2 + 0.5), col, s); end
+            end
+        end
+    end
+end
+
 function M.paint(dl, st)
     local x, y, w = st.x, st.y, st.w;
     local x2, y2 = x + w, y + w;
@@ -483,8 +909,11 @@ function M.paint(dl, st)
 
     local size = w * st.zoom;
     local mx, my = cx - st.u * size, cy - st.v * size;   -- the 512 frame's top-left on screen
-    local on = (st.edges ~= 'off');
-    local e = on and floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5) or 0; -- edge thickness, px
+    local mode = st.edges or 'off';
+    local on = (mode == 'map' or mode == 'labels');
+    local e = 0; -- edge thickness, px
+    if (mode == 'map') then e = floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5);
+    elseif (mode == 'labels') then e = floor(min(imgui.GetFontSize() + theme.px(3), w / 6) + 0.5); end
     -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it)
     local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
     local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
@@ -493,31 +922,36 @@ function M.paint(dl, st)
         ax1, ay1, ax2, ay2 = ax1 + b, ay1 + b, ax2 - b, ay2 - b;
     end
     local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
-    local tint = alpha(0xFFFFFFFF, st.opacity or 1);
+    local br = max(0.1, min(1, st.bright or 1));
+    local tint = 0xFFFFFFFF;
+    if (br < 1) then
+        tint = theme.u32(floor(255 * br * WARM[1] + 0.5), floor(255 * br * WARM[2] + 0.5), floor(255 * br * WARM[3] + 0.5));
+    end
+    tint = alpha(tint, st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
 
-    -- dots, fanned out where they would overlap (target last: its ring on top)
+    -- dots where the entities are (stacks nudged into a clump): other players first, then mobs and NPCs, the party,
+    -- the target last (its ring on top)
     local r = st.dot;
     local ar = r * 2.2;
     local m = st.markers;
     local n = m and m.n or 0;
     if (n > 0 and (m.stamp == nil or m.stamp ~= fan.stamp or size ~= fan.size or r ~= fan.r)) then
         fan.stamp, fan.size, fan.r = m.stamp, size, r;
-        fan_out(m, size, r, ar, st.u, st.v, w);
+        declutter(m, size, r, st.u, st.v, w);
     end
-    for pass = 1, 2 do
+    for pass = 1, 4 do
         for i = 1, n do
-            local tgt = (m.mk[i] == 'target');
-            if (tgt == (pass == 2)) then
-                local px, py;
-                if (FME[i]) then px, py = cx + FX[i] + FOX[i], cy + FY[i] + FOY[i]; -- on the ring round your arrow
-                else px, py = mx + m.mu[i] * size + FOX[i], my + m.mv[i] * size + FOY[i]; end
-                local rr = tgt and r * 1.25 or r;
+            local kind = m.mk[i];
+            local p = (kind == 'target') and 4 or (kind == 'pc') and 1 or (kind == 'mob' or kind == 'npc') and 2 or 3;
+            if (p == pass) then
+                local px, py = mx + m.mu[i] * size + (FOX[i] or 0), my + m.mv[i] * size + (FOY[i] or 0);
+                local rr = FR[i] or r;
                 if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
                     P1[1], P1[2] = px, py;
                     dl:AddCircleFilled(P1, rr, COL.outline, 12);
                     dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
-                    if (tgt) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
+                    if (pass == 4) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
                 end
             end
         end
@@ -533,10 +967,20 @@ function M.paint(dl, st)
     dl:AddTriangleFilled(P1, P2, P3, COL.me);
     dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
 
-    -- the map's own border, pinned to the view's sides; the frame's corner squares in the view's corners
+    -- the grid edge at the view's sides: goomui's labels, or the map's own border (its corner squares in the corners)
     if (on) then
         rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
         rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+        if (mode == 'labels') then
+            local col, row = floor((st.u - BAND) / CELL), floor((st.v - BAND) / CELL);
+            col = (col >= 0 and col <= 14) and col or -1;
+            row = (row >= 0 and row <= 14) and row or -1;
+            labels(dl, true, mx, size, e, y, c1x, c2x, col);
+            labels(dl, true, mx, size, e, y2 - e, c1x, c2x, col);
+            labels(dl, false, my, size, e, x, c1y, c2y, row);
+            labels(dl, false, my, size, e, x2 - e, c1y, c2y, row);
+            return;
+        end
         edge(dl, st.tex, true, mx, size, e, y, y + e, 0, BAND, c1x, c2x, tint);
         edge(dl, st.tex, true, mx, size, e, y2 - e, y2, 1 - BAND, 1, c1x, c2x, tint);
         edge(dl, st.tex, false, my, size, e, x, x + e, 0, BAND, c1y, c2y, tint);
@@ -557,6 +1001,13 @@ local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom
               dirty_at = nil, zone_name = '' };
 local jobcol = {};
 local grp = {};
+local mates = {}; -- target index -> scan stamp: in your party / alliance and in this zone at that scan
+-- Entity slots holding something, swept once a second (scans then check only those): static NPCs and mobs 1-1023,
+-- player slots 1024-1791 (only with other players' dots on) and spawned entities from 1792 (XiPackets 0x000E index
+-- ranges).
+local slots = { n = 0, at = 0, zone = -1 };
+-- Floor per entity while it stays put: index -> { x, h, y, floor }.
+local fcache = {};
 
 local function job_colour(id)
     local c = jobcol[id];
@@ -574,18 +1025,24 @@ local function add(r, u, v, c, kind)
     mk.n, mk.mu[n], mk.mv[n], mk.mc[n], mk.mk[n] = n, u, v, c, kind;
 end
 
--- Dots: party / alliance (job colours / light blue), pet, target, NPCs, mobs. Same floor only.
+-- Dots: party / alliance (job colours / light blue), pet, target, other players, NPCs, mobs. Same floor only.
 local function scan(zone, self_idx, px, py, rec, multi)
     local mm = AshitaCore:GetMemoryManager();
     local ent, party = mm:GetEntity(), mm:GetParty();
     mk.n, mk.stamp = 0, (mk.stamp or 0) + 1;
     local function same_floor(i)
         if (not multi) then return true; end
-        local f = floor_at(ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i));
-        return f ~= nil and f == rec.floor;
+        local x, h, y = ent:GetLocalPositionX(i), ent:GetLocalPositionZ(i), ent:GetLocalPositionY(i);
+        local c = fcache[i];
+        if (c == nil) then c = {}; fcache[i] = c; end
+        if (c[1] ~= x or c[2] ~= h or c[3] ~= y) then c[1], c[2], c[3], c[4] = x, h, y, floor_at(x, h, y) or -1; end
+        return c[4] == rec.floor;
     end
+    local stamp = mk.stamp;
     for i = 0, 17 do
-        grp[i] = (party:GetMemberIsActive(i) ~= 0) and band(party:GetMemberServerId(i), 0xFFFF) or -1;
+        local on = (party:GetMemberIsActive(i) ~= 0);
+        grp[i] = on and band(party:GetMemberServerId(i), 0xFFFF) or -1;
+        if (on and party:GetMemberZone(i) == zone) then mates[party:GetMemberTargetIndex(i)] = stamp; end
     end
     local pet = ent:GetPetTargetIndex(self_idx) or 0;
     local tgt = mm:GetTarget();
@@ -603,17 +1060,40 @@ local function scan(zone, self_idx, px, py, rec, multi)
         add(rec, u, v, c, kind);
     end
 
-    if (cfg.npcs or cfg.mobs) then
-        local n_npc, n_mob = 0, 0;
-        local lim = min(ent:GetEntityMapSize() or 0, 4096);
-        for i = 1, lim - 1 do
+    if (cfg.npcs or cfg.mobs or cfg.pcs) then
+        local n_npc, n_mob, n_pc = 0, 0, 0;
+        local now = os.clock();
+        if (slots.zone ~= zone or now >= slots.at) then
+            if (slots.zone ~= zone) then table.clear(fcache); end
+            slots.zone, slots.at = zone, now + 1;
+            local lim, n = min(ent:GetEntityMapSize() or 0, 4096), 0;
+            for i = 1, min(1023, lim - 1) do
+                if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+            end
+            if (cfg.pcs) then
+                for i = 1024, min(1791, lim - 1) do
+                    if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+                end
+            end
+            for i = 1792, lim - 1 do
+                if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
+            end
+            slots.n = n;
+        end
+        for si = 1, slots.n do
+            local i = slots[si];
             if (i ~= self_idx and i ~= pet and ent:GetServerId(i) ~= 0) then
                 local rf = ent:GetRenderFlags0(i) or 0;
                 local sf = ent:GetSpawnFlags(i) or 0;
-                if (band(rf, 0x200) ~= 0 and band(rf, 0x4000) == 0 and band(sf, 0x1800) == 0 and band(sf, 0x01) == 0) then
+                if (band(rf, 0x200) ~= 0 and band(rf, 0x4000) == 0 and (band(sf, 0x01) ~= 0 or band(sf, 0x1800) == 0)) then
                     local dx, dy = ent:GetLocalPositionX(i) - px, ent:GetLocalPositionY(i) - py;
                     if (dx * dx + dy * dy <= 14400) then
-                        if (band(sf, 0x102) ~= 0) then
+                        if (band(sf, 0x01) ~= 0) then
+                            if (cfg.pcs and n_pc < 128 and mates[i] ~= stamp and (ent:GetActorPointer(i) or 0) ~= 0) then
+                                n_pc = n_pc + 1;
+                                put(i, COL.pc, 'pc');
+                            end
+                        elseif (band(sf, 0x102) ~= 0) then
                             if (cfg.npcs and n_npc < 128) then n_npc = n_npc + 1; put(i, COL.npc, 'npc'); end
                         elseif (band(sf, 0x10) ~= 0 and cfg.mobs and n_mob < 256 and (ent:GetHPPercent(i) or 0) > 0) then
                             local cl = band(ent:GetClaimStatus(i) or 0, 0xFFFF);
@@ -631,7 +1111,8 @@ local function scan(zone, self_idx, px, py, rec, multi)
         end
     end
     for m = 1, 17 do
-        local on = (m < 6) and cfg.party or cfg.alliance;
+        local on = cfg.alliance;
+        if (m < 6) then on = cfg.party; end -- not `and / or`: party off fell through to the alliance switch
         if (on and party:GetMemberIsActive(m) ~= 0 and party:GetMemberZone(m) == zone) then
             local i = party:GetMemberTargetIndex(m);
             if (i ~= 0 and ent:GetServerId(i) == party:GetMemberServerId(m) and (ent:GetActorPointer(i) or 0) ~= 0) then
@@ -642,7 +1123,8 @@ local function scan(zone, self_idx, px, py, rec, multi)
     if (cfg.pet and pet ~= 0 and (ent:GetActorPointer(pet) or 0) ~= 0) then put(pet, COL.pet, 'pet'); end
     if (t_idx ~= 0 and not t_done and t_idx ~= self_idx and ent:GetServerId(t_idx) ~= 0) then
         local sf = ent:GetSpawnFlags(t_idx) or 0;
-        local c = (band(sf, 0x01) ~= 0) and COL.party or ((band(sf, 0x102) ~= 0) and COL.npc or COL.mob);
+        local c = (band(sf, 0x01) ~= 0) and ((mates[t_idx] == stamp) and COL.party or COL.pc)
+            or ((band(sf, 0x102) ~= 0) and COL.npc or COL.mob);
         if (band(sf, 0x10) ~= 0) then
             local cl = band(ent:GetClaimStatus(t_idx) or 0, 0xFFFF);
             if (cl ~= 0) then
@@ -675,7 +1157,7 @@ function M.render()
 
     local zone = party:GetMemberZone(0);
     local list = nat.byzone[zone];
-    if (list == nil) then return; end -- no map in this zone (boats, Mog House ...)
+    if (list == nil and cfg.drawn == false) then return; end -- no map in this zone (boats, Mog House ...)
     local now = os.clock();
     local px, py, ph = ent:GetLocalPositionX(self_idx), ent:GetLocalPositionY(self_idx), ent:GetLocalPositionZ(self_idx);
     if (px ~= px or py ~= py or ph ~= ph) then return; end
@@ -685,30 +1167,49 @@ function M.render()
         cur.zoom = tonumber(cfg.zooms[zoom_key(zone)]) or cfg.zoom;
         cur.zone_name = AshitaCore:GetResourceManager():GetString('zones.names', zone) or ('Zone ' .. zone);
     end
-    local multi = (#list > 1);
-    if (multi and now >= cur.floor_at) then
+    local multi = (list ~= nil and #list > 1);
+    -- the floor, in zones with one map too (pick); a failed lookup keeps the last floor
+    if (list ~= nil and now >= cur.floor_at) then
         cur.floor_at = now + 0.1;
-        cur.floor = floor_at(px, ph, py);
+        cur.floor = floor_at(px, ph, py) or cur.floor;
     end
-    local rec = pick(list, cur.floor);
+    local rec = list and pick(list, cur.floor) or nil;
+    -- No client map here (zone or floor): the drawn one. Its build failed in a zone with no map: no window.
+    local drawn, dwhy = nil, nil;
+    if (rec == nil and cfg.drawn ~= false) then
+        crumb.sub('minimap: drawn map');
+        drawn, dwhy = zonemesh.get(zone, px, py, ph, upload_drawn);
+        crumb.back();
+        if (drawn ~= nil) then rec = dwhy; elseif (list == nil and dwhy ~= 'building') then return; end
+    end
     if (rec ~= cur.rec) then cur.rec, cur.scan_at = rec, 0; end
 
     local w = theme.px(tonumber(cfg.size) or 220);
-    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, drawn and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.bright = drawn and 1 or tonumber(cfg.bright) or 1;
     st.tex, st.msg = nil, nil;
     if (rec == nil) then
-        st.msg = (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off' or 'Floor unknown';
+        st.msg = (dwhy == 'building') and 'Drawing map...'
+            or (nat.floor_fn == nil or not cfg.floors) and 'Several maps here: floor lookup off'
+            or (cur.floor ~= nil) and ('No map here (floor %d)'):fmt(cur.floor) or 'Floor unknown';
     else
-        local e, why = image(rec);
+        local e, why = drawn, nil;
+        if (e == nil) then e, why = image(rec); end
         if (e == nil) then
             st.msg = (why == 'loading') and 'Loading map...' or 'Map unavailable (/goomui map info)';
         else
-            st.tex = e.id;
+            -- zoomed out: the largest copy drawn at LEVEL_PX px per texel or more (else the smallest)
+            local id, lw = e.id, e.w;
+            for i = 1, #e.lv do
+                id, lw = e.lv[i].id, e.lv[i].w;
+                if (w * cur.zoom >= LEVEL_PX * lw) then break; end
+            end
+            st.tex, cur.lw = id, lw;
             st.u, st.v = to_uv(rec, px, py);
             st.heading = ent:GetHeading(self_idx);
             if (now >= cur.scan_at) then
                 cur.scan_at = now + 0.2;
-                scan(zone, self_idx, px, py, rec, multi);
+                scan(zone, self_idx, px, py, rec, multi and drawn == nil);
             end
         end
     end
@@ -751,11 +1252,23 @@ end
 function M.set_cfg(t)
     cfg = t;
     if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end
+    -- 'map' was the default edge before the labels: moved once to today's default (edges_v marks it done). The
+    -- defaults can hold a starter's values (modules/starter.lua): a file made from them keeps them.
+    if (cfg.edges_v == nil) then
+        if (cfg.edges == 'map') then cfg.edges = M.defaults.edges; end
+        cfg.edges_v = 1;
+    end
+    -- 0.58 grey was the first brightness default: moved once to today's default (the fitted warm 0.40)
+    if (cfg.bright_v == nil) then
+        if (cfg.bright == 0.58) then cfg.bright = M.defaults.bright; end
+        cfg.bright_v = 1;
+    end
     placed, cur.zone = false, -1;
 end
 
 function M.unload()
     job = nil;
+    work.buf, work.n = nil, 0;
     for k, e in pairs(tex_cache) do release(e); tex_cache[k] = nil; end
 end
 
@@ -766,21 +1279,59 @@ function M.info()
     if (nat.step < 6) then say('Still looking up the client\'s map data; try again in a moment.'); return out; end
     say(('Map table: %s'):fmt(nat.byzone and ('%d maps'):fmt(nat.count) or ('not read: ' .. tostring(nat.why))));
     say(('Floor lookup: %s'):fmt(nat.floor_fn and (cfg.floors and 'on' or 'found, turned off') or 'not found'));
+    if (jit ~= nil) then
+        say(('Lua: %s, compiler %s (%s when goomui loaded)'):fmt(jit.version or '?', jit.status() and 'on' or 'off',
+            (M.jit_at_load == nil) and '?' or (M.jit_at_load and 'on' or 'off')));
+    end
     local party = AshitaCore:GetMemoryManager():GetParty();
     local zone = party:GetMemberZone(0);
     local list = nat.byzone and nat.byzone[zone] or nil;
     say(('Zone %d %s: %d map(s), floor %s'):fmt(zone, cur.zone_name or '', list and #list or 0, tostring(cur.floor)));
+    -- where you are, as the client's floor lookup and the shown map see it (also in zones with one map, where the
+    -- view itself never asks: the game shows (?-?) in places such as Reisenjima's Domain Invasion area)
+    local ent, idx = AshitaCore:GetMemoryManager():GetEntity(), party:GetMemberTargetIndex(0);
+    if (ent ~= nil and idx ~= 0) then
+        local x, y, h = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx), ent:GetLocalPositionZ(idx);
+        local _, raw = floor_at(x, h, y);
+        local line = ('You at x %.1f y %.1f height %.1f; floor lookup here: %s'):fmt(x, y, h,
+            raw ~= nil and tostring(raw) or 'not asked (off, not found or no terrain)');
+        if (cur.rec ~= nil and cur.rec.scale ~= nil) then
+            local u, v = to_uv(cur.rec, x, y);
+            line = line .. ('; on the shown map at %.3f, %.3f (0-1)'):fmt(u, v);
+        end
+        say(line);
+    end
     for _, r in ipairs(list or {}) do
         local key = ('%d:%d:%d'):fmt(r.zone, r.floor, r.resource);
         local e = tex_cache[key];
         say(('  floor %d map %d scale %d offset %d,%d file %d%s: %s'):fmt(r.floor, r.number, r.scale, r.ox, r.oy, file_id(r),
             (r == cur.rec) and ' (shown)' or '', e and e.src or (failed[key] or 'not loaded')));
+        if (e ~= nil and r == cur.rec and cur.lw ~= nil and #e.lv > 1) then
+            say(('    drawn from the %d wide copy at zoom x%.2f'):fmt(cur.lw, cur.zoom));
+        end
+        local raw = AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or '';
+        local rp = raw:match('^[^%z]*');
+        say(('    XIPivot: %s; path from Ashita %d bytes, %d after the first NUL'):fmt(pivot_seen[rp] or 'not looked up',
+            #rp, #raw - #rp));
+        local pic, mn = art_for(rp);
+        local art = 'none for this map';
+        if (pic ~= nil) then
+            art = pic:match('[^\\]+$') .. (mn and (' + ' .. mn .. '.msk') or '');
+            if (not ashita.fs.exists(pic)) then art = art .. ' (file missing)'; end
+            if (cfg.art == false) then art = art .. ' (turned off)'; end
+        end
+        say(('    full colour art: %s; your own picture: %s'):fmt(art, override_path(r)
+            or ('none (config\\addons\\goomui\\maps\\%d_%d.png or .jpg)'):fmt(r.zone, r.floor)));
     end
-    say(('Zoom x%.2f (saved for this zone: %s)'):fmt(cur.zoom, tostring(cfg.zooms[zoom_key(zone)] ~= nil)));
+    say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
+        or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
+    say(('Zoom x%.2f (saved for this zone: %s); spot %d,%d; saved in %sminimap.lua'):fmt(cur.zoom,
+        tostring(cfg.zooms[zoom_key(zone)] ~= nil), cfg.x or 0, cfg.y or 0, settings.settings_path()));
+    if (cfg.drawn ~= false) then for _, l in ipairs(zonemesh.info()) do say(l); end end
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges map|off|floors on|off|lock|reload|info]
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|drawn on|off|art on|off|lock|reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     local b = args[4] and args[4]:lower() or nil;
@@ -800,7 +1351,7 @@ function M.command(args)
         cfg.size = max(120, min(600, floor(tonumber(b))));
         save();
         return { ('Minimap size %d px.'):fmt(cfg.size) };
-    elseif (a == 'edges' and (b == 'map' or b == 'off')) then
+    elseif (a == 'edges' and (b == 'labels' or b == 'map' or b == 'off')) then
         cfg.edges = b;
         save();
         return { 'Minimap grid edge: ' .. b .. '.' };
@@ -809,6 +1360,17 @@ function M.command(args)
         cur.floor, cur.floor_at = nil, 0;
         save();
         return { 'Minimap floor lookup ' .. b .. '.' };
+    elseif (a == 'drawn' and (b == 'on' or b == 'off')) then
+        cfg.drawn = (b == 'on');
+        zonemesh.reset();
+        save();
+        return { 'Minimap drawn maps (zones and floors without a client map) ' .. b .. '.' };
+    elseif (a == 'art' and (b == 'on' or b == 'off')) then
+        cfg.art = (b == 'on');
+        M.unload();
+        failed, art_bad = {}, {};
+        save();
+        return { 'Minimap full colour art for the 8-bit maps (Remapster, shipped with goomui) ' .. b .. '.' };
     elseif (a == 'lock') then
         cfg.lock = not cfg.lock;
         save();
@@ -816,9 +1378,12 @@ function M.command(args)
     elseif (a == 'reload') then
         M.unload();
         failed = {};
+        pivot = nil;
+        art_index, art_masks, art_bad = nil, {}, {};
+        zonemesh.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | art on|off | lock | reload | info' };
 end
 
 return M;

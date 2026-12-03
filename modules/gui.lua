@@ -122,6 +122,11 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.tip('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
+    check(c, 'bar', 'Odyssey resistances', 'show_sheol');
+    W.tip('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
+        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
+        .. 'Joke lands, red: it cannot). '
+        .. 'Community-sourced data, not exact.');
 
     W.section('Sortie');
     check(c, 'bar', 'Sortie radar', 'show_sortie');
@@ -471,7 +476,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Minimap (test)
 ----------------------------------------------------------------------------------------------------
-local EDGES = { { 'map', 'Map edge' }, { 'off', 'None' } };
+local EDGES = { { 'labels', 'Letters' }, { 'map', 'Map edge' }, { 'off', 'None' } };
 
 local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/goomui map ' .. s); end
 
@@ -486,27 +491,37 @@ local function page_map(c)
     W.tip('Zones you zoomed in keep their own zoom.');
     local pick = W.choice_row('Grid edge', EDGES, c.edges, 'gui_map_edges', fs * 7);
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
-    W.tip('The map\'s own lettered border, pinned to the view\'s sides (XIUI+ style). '
-        .. 'It stays thin when you zoom in: the labels keep their size.');
+    W.tip('Letters: the grid\'s letters and numbers in goomui\'s font at the view\'s sides, readable at any zoom; '
+        .. 'the square you are in is gold. Map edge: the map\'s own lettered border pinned to the sides (XIUI+ '
+        .. 'style), kept thin when you zoom in.');
+    slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
+    W.tip('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
     slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
+    check(c, 'minimap', 'Full colour art for the older maps##gui_map_art', 'art', function () map_cmd('reload'); end);
+    W.tip('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 110 maps its DATs keep at '
+        .. '256 colours: Bastok, Windurst, Jeuno, the older fields and dungeons. Off: those maps from their DATs, cleaned.');
 
     W.section('Dots');
     check(c, 'minimap', 'Party##gui_map_party', 'party');
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Alliance##gui_map_ally', 'alliance');
-    check(c, 'minimap', 'Pet##gui_map_pet', 'pet');
+    check(c, 'minimap', 'Players##gui_map_pcs', 'pcs');
+    W.tip('Other players within 120 yalms, not in your party or alliance: small light grey dots, under NPCs and '
+        .. 'monsters.');
     imgui.SameLine(fs * 9);
-    check(c, 'minimap', 'Target ring##gui_map_target', 'target');
+    check(c, 'minimap', 'Pet##gui_map_pet', 'pet');
     check(c, 'minimap', 'NPCs##gui_map_npcs', 'npcs');
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Monsters##gui_map_mobs', 'mobs');
     W.tip('Yellow: unclaimed. Red: claimed by your party or alliance. Pink: claimed by others.');
+    check(c, 'minimap', 'Target ring##gui_map_target', 'target');
 
-    W.section('Zones with several maps');
+    W.section('Floors');
     check(c, 'minimap', 'Ask the game which floor you are on##gui_map_floors', 'floors');
-    W.tip('Calls one of the game\'s own functions (XIUI+ method). If goomui ever reports a crash during '
-        .. '"minimap: floor lookup", switch this off: those zones then show no map.');
+    W.tip('Calls one of the game\'s own functions (XIUI+ method). Picks the map in zones with several maps, and '
+        .. 'tells spots a zone\'s one map leaves out (Reisenjima\'s Domain Invasion area). If goomui ever reports a '
+        .. 'crash during "minimap: floor lookup", switch this off: zones with several maps then show no map.');
     if (imgui.Button('Map info to chat##gui_map_info')) then map_cmd('info'); end
     imgui.SameLine();
     if (imgui.Button('Reload map images##gui_map_reload')) then map_cmd('reload'); end

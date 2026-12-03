@@ -13,15 +13,17 @@ and an auto-attack chart, in one look, saved per character.
   others). Low-fi text-only mode.
 - **Target bar** ([details](docs/bar.md)): target, sub-target and pet HP, distance, height; tint and stripe by
   target kind; the mob's debuffs with timers; Treasure Hunter (your tag, proc level) and the skillchain burst window
-  on the mob; the last Absorb-TP (TP drained, time since, weapon skills on the mob since); cast, item and job ability
+  on the mob; the last Absorb-TP (TP drained, time since, weapon skills on the mob since); Odyssey resistances on
+  Nostos / Agon mobs (sheolhelper's table); cast, item and job ability
   bars; menu recast panel (cost, recast, Stratagem / Quick Draw / Ready charges).
 - **Treasure pool:** a one-line summary by the party list, click for the window: items, time left, every lot (high
   to low), passes, who still has to act, which of your boxes can't receive it (full, Rare held); lot / pass (all).
   `/goomui pool mine`: lot on one character and your others pass (MultiSend).
 - **Sortie radar** ([details](docs/bar.md#sortie-radar)): in Outer Ra'Kaznar, the sector's NM and Bitzer:
   distance, direction, position. Appears in Sortie, gone when you leave.
-- **Minimap** (test build, [details](docs/minimap.md)): the zone's map (Remapster through XIPivot when you use it)
-  with dots; wheel zoom kept per zone and per character; the map's own grid edge pinned to the view.
+- **Minimap** (test build, [details](docs/minimap.md)): the zone's map (Remapster through XIPivot when you use it;
+  Remapster's full colour art shipped for the older zones whose maps are 8-bit) with dots; wheel zoom kept per zone
+  and per character; grid letters and numbers at the view's sides.
 - **Rings and cursor** ([details](docs/ring.md)): ground rings under target and sub-target with facing arrow and
   range fill; a target cursor over the head; GEO bubble rings (luopan, Indi, Entrust) and the mobs or members inside.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart under the chat log or docked under the target bar:
@@ -30,7 +32,8 @@ and an auto-attack chart, in one look, saved per character.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
   UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
-  them to every character (MultiSend reloads logged-in boxes).
+  them to every character (MultiSend reloads logged-in boxes). A shipped `starter.lua` (one player's settings,
+  `/goomui starter save`) is what new characters start with, scaled to each screen ([details](docs/settings.md#starter-settings)).
 - **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
   shared; hovering a box's party row shows its GoomSwap weapon and modes; GoomSwap's `/th` shows your TH tag.
 
@@ -39,6 +42,8 @@ and an auto-attack chart, in one look, saved per character.
 1. Unload `targethud` (old goomui), `customtarget` (goomui draws the cursor) and any other party list addon.
 2. This repository into `Ashita/addons/goomui/` (folder name `goomui`; keep `libs/gdifonts`).
 3. `/addon load goomui`, then `/goomui` (or `/gui`) for the settings window. Hover (?) for what an option does.
+   A new character starts with the starter settings when goomui ships one (scaled to your screen); a character that
+   already has goomui settings keeps them until `/goomui starter apply`.
 
 Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, again to save. Target bar: uncheck
 *Lock position*, drag, lock again; a docked AAEV chart follows it.
@@ -57,6 +62,7 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 | `/goomui sortie [on\|off]` | Sortie radar |
 | `/goomui map [on\|off\|info]` | minimap |
 | `/goomui applyall` | this character's settings to every character |
+| `/goomui starter [save\|apply]` | starter settings: show / save this character's / put on this character |
 
 [All commands](docs/commands.md) · [Settings and files](docs/settings.md)
 
@@ -74,7 +80,8 @@ Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, aga
 ## Credits
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
-Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Minimap: XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (CC BY-SA 4.0). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
+Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Minimap: XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (AkadenTK, CC BY-SA 4.0: the full colour maps shipped in `assets/minimap`, see NOTICES.txt there); drawn maps: Xenonsmurf's FFXI Navmesh Builder (GPL-3.0, after Vulture's dat.cs). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
 Ashita SDK, recast / equipmon / crosshair / hideparty / status icon patterns. Status icon hiding: Heals (statustimers). Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
-(Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research.
+(Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research. Odyssey resistances:
+Marian Arlt / Deridjian (sheolhelper, BSD-3-Clause; data and notice in `modules/sheol.lua`).
 `modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`: XIUI (GPL-3.0; from mousseng's XITools).

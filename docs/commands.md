@@ -19,6 +19,9 @@
 | `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply to all* sends) |
 | `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
 | `/goomui applyall` | copy **all** this character's settings (every page + positions) over every other character folder; logged-in boxes reload via `/mss /goomui reloadcfg` (MultiSend) |
+| `/goomui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
+| `/goomui starter save` | save this character's settings as the starter: `config/addons/goomui/starter.lua` ([details](settings.md#starter-settings)) |
+| `/goomui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
 
 ## Party list
 
@@ -28,7 +31,7 @@
 | `/goomui lowfi` | text-only mode for this character |
 | `/goomui crew` | crew link: receive port, boxes seen |
 | `/goomui bt` | buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
-| `/goomui perf` | 10 s timing report |
+| `/goomui perf [seconds]` | times every goomui piece for 10 s (2-60): goomui's whole frame, each draw piece and the party list's update and sprites (average and longest), packets handled; then Lua memory allocated per second (1 s, collector stopped). Send the lines with a slowness report |
 | `/goomui tdebug` | target / sub-target values per party row (for a missing `>` / highlight) |
 | `/goomui tinfo` | what the target bar reads for your current target and sub-target (for a target it does not show) |
 

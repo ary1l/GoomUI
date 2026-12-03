@@ -5,6 +5,14 @@ addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubb
 addon.link    = 'https://github.com/ary1l/goomui';
 
 require('common');
+-- Ashita v4 runs an addon's LuaJIT with the compiler off; its own addons that loop over data turn it on (chatfix and
+-- gateway, atom0s & Thorny: "Enable jitting.."). Compiled, goomui's map work (decode, clean and copies of a map
+-- image, drawn maps) runs about 35 times faster: interpreted, Lower Jeuno's 2048 map took about a minute to show
+-- (in game, 2026-12; 1421 frames of 4 ms in tests against 48 compiled). Calls into the game's own code stay
+-- interpreted (jit.off on the functions making them: minimap floor_at, bar menu_selected_raw, rings head_offset).
+local jit = require('jit');
+local jit_at_load = jit.status();
+jit.on();
 local chat     = require('chat');
 local settings = require('settings');
 local bar      = require('modules/bar');
@@ -21,6 +29,9 @@ local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer R
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
+local perf     = require('modules/perf');   -- /goomui perf: timing of every draw callback and packet handler
+local starter  = require('modules/starter'); -- starter settings: new characters start from them (party: in party.lua)
+minimap.jit_at_load = jit_at_load;
 
 --[[
 * Settings: Ashita's settings lib is per-character by design.
@@ -203,6 +214,26 @@ local function reload_all()
     for _, a in ipairs(ALIASES) do settings.reload(a); end
 end
 
+-- /goomui starter [save|apply]: the settings new characters start with (modules/starter.lua).
+local function starter_command(a)
+    if (a == 'save') then
+        if (char_folder() == 'defaults') then say('Log in first: the starter is saved from a character.'); return; end
+        local path, n = starter.save(settings.get);
+        if (path == nil) then say('Starter not saved: ' .. tostring(n)); return; end
+        say(('Saved %d settings of %s as the starter: %s'):fmt(n, char_folder(), path));
+        say('New characters on this PC start with it. To give it to others, put that file in their addons\\goomui folder.');
+    elseif (a == 'apply') then
+        for _, x in ipairs(ALIASES) do settings.save(x); end
+        local bak, err = starter.put(settings.get, settings.settings_path());
+        if (bak == nil) then say('Starter not applied: ' .. tostring(err)); return; end
+        for _, x in ipairs(ALIASES) do settings.save(x); end
+        reload_all();
+        say(('Starter settings put on %s. Its old files: %s'):fmt(char_folder(), bak));
+    else
+        for _, line in ipairs(starter.status()) do say(line); end
+    end
+end
+
 ashita.events.register('load', 'thud_load', function ()
     local crashed = crumb.report();
     if (crashed ~= nil) then
@@ -210,6 +241,10 @@ ashita.events.register('load', 'thud_load', function ()
             ('Last time goomui was unloaded by a crash during: %s. Please report this line.'):fmt(crashed))));
     end
     bar.init();
+    starter.apply('bar', bar.defaults);
+    starter.apply('ring', ring.defaults);
+    starter.apply('aaev', aaev.defaults);
+    starter.apply('minimap', minimap.defaults);
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
@@ -266,32 +301,61 @@ ashita.events.register('unload', 'thud_unload', function ()
     settings.save('minimap');
 end);
 
--- Separate registrations: an error in one module cannot stop the other.
-ashita.events.register('packet_in',  'thud_bar_in',   function (e) bar.packet_in(e);  end);
-ashita.events.register('packet_in',  'thud_ring_in',  function (e) ring.packet_in(e); end);
-ashita.events.register('packet_in',  'thud_aaev_in',  function (e) aaev.packet_in(e); end);
--- Mob debuffs: 0x028 / 0x029 only while the row is on (Target bar page); zone, merit and job point packets always.
+-- Every module's packet handler from one registration, in this order, each under its own pcall: an error in one
+-- cannot stop the others (it is printed once per module and that handler is then skipped until reload).
 local debuffs_on = true;
-ashita.events.register('packet_in',  'thud_debuff_in', function (e)
-    local on = (cfg.bar == nil) or (cfg.bar.show_debuffs ~= false);
-    if (on ~= debuffs_on) then
-        debuffs_on = on;
-        if (not on) then mobdebuff.clear(); end
+local PACKET_IN = {
+    { 'Target bar',    function (e) bar.packet_in(e); end },
+    { 'Rings',         function (e) ring.packet_in(e); end },
+    { 'AAEV',          function (e) aaev.packet_in(e); end },
+    -- Mob debuffs: 0x028 / 0x029 only while the row is on (Target bar page); zone, merit and job point packets always.
+    { 'Mob debuffs',   function (e)
+        local on = (cfg.bar == nil) or (cfg.bar.show_debuffs ~= false);
+        if (on ~= debuffs_on) then
+            debuffs_on = on;
+            if (not on) then mobdebuff.clear(); end
+        end
+        if (not on and (e.id == 0x028 or e.id == 0x029)) then return; end
+        mobdebuff.packet_in(e);
+    end },
+    { 'TH / skillchain', function (e)
+        local c = cfg.bar;
+        mobmarks.packet_in(e, c == nil or c.show_th ~= false, c == nil or c.show_sc ~= false);
+    end },
+    { 'Absorb-TP',     function (e) absorb.packet_in(e, cfg.bar == nil or cfg.bar.show_absorb ~= false); end },
+    { 'Treasure pool', function (e) pool.packet_in(e); end },
+    { 'Sortie radar',  function (e) sortie.packet_in(e); end },
+};
+local PACKET_OUT = {
+    { 'Target bar', function (e) bar.packet_out(e); end },
+    { 'Rings',      function (e) ring.packet_out(e); end },
+};
+local function packet_handler(list, kind)
+    local off = {};
+    local function trace(err) return debug.traceback(tostring(err), 1); end
+    return function (e)
+        local t0 = perf.on and perf.now() or nil;
+        for i = 1, #list do
+            if (not off[i]) then
+                local ok, err = xpcall(list[i][2], trace, e);
+                if (not ok) then
+                    off[i] = true;
+                    print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (please report this):')
+                        :fmt(list[i][1], kind))));
+                    local n = 0;
+                    for line in tostring(err):gmatch('[^\n]+') do
+                        n = n + 1;
+                        if (n > 8) then break; end
+                        print(chat.header(addon.name):append(chat.message((line:gsub('^%s+', ''):gsub('^.-[\\/]addons[\\/]', '')))));
+                    end
+                end
+            end
+        end
+        if (t0 ~= nil) then perf.packet(perf.now() - t0); end
     end
-    if (not on and (e.id == 0x028 or e.id == 0x029)) then return; end
-    mobdebuff.packet_in(e);
-end);
-ashita.events.register('packet_in',  'thud_marks_in', function (e)
-    local c = cfg.bar;
-    mobmarks.packet_in(e, c == nil or c.show_th ~= false, c == nil or c.show_sc ~= false);
-end);
-ashita.events.register('packet_in',  'thud_absorb_in', function (e)
-    absorb.packet_in(e, cfg.bar == nil or cfg.bar.show_absorb ~= false);
-end);
-ashita.events.register('packet_in',  'thud_pool_in',  function (e) pool.packet_in(e); end);
-ashita.events.register('packet_in',  'thud_sortie_in', function (e) sortie.packet_in(e); end);
-ashita.events.register('packet_out', 'thud_bar_out',  function (e) bar.packet_out(e);  end);
-ashita.events.register('packet_out', 'thud_ring_out', function (e) ring.packet_out(e); end);
+end
+ashita.events.register('packet_in',  'thud_packet_in',  packet_handler(PACKET_IN, 'packet'));
+ashita.events.register('packet_out', 'thud_packet_out', packet_handler(PACKET_OUT, 'outgoing packet'));
 -- Draw callbacks run guarded: an error turns that one piece off until reload and prints where it happened
 -- (message + Lua stack), instead of Ashita unloading all of goomui on the first bad frame.
 local function guard(label, fn, noscale)
@@ -299,11 +363,13 @@ local function guard(label, fn, noscale)
     local function trace(err) return debug.traceback(tostring(err), 1); end
     return function (...)
         if (failed) then return; end
+        local t0 = perf.on and perf.now() or nil;
         crumb.begin(label);
         if (not noscale) then theme.scale_begin(); end
         local ok, err = xpcall(fn, trace, ...);
         if (not noscale) then theme.scale_end(); end
         crumb.done();
+        if (t0 ~= nil) then perf.add(label, perf.now() - t0); end
         if (ok) then return; end
         failed = true;
         print(chat.header(addon.name):append(chat.error(label .. ' off until reload (please report this):')));
@@ -324,6 +390,7 @@ ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', funct
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
+ashita.events.register('d3d_present', 'thud_perf', function () if (perf.on or perf.pending()) then perf.tick(); end end);
 
 -- /goomui look ...: preset by name or next / prev; shape / texture / frame.
 local function look_command(a, b, args)
@@ -370,7 +437,8 @@ end
 local HELP = {
     '/goomui  (or /gui)              toggle settings window',
     '/goomui setup                   party list setup: drag lists, list options (again = save)',
-    '/goomui lowfi | crew | perf     party: low-fi toggle / crew link status / 10 s timing',
+    '/goomui lowfi | crew            party: low-fi toggle / crew link status',
+    '/goomui perf [seconds]          time every goomui piece for 10 s (or 2-60), then Lua memory per second',
     '/goomui bt                      party: buff timer diagnostics (learned lengths, tracked gains)',
     '/goomui tdebug                  party: target-marker diagnostics',
     '/goomui tinfo                   target bar: what it reads for your current target (one it does not show)',
@@ -382,8 +450,9 @@ local HELP = {
     '/goomui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
     '/goomui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
     '/goomui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
-    '/goomui map zoom <1-8> | size <120-600> | edges map|off | floors on|off | lock',
+    '/goomui map zoom <1-8> | size <120-600> | edges labels|map|off | floors|drawn|art on|off | lock',
     '/goomui applyall                copy ALL this character\'s settings to every character folder',
+    '/goomui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
     '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
     '/goomui ring                    ring status',
     '/goomui ring on|off|arrow|runes|fade|flip',
@@ -406,6 +475,10 @@ ashita.events.register('command', 'thud_command', function (e)
 
     if (sub == nil) then
         gui.toggle();
+    elseif (sub == 'perf') then
+        local secs = math.max(2, math.min(60, tonumber(args[3]) or 10));
+        perf.start(secs, say);
+        say(('Timing every goomui piece for %d s...'):fmt(secs));
     elseif (party.command(sub)) then
         return;
     elseif (sub == 'pool') then
@@ -420,6 +493,8 @@ ashita.events.register('command', 'thud_command', function (e)
         apply_all();
     elseif (sub == 'reloadcfg') then
         reload_all();
+    elseif (sub == 'starter') then
+        starter_command(args[3] and args[3]:lower() or nil);
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then

@@ -93,6 +93,7 @@ local defaults = T{
     },
 };
 
+require('modules/starter').apply('settings', defaults); -- starter settings for new characters (modules/starter.lua)
 local S = settings.load(defaults);
 
 
@@ -110,8 +111,8 @@ local zoneHold = 0;
 local lastTick = 0;
 local tickNow = 0; -- ms, set each tick
 
--- /goomui perf: 10 s tick / draw timing report.
-local perf = { on = false, stop = 0, tickMax = 0, tickSum = 0, tickN = 0, drawMax = 0, drawSum = 0, drawN = 0 };
+-- /goomui perf (goomui.lua): this list's frame, and its update and sprite draw apart.
+local perf = require('modules/perf');
 
 local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
 local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
@@ -1915,19 +1916,13 @@ ashita.events.register('unload', 'goomui_unload', function ()
     crewClose();
 end);
 
--- Commands (dispatched by goomui.lua): /goomui setup | lowfi | crew | perf | tdebug
+-- Commands (dispatched by goomui.lua): /goomui setup | lowfi | crew | bt | tdebug
 function M.command(sub)
     if (sub == 'lowfi') then
         S.lowfi = not S.lowfi;
         snapLists();
         settings.save();
         say('Low-fi ' .. (S.lowfi and 'on' or 'off') .. ' (this char).');
-        return true;
-    end
-    if (sub == 'perf') then
-        perf.on, perf.stop = true, ashita.time.get_tick64() + 10000;
-        perf.tickMax, perf.tickSum, perf.tickN, perf.drawMax, perf.drawSum, perf.drawN = 0, 0, 0, 0, 0, 0;
-        say('Measuring 10 s...');
         return true;
     end
     if (sub == 'crew') then
@@ -2097,7 +2092,7 @@ function M.set_lowfi(on)
     M.command('lowfi');
 end
 
-ashita.events.register('packet_in', 'goomui_packet_in', function (e)
+local function packet_in(e)
     if (e.id == 0x0076) then
         local data = e.data;
         readAllEntries(function (o) return data:byte(o + 1); end, 4); -- 4-byte header
@@ -2115,22 +2110,13 @@ ashita.events.register('packet_in', 'goomui_packet_in', function (e)
         zoneHold = ashita.time.get_tick64() + 3000; -- skip stale pre-zone party data
         BT.zoned(ashita.time.get_tick64() / 1000);
     end
+end
+ashita.events.register('packet_in', 'goomui_packet_in', function (e)
+    if (not perf.on) then packet_in(e); return; end
+    local t0 = perf.now();
+    packet_in(e);
+    perf.packet(perf.now() - t0);
 end);
-
-local function perfReport()
-    perf.on = false;
-    local function ms(us) return us / 1000; end
-    say(('tick avg %.3f / max %.3f ms (%d)  draw avg %.3f / max %.3f ms (%d)'):fmt(
-        ms(perf.tickSum / math.max(perf.tickN, 1)), ms(perf.tickMax), perf.tickN,
-        ms(perf.drawSum / math.max(perf.drawN, 1)), ms(perf.drawMax), perf.drawN));
-end
-
--- Microseconds fn() took (only while /goomui perf runs: ashita.time.clock() builds a table per call).
-local function timed(fn)
-    local t0 = ashita.time.clock().micro;
-    fn();
-    return ashita.time.clock().micro - t0;
-end
 
 local function present()
     local now = ashita.time.get_tick64();
@@ -2138,9 +2124,9 @@ local function present()
         lastTick = now;
         crumb.step('party list: update');
         if (perf.on) then
-            local dt = timed(safeTick);
-            perf.tickSum, perf.tickN = perf.tickSum + dt, perf.tickN + 1;
-            if (dt > perf.tickMax) then perf.tickMax = dt; end
+            local t0 = perf.now();
+            safeTick();
+            perf.sub('Party list: update', perf.now() - t0);
         else
             safeTick();
         end
@@ -2148,9 +2134,9 @@ local function present()
     if (visible and F ~= nil and AshitaCore:GetFontManager():GetVisible()) then
         crumb.step('party list: sprite draw');
         if (perf.on) then
-            local dt = timed(drawFrame);
-            perf.drawSum, perf.drawN = perf.drawSum + dt, perf.drawN + 1;
-            if (dt > perf.drawMax) then perf.drawMax = dt; end
+            local t0 = perf.now();
+            drawFrame();
+            perf.sub('Party list: sprites', perf.now() - t0);
         else
             drawFrame();
         end
@@ -2158,16 +2144,17 @@ local function present()
         hoverTip();
     end
     if (setup) then crumb.step('party list: setup window'); drawSetup(); end
-    if (perf.on and now >= perf.stop) then perfReport(); end
 end
 -- Whole frame guarded (hover tip, setup window, perf too): an error is printed with its Lua stack instead of
 -- Ashita unloading goomui.
 ashita.events.register('d3d_present', 'goomui_present', function ()
+    local t0 = perf.on and perf.now() or nil;
     crumb.begin('party list');
     theme.scale_begin();
     local ok, err = xpcall(present, debug.traceback);
     theme.scale_end();
     crumb.done();
+    if (t0 ~= nil) then perf.add('Party list', perf.now() - t0); end
     if (not ok) then reportErr('frame', err); end
 end);
 
