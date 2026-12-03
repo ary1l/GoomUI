@@ -1502,37 +1502,49 @@ end
 ab.get, ab.draw = absorb.get, draw_absorb_row
 
 -- Odyssey resistance row (modules/sheol.lua, sheolhelper's table): for a Nostos / Agon mob. Line 1: its type, the three
--- weapon types, Cruel Joke at the right edge; then the eight elements, label in the element's colour, on even cells
--- (two lines of four when eight do not fit the bar width). In the target panel's colours, after the Absorb-TP row.
+-- weapon types, a CJ pill at the right end (filled green: Cruel Joke lands; red outline: it cannot). Then the eight
+-- elements, label in the element's colour: one line when they fit the bar width, else two aligned lines of four.
+-- Weapon labels shorten (Sl / Pi / Bl) when the long ones do not fit. In the target panel's colours, after Absorb-TP.
 ab.sheol = require('modules/sheol').get
+ab.sheol_short = { 'Sl', 'Pi', 'Bl' }
 function ab.sheol_draw(px, py, s, data, force_blue)
     local panel_col, accent = panel_colors(data, force_blue)
-    local opened, _, win_h = begin_panel('##thud_sheol', px, py, panel_col, accent)
+    local opened, dl, win_h = begin_panel('##thud_sheol', px, py, panel_col, accent)
     if opened then
+        local bw = rcache.bw
         local base = imgui.GetCursorPosX() + PANEL_PADDING
-        local gap = theme.px(3)
+        local gap, sep, pad = theme.px(3), theme.px(9), theme.px(4)
+        local pill_w = text_w('CJ') + 2 * pad
+        -- line 1: long weapon labels when everything fits, else short ones
+        local need = text_w(s.type) + pill_w + sep
+        for i = 1, 3 do need = need + sep + text_w(s.w[i][1]) + gap + text_w(s.w[i][2]) end
+        local short = need > bw
         imgui.SetCursorPosX(base)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
-        imgui.TextColored(mark.white, s.type)
+        imgui.TextColored(mark.gold, s.type)
         for i = 1, 3 do
             local w = s.w[i]
-            imgui.SameLine(0, theme.px(10))
-            imgui.TextColored(mark.dim, w[1])
+            imgui.SameLine(0, sep)
+            imgui.TextColored(mark.dim, short and ab.sheol_short[i] or w[1])
             imgui.SameLine(0, gap)
             imgui.TextColored(w[3], w[2])
         end
-        -- Cruel Joke at the right edge, or on its own line when the weapons reach it (narrow bar, big font).
-        local jx = base + rcache.bw - text_w('Cruel Joke')
-        imgui.SameLine(0, theme.px(10))
-        if imgui.GetCursorPosX() <= jx then
-            imgui.SameLine(jx)
-        else
-            imgui.NewLine()
-            imgui.SetCursorPosX(base)
+        imgui.SameLine(base + bw - pill_w + pad)
+        local tx, ty = imgui.GetCursorScreenPos()
+        if dl then
+            local x1, x2, y2 = tx - pad, tx - pad + pill_w, ty + imgui.GetFontSize()
+            if s.joke then
+                theme.frect(dl, x1, ty, x2, y2, ab.cj_on, 3)
+            else
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x1, ty, x2, y2
+                dl:AddRect(v_p1, v_p2, ab.cj_off, 3, 0, 1.5)
+            end
         end
-        imgui.TextColored(s.joke, 'Cruel Joke')
-        local per = ((text_w('Wa 150%') + theme.px(6)) * 8 <= rcache.bw) and 8 or 4
-        local cell = rcache.bw / per
+        imgui.TextColored(s.joke and mark.dark or ab.cj_off_f4, 'CJ')
+        -- elements: even cells
+        local cellw = text_w('Wa') + gap + text_w('125') + theme.px(6)
+        local per = (cellw * 8 <= bw) and 8 or 4
+        local cell = bw / per
         for i = 1, 8 do
             local e, col = s.e[i], (i - 1) % per
             if col == 0 then imgui.SetCursorPosX(base) else imgui.SameLine(base + col * cell) end
@@ -1544,6 +1556,7 @@ function ab.sheol_draw(px, py, s, data, force_blue)
     imgui.End()
     return win_h
 end
+ab.cj_on, ab.cj_off, ab.cj_off_f4 = theme.u32(90, 210, 100), theme.u32(235, 90, 90), {0.92, 0.35, 0.35, 1.0}
 
 ------------------------------------------------------------
 -- DRAW: CAST BAR

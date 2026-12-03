@@ -9,8 +9,10 @@
 *   - family: the name without "Nostos " / "Agon "; names containing 'Halo' are skipped;
 *   - a family needs its resistance line and its type, or nothing is shown;
 *   - the type's Odyssey bonus takes 0.5 off that weapon type ('Magic': off every element; 'Unknown': none);
-*   - shown as % rounded; weapon above 100 green, below red; best element(s) green, below 100 red;
+*   - shown as % rounded (no % sign); weapon above 100 green, below red; best element(s) green, below 100 red;
 *     Cruel Joke red when its value is 0 (cannot land), else green.
+* Shown differently from sheolhelper: an exact 100 is dimmed (so weak and resist stand out), and the best element is
+* green only above 100 (all 100: none green); another element above 100 is white.
 * 'Cleric' is in both Quadav and Mamool: Mamool here, the family resistances.lua's line is for (types.lua's note;
 * sheolhelper itself picks whichever pairs() meets first).
 *
@@ -276,8 +278,9 @@ local WEAPONS = { { 'Slashing', 'Slash' }, { 'Piercing', 'Pierce' }, { 'Blunt', 
 local ELEMENTS = { { 'Fire', 'Fi' }, { 'Ice', 'Ic' }, { 'Wind', 'Wi' }, { 'Earth', 'Ea' },
     { 'Thunder', 'Th' }, { 'Water', 'Wa' }, { 'Light', 'Li' }, { 'Dark', 'Da' } };
 
--- sheolhelper's colours.
-local GOOD, BAD, PLAIN = { 0.0, 1.0, 0.0, 1.0 }, { 1.0, 0.3, 0.3, 1.0 }, { 1.0, 1.0, 1.0, 1.0 };
+-- sheolhelper's colours, softened; DIM for an exact 100.
+local GOOD, BAD, PLAIN, DIM = { 0.40, 1.0, 0.40, 1.0 }, { 1.0, 0.40, 0.40, 1.0 }, { 1.0, 1.0, 1.0, 1.0 },
+    { 0.58, 0.61, 0.66, 1.0 };
 
 local FAMILY = {}; -- family -> its TYPES entry
 for _, t in ipairs(TYPES) do
@@ -287,10 +290,10 @@ for _, t in ipairs(TYPES) do
     if (t[1] == 'Mamool') then FAMILY.Cleric = t; end
 end
 
-local function pct(v) return ('%d%%'):format(math.floor(v * 100 + 0.5)); end
+local function pct(v) return tostring(math.floor(v * 100 + 0.5)); end
 
--- The row for a mob name, or nil: { type = 'Aquan', w = { { 'Slash', '50%', colour }, x3 },
--- e = { { 'Fi', '100%', colour, 'Fire' }, x8 }, joke = colour }.
+-- The row for a mob name, or nil: { type = 'Aquan', w = { { 'Slash', '50', colour }, x3 },
+-- e = { { 'Fi', '100', colour, 'Fire' }, x8 }, joke = true when Cruel Joke can land }.
 local function build(name, zone)
     if (name:find('Halo', 1, true)) then return nil; end
     local family = name:match('^Nostos (.+)$') or name:match('^Agon (.+)$');
@@ -301,10 +304,10 @@ local function build(name, zone)
     local res, t = RES[family], FAMILY[family];
     if (res == nil or t == nil) then return nil; end
     local bonus = t[2];
-    local out = { type = t[1], w = {}, e = {}, joke = (res[4] == 0) and BAD or GOOD };
+    local out = { type = t[1], w = {}, e = {}, joke = (res[4] ~= 0) };
     for i, w in ipairs(WEAPONS) do
         local v = (w[1] == bonus) and (res[i] - 0.5) or res[i];
-        out.w[i] = { w[2], pct(v), (v > 1) and GOOD or (v < 1) and BAD or PLAIN };
+        out.w[i] = { w[2], pct(v), (v > 1) and GOOD or (v < 1) and BAD or DIM };
     end
     local best = 0;
     for i = 5, 12 do
@@ -313,7 +316,7 @@ local function build(name, zone)
     end
     for i, e in ipairs(ELEMENTS) do
         local v = (bonus == 'Magic') and (res[i + 4] - 0.5) or res[i + 4];
-        out.e[i] = { e[2], pct(v), (v == best) and GOOD or (v < 1) and BAD or PLAIN, e[1] };
+        out.e[i] = { e[2], pct(v), (v == best and v > 1) and GOOD or (v > 1) and PLAIN or (v < 1) and BAD or DIM, e[1] };
     end
     return out;
 end

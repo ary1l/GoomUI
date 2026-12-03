@@ -107,20 +107,22 @@ sheolhelper's resistance table (Marian Arlt / Deridjian) as a row after the Abso
 marks* > *Odyssey resistances*), in the target panel's colours:
 
 ```
-Aquan  Slash 50%  Pierce 100%  Blunt 100%          Cruel Joke
-Fi 125%  Ic 150%  Wi 125%  Ea 125%  Th 150%  Wa 75%  Li 125%  Da 125%
+Bird  Slash 100  Pierce 100  Blunt 50               [CJ]
+Fi 100  Ic 125  Wi 125  Ea 88  Th 100  Wa 100  Li 100  Da 100
 ```
 
 - **Shown:** your target is a mob named `Nostos <family>` or `Agon <family>` (any zone), or a bare family name in
   Walk of Echoes [P1] / [P2] (zones 298 / 279), and sheolhelper has both its resistance line and its type. Names with
   `Halo` are skipped. No line or no type: no row.
-- **Values:** damage taken in %. The type's Odyssey bonus is applied as sheolhelper does: 0.5 off that weapon type
-  (*Magic* types: off every element). Weapons above 100 green, below red. Elements: the best green, below 100 red.
-  *Cruel Joke* red: it cannot land (value 0).
-- Eight elements to a line when they fit the bar width, else two lines of four.
+- **Values:** damage taken in % (no sign). The type's Odyssey bonus is applied as sheolhelper does: 0.5 off that
+  weapon type (*Magic* types: off every element). Green: weak (weapons above 100; the best element when above 100).
+  Red: resists (below 100). Dim: exactly 100. White: an element above 100 that is not the best.
+- **CJ** pill, right end: filled green = Cruel Joke can land; red outline = it cannot (value 0).
+- Eight elements to a line when they fit the bar width, else two lines of four. Weapon labels shorten to Sl / Pi / Bl
+  when the line is too narrow.
 - *Cleric* is both a Quadav and a Mamool: shown as Mamool (sheolhelper's `types.lua` note: its line is Mamool's).
-- The data is sheolhelper's, unchanged: user observations, not game data (its own notes). No segment counter or
-  floor maps.
+- The data is sheolhelper's, unchanged: user observations, not game data (its own notes). Colours differ from
+  sheolhelper's only in the dimmed 100 and the best element needing to be above 100. No segment counter or floor maps.
 
 ## Sortie radar
 
