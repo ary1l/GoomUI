@@ -18,6 +18,13 @@ draws on the map table's frame (phase correlation on all 99 pairs: 4 px at 2048,
 is at most 0.01 px either way, on all 99). The DATs have 7 dark columns at the left and none at the
 right, the pictures 3 and 4. Moved columns are filled with a copy of the first one.
 
+ALSO: Remapster's 8-bit DATs with no ffxidb picture of their own floor. ffxidb.ps1 names a picture by its map's one
+id; these DATs are further floors of a map (its metadata lists several DATs). Each was compared with every ffxidb
+picture of its zone, moved SHIFT px: the one listed is the same map (same layout side by side; phase correlation
+offset 0.00 px both ways on all 11, peaks as high as the 99 own-floor pairs'). Five of the DATs (142_0, 173_0, 174_0,
+195_14, 200_14) draw it in a faded style; the picture is the map's full style. 173_1 and 174_1 have DXT DATs of their
+own (full colour already), so their pictures are written for these DATs only.
+
 .jpgs: 'GJPS', u16 width, u16 height, u16 strips, u16 strip height; strips x u32 length; then the strips' JPEG files,
 top to bottom.
 .msk: 'GMSK', u16 width, u16 height, u32 spans; spans x (u16 y, u16 x, u16 length); then the alpha bytes of every
@@ -29,6 +36,21 @@ from PIL import Image
 
 SHIFT, QUALITY, SIZE, STRIP = 4, 70, 2048, 128
 RM, OUT = sys.argv[1], sys.argv[2]
+
+# 8-bit DAT (its zone_floor) -> the ffxidb picture of the same map (docstring: ALSO).
+ALSO = {
+    'ROM\\17\\54.DAT': '142_1',   # 142_0 Yughott Grotto
+    'ROM\\17\\121.DAT': '173_1',  # 173_0 Korroloka Tunnel
+    'ROM\\17\\122.DAT': '174_1',  # 174_0 Kuftal Tunnel
+    'ROM\\18\\9.DAT': '191_0',    # 191_1 Dangruf Wadi
+    'ROM\\18\\10.DAT': '191_0',   # 191_14 Dangruf Wadi
+    'ROM\\18\\116.DAT': '195_16', # 195_14 The Eldieme Necropolis, map 2
+    'ROM\\18\\117.DAT': '196_15', # 196_14 Gusgen Mines
+    'ROM\\18\\118.DAT': '197_17', # 197_14 Crawlers' Nest
+    'ROM\\18\\119.DAT': '198_16', # 198_14 Maze of Shakhrami
+    'ROM\\18\\120.DAT': '200_3',  # 200_14 Garlaige Citadel, map 3
+    'ROM\\18\\69.DAT': '238_1',   # 238_0 Windurst Waters
+}
 
 
 def show(path):
@@ -82,30 +104,45 @@ def main():
     names = set(subprocess.run(['git', '-C', RM, 'ls-tree', '-r', '--name-only', 'HEAD', 'minimaps/ffxidb'],
                                capture_output=True, text=True).stdout.split())
     masks, index, made = {}, [], []
+    want = {}  # picture -> the 8-bit DATs it is for
     for z in sorted(dats, key=int):
         for f in sorted(dats[z], key=int):
-            p8 = [e['dat'] for e in dats[z][f] if e.get('type') == 2]
+            p8 = [e['dat'].upper().replace('/', '\\') for e in dats[z][f] if e.get('type') == 2]
             key = '%s_%s' % (z, f)
-            if not p8 or 'minimaps/ffxidb/%s.png' % key not in names:
-                continue
-            im = Image.open(io.BytesIO(show('minimaps/ffxidb/%s.png' % key)))
-            if im.size != (SIZE, SIZE):
-                raise SystemExit('%s is %s, not %d wide' % (key, im.size, SIZE))
-            rgba = np.asarray(im.convert('RGBA'))
-            rgb, alpha = shift(rgba[..., :3]), shift(rgba[..., 3])
-            open(os.path.join(OUT, key + '.jpgs'), 'wb').write(jpgs(rgb))
-            mname = None
-            if (alpha < 255).any():
-                b = msk(alpha)
-                hsh = hashlib.sha256(b).hexdigest()
-                if hsh not in masks:
-                    masks[hsh] = 'edge' if not masks else 'edge%d' % (len(masks) + 1)
-                    open(os.path.join(OUT, masks[hsh] + '.msk'), 'wb').write(b)
-                mname = masks[hsh]
-            for d in p8:
-                index.append((d.upper().replace('/', '\\'), key, mname))
-            made.append(key)
-            print(key, mname or '-', os.path.getsize(os.path.join(OUT, key + '.jpgs')), flush=True)
+            if p8 and 'minimaps/ffxidb/%s.png' % key in names:
+                want.setdefault(key, []).extend(p8)
+            elif p8:
+                for d in p8:
+                    if d not in ALSO:
+                        print('no picture for', key, d, flush=True)
+    every = set(d for z in dats for f in dats[z] for e in dats[z][f] if e.get('type') == 2
+                for d in [e['dat'].upper().replace('/', '\\')])
+    for d, key in ALSO.items():
+        if d not in every:
+            raise SystemExit('ALSO: %s is not an 8-bit DAT in dats.json' % d)
+        if 'minimaps/ffxidb/%s.png' % key not in names:
+            raise SystemExit('ALSO: no picture %s' % key)
+        want.setdefault(key, []).append(d)
+    for key in sorted(want, key=lambda k: tuple(int(x) for x in k.split('_'))):
+        p8 = want[key]
+        im = Image.open(io.BytesIO(show('minimaps/ffxidb/%s.png' % key)))
+        if im.size != (SIZE, SIZE):
+            raise SystemExit('%s is %s, not %d wide' % (key, im.size, SIZE))
+        rgba = np.asarray(im.convert('RGBA'))
+        rgb, alpha = shift(rgba[..., :3]), shift(rgba[..., 3])
+        open(os.path.join(OUT, key + '.jpgs'), 'wb').write(jpgs(rgb))
+        mname = None
+        if (alpha < 255).any():
+            b = msk(alpha)
+            hsh = hashlib.sha256(b).hexdigest()
+            if hsh not in masks:
+                masks[hsh] = 'edge' if not masks else 'edge%d' % (len(masks) + 1)
+                open(os.path.join(OUT, masks[hsh] + '.msk'), 'wb').write(b)
+            mname = masks[hsh]
+        for d in p8:
+            index.append((d, key, mname))
+        made.append(key)
+        print(key, mname or '-', os.path.getsize(os.path.join(OUT, key + '.jpgs')), flush=True)
     with open(os.path.join(OUT, 'index.lua'), 'w', newline='\n') as fo:
         fo.write('-- goomui gooMinimap: Remapster\'s full colour art for the maps its DATs keep at 8 bits. Written by\n')
         fo.write('-- scripts/build_minimap_art.py from Remapster %s: DAT path -> { picture, alpha mask or nil }.\n' % head)

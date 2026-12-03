@@ -7,17 +7,25 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   holding that DAT, as the game does. XIPivot's own redirect does not reach addon file reads. `/goomui map info` lists
   the overlays found and the file each map came from.
 - **Full colour art** (*Full colour art for the older maps*, on by default; `/goomui map art on|off`): Remapster's
-  DATs for 99 maps in 53 older zones (Bastok, Windurst, Lower and Upper Jeuno, Ru'Lude Gardens, Selbina, Mhaura, the
+  DATs for 110 maps in 55 older zones (Bastok, Windurst, Lower and Upper Jeuno, Ru'Lude Gardens, Selbina, Mhaura, the
   Ronfaures, Gustaberg, the Sarutabarutas and the other older fields, the older dungeons) are 8-bit: 256 colours,
   dithered, icons turned grey, in the game's own map window too. goomui ships Remapster's own full colour pictures of
   those maps (its `minimaps/ffxidb` set, in `assets/minimap`) and shows them instead, with or without the pack
   installed. They are matched to a map by its DAT (`index.lua` there), and moved 4 px right (at 2048) onto the frame
   of Remapster's DATs, the frame the game's map window uses: the pictures sat 4 px left of the same art in the DATs
-  (checked on all 99: after the move they line up within 0.01 px). Their torn paper edges keep their transparency
-  (`.msk` masks). 41 more 8-bit maps have no full colour picture in that set (lower floors of older dungeons, ships,
-  airships, Windurst Waters' floor 0): those stay on the cleaned DAT. Your own picture still wins:
+  (checked on all 110: after the move they line up within 0.01 px). 11 of those DATs are further floors of a map that
+  ffxidb names by one floor only (Windurst Waters' floor 0, Yughott Grotto, Korroloka and Kuftal Tunnels' floor 0,
+  the dungeons' floor 14): each shows the picture it was found to hold (same layout, 0.00 px apart; 5 of them drawn
+  faded in the DAT). Their torn paper edges keep their transparency (`.msk` masks). Your own picture still wins:
   `config/addons/goomui/maps/<zone id>_<floor>.png` (or `.jpg`). `/goomui map info` names the art for each map (`full
   colour art:`).
+- **The game's own maps**: Remapster's list of the game's map DATs has 646 maps; its 2048 pack redraws 293. The other
+  353, in 87 zones (Kazham, Rabao, the Altepa deserts, Ro'Maeve, the [S] zones, Aht Urhgan's instances and sea
+  routes, Fei'Yin, King Ranperre's Tomb, Ordelle's Caves, Outer Horutoto Ruins, ships and airships, ...), are the
+  game's own: 323 in full colour (DXT), 30 8-bit but clean (not dithered). No Remapster picture exists for them
+  (ffxidb.com's spawn maps are the game's own 512 px images, these zones included; its data is from 2015). A map under
+  2048 wide is enlarged to 2048 when loaded, with a cubic filter (Catmull-Rom): zoomed in it stays sharp where the
+  view's bilinear filter blurred each texel. `/goomui map info` shows `enlarged to 2048x2048 (cubic)`.
 - **Zoom**: mouse wheel over the map, x1 to x8. Kept per zone and per character
   (`config/addons/goomui/<Name>_<id>/minimap.lua`). A new zone starts at *Zoom in a new zone*.
 - **Grid edge**: *Letters* (default): the grid's letters (columns, top and bottom) and numbers (rows, left and right)
@@ -30,15 +38,16 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   conversion; drawn small, both showed as dirt and dotted lines. When loaded, a 2048 map loses its specks (dark clumps
   of up to 6 pixels, filled from the pixels around them; lines and text are bigger and stay) and gets a 3x3 average of
   only the neighbours of similar brightness, so edges stay sharp. A 1024 map gets a 2x2 average (lines soften by a
-  pixel). Other maps are as is. `/goomui map info` gives the number of speck pixels filled.
+  pixel). Other maps are as is (those under 2048 wide enlarged: above). `/goomui map info` gives the number of speck
+  pixels filled.
 - **Smaller copies**: each map, DAT or PNG, also keeps half size copies down to 512 wide (a 2048 map: 1024 and
   512). The largest copy at most 1.67 times the size it is drawn at is shown, so zoomed out lines do not shimmer.
   `/goomui map info` names the copy in use.
 - **Load time**: a full colour map is read in 16 strips of 128 rows (D3DX, one or two a frame), then copied and
   halved: about 20 short frames, no long one. `/goomui map info` gives the read time and frames. A 2048 DAT map is
-  decoded, cleaned and copied in about 50 frames. goomui turns on LuaJIT's compiler (Ashita starts addons with it
-  off, as its own chatfix and gateway note); without it the same work took about a minute. `/goomui map info` shows
-  the compiler state.
+  decoded, cleaned and copied in about 50 frames, a 512 one decoded, enlarged and copied in about 30. goomui turns on
+  LuaJIT's compiler (Ashita starts addons with it off, as its own chatfix and gateway note); without it the same work
+  took about a minute. `/goomui map info` shows the compiler state.
 - **Position and zoom**: drag the map to move it; the spot is saved when you let go. Zoom is saved per zone a second
   after you scroll. Both live in this character's `config/addons/goomui/<Name>_<id>/minimap.lua`; `/goomui map info`
   prints the spot, whether this zone has a saved zoom, and that file's folder.

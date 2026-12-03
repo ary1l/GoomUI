@@ -170,6 +170,81 @@ function M.smooth(dst, w, h, stride, y0, y1)
 end
 
 ------------------------------------------------------------
+-- Enlarging the game's own maps
+------------------------------------------------------------
+-- The game's own maps are 512 wide (Remapster's 2048): zoomed in, the view spreads each texel over several screen
+-- pixels and Direct3D's bilinear filter blurs it. M.upscale enlarges a map by a whole factor with the Catmull-Rom
+-- cubic (a = -0.5), which keeps edges sharper at the same size. Separable: rows into a buffer, then columns from it;
+-- each pass rounds and clamps every channel (all four) to 0-255. Pixels past the edge repeat the outer ones.
+
+-- For n pixels enlarged s times: per output pixel the 4 source indices (clamped to the image) and their weights.
+local function cubic_taps(n, s)
+    local N = n * s;
+    local I, W = ffi.new('int32_t[?]', N * 4), ffi.new('double[?]', N * 4);
+    for X = 0, N - 1 do
+        local u = (X + 0.5) / s - 0.5; -- the output pixel's centre in source pixels
+        local x0 = math.floor(u);
+        local t = u - x0;
+        local t2 = t * t;
+        local t3 = t2 * t;
+        local k = X * 4;
+        W[k], W[k + 1] = -0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1;
+        W[k + 2], W[k + 3] = -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2;
+        for j = 0, 3 do I[k + j] = math.min(n - 1, math.max(0, x0 - 1 + j)); end
+    end
+    return I, W;
+end
+
+-- State for M.upscale: src (w x h, ARGB as M.decode writes it) enlarged s times into dst (w * s x h * s).
+function M.upscaler(src, w, h, s, dst)
+    local ix, wx = cubic_taps(w, s);
+    local iy, wy = cubic_taps(h, s);
+    return { src = ffi.cast('const uint8_t*', src), dst = dst, d = ffi.cast('uint8_t*', dst), w = w, h = h,
+             W = w * s, H = h * s, mid = ffi.new('uint8_t[?]', w * s * h * 4), ix = ix, wx = wx, iy = iy, wy = wy,
+             step = 1, y = 0 };
+end
+
+-- Steps on until done (true) or clock() (modules/perf.now) passes t_end (false: call again).
+function M.upscale(u, t_end)
+    local floor = math.floor;
+    if (u.step == 1) then -- each source row to the full width
+        local src, mid, w, W, I, Wt = u.src, u.mid, u.w, u.W, u.ix, u.wx;
+        while (u.y < u.h) do
+            local so, mo = u.y * w * 4, u.y * W * 4;
+            for X = 0, W - 1 do
+                local k = X * 4;
+                local a0, a1, a2, a3 = so + I[k] * 4, so + I[k + 1] * 4, so + I[k + 2] * 4, so + I[k + 3] * 4;
+                local w0, w1, w2, w3 = Wt[k], Wt[k + 1], Wt[k + 2], Wt[k + 3];
+                for c = 0, 3 do
+                    local v = floor(w0 * src[a0 + c] + w1 * src[a1 + c] + w2 * src[a2 + c] + w3 * src[a3 + c] + 0.5);
+                    mid[mo + k + c] = (v < 0) and 0 or ((v > 255) and 255 or v);
+                end
+            end
+            u.y = u.y + 1;
+            if (clock() > t_end) then return false; end
+        end
+        u.step, u.y = 2, 0;
+    end
+    if (u.step == 2) then -- each output row from four of those
+        local mid, d, W4, I, Wt = u.mid, u.d, u.W * 4, u.iy, u.wy;
+        while (u.y < u.H) do
+            local k = u.y * 4;
+            local r0, r1, r2, r3 = I[k] * W4, I[k + 1] * W4, I[k + 2] * W4, I[k + 3] * W4;
+            local w0, w1, w2, w3 = Wt[k], Wt[k + 1], Wt[k + 2], Wt[k + 3];
+            local o = u.y * W4;
+            for i = 0, W4 - 1 do
+                local v = floor(w0 * mid[r0 + i] + w1 * mid[r1 + i] + w2 * mid[r2 + i] + w3 * mid[r3 + i] + 0.5);
+                d[o + i] = (v < 0) and 0 or ((v > 255) and 255 or v);
+            end
+            u.y = u.y + 1;
+            if (clock() > t_end) then return false; end
+        end
+        u.step, u.mid = 3, nil;
+    end
+    return true;
+end
+
+------------------------------------------------------------
 -- Cleaning Remapster's 2048 8-bit maps
 ------------------------------------------------------------
 -- Their conversion to the game's 256 colours left dark specks (single pixels and clumps of a few, near black or just

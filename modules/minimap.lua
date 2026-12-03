@@ -14,7 +14,8 @@
       image ........ modules/mapdat.lua. Remapster's 8-bit maps: 2048 ones cleaned (mapdat.clean: specks and dither
                      out, lines kept), 1024 ones smoothed 2x2. Then copies at half size down to LEVEL_MIN for zoomed
                      out views. Those 8-bit maps come in full colour from assets/minimap instead (art_for below:
-                     Remapster's own art, CC BY-SA 4.0). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>
+                     Remapster's own art, CC BY-SA 4.0). Maps under UP_W wide (the game's own, 512) are enlarged to it
+                     first (mapdat.upscale, cubic). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>
                      .png (.jpg), the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor
                      ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
@@ -207,6 +208,8 @@ local MAX_TEX = 3;
 -- view draws the largest copy that comes out at LEVEL_PX screen px per texel or more: a texture drawn much smaller
 -- than it is skips texels, which thins lines and breaks them up.
 local LEVEL_MIN, LEVEL_PX = 512, 0.6;
+-- Maps narrower than this (the game's own, 512) are enlarged to it with a cubic filter (mapdat.upscale).
+local UP_W = 2048;
 
 local function release(e)
     for _, l in ipairs(e.lv) do
@@ -590,8 +593,12 @@ local function image(r)
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
         local info, why = mapdat.parse(s);
         if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
-        job = { key = key, s = s, info = info, buf = work_buf(info.w * info.h), row = 0, frow = 0,
-                hrow = 0, w = info.w, h = info.h, lv = {}, src = ('%s (%dx%d %s)%s'):fmt(path, info.w, info.h, info.kind,
+        -- a map under UP_W wide (the game's own: 512) is decoded into a buffer of its own, then enlarged into the work
+        -- buffer (mapdat.upscale)
+        local up = (info.w == info.h and info.w >= 128 and info.w < UP_W and UP_W % info.w == 0) and (UP_W / info.w) or nil;
+        job = { key = key, s = s, info = info, buf = up and ffi.new('uint32_t[?]', info.w * info.h) or work_buf(info.w * info.h),
+                up_s = up, row = 0, frow = 0, hrow = 0, w = info.w, h = info.h, lv = {},
+                src = ('%s (%dx%d %s)%s'):fmt(path, info.w, info.h, info.kind,
                 art_bad[key] and ('; full colour art not read: ' .. art_bad[key]) or '') };
         return nil, 'loading'; -- decoded from the next frame: reading the file took this one
     end
@@ -630,6 +637,13 @@ local function image(r)
             job.frow = last;
         end
         if (job.frow < h) then return nil, 'loading'; end
+    end
+    if (job.up_s ~= nil) then -- enlarged to UP_W (cubic): zoomed in, it stays sharp where bilinear blurs
+        job.up = job.up or mapdat.upscaler(job.buf, w, h, job.up_s, work_buf(w * job.up_s * h * job.up_s));
+        if (not mapdat.upscale(job.up, t_end)) then return nil, 'loading'; end
+        job.buf, job.w, job.h = job.up.dst, w * job.up_s, h * job.up_s;
+        job.up, job.up_s = nil, nil;
+        job.src = ('%s; enlarged to %dx%d (cubic)'):fmt(job.src, job.w, job.h);
     end
     -- the texture, then its smaller copies (halved in place): each texture made on a frame of its own (as the frame's
     -- first step), then filled a slice of rows per frame
