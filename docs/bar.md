@@ -88,8 +88,8 @@ needed. Cleared on zoning and when the mob dies.
 ## Absorb-TP
 
 Thorny's AbsorbMonitor as a row right above the mob's debuff row (Target bar page > *Mob marks* > *Absorb-TP row*):
-`Absorb-TP  812 TP  5.5s  WS 2` and the mob at the right end. Shown whatever you target, until that mob dies or you
-zone; the next Absorb-TP replaces it.
+`Absorb-TP  812 TP  5.5s  WS 2`, plus the mob's name at the right end when it is not your target. Shown whatever you
+target, until that mob dies or you zone; the next Absorb-TP replaces it.
 
 - **Absorb:** anyone's Absorb-TP (spell 275) that drained TP: 0x028 magic finish (cmd_no 4), first result message
   454 (`<actor> casts Absorb-TP. <n> TP drained from <mob>.`). The number is the TP drained.

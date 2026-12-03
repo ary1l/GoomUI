@@ -120,8 +120,9 @@ local function page_bar(c, bar)
     W.tip('Under the HP bar: the last skillchain on that mob, its burst elements and the 10 s burst window left. '
         .. 'Another weapon skill on it ends the window.');
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
-    W.tip('The last Absorb-TP that landed (anyone\'s): TP drained, time since, weapon skills on that mob since, '
-        .. 'the mob. Above its debuff row, whatever you target; gone when the mob dies or you zone.');
+    W.tip('The last Absorb-TP that landed (anyone\'s): TP drained, time since, weapon skills on that mob since; '
+        .. 'its name when it is not your target. Above its debuff row, whatever you target; gone when the mob dies '
+        .. 'or you zone.');
 
     W.section('Treasure pool');
     check(c, 'bar', 'Treasure pool window', 'show_pool');

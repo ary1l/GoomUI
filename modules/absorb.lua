@@ -49,8 +49,8 @@ function M.packet_in(e, want)
     end
 end
 
--- The last absorb: TP drained, seconds since, weapon skills on that mob since, its name (nil: not loaded yet).
--- nil when there is none.
+-- The last absorb: TP drained, seconds since, weapon skills on that mob since, its name (nil: not loaded yet), its
+-- server id. nil when there is none.
 function M.get()
     local c = cur;
     if (c == nil) then return nil; end
@@ -62,7 +62,7 @@ function M.get()
             if (c.name == nil) then c.name = ent:GetName(idx); end
         end
     end
-    return c.amount, os.clock() - c.at, c.ws, c.name;
+    return c.amount, os.clock() - c.at, c.ws, c.name, c.id;
 end
 
 return M;

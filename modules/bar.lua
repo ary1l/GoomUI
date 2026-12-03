@@ -1436,8 +1436,8 @@ local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blu
 end
 
 -- Absorb-TP row (modules/absorb.lua): the last Absorb-TP that landed, anyone's: TP drained, time since, weapon
--- skills on that mob since, the mob at the right edge. First of the extra panels: right above the main debuff row
--- (up), under it (down). Strings rebuilt only when their value changes.
+-- skills on that mob since; the mob's name at the right edge only when it is not your target. First of the extra
+-- panels: right above the main debuff row (up), under it (down). Strings rebuilt only when their value changes.
 local ab = { amount = -1, amount_s = '', tenths = -1, ago_s = '', ws = -1, ws_s = '' }
 local function draw_absorb_row(px, py, amount, ago, ws, name)
     local opened, _, win_h = begin_panel('##thud_absorb', px, py, C.PANEL_ABSORB, theme.U.TP_RDY)
@@ -1968,8 +1968,9 @@ function M.render()
     local below = cfg.debuffs_below
     local extras = not cfg.single_bar
     -- Absorb-TP row: shown while there is one (Single bar too: like the debuff row, it is about the mob).
-    local ab_amount, ab_ago, ab_ws, ab_name
-    if cfg.show_absorb ~= false then ab_amount, ab_ago, ab_ws, ab_name = absorb.get() end
+    local ab_amount, ab_ago, ab_ws, ab_name, ab_id
+    if cfg.show_absorb ~= false then ab_amount, ab_ago, ab_ws, ab_name, ab_id = absorb.get() end
+    if main_data and main_data.sid == ab_id then ab_name = nil end -- your target: its panel names it
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
