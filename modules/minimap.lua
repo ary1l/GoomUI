@@ -159,7 +159,7 @@ local function warm()
     return nat.step >= 6;
 end
 
--- The client's floor number at a position, or nil.
+-- The client's floor number at a position, or nil; then what the call returned (nil: not called).
 local function floor_at(x, h, y)
     if (nat.floor_fn == nil or not cfg.floors) then return nil; end
     local terrain = ashita.memory.read_uint32(nat.terrain);
@@ -167,8 +167,8 @@ local function floor_at(x, h, y)
     crumb.sub('minimap: floor lookup');
     local f = nat.floor_fn(ffi.cast('void*', terrain), x, h, y);
     crumb.back();
-    if (f < 0 or f >= 128) then return nil; end
-    return f;
+    if (f < 0 or f >= 128) then return nil, f; end
+    return f, f;
 end
 
 local function pick(list, fl)
@@ -1016,6 +1016,20 @@ function M.info()
     local zone = party:GetMemberZone(0);
     local list = nat.byzone and nat.byzone[zone] or nil;
     say(('Zone %d %s: %d map(s), floor %s'):fmt(zone, cur.zone_name or '', list and #list or 0, tostring(cur.floor)));
+    -- where you are, as the client's floor lookup and the shown map see it (also in zones with one map, where the
+    -- view itself never asks: the game shows (?-?) in places such as Reisenjima's Domain Invasion area)
+    local ent, idx = AshitaCore:GetMemoryManager():GetEntity(), party:GetMemberTargetIndex(0);
+    if (ent ~= nil and idx ~= 0) then
+        local x, y, h = ent:GetLocalPositionX(idx), ent:GetLocalPositionY(idx), ent:GetLocalPositionZ(idx);
+        local _, raw = floor_at(x, h, y);
+        local line = ('You at x %.1f y %.1f height %.1f; floor lookup here: %s'):fmt(x, y, h,
+            raw ~= nil and tostring(raw) or 'not asked (off, not found or no terrain)');
+        if (cur.rec ~= nil and cur.rec.scale ~= nil) then
+            local u, v = to_uv(cur.rec, x, y);
+            line = line .. ('; on the shown map at %.3f, %.3f (0-1)'):fmt(u, v);
+        end
+        say(line);
+    end
     for _, r in ipairs(list or {}) do
         local key = ('%d:%d:%d'):fmt(r.zone, r.floor, r.resource);
         local e = tex_cache[key];
