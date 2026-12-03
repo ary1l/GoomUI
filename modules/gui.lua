@@ -498,6 +498,9 @@ local function page_map(c)
     W.tip('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
     slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
+    check(c, 'minimap', 'Full colour art for the older maps##gui_map_art', 'art', function () map_cmd('reload'); end);
+    W.tip('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 99 maps its DATs keep at '
+        .. '256 colours: Bastok, Windurst, Jeuno, the older fields and dungeons. Off: those maps from their DATs, cleaned.');
 
     W.section('Dots');
     check(c, 'minimap', 'Party##gui_map_party', 'party');

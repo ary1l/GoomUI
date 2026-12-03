@@ -13,8 +13,10 @@
                      path, as the game reads it (pivot_path below: Remapster).
       image ........ modules/mapdat.lua. Remapster's 8-bit maps: 2048 ones cleaned (mapdat.clean: specks and dither
                      out, lines kept), 1024 ones smoothed 2x2. Then copies at half size down to LEVEL_MIN for zoomed
-                     out views. PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>.png (.jpg), the naming
-                     of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor ids).
+                     out views. Those 8-bit maps come in full colour from assets/minimap instead (art_for below:
+                     Remapster's own art, CC BY-SA 4.0). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>
+                     .png (.jpg), the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor
+                     ids).
       position ..... u = (x * |scale| / 5 - offset x) / 512, v = (-y * |scale| / 5 - offset y) / 512 (XIUI+
                      MinimapUV; Ashita x east, y north). Remapster's DATs draw over the same 512 frame (their 0x31
                      chunk holds -312 / -248 for West Ronfaure, the table's offsets).
@@ -67,6 +69,7 @@ M.defaults = T{
                          -- 2026-12: the minimap at 0.58 grey showed 161,136,81 where the game's map showed 109,90,47)
     floors   = true,     -- ask the client which floor you are on (calls a game function): several maps, or off one
     drawn    = true,     -- no client map here: draw the floor from the zone's collision mesh (modules/zonemesh.lua)
+    art      = true,     -- Remapster's full colour art (shipped in assets\minimap) for the maps its DATs keep at 8 bits
     party = true, alliance = true, pet = true, target = true, npcs = true, mobs = true,
     pcs      = true,     -- other players (not your party / alliance)
     dot      = 4,        -- dot radius, px
@@ -196,6 +199,7 @@ M.to_uv = to_uv;
 local tex_cache = {};   -- key -> { lv = { { tex, id, w }, ... } (the texture, then its smaller copies), id, w, used, src }
 local job = nil;        -- the image being made: { key, s, info, buf, row, w, h, lv, src, ... }
 local failed = {};      -- key -> reason (not retried until /goomui map reload)
+local art_bad = {};     -- key -> why the shipped full colour art could not be read (the DAT is used)
 local DECODE_BUDGET = 0.004;
 local MAX_TEX = 3;
 -- Smaller copies of a map for zoomed out views, each half the one before (2x2 average), down to LEVEL_MIN wide. The
@@ -238,6 +242,68 @@ local function override_path(r)
         end
     end
     return nil;
+end
+
+-- Remapster's full colour art for the maps its DATs keep at 8 bits (256 colours, dithered), shipped in assets\minimap
+-- (CC BY-SA 4.0: NOTICES.txt there; built by scripts/build_minimap_art.py): <zone>_<floor>.jpgs, 2048 wide, moved
+-- onto the frame of Remapster's own 2048 DATs (the image the game's map window draws), and a picture's torn paper edge
+-- in a .msk alpha mask. index.lua: the DAT the game names for a map (ROM\17\65.DAT) -> { picture, mask or nil }.
+local art_index = nil; -- nil not read yet, false none
+local art_masks = {};  -- mask name -> { w, h, n, sp (y, x, length per span), a (alpha bytes) }, or false
+
+local function art_dir() return ('%s\\assets\\minimap\\'):fmt(addon.path); end
+
+-- The picture's path and mask name for a map's DAT path, or nil.
+local function art_for(path)
+    if (art_index == nil) then
+        local f = loadfile(art_dir() .. 'index.lua');
+        local ok, t = false, nil;
+        if (f ~= nil) then ok, t = pcall(f); end
+        art_index = (ok and type(t) == 'table') and t or false;
+    end
+    if (not art_index) then return nil; end
+    local rel = (path:upper():gsub('/', '\\')):match('\\(ROM%d*\\%d+\\%d+%.DAT)$');
+    local e = rel and art_index[rel];
+    if (e == nil) then return nil; end
+    return art_dir() .. e[1] .. '.jpgs', e[2];
+end
+
+-- .msk: 'GMSK', u16 width, u16 height, u32 spans; spans x (u16 y, u16 x, u16 length); then every span's alpha bytes.
+-- Pixels outside the spans are opaque.
+local function art_mask(name)
+    local m = art_masks[name];
+    if (m ~= nil) then return m or nil; end
+    art_masks[name] = false;
+    local s = read_file(art_dir() .. name .. '.msk');
+    if (s == nil or #s < 12 or s:sub(1, 4) ~= 'GMSK') then return nil; end
+    local p = ffi.cast('const uint8_t*', s);
+    local w, h = p[4] + p[5] * 256, p[6] + p[7] * 256;
+    local n = p[8] + p[9] * 256 + p[10] * 65536 + p[11] * 16777216;
+    if (#s < 12 + 6 * n) then return nil; end
+    local sp = ffi.new('uint16_t[?]', 3 * n + 1);
+    ffi.copy(sp, p + 12, 6 * n);
+    local total = 0;
+    for i = 0, n - 1 do
+        if (sp[3 * i] >= h or sp[3 * i + 1] + sp[3 * i + 2] > w) then return nil; end
+        total = total + sp[3 * i + 2];
+    end
+    if (#s ~= 12 + 6 * n + total) then return nil; end
+    local a = ffi.new('uint8_t[?]', total + 1);
+    ffi.copy(a, p + 12 + 6 * n, total);
+    m = { w = w, h = h, n = n, sp = sp, a = a };
+    art_masks[name] = m;
+    return m;
+end
+
+-- Mask m into the alpha bytes of A8R8G8B8 pixels at bits, rows pitch bytes apart.
+local function apply_mask(m, bits, pitch)
+    local sp, a, k = m.sp, m.a, 0;
+    for i = 0, m.n - 1 do
+        local len = sp[3 * i + 2];
+        local d = bits + sp[3 * i] * pitch + sp[3 * i + 1] * 4 + 3;
+        for j = 0, len - 1 do d[j * 4] = a[k + j]; end
+        k = k + len;
+    end
 end
 
 -- XIPivot (shirk/xipivot, Ashita v4 POL plugin 'pivot'): the game reads a DAT from the first overlay holding it,
@@ -318,6 +384,81 @@ local function store(key, lv, src)
     return e;
 end
 
+-- .jpgs: 'GJPS', u16 width, u16 height, u16 strips, u16 strip height; strips x u32 length; then the strips, each a
+-- JPEG file of the full width, top to bottom. A job for image(): D3DX reads a strip or two per frame into the rows of
+-- the map's texture (D3DXLoadSurfaceFromFileInMemory, exported by Ashita's addons plugin), so a 2048 map takes a few
+-- short frames, not one long one. Or nil and why.
+local function art_job(key, path, mname)
+    local s = read_file(path);
+    if (s == nil or #s < 12 or s:sub(1, 4) ~= 'GJPS') then return nil, 'cannot read ' .. path; end
+    local p = ffi.cast('const uint8_t*', s);
+    local w, h, n, sh = p[4] + p[5] * 256, p[6] + p[7] * 256, p[8] + p[9] * 256, p[10] + p[11] * 256;
+    local at, strips = 12 + 4 * n, {};
+    for i = 0, n - 1 do
+        local o = 12 + 4 * i;
+        local len = p[o] + p[o + 1] * 256 + p[o + 2] * 65536 + p[o + 3] * 16777216;
+        strips[i + 1] = { at, len };
+        at = at + len;
+    end
+    if (n == 0 or at ~= #s or sh * n < h or w < 2 * LEVEL_MIN or w % 2 ~= 0 or h % 2 ~= 0) then
+        return nil, 'not a goomui map file: ' .. path;
+    end
+    local dev = d3d8.get_device();
+    if (dev == nil) then return nil, 'no Direct3D device'; end
+    crumb.sub('minimap: map texture');
+    local res, tex = dev:CreateTexture(w, h, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    crumb.back();
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil, 'CreateTexture failed'; end
+    return { key = key, s = s, strips = strips, sh = sh, next = 0, tex = d3d8.gc_safe_release(tex), w = w, h = h,
+             hrow = 0, lv = {}, mname = mname, ms = 0, path = path };
+end
+
+-- The next strips of an art job into its texture: at least one, more while the frame's budget lasts. Then, on a frame
+-- of its own, the edge mask and the pixels for the smaller copies, in one lock. False and why when D3DX fails.
+local function art_step(j, t_end)
+    local n = #j.strips;
+    j.frames = (j.frames or 0) + 1;
+    if (j.next < n) then
+        local res, surf = j.tex:GetSurfaceLevel(0);
+        if (res ~= ffi.C.S_OK or surf == nil) then return false, 'GetSurfaceLevel failed'; end
+        local rect = ffi.new('RECT');
+        repeat
+            local i = j.next;
+            local at, len = j.strips[i + 1][1], j.strips[i + 1][2];
+            rect.left, rect.top, rect.right, rect.bottom = 0, i * j.sh, j.w, min(j.h, (i + 1) * j.sh);
+            local t0 = os.clock();
+            crumb.sub('minimap: full colour art');
+            local hr = ffi.C.D3DXLoadSurfaceFromFileInMemory(surf, nil, rect, ffi.cast('const uint8_t*', j.s) + at, len,
+                nil, 1, 0, nil); -- 1: D3DX_FILTER_NONE (the strip is the rectangle's size)
+            crumb.back();
+            j.ms = j.ms + (os.clock() - t0) * 1000;
+            if (hr ~= ffi.C.S_OK) then surf:Release(); return false, ('D3DX could not read strip %d'):fmt(i + 1); end
+            j.next = i + 1;
+        until (j.next >= n or os.clock() >= t_end);
+        surf:Release();
+        return true;
+    end
+    local m = (j.mname ~= nil) and art_mask(j.mname) or nil;
+    if (m ~= nil and (m.w ~= j.w or m.h ~= j.h)) then m = nil; end
+    crumb.sub('minimap: full colour art pixels');
+    local hr, lr = j.tex:LockRect(0, nil, (m ~= nil) and 0 or 0x10); -- 0x10 D3DLOCK_READONLY
+    if (hr ~= ffi.C.S_OK or lr == nil) then crumb.back(); return false, 'LockRect failed'; end
+    local pitch, bits = tonumber(lr.Pitch) or 0, ffi.cast('uint8_t*', lr.pBits);
+    if (pitch < j.w * 4) then j.tex:UnlockRect(0); crumb.back(); return false, 'texture pitch too small'; end
+    if (m ~= nil) then apply_mask(m, bits, pitch); end
+    j.buf = ffi.new('uint32_t[?]', j.w * j.h);
+    local dst = ffi.cast('uint8_t*', j.buf);
+    for y = 0, j.h - 1 do ffi.copy(dst + y * j.w * 4, bits + y * pitch, j.w * 4); end
+    j.tex:UnlockRect(0);
+    crumb.back();
+    j.lv = { level(j.tex, j.w) };
+    j.src = ('full colour art %s (%dx%d, %d strips read in %d ms over %d frames%s)'):fmt(j.path, j.w, j.h, n,
+        floor(j.ms + 0.5), j.frames,
+        j.mname and (', edge mask ' .. j.mname .. (m and '' or ' not read')) or '');
+    j.strips, j.s, j.tex = nil, nil, nil;
+    return true;
+end
+
 -- PNG / JPG through D3DX (as the party list loads its icons), in one go. A job for image() holding the texture and,
 -- when it is big enough for smaller copies, its pixels (the copies are made from them); or nil and why.
 local function load_override(key, path)
@@ -325,17 +466,20 @@ local function load_override(key, path)
     local dev = d3d8.get_device();
     if (s == nil or dev == nil) then return nil, 'cannot read ' .. path; end
     local tp = ffi.new('IDirect3DTexture8*[1]');
+    local t0 = os.clock();
     crumb.sub('minimap: image file');
     local hr = ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, ffi.cast('const uint8_t*', s), #s, 0xFFFFFFFF, 0xFFFFFFFF,
         1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0, nil, nil, tp);
     crumb.back();
     if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
+    local ms = floor((os.clock() - t0) * 1000 + 0.5);
     local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
     local res, desc = tex:GetLevelDesc(0);
-    local w, h = 0, 0;
-    if (res == ffi.C.S_OK and desc ~= nil) then w, h = tonumber(desc.Width), tonumber(desc.Height); end
-    local j = { key = key, w = w, h = h, hrow = 0, lv = { level(tex, w) }, src = ('file %s (%dx%d)'):fmt(path, w, h) };
-    if (w >= 2 * LEVEL_MIN and desc.Format == ffi.C.D3DFMT_A8R8G8B8) then
+    local w, h, fmt = 0, 0, nil;
+    if (res == ffi.C.S_OK and desc ~= nil) then w, h, fmt = tonumber(desc.Width), tonumber(desc.Height), desc.Format; end
+    local j = { key = key, w = w, h = h, hrow = 0, lv = { level(tex, w) },
+                src = ('file %s (%dx%d, read in %d ms)'):fmt(path, w, h, ms) };
+    if (w >= 2 * LEVEL_MIN and fmt == ffi.C.D3DFMT_A8R8G8B8) then
         crumb.sub('minimap: image file pixels');
         local hr2, lr = tex:LockRect(0, nil, 0x10); -- D3DLOCK_READONLY
         if (hr2 == ffi.C.S_OK and lr ~= nil) then
@@ -397,16 +541,30 @@ local function image(r)
         -- cut at the first NUL: the path can come back padded (map info then lost what followed it)
         local path = (AshitaCore:GetResourceManager():GetFilePath(file_id(r)) or ''):match('^[^%z]*');
         if (path == '') then failed[key] = ('no file for id %d'):fmt(file_id(r)); return nil, failed[key]; end
+        if (cfg.art ~= false and art_bad[key] == nil) then
+            local pic, mn = art_for(path);
+            if (pic ~= nil and ashita.fs.exists(pic)) then
+                local j, why = art_job(key, pic, mn);
+                if (j ~= nil) then job = j; return nil, 'loading'; end -- the strips from the next frame
+                art_bad[key] = why; -- the DAT instead
+            end
+        end
         path = pivot_path(path) or path;
         local s = read_file(path);
         if (s == nil) then failed[key] = 'cannot read ' .. path; return nil, failed[key]; end
         local info, why = mapdat.parse(s);
         if (info == nil) then failed[key] = why .. ' in ' .. path; return nil, failed[key]; end
         job = { key = key, s = s, info = info, buf = ffi.new('uint32_t[?]', info.w * info.h), row = 0, frow = 0,
-                hrow = 0, w = info.w, h = info.h, lv = {}, src = ('%s (%dx%d %s)'):fmt(path, info.w, info.h, info.kind) };
+                hrow = 0, w = info.w, h = info.h, lv = {}, src = ('%s (%dx%d %s)%s'):fmt(path, info.w, info.h, info.kind,
+                art_bad[key] and ('; full colour art not read: ' .. art_bad[key]) or '') };
     end
     -- each step on a time budget per frame, resumed on the next
     local t_end = os.clock() + DECODE_BUDGET;
+    if (job.strips ~= nil) then -- the shipped art
+        local ok, why = art_step(job, t_end);
+        if (not ok) then art_bad[key], job = why, nil; end -- the DAT from the next frame
+        return nil, 'loading';
+    end
     local w, h = job.w, job.h;
     if (job.info ~= nil) then -- a DAT (an image file came decoded)
         w, h = job.info.w, job.info.h;
@@ -1087,8 +1245,15 @@ function M.info()
         local rp = raw:match('^[^%z]*');
         say(('    XIPivot: %s; path from Ashita %d bytes, %d after the first NUL'):fmt(pivot_seen[rp] or 'not looked up',
             #rp, #raw - #rp));
-        say(('    image file: %s'):fmt(override_path(r)
-            or ('none (full colour: config\\addons\\goomui\\maps\\%d_%d.png, Remapster minimaps/ffxidb)'):fmt(r.zone, r.floor)));
+        local pic, mn = art_for(rp);
+        local art = 'none for this map';
+        if (pic ~= nil) then
+            art = pic:match('[^\\]+$') .. (mn and (' + ' .. mn .. '.msk') or '');
+            if (not ashita.fs.exists(pic)) then art = art .. ' (file missing)'; end
+            if (cfg.art == false) then art = art .. ' (turned off)'; end
+        end
+        say(('    full colour art: %s; your own picture: %s'):fmt(art, override_path(r)
+            or ('none (config\\addons\\goomui\\maps\\%d_%d.png or .jpg)'):fmt(r.zone, r.floor)));
     end
     say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
         or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
@@ -1098,7 +1263,7 @@ function M.info()
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|lock|reload|info]
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|drawn on|off|art on|off|lock|reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     local b = args[4] and args[4]:lower() or nil;
@@ -1132,6 +1297,12 @@ function M.command(args)
         zonemesh.reset();
         save();
         return { 'Minimap drawn maps (zones and floors without a client map) ' .. b .. '.' };
+    elseif (a == 'art' and (b == 'on' or b == 'off')) then
+        cfg.art = (b == 'on');
+        M.unload();
+        failed, art_bad = {}, {};
+        save();
+        return { 'Minimap full colour art for the 8-bit maps (Remapster, shipped with goomui) ' .. b .. '.' };
     elseif (a == 'lock') then
         cfg.lock = not cfg.lock;
         save();
@@ -1140,10 +1311,11 @@ function M.command(args)
         M.unload();
         failed = {};
         pivot = nil;
+        art_index, art_masks, art_bad = nil, {}, {};
         zonemesh.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | art on|off | lock | reload | info' };
 end
 
 return M;
