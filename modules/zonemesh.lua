@@ -414,8 +414,10 @@ function M.get(zone, px, py, ph, upload)
         if (st.state == 'building') then return nil, 'building'; end
         st.co = nil;
     end
-    -- ready: (re)draw when your level changed, or gooMinimap dropped the texture (its cache holds 3)
-    if (st.tex ~= nil and st.tex.tex == nil) then st.tex, st.baked_h = nil, nil; end
+    -- ready: (re)draw when your level changed, or gooMinimap dropped the texture (its cache holds 3; release() clears
+    -- an entry's id). The entry has no tex field: testing one (from before the cache kept smaller copies) dropped the
+    -- map every frame after it was drawn, so it was drawn again and again (Dynamis - Jeuno [D], in game, 2026-12).
+    if (st.tex ~= nil and st.tex.id == nil) then st.tex, st.baked_h = nil, nil; end
     if (st.bake == nil and (st.baked_h == nil or abs(ph - st.baked_h) > 2
         or abs(px - st.cx) > MOVE or abs(py - st.cy) > MOVE)) then
         local h, cx, cy = ph, floor(px / 32 + 0.5) * 32, floor(py / 32 + 0.5) * 32;
@@ -431,7 +433,7 @@ function M.get(zone, px, py, ph, upload)
         end
     end
     if (st.tex == nil) then return nil, 'building'; end
-    st.tex.used = clock();
+    st.tex.used = os.clock(); -- gooMinimap's cache compares os.clock() stamps (store, image)
     return st.tex, st.rec;
 end
 

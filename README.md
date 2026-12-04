@@ -23,13 +23,13 @@ and an auto-attack chart, in one look, saved per character.
   distance, direction, position. Appears in Sortie, gone when you leave.
 - **Minimap** (test build, [details](docs/minimap.md)): the zone's map (Remapster through XIPivot when you use it;
   Remapster's full colour art shipped for the older zones whose maps are 8-bit) with dots; Odyssey's Sheol A / B / C
-  floors on sheolhelper's pictures, lined up with the zone; wheel zoom kept per zone and per character; grid letters and
-  numbers at the view's sides.
+  floors on sheolhelper's pictures, lined up with the zone; Dynamis [D] on its original city's map; wheel zoom kept per
+  zone and per character; grid letters and numbers at the view's sides.
 - **Rings and cursor** ([details](docs/ring.md)): ground rings under target and sub-target with facing arrow and
   range fill; a target cursor over the head; GEO bubble rings (luopan, Indi, Entrust) and the mobs or members inside.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart under the chat log or docked under the target bar:
-  per-round bars, last round, accuracy, crit, DA / TA / QA, weapon skills, TH; pet chart. Off until
-  `/goomui aaev on`.
+  per-round bars, last round, accuracy, crit, DA / TA / QA, weapon skills, TH; pet chart. Off by default
+  (`/goomui aaev on`); the shipped starter turns it on.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
   UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
@@ -43,8 +43,9 @@ and an auto-attack chart, in one look, saved per character.
 1. Unload `targethud` (old goomui), `customtarget` (goomui draws the cursor) and any other party list addon.
 2. This repository into `Ashita/addons/goomui/` (folder name `goomui`; keep `libs/gdifonts`).
 3. `/addon load goomui`, then `/goomui` (or `/gui`) for the settings window. Hover (?) for what an option does.
-   A new character starts with the starter settings when goomui ships one (scaled to your screen); a character that
-   already has goomui settings keeps them until `/goomui starter apply`.
+   A new character starts with the shipped starter settings, scaled to your screen: one player's layout and options
+   (AAEV on; the game's party and alliance lists, target frame, status icons and spell cost box hidden). A character
+   that already has goomui settings keeps them until `/goomui starter apply`.
 
 Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, again to save. Target bar: uncheck
 *Lock position*, drag, lock again; a docked AAEV chart follows it.
