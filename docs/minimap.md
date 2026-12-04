@@ -80,6 +80,9 @@ floor the game gives there: send that line set with any report.
   per frame (4 ms budget, timed with the high resolution counter) so a 2048 map does not stall a frame. Each texture
   is made on a frame of its own and filled 256 rows at a time; the work buffer (16 MB for a 2048 map) is kept from
   map to map. Checked on Remapster's 1024 and 2048 DATs.
+- Sheol pictures: `assets/sheol/<A-1 .. C-4>.jpg` and `index.lua` (each floor's area and the map record placing its
+  picture), read by `modules/sheolmap.lua`. Built by `scripts/build_sheol_maps.py` from sheolhelper and ximeshes
+  clones (method in its header).
 - Full colour art: `assets/minimap/<zone>_<floor>.jpgs`, JPEG strips (quality 70) in one file, each read by
   `D3DXLoadSurfaceFromFileInMemory` (exported by Ashita's addons plugin) into its rows of the map texture; `.msk`: the
   alpha of the torn paper edge. Built by `scripts/build_minimap_art.py` from a Remapster clone (format in its header).
@@ -89,6 +92,9 @@ floor the game gives there: send that line set with any report.
 XIUI+ (Team-XIUI, GPL-3.0-or-later): map table and floor lookup signatures, map DAT layout, marker rules.
 Remapster (AkadenTK, CC BY-SA 4.0): the full colour art shipped in `assets/minimap` (see `NOTICES.txt` and
 `LICENSE.txt` there; moved 4 px and saved as JPEG strips by goomui), and the map art when you use the pack.
+sheolhelper (Marian Arlt, BSD-3-Clause): the Sheol floor pictures shipped in `assets/sheol` (see `NOTICES.txt` there;
+floors lightened and saved as JPEG by goomui). LandSandBoat / InoUno's ximeshes: the zone mesh the pictures were placed
+on (not shipped).
 
 ## Drawn maps (no client map)
 
@@ -102,3 +108,24 @@ Built a slice per frame after zoning in (*Drawing map...*), redrawn when you cha
 - Untested in game: first build. Report `/goomui map info` if it looks wrong.
 - Format: FFXI Navmesh Builder (Xenonsmurf, GPL-3.0; collision extraction after Vulture's dat.cs). Details in
   `modules/zonemesh.lua`.
+
+## Sheol A / B / C (Odyssey)
+
+On a Sheol floor, gooMinimap shows sheolhelper's picture of that floor (A-1 to A-7, B-1 to B-6, C-1 to C-4, with its
+conflux and translocator labels) instead of the drawn map, lined up with the zone so you and the dots sit on it.
+Elsewhere in Walk of Echoes [P1] / [P2] (the zone's two small areas off the 17 floors), the drawn map.
+
+- *Sheol floor pictures (Odyssey)*, on by default; `/goomui map sheol on|off`. Off: the drawn map everywhere.
+- The picture follows where you stand: the 17 floors lie 92 yalms apart or more in the zone, each picture shows in
+  its floor's area. No packets or menus are watched, so it is right after a reload or a disconnect too.
+- Zoom is kept apart from the zone's drawn map: a picture pixel is 2 yalms, so its first zoom is twice the zone's.
+- Shown as the picture is (no brightness slider, no grid edge). The floors are lightened and the parchment darkened
+  a little, so the floors stand out at minimap size (sheolhelper's own floors are only slightly lighter).
+- `/goomui map info`: the floor's picture, its scale and how well it fits.
+- Placement: each picture was matched with the walkable floor of the zone's collision mesh (the mesh LandSandBoat
+  loads; [P1] and [P2] are the same file). 17 pictures, 17 floors, each picture with the one floor it fits: overlap
+  0.72-0.97 (the next best floor 0.77 at most); north up, no mirror, 1.9-2.14 yalms a pixel. Checked another way (the
+  edges of the picture's floors against the mesh's): the best shift is within 1 yalm on all 17. 87-99% of walkable
+  spots (2 yalms or more from a wall) fall on the picture's drawn floor; the rest are parts the picture draws
+  differently.
+- Untested in game. Report `/goomui map info` if a picture sits wrong.

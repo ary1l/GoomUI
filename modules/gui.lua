@@ -501,6 +501,9 @@ local function page_map(c)
     check(c, 'minimap', 'Full colour art for the older maps##gui_map_art', 'art', function () map_cmd('reload'); end);
     W.tip('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 110 maps its DATs keep at '
         .. '256 colours: Bastok, Windurst, Jeuno, the older fields and dungeons. Off: those maps from their DATs, cleaned.');
+    check(c, 'minimap', 'Sheol floor pictures (Odyssey)##gui_map_sheol', 'sheol');
+    W.tip('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with goomui), conflux and translocator labels '
+        .. 'included, lined up with the zone so the dots sit on them. Off: the floor drawn from the zone\'s own mesh.');
 
     W.section('Dots');
     check(c, 'minimap', 'Party##gui_map_party', 'party');
