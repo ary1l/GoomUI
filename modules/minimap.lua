@@ -193,6 +193,32 @@ local function pick(list, fl)
     return nil;
 end
 
+-- Dynamis [D] (Divergence): no client map for these four (Remapster's list of the game's map DATs has none, and
+-- gooMinimap drew Dynamis - Jeuno [D] from its mesh: in game, 2026-12). Each is its original city's zone:
+-- LandSandBoat's collision meshes for the two are one file, its navmeshes (built from each zone's DAT) 5-8 bytes apart,
+-- and Remapster's pictures of the two (minimaps/ffxidb 185_0 / 294_0 ...) differ only in a few markers (0.04% of
+-- pixels). So the original's map fits, on the same frame. Used only when the client has no records of its own.
+local SAME_MAP = { [294] = 185, [295] = 186, [296] = 187, [297] = 188 };
+local same_maps = {}; -- zone -> the original's records, copied with this zone's id (own texture key, own picture name)
+
+-- The zone's map records: the client's, else (Dynamis [D]) its original city's; nil when none.
+local function maps_for(zone)
+    local list = nat.byzone and nat.byzone[zone];
+    if (list ~= nil) then return list; end
+    local src = SAME_MAP[zone] and nat.byzone and nat.byzone[SAME_MAP[zone]];
+    if (src == nil) then return nil; end
+    list = same_maps[zone];
+    if (list == nil) then
+        list = {};
+        for i, r in ipairs(src) do
+            list[i] = { zone = zone, floor = r.floor, number = r.number, flags = r.flags, scale = r.scale,
+                resource = r.resource, ox = r.ox, oy = r.oy, of = r.zone };
+        end
+        same_maps[zone] = list;
+    end
+    return list;
+end
+
 local function to_uv(r, x, y)
     local s = abs(r.scale) / 5;
     return (x * s - r.ox) / 512, (-y * s - r.oy) / 512;
@@ -237,16 +263,19 @@ end
 
 -- <zone>_<floor>.png / .jpg in config\addons\goomui\maps, or nil. Remapster's minimaps/ffxidb set uses the client's
 -- floor numbers (184_15, 184_1 ...; 291_1) and names a zone it holds one map for <zone>_0 (scripts/ffxidb.ps1), so
--- for a zone with one map _0 is tried too.
+-- for a zone with one map _0 is tried too. A Dynamis [D] zone's own picture first (Remapster's 294_0 ... carry its
+-- markers), then its original city's.
 local function override_path(r)
     local dir = ('%s\\config\\addons\\goomui\\maps\\'):fmt(AshitaCore:GetInstallPath());
     local list = nat.byzone and nat.byzone[r.zone];
     local floors = { r.floor };
     if (r.floor ~= 0 and list ~= nil and #list == 1) then floors[2] = 0; end
-    for _, fl in ipairs(floors) do
-        for _, ext in ipairs({ 'png', 'jpg' }) do
-            local p = ('%s%d_%d.%s'):fmt(dir, r.zone, fl, ext);
-            if (ashita.fs.exists(p)) then return p; end
+    for _, z in ipairs({ r.zone, r.of }) do
+        for _, fl in ipairs(floors) do
+            for _, ext in ipairs({ 'png', 'jpg' }) do
+                local p = ('%s%d_%d.%s'):fmt(dir, z, fl, ext);
+                if (ashita.fs.exists(p)) then return p; end
+            end
         end
     end
     return nil;
@@ -1161,7 +1190,7 @@ function M.render()
     if (nat.byzone == nil) then return; end
 
     local zone = party:GetMemberZone(0);
-    local list = nat.byzone[zone];
+    local list = maps_for(zone);
     local sheol = (cfg.sheol ~= false) and sheolmap.has(zone);
     if (list == nil and cfg.drawn == false and not sheol) then return; end -- no map in this zone (boats, Mog House ...)
     local now = os.clock();
@@ -1307,8 +1336,13 @@ function M.info()
     end
     local party = AshitaCore:GetMemoryManager():GetParty();
     local zone = party:GetMemberZone(0);
-    local list = nat.byzone and nat.byzone[zone] or nil;
+    local list = maps_for(zone);
     say(('Zone %d %s: %d map(s), floor %s'):fmt(zone, cur.zone_name or '', list and #list or 0, tostring(cur.floor)));
+    if (list ~= nil and list[1].of ~= nil) then
+        local of = list[1].of;
+        say(('  No client map for this zone: the map of %s (zone %d), the same zone model.'):fmt(
+            AshitaCore:GetResourceManager():GetString('zones.names', of) or '?', of));
+    end
     -- where you are, as the client's floor lookup and the shown map see it (also in zones with one map, where the
     -- view itself never asks: the game shows (?-?) in places such as Reisenjima's Domain Invasion area)
     local ent, idx = AshitaCore:GetMemoryManager():GetEntity(), party:GetMemberTargetIndex(0);

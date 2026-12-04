@@ -26,6 +26,11 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
   (ffxidb.com's spawn maps are the game's own 512 px images, these zones included; its data is from 2015). A map under
   2048 wide is enlarged to 2048 when loaded, with a cubic filter (Catmull-Rom): zoomed in it stays sharp where the
   view's bilinear filter blurred each texel. `/goomui map info` shows `enlarged to 2048x2048 (cubic)`.
+- **Dynamis [D]** (San d'Oria, Bastok, Windurst and Jeuno [D]): no client map. Each is its original city's zone
+  (LandSandBoat's collision meshes for the two are one file, its navmeshes 5-8 bytes apart; Remapster's pictures of the
+  two differ only in a few markers), so the original city's map is shown on the same frame: the game's, or Remapster's
+  through XIPivot. Your own picture: `<zone id>_0.png` of the [D] zone (294-297; Remapster's `minimaps/ffxidb` ones
+  carry its markers), else the original's (185-188). `/goomui map info` names the map shown.
 - **Zoom**: mouse wheel over the map, x1 to x8. Kept per zone and per character
   (`config/addons/goomui/<Name>_<id>/minimap.lua`). A new zone starts at *Zoom in a new zone*.
 - **Grid edge**: *Letters* (default): the grid's letters (columns, top and bottom) and numbers (rows, left and right)
