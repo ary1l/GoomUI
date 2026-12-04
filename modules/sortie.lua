@@ -7,7 +7,9 @@
       zones ........ 275 / 133 / 189 = Outer Ra'Kaznar [U1] / [U2] / [U3] (sortieradar).
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
                      /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
-      sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (sortieradar).
+      sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (zone-in = A);
+                     boss arenas = Boss (sortieradar).
+      0x0F5 x/y/z 0 = NM dead / despawned (sortieradar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
                      track an entity (wide scan tracking).
       0x0F6 out .... XiPackets GP_CLI_COMMAND_TRACKING_END (size 0x08): 0x04 padding, always 0.
@@ -43,15 +45,17 @@ local SECTORS = {
 
 -- Warp arrival spots: x / y ground, z height (Ashita GetLocalPosition*).
 local WARPS = {
-    {-836.0,-20.0,-178.0,'A'},{-460.0,96.0,-150.0,'A'},{-900.0,416.0,-200.0,'A'},
-    {-344.0,-20.0,-150.0,'B'},{-24.0,420.0,-200.0,'B'},
-    {-460.0,-136.0,-150.0,'C'},{-20.0,-456.0,-200.0,'C'},
-    {-576.0,-20.0,-150.0,'D'},{-896.0,-460.0,-200.0,'D'},
-    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{-460.0,35.5,-140.0,'A'},
-    {631.5,-20.0,100.0,'F'},{876.0,280.0,70.0,'F'},{-404.5,-20.0,-140.0,'B'},
-    {580.0,-71.5,100.0,'G'},{880.0,-316.0,70.0,'G'},{-460.0,-75.5,-140.0,'C'},
-    {528.5,-20.0,100.0,'H'},{284.0,-320.0,70.0,'H'},{-515.5,-20.0,-140.0,'D'},
-    {624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},{186.5,-20.0,60.0,'E'},
+    {-836.0,-20.0,-178.0,'A'},{-460.0,96.0,-150.0,'A'},{-460.0,35.5,-140.0,'A'},
+    {-344.0,-20.0,-150.0,'B'},{-404.5,-20.0,-140.0,'B'},
+    {-460.0,-136.0,-150.0,'C'},{-460.0,-75.5,-140.0,'C'},
+    {-576.0,-20.0,-150.0,'D'},{-515.5,-20.0,-140.0,'D'},
+    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{186.5,-20.0,60.0,'E'},
+    {631.5,-20.0,100.0,'F'},{876.0,280.0,70.0,'F'},
+    {580.0,-71.5,100.0,'G'},{880.0,-316.0,70.0,'G'},
+    {528.5,-20.0,100.0,'H'},{284.0,-320.0,70.0,'H'},
+    -- boss arenas: Ghatjot, Leshonn, Skomora, Degei, basement bosses, Aminon
+    {-900.0,416.0,-200.0,'Boss'},{-24.0,420.0,-200.0,'Boss'},{-20.0,-456.0,-200.0,'Boss'},
+    {-896.0,-460.0,-200.0,'Boss'},{624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},
 };
 local WARP_R2 = 3.5 * 3.5;
 
@@ -130,9 +134,9 @@ function M.packet_in(e)
         if (struct.unpack('I2', e.data, 0x12 + 1) ~= index_of(sector, 'nm')) then return; end
         local st = struct.unpack('I4', e.data, 0x14 + 1);
         if (st == 1) then
-            nm.x = struct.unpack('f', e.data, 0x04 + 1);
-            nm.y = struct.unpack('f', e.data, 0x0C + 1);
-            nm.st = 'ok';
+            local x, h, y = struct.unpack('fff', e.data, 0x04 + 1);
+            if (x == 0 and h == 0 and y == 0) then nm.st = 'lost'; return; end -- all-zero = dead / despawned
+            nm.x, nm.y, nm.st = x, y, 'ok';
         elseif (st == 2) then
             nm.st = 'lost';
         end
@@ -215,10 +219,12 @@ function M.render()
     local t = os.clock();
     if (t >= next_poll) then
         next_poll = t + 1.0;
+        local hit = nil;
         for _, w in ipairs(WARPS) do
             local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
-            if (dx * dx + dy * dy + dz * dz <= WARP_R2) then set_sector(w[4]); break; end
+            if (dx * dx + dy * dy + dz * dz <= WARP_R2) then hit = w[4]; break; end
         end
+        if (hit) then set_sector(hit); end
         if (sector == 'Boss') then
             track_end();
         else

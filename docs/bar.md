@@ -128,11 +128,11 @@ Fi 100  Ic 125  Wi 125  Ea 88  Th 100  Wa 100  Li 100  Da 100
 
 In Outer Ra'Kaznar [U1] / [U2] / [U3] (zones 275 / 133 / 189) a small window shows the current sector's NM and, in
 E-H, its Bitzer: distance, direction (N up), position, or *Searching...* / *Lost / despawned*. Gone outside those
-zones and in the boss area. The sector follows you through the warps (within 3.5 of a warp's arrival spot); a new
-run starts at A. Drag to move. Target bar page: *Sortie radar*.
+zones and in boss arenas (upper and basement). The sector follows you through the warps (within 3.5 of a warp's
+arrival spot); a new run starts at A. Walking through a door doesn't change it: `/goomui sortie <A-H>`. Drag to move. Target bar page: *Sortie radar*.
 
 Once a second it asks the server to track the NM (wide scan tracking, XiPackets 0x0F5 / 0x0F6) and, in E-H, for the
-Bitzer's position (0x016 -> 0x00E). It sends nothing outside Sortie or with the radar off. The NM / Bitzer indices
+Bitzer's position (0x016 -> 0x00E); an all-zero NM position reads as despawned. It sends nothing outside Sortie or with the radar off. The NM / Bitzer indices
 come from sortieradar (Psyn) and are not re-verified: `/goomui sortie index <A-H> <nm|bitzer> <n>` fixes one.
 
 ## Treasure pool
