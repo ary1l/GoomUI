@@ -7,8 +7,8 @@
       zones ........ 275 / 133 / 189 = Outer Ra'Kaznar [U1] / [U2] / [U3] (sortieradar).
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
                      /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
-      sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector; upper-floor
-                     boss arenas = Boss; on the upper floor, walking between A-D corridors switches too (sortieradar).
+      sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (zone-in = A);
+                     boss arenas = Boss (sortieradar).
       0x0F5 x/y/z 0 = NM dead / despawned (sortieradar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
                      track an entity (wide scan tracking).
@@ -58,16 +58,6 @@ local WARPS = {
     {-896.0,-460.0,-200.0,'Boss'},{624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},
 };
 local WARP_R2 = 3.5 * 3.5;
-
--- Upper floor (A-D) walking: hub corridors, only for -190 <= z <= -100 (not basement, not upper boss rooms).
-local function upper_floor(x, y, z)
-    if (z > -100 or z < -190) then return nil; end
-    if (y >= 15 and x >= -560 and x <= -360) then return 'A'; end
-    if (x >= -360 and y >= -65 and y <= 25) then return 'B'; end
-    if (y <= -65 and x >= -560 and x <= -360) then return 'C'; end
-    if (x <= -560 and y >= -65 and y <= 25) then return 'D'; end
-    return nil;
-end
 
 local cfg = nil;            -- bar.lua settings table (sortie_* keys live there)
 local sector = 'A';
@@ -234,7 +224,6 @@ function M.render()
             local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
             if (dx * dx + dy * dy + dz * dz <= WARP_R2) then hit = w[4]; break; end
         end
-        hit = hit or upper_floor(px, py, pz);
         if (hit) then set_sector(hit); end
         if (sector == 'Boss') then
             track_end();
