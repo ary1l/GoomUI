@@ -64,6 +64,7 @@ local default_cfg = T{
     timers_rc_sp = true, timers_rc_ja = true, timers_rc_pet = true,         -- recast kinds
     timers_rc_mode = 'all',                                                 -- 'all': all but hidden; 'only': picked only
     timers_rc_hide = '|', timers_rc_only = '|',                             -- '|Name|Name|' lists
+    timers_rc_spell_list = '|',                                             -- spells tracked (only these)
     show_pool     = true,    -- treasure pool window (modules/pool.lua); shown while the pool has items
     pool_x = 1010, pool_y = 520,
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)

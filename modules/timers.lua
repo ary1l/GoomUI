@@ -95,16 +95,43 @@ local PET_TIMER = { [173] = true, [174] = true, [102] = true, [103] = true, [104
 
 local function listed(list, name) return type(list) == 'string' and list:find('|' .. name .. '|', 1, true) ~= nil; end
 local function rc_shown(r)
+    if (r.cat == 'spells') then return cfg.timers_rc_spells == true; end   -- picked in their own list (read only those)
     if (cfg['timers_rc_' .. r.cat] == false) then return false; end
-    if (r.cat == 'spells' and cfg.timers_rc_spells ~= true) then return false; end
     if (cfg.timers_rc_mode == 'only') then return listed(cfg.timers_rc_only, r.name); end
     return not listed(cfg.timers_rc_hide, r.name);
 end
 
 -- for the settings page: every recast seen this session, sorted, with its kind
+-- spells: every named spell { id, name, low } (sorted), and the ids of the picked list (cached per list string)
+local all_spells = nil;
+function M.spells()
+    if (all_spells ~= nil) then return all_spells; end
+    all_spells = {};
+    local seen = {};
+    for id = 1, 1024 do
+        local sp = rm:GetSpellById(id);
+        local n = sp and sp.Name[1];
+        if (n ~= nil and n ~= '' and n ~= '.' and not seen[n]) then
+            seen[n] = true;
+            all_spells[#all_spells + 1] = { id = id, name = n, low = n:lower(), index = sp.Index };
+        end
+    end
+    table.sort(all_spells, function (a, b) return a.low < b.low; end);
+    return all_spells;
+end
+local pick_key, pick_ids = nil, {};
+local function picked_spell_ids()
+    local l = cfg.timers_rc_spell_list or '|';
+    if (l ~= pick_key) then
+        pick_key, pick_ids = l, {};
+        for _, e in ipairs(M.spells()) do if (listed(l, e.name)) then pick_ids[#pick_ids + 1] = e; end end
+    end
+    return pick_ids;
+end
+
 function M.rc_seen()
     local out = {};
-    for n, c in pairs(seen_rc) do out[#out + 1] = { name = n, cat = c }; end
+    for n, c in pairs(seen_rc) do if (c ~= 'spells') then out[#out + 1] = { name = n, cat = c }; end end
     table.sort(out, function (a, b) if (a.cat ~= b.cat) then return a.cat < b.cat; end return a.name < b.name; end);
     return out;
 end
@@ -126,16 +153,6 @@ local function ab_name(id, slot)
     if (n == nil) then
         local a = rm:GetAbilityByTimerId(id);
         n = (a ~= nil and a.Name[1] ~= nil and a.Name[1] ~= '') and a.Name[1] or ('Recast %d'):fmt(id);
-        rnames[k] = n;
-    end
-    return n;
-end
-local function sp_name(id)
-    local k = 's' .. id;
-    local n = rnames[k];
-    if (n == nil) then
-        local sp = rm:GetSpellById(id);
-        n = (sp ~= nil and sp.Name[1] ~= nil and sp.Name[1] ~= '') and sp.Name[1] or ('Spell %d'):fmt(id);
         rnames[k] = n;
     end
     return n;
@@ -163,9 +180,9 @@ local function read_recasts(now)
         end
     end
     if (cfg.timers_rc_spells == true) then
-        for id = 0, 1024 do
-            local t = rc:GetSpellTimer(id);
-            if (t ~= nil and t > 0) then put('s' .. id, sp_name(id), 'spells', t); end
+        for _, e in ipairs(picked_spell_ids()) do
+            local t = rc:GetSpellTimer(e.index);   -- by the spell's Index, as modules/bar.lua spell_recast
+            if (t ~= nil and t > 0) then put('s' .. e.index, e.name, 'spells', t); end
         end
     end
     local hold = tonumber(cfg.timers_rc_ready) or 5;

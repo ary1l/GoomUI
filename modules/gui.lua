@@ -645,6 +645,8 @@ end
 local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abilities' }, { 'ja', 'Job abilities' },
     { 'magic', 'Magic buffs' }, { 'other', 'Other (food, etc.)' } };
 
+local rc_spell_q, rc_spell_known = { '' }, true;
+
 local function page_timers(c)
     W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
         .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
@@ -662,7 +664,44 @@ local function page_timers(c)
     W.section('Recasts');
     check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
     W.tip('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back.');
-    check(c, 'bar', 'Spells too##tm_rcs', 'timers_rc_spells');
+    check(c, 'bar', 'Spells (picked)##tm_rcs', 'timers_rc_spells');
+    W.tip('Only the spells ticked below are tracked.');
+    if (c.timers_rc_spells == true) then
+        imgui.PushItemWidth(imgui.GetFontSize() * 12);
+        imgui.InputText('Search##tm_rcsq', rc_spell_q, 48);
+        imgui.PopItemWidth();
+        imgui.SameLine();
+        local m = { rc_spell_known };
+        if (imgui.Checkbox('Known only##tm_rcsk', m)) then rc_spell_known = m[1]; end
+        local q = (rc_spell_q[1] or ''):lower();
+        local pl = AshitaCore:GetMemoryManager():GetPlayer();
+        local list = c.timers_rc_spell_list or '|';
+        imgui.BeginChild('##tm_rcsl', { 0, imgui.GetFontSize() * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+        local shown = 0;
+        local function row(e, on)
+            local v = { on };
+            if (imgui.Checkbox(e.name .. '##tm_rcs_' .. e.id, v)) then
+                c.timers_rc_spell_list = timers.rc_toggle(c.timers_rc_spell_list, e.name);
+                settings.save('bar');
+            end
+        end
+        -- picked first, then the rest matching the search
+        for _, e in ipairs(timers.spells()) do
+            if (timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))) then shown = shown + 1; row(e, true); end
+        end
+        if (q ~= '' or rc_spell_known) then
+            for _, e in ipairs(timers.spells()) do
+                if (not timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))
+                    and (not rc_spell_known or (pl ~= nil and pl:HasSpell(e.index)))) then
+                    shown = shown + 1;
+                    if (shown > 300) then imgui.TextDisabled('... type to narrow'); break; end
+                    row(e, false);
+                end
+            end
+        end
+        if (shown == 0) then imgui.TextDisabled('Type a spell name, or tick Known only.'); end
+        imgui.EndChild();
+    end
     slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.tip('0: gone as soon as it is back.');
