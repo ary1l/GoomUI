@@ -34,6 +34,13 @@ local ORDER = { sp = 1, roll = 2, song = 3, ja = 4, magic = 5, other = 6 };
 
 local cfg = nil;
 function M.set_cfg(t) cfg = t; end
+local barmod = nil;   -- modules/bar.lua (charge maths), loaded on first use
+local function charges(r, left)
+    if (r.pv ~= nil) then return r.pv[1], r.pv[2], r.pv[3], r.pv[4]; end   -- settings preview
+    if (r.tid == nil) then return nil; end
+    barmod = barmod or require('modules/bar');
+    return barmod.charges(r.tid, left, r.c1, r.c2);
+end
 
 ------------------------------------------------------------
 -- icons
@@ -108,9 +115,12 @@ function M.rc_toggle(list, name)
     return list .. name .. '|';
 end
 local rnames = {};
+-- shared timers named for the group, not the first ability found on them
+local RC_NAME = { [231] = 'Stratagems', [195] = 'Quick Draw', [102] = 'Ready', [173] = 'Blood Pact: Rage', [174] = 'Blood Pact: Ward' };
 local function ab_name(id, slot)
     if (slot == 0) then return 'SP1 (1-hour)'; end
     if (id == 254) then return 'SP2'; end
+    if (RC_NAME[id] ~= nil) then return RC_NAME[id]; end
     local k = 'a' .. id;
     local n = rnames[k];
     if (n == nil) then
@@ -135,11 +145,12 @@ local function read_recasts(now)
     local rc = AshitaCore:GetMemoryManager():GetRecast();
     if (rc == nil) then return; end
     local live = {};
-    local function put(k, name, cat, t)
+    local function put(k, name, cat, t, tid, c1, c2)
         local s = t / 60;
         seen_rc[name] = cat;
         local r = rcs[k];
         if (r == nil or r.back ~= nil or s > (r.endt - now) + 1) then r = { name = name, cat = cat, full = s }; rcs[k] = r; end
+        r.tid, r.c1, r.c2 = tid, c1, c2;
         if (s > r.full) then r.full = s; end
         r.endt = now + s;
         live[k] = true;
@@ -148,7 +159,7 @@ local function read_recasts(now)
         local id, t = rc:GetAbilityTimerId(slot), rc:GetAbilityTimer(slot);
         if ((id ~= 0 or slot == 0) and t ~= nil and t > 0 and t < 0xFFFF0000) then
             local cat = (slot == 0 or id == 254) and 'sp' or (PET_TIMER[id] and 'pet' or 'ja');
-            put('a' .. id, ab_name(id, slot), cat, t);
+            put('a' .. id, ab_name(id, slot), cat, t, id, rc:GetAbilityCalc1(slot) or 0, rc:GetAbilityCalc2(slot) or 0);
         end
     end
     if (cfg.timers_rc_spells == true) then
@@ -356,7 +367,8 @@ local function draw_recasts(now, save_fn, preview)
     if (cfg.timers_rc == false) then return; end
     local list = rlist;
     if (preview and #list == 0) then
-        list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Hasso', endt = now + 45, full = 60 } };
+        list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Stratagems', endt = now + 50, full = 165, pv = { 3, 5, 17, 33 } },
+            { name = 'Hasso', endt = now + 45, full = 60 } };
     end
     if (#list == 0) then return; end
     if (begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn)) then
@@ -372,7 +384,6 @@ local function draw_recasts(now, save_fn, preview)
         for k, r in ipairs(list) do
             local y = y0 + (k - 1) * (rh + gap);
             local by = y + rh - theme.px(4);
-            rect(dl, x0, by, x0 + w, y + rh, C.track, 2);
             local t, tcol;
             if (r.back ~= nil) then
                 -- back: full bar, READY, a short glow as it lands
@@ -382,9 +393,27 @@ local function draw_recasts(now, save_fn, preview)
                 t, tcol = 'READY', C.ready;
             else
                 local left = math.max(0, r.endt - now);
-                local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
-                if (frac > 0) then rect(dl, x0, by, x0 + w * frac, y + rh, C.rc, 2); end
-                t, tcol = fmt(left), C.txt;
+                local av, mx, nxt, per = charges(r, left);
+                if (av ~= nil) then
+                    -- charges: one segment each; full ones lit, the next one filling; count + time to the next
+                    local sg = theme.px(2);
+                    local segw = (w - sg * (mx - 1)) / mx;
+                    for s = 1, mx do
+                        local sx = x0 + (s - 1) * (segw + sg);
+                        if (s <= av) then rect(dl, sx, by, sx + segw, y + rh, C.ready, 2);
+                        elseif (s == av + 1 and per > 0) then
+                            local f = 1 - math.min(1, nxt / per);
+                            rect(dl, sx, by, sx + segw, y + rh, C.track, 2);
+                            if (f > 0) then rect(dl, sx, by, sx + segw * f, y + rh, C.rc, 2); end
+                        else rect(dl, sx, by, sx + segw, y + rh, C.track, 2); end
+                    end
+                    t, tcol = ('%d/%d  %s'):fmt(av, mx, fmt(nxt)), (av > 0) and C.ready or C.warn;
+                else
+                    local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
+                    rect(dl, x0, by, x0 + w, y + rh, C.track, 2);
+                    if (frac > 0) then rect(dl, x0, by, x0 + w * frac, y + rh, C.rc, 2); end
+                    t, tcol = fmt(left), C.txt;
+                end
             end
             local tw = imgui.CalcTextSize(t) or 0;
             theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, r.name);

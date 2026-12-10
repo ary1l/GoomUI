@@ -1085,6 +1085,14 @@ function M.ability_recast(ab)
     local raw, full = get_ability_recast_raw(ab)
     return (raw or 0) / 60, full or 0
 end
+-- goomTimers recast list: charges for an ability timer (Stratagems 231, Quick Draw 195, Ready 102), from its
+-- recast left (s) and the slot's calc1 / calc2. Returns avail, max, s to the next charge, s per charge; nil otherwise.
+function M.charges(tid, recast_sec, c1, c2)
+    local mc, ctime = charge_params(tid, c1, c2)
+    if not mc then return nil end
+    local avail, next_t = compute_charges(recast_sec, mc, ctime)
+    return avail, mc, next_t, ctime
+end
 function M.spell_recast(sp)
     local rc = mgr.recast
     if not (sp and rc) then return 0, 0 end
