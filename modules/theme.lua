@@ -573,6 +573,18 @@ function T.scale_end()
     font_pushed = false;
 end
 
+-- Text m times the current size inside one window (a hotbar's own scale), on top of the UI scale; returns
+-- true when pushed (pop with T.font_pop). Ashita 4.3+ only, as scale_begin; older builds keep the size.
+function T.font_push(m)
+    if (m == nil or m == 1.0) then return false; end
+    local st = imgui.GetStyle();
+    if (font_size_ok == nil) then font_size_ok = (st ~= nil and type(st.FontSizeBase) == 'number'); end
+    if (not font_size_ok) then return false; end
+    imgui.PushFont(imgui.GetFont(), math.max(6, floor(imgui.GetFontSize() * m + 0.5)));
+    return true;
+end
+function T.font_pop(pushed) if (pushed) then imgui.PopFont(); end end
+
 -- Alpha byte times m (imgui U32 and sprite ARGB both keep alpha in the top byte).
 function T.scale_alpha(c, m)
     local a = floor(floor(c / 0x1000000) * m + 0.5);

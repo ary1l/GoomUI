@@ -48,12 +48,12 @@ local COLKEY = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=' };
 
 local function new_bar(id, name, rows, cols, keyrows)
     return { id = id, name = name, on = true, rows = rows, cols = cols, vertical = false,
-        x = 500, y = 500 + 60 * (id - 1), size = 40, gap = 4, keyrows = keyrows, keys = {} };
+        x = 500, y = 500 + 60 * (id - 1), size = 48, gap = 4, scale = 1.0, keyrows = keyrows, keys = {} };
 end
 
 -- Crossbar: rows 6 (the trigger combos) x cols 8 (dpad up, right, down, left, face top, right, bottom, left).
 local function new_cross(id)
-    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 40, gap = 4,
+    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 48, gap = 4, scale = 1.0,
         device = 'xbox', dbl_tap = true, priority = true, tap = 0.4, inv_pass = true, idle = 'show', keys = {} };
 end
 
@@ -729,7 +729,8 @@ local draw_cross;
 
 local function draw_bar(b, now)
     if (b.cross) then return draw_cross(b, now); end
-    local sz, gap = theme.px(b.size or 40), theme.px(b.gap or 4);
+    local sc = tonumber(b.scale) or 1.0;
+    local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
     local nr, nc = b.rows, b.cols;
     if (b.vertical) then nr, nc = b.cols, b.rows; end
     local w, h = nc * sz + (nc - 1) * gap, nr * sz + (nr - 1) * gap;
@@ -742,7 +743,9 @@ local function draw_bar(b, now)
     end
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
+    local fpush = false;
     if (imgui.Begin('##goomui_hb_' .. b.id, p_open, flags)) then
+        fpush = theme.font_push(sc);
         local wx, wy = imgui.GetWindowPos();
         local dl = imgui.GetWindowDrawList();
         local x0, y0 = imgui.GetCursorScreenPos();
@@ -764,6 +767,7 @@ local function draw_bar(b, now)
         end
         if (not moved[b.id]) then moved[b.id] = true; end
     end
+    theme.font_pop(fpush);
     imgui.End();
     imgui.PopStyleVar(1);
 end
@@ -778,13 +782,14 @@ draw_cross = function (b, now)
     local mode = pad.mode();
     local idle = b.idle or 'show';
     if (mode == 0 and idle == 'hide' and S.locked and not editing) then return; end
-    local sz, gap = theme.px(b.size or 40), theme.px(b.gap or 4);
+    local sc = tonumber(b.scale) or 1.0;
+    local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
     local o = math.floor(sz * 1.3 + gap + 0.5);         -- diamond centre -> element centre
     local cw = 2 * o + sz;                               -- one diamond
     local cgap = math.floor(sz * 0.5 + 0.5);             -- dpad diamond -> face diamond
     local hw = 2 * cw + cgap;                            -- one half
     local hgap = math.floor(sz * 0.9 + 0.5);             -- left half -> right half
-    local fs = imgui.GetFontSize();
+    local fs = math.floor(imgui.GetFontSize() * sc + 0.5);   -- text is pushed to this size inside the window
     local top = fs + 4;
     local w, h = 2 * hw + hgap, top + cw;
     local flags = FLAGS;
@@ -796,7 +801,9 @@ draw_cross = function (b, now)
     end
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
+    local fpush = false;
     if (imgui.Begin('##goomui_hb_' .. b.id, p_open, flags)) then
+        fpush = theme.font_push(sc);
         local wx, wy = imgui.GetWindowPos();
         local dl = imgui.GetWindowDrawList();
         local x0, y0 = imgui.GetCursorScreenPos();
@@ -850,6 +857,7 @@ draw_cross = function (b, now)
         end
         if (not moved[b.id]) then moved[b.id] = true; end
     end
+    theme.font_pop(fpush);
     imgui.End();
     imgui.PopStyleVar(1);
 end
@@ -1188,7 +1196,10 @@ function M.page()
             int_slider('Rows', b, 'rows', 1, 12);
             int_slider('Columns', b, 'cols', 1, 12);
         end
-        int_slider('Slot size', b, 'size', 20, 96);
+        local sv = { tonumber(b.scale) or 1.0 };
+        if (imgui.SliderFloat('Scale', sv, 0.5, 2.0, '%.2f', ImGuiSliderFlags_AlwaysClamp)) then b.scale = sv[1]; end
+        if (W.released(false)) then save(); end
+        W.tip('Slots, gaps and text together. 1.00 = 48 px slots.');
         int_slider('Gap', b, 'gap', 0, 20);
 
         -- palettes (this job)
