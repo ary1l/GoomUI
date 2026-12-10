@@ -440,18 +440,24 @@ local function draw_macro_editor()
 end
 
 ------------------------------------------------------------
--- SLOT EDITOR
+-- BIND WINDOW: the action list (left) and the picked slot (right), one window
 ------------------------------------------------------------
-local ed = nil;
+local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' } };
+local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' },
+    sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
+local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
+local PRI = { pet = 4, pal = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
 
-function U.open_editor(b, n)
-    if (b == nil) then return; end
-    local raw, where = H.slot_raw(b, n);
-    ed = { b = b, n = n, where = where, scope = where or 'pal' };
-    if (raw ~= nil and raw.macro ~= nil) then
-        ed.macro = raw.macro;
-        return;
-    end
+function U.library_open() return lib.open; end
+function U.target() return lib.open and lib.b or nil, lib.n; end
+function U.scope() return scope_ok(lib.scope) and lib.scope or 'pal'; end
+
+-- (re)load the right-hand side from the slot as it is now
+local function load_ed()
+    if (lib.b == nil) then ed = nil; return; end
+    local raw, where = H.slot_raw(lib.b, lib.n);
+    ed = { b = lib.b, n = lib.n, where = where, raw = raw };
+    if (raw ~= nil and raw.macro ~= nil) then ed.macro = raw.macro; return; end
     local text = raw and table.concat(raw.lines or {}, '\n') or '';
     ed.kind, ed.id, ed.name = raw and raw.kind or 'cmd', raw and raw.id or nil, raw and raw.name or nil;
     ed.lines, ed.orig = { text }, text;
@@ -459,157 +465,39 @@ function U.open_editor(b, n)
     ed.icon = raw and raw.icon or nil;
 end
 
-local function ed_entry()
-    local lines = lines_of(ed.lines[1]);
-    if (#lines == 0) then return nil; end
-    local e = { kind = ed.kind, id = ed.id, name = ed.name, lines = lines,
-        label = (ed.label[1] ~= '') and ed.label[1] or nil, icon = ed.icon };
-    if (ed.lines[1] ~= ed.orig or e.kind == nil or CMD[e.kind] == nil) then
-        -- edited lines: a command; its icon and name come from its last action line
-        e.kind, e.id = 'cmd', nil;
-        local _, res = H.build_meta(e);
-        e.name = rname(res) or e.label or 'Command';
+function U.set_target(b, n)
+    lib.b, lib.n = b, n;
+    if (b ~= nil) then
+        local _, where = H.slot_raw(b, n);
+        if (where ~= nil and scope_ok(where)) then lib.scope = where; end   -- edits stay in the slot's own layer
     end
-    return e;
+    load_ed();
 end
-
-local function ed_write(entry)
-    local key = tostring(ed.n);
-    if (not scope_ok(ed.scope)) then return false; end
-    if (ed.where ~= nil and ed.where ~= ed.scope) then
-        local old = H.layer(ed.b, ed.where);
-        if (old ~= nil) then old[key] = nil; end
-    end
-    local t = H.layer(ed.b, ed.scope);
-    if (t == nil) then return false; end
-    t[key] = entry;
-    H.save();
-    ed.where = (entry ~= nil) and ed.scope or nil;
-    return true;
-end
-
-local function draw_editor()
-    if (ed == nil) then return; end
-    local nc, nv = W.style_push();
-    imgui.SetNextWindowSize({ theme.px(480), theme.px(460) }, ImGuiCond_Appearing);
-    local open = { true };
-    if (imgui.Begin(U.slot_title(ed.b, ed.n) .. '###goomui_hb_edit', open, WFLAGS)) then
-        local lw = imgui.CalcTextSize('Save to') + imgui.GetFontSize() * 2;
-        if (ed.where ~= nil) then imgui.TextDisabled('Now from: ' .. U.layer_name(ed.where)); end
-        local s = W.choice_row('Save to', scope_items(), ed.scope, 'hbe_scope', lw);
-        if (s ~= nil) then ed.scope = s; end
-        W.tip('Palette: this palette only. Job: every palette of this job (a palette slot wins over it). '
-            .. 'All jobs: under everything. Pet: only while this pet is out, over everything.');
-        imgui.Separator();
-        if (ed.macro ~= nil) then
-            local m = H.macros()[tostring(ed.macro)];
-            if (m == nil) then
-                imgui.TextDisabled('This macro was deleted.');
-            else
-                imgui.Text('Shared macro: ' .. m.name);
-                imgui.TextDisabled(('Used in %d slot(s). Editing it changes all of them.'):fmt(H.macro_uses(m.id)));
-                for _, l in ipairs(m.lines or {}) do imgui.TextDisabled('  ' .. l); end
-                if (imgui.Button('Edit macro##hbe_med')) then open_macro(m); end
-                imgui.SameLine();
-                if (imgui.Button('Make a copy for this slot##hbe_copy')) then
-                    local raw = { kind = 'cmd', name = m.name, lines = {}, label = m.label or m.name, icon = m.icon };
-                    for i, l in ipairs(m.lines or {}) do raw.lines[i] = l; end
-                    ed_write(raw);
-                    U.open_editor(ed.b, ed.n);
-                end
-                W.tip('This slot gets its own copy to change; the shared macro stays as it is.');
-            end
-            if (ed ~= nil and ed.macro ~= nil) then
-                if (imgui.Button('Move to layer##hbe_mv')) then ed_write({ macro = ed.macro }); end
-                W.tip('Puts this macro slot in the Save to layer (and takes it out of the one it is in now).');
-            end
-        else
-            if (imgui.Button('Pick from the action library##hbe_lib')) then U.open_library(ed.b, ed.n); end
-            imgui.TextDisabled('Lines: one command each; /wait 2 or a trailing <wait 2> pauses');
-            imgui.InputTextMultiline('##hbe_lines', ed.lines, 4096, { -1, theme.px(90) });
-            imgui.TextDisabled('Target:');
-            for _, t in ipairs(TARGETS) do
-                imgui.SameLine();
-                if (imgui.SmallButton(t .. '##hbe_t')) then
-                    -- the last line's trailing <target> (kept as an action when nothing else changed)
-                    local txt = ed.lines[1] or '';
-                    local head, last = txt:match('^(.*\n)([^\n]*)$');
-                    if (last == nil) then head, last = '', txt; end
-                    local nl, cnt = last:gsub('<%a+>(%s*)$', t .. '%1', 1);
-                    if (cnt == 0 and last:match('%S')) then nl = last .. ' ' .. t; end
-                    local new = head .. nl;
-                    if (ed.kind ~= 'cmd' and CMD[ed.kind] ~= nil) then ed.orig = new; end
-                    ed.lines[1] = new;
-                end
-            end
-            W.row_label('Label', lw);
-            imgui.PushItemWidth(theme.px(180));
-            imgui.InputText('##hbe_label', ed.label, 32);
-            imgui.PopItemWidth();
-            W.tip('Text on the slot. Empty: the action\'s name.');
-            draw_icon_row('hbe_icon', lw, function () return ed and ed.icon; end, function (p) if (ed) then ed.icon = p; end end);
-        end
-        if (ed ~= nil and not ed.b.cross) then
-            W.row_label('Key', lw);
-            local k = H.slot_key(ed.b, ed.n);
-            imgui.Text((k ~= '') and H.key_label(k) or 'none');
-            imgui.SameLine();
-            if (imgui.Button('Set...##hbe_key')) then U.capture_key(ed.b, ed.n); end
-            imgui.SameLine();
-            if (imgui.Button('No key##hbe_nokey')) then H.set_key(ed.b, ed.n, ''); end
-        end
-        imgui.Separator();
-        if (ed ~= nil and ed.macro == nil) then
-            if (imgui.Button('Save##hbe_save')) then
-                local e = ed_entry();
-                if (ed_write(e)) then H.forget(e); ed = nil; end
-            end
-            if (ed ~= nil) then
-                imgui.SameLine();
-                if (imgui.Button('Save as shared macro##hbe_tomacro')) then
-                    local e = ed_entry();
-                    if (e ~= nil) then
-                        local m = H.macro_new(e.label or e.name or 'Macro', e.lines, e.label, e.icon);
-                        if (ed_write({ macro = m.id })) then U.open_editor(ed.b, ed.n); end
-                    end
-                end
-                W.tip('Turns this into a shared macro (listed under Macros in the action library) that other slots can use.');
-            end
-        end
-        if (ed ~= nil and ed.where ~= nil) then
-            imgui.SameLine();
-            if (imgui.Button(('Clear (%s)##hbe_clr'):fmt(U.layer_name(ed.where)))) then
-                local t = H.layer(ed.b, ed.where);
-                if (t ~= nil) then t[tostring(ed.n)] = nil; H.save(); end
-                U.open_editor(ed.b, ed.n);
-            end
-        end
-        if (ed ~= nil) then
-            imgui.SameLine();
-            if (imgui.Button('Close##hbe_x')) then ed = nil; end
-        end
-        if (ed ~= nil and ed.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: pick another layer.'); end
-    end
-    imgui.End();
-    W.style_pop(nc, nv);
-    if (not open[1]) then ed = nil; end
-end
-
-------------------------------------------------------------
--- ACTION LIBRARY
-------------------------------------------------------------
-local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' } };
-local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' },
-    sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
-
-function U.library_open() return lib.open; end
-function U.target() return lib.open and lib.b or nil, lib.n; end
-function U.set_target(b, n) lib.b, lib.n = b, n; end
-function U.scope() return scope_ok(lib.scope) and lib.scope or 'pal'; end
 
 function U.open_library(b, n)
     lib.open = true;
-    if (b ~= nil) then lib.b, lib.n = b, n; end
+    if (b ~= nil) then U.set_target(b, n); end
+end
+U.open_editor = U.open_library;
+
+-- Put an entry in slot n of bar b, in layer scope (default: the window's). A slot's entry in a layer over that
+-- one would hide it, so that one is taken out (a move); one under it stays (it shows again when this is cleared).
+function U.put(b, n, entry, scope)
+    scope = scope or U.scope();
+    if (not scope_ok(scope)) then return false; end
+    local key = tostring(n);
+    local t = H.layer(b, scope);
+    if (t == nil) then return false; end
+    local _, where = H.slot_raw(b, n);
+    if (where ~= nil and where ~= scope and PRI[where] > PRI[scope]) then
+        local o = H.layer(b, where);
+        if (o ~= nil) then o[key] = nil; end
+    end
+    t[key] = entry;
+    H.save();
+    if (entry ~= nil) then H.forget(entry); end
+    if (b == lib.b and n == lib.n) then load_ed(); end
+    return true;
 end
 
 local function cat_entry(e)
@@ -661,8 +549,7 @@ end
 
 local function assign(e)
     if (lib.b == nil or e == nil) then return; end
-    local entry = cat_entry(e);
-    if (H.assign(lib.b, lib.n, entry, U.scope())) then H.forget(entry); end
+    U.put(lib.b, lib.n, cat_entry(e));
 end
 
 function U.nav(cmd)
@@ -683,10 +570,51 @@ function U.nav(cmd)
     lib.scroll = true;
 end
 
-local function draw_list(view)
-    imgui.BeginChild('##hbl_list', { 0, -imgui.GetFrameHeightWithSpacing() * ((lib.cat == 'macro') and 2 or 1) }, BORDER);
+-- slots (this job, every bar) holding this action or macro
+local function uses_of(e)
+    local out = {};
+    for _, b in ipairs(H.bars()) do
+        for n = 1, b.rows * b.cols do
+            local raw = H.slot_raw(b, n);
+            if (raw ~= nil) then
+                local hit;
+                if (lib.cat == 'macro') then hit = raw.macro ~= nil and tostring(raw.macro) == tostring(e.id);
+                else hit = raw.kind == lib.cat and raw.id == e.id; end
+                if (hit) then out[#out + 1] = U.slot_title(b, n); end
+            end
+        end
+    end
+    return out;
+end
+
+local function fmt_s(q) local s = (q or 0) / 4; return (s == math.floor(s)) and ('%ds'):fmt(s) or ('%.1fs'):fmt(s); end
+
+-- hover: cost / cast / recast (spells: resource values in 1/4 s), the game's description, the slots using it
+local function entry_tooltip(e)
+    imgui.BeginTooltip();
+    imgui.PushTextWrapPos(imgui.GetFontSize() * 24);
+    imgui.TextColored(W.accent(), e.name);
+    local r = e.res;
+    if (lib.cat == 'ma' and r ~= nil) then
+        imgui.Text(('MP %d   Cast %s   Recast %s'):fmt(r.ManaCost or 0, fmt_s(r.CastTime), fmt_s(r.RecastDelay)));
+    elseif (lib.cat == 'macro') then
+        for _, l in ipairs(e.m.lines or {}) do imgui.TextDisabled(l); end
+    end
+    local d = r and r.Description and r.Description[1];
+    if (d ~= nil and d ~= '') then imgui.TextDisabled(d); end
+    local u = uses_of(e);
+    if (#u > 0) then
+        imgui.Separator();
+        imgui.Text('In: ' .. table.concat(u, ', '));
+    end
+    imgui.PopTextWrapPos();
+    imgui.EndTooltip();
+end
+
+local function draw_list(view, foot)
+    imgui.BeginChild('##hbl_list', { 0, -foot }, BORDER);
     local dl = imgui.GetWindowDrawList();
-    local isz = theme.px(28);
+    local isz = theme.px(32);
     local rh = isz + theme.px(4);
     local avail = imgui.GetContentRegionAvail() or 200;
     local cw = math.floor((avail - 4) / 2);
@@ -716,6 +644,7 @@ local function draw_list(view)
                 local hov, act = imgui.IsItemHovered(), imgui.IsItemActive();
                 if (act and imgui.IsMouseDragging(0)) then H.lib_drag(cat_entry(e), e.name); end
                 if (hov and lib.cat == 'macro' and imgui.IsMouseDoubleClicked(0)) then open_macro(e.m); end
+                if (hov and not H.dragging()) then entry_tooltip(e); end
                 if (i == lib.sel or hov) then
                     P1[1], P1[2], P2[1], P2[2] = x, y, x + cw, y + rh - 2;
                     dl:AddRectFilled(P1, P2, (i == lib.sel) and theme.scale_alpha(H.C.drop, 0.35) or H.C.empty, 3);
@@ -739,25 +668,147 @@ local function draw_list(view)
     imgui.EndChild();
 end
 
-local function draw_library()
+-- buttons on one row, wrapping when the row is full
+local function wrap_buttons(items, id, small)
+    local avail = imgui.GetContentRegionAvail() or 200;
+    local used, hit = 0, nil;
+    for i, t in ipairs(items) do
+        local w = W.button_w(t) - (small and imgui.GetFontSize() * 0.5 or 0);
+        if (i > 1) then
+            if (used + 4 + w > avail) then used = 0; else imgui.SameLine(0, 4); used = used + 4; end
+        end
+        local pressed;
+        if (small) then pressed = imgui.SmallButton(t .. '##' .. id .. i); else pressed = imgui.Button(t .. '##' .. id .. i); end
+        if (pressed) then hit = i; end
+        used = used + w;
+    end
+    return hit;
+end
+
+local function ed_entry()
+    local lines = lines_of(ed.lines[1]);
+    if (#lines == 0) then return nil; end
+    local e = { kind = ed.kind, id = ed.id, name = ed.name, lines = lines,
+        label = (ed.label[1] ~= '') and ed.label[1] or nil, icon = ed.icon };
+    if (ed.lines[1] ~= ed.orig or e.kind == nil or CMD[e.kind] == nil) then
+        -- edited lines: a command; its icon and name come from its last action line
+        e.kind, e.id = 'cmd', nil;
+        local _, res = H.build_meta(e);
+        e.name = rname(res) or e.label or 'Command';
+    end
+    return e;
+end
+
+local function clear_slot()
+    local t = ed.where and H.layer(ed.b, ed.where);
+    if (t ~= nil) then t[tostring(ed.n)] = nil; H.save(); end
+    load_ed();
+end
+
+-- right-hand side: the picked slot
+local function draw_slot_panel()
+    if (ed == nil) then
+        imgui.TextDisabled('No slot picked.');
+        imgui.PushTextWrapPos(0);
+        imgui.TextDisabled('Click a slot on a bar to pick it, then click an action on the left. Or drag an action onto '
+            .. 'any slot. Controller: bind mode, then a combo + button picks that slot.');
+        imgui.PopTextWrapPos();
+        return;
+    end
+    imgui.TextColored(W.accent(), U.slot_title(ed.b, ed.n));
+    imgui.TextDisabled(ed.where and ('From: ' .. U.layer_name(ed.where)) or 'Empty');
+    imgui.Separator();
+    local lw = imgui.CalcTextSize('Label') + imgui.GetFontSize();
+    if (ed.macro ~= nil) then
+        local m = H.macros()[tostring(ed.macro)];
+        if (m == nil) then
+            imgui.TextDisabled('This macro was deleted.');
+        else
+            imgui.Text('Shared macro: ' .. m.name);
+            imgui.TextDisabled(('Used in %d slot(s): a change shows in all.'):fmt(H.macro_uses(m.id)));
+            for _, l in ipairs(m.lines or {}) do imgui.TextDisabled('  ' .. l); end
+            local hit = wrap_buttons({ 'Edit macro', 'Own copy' }, 'hbe_m');
+            if (hit == 1) then open_macro(m); end
+            if (hit == 2) then
+                local raw = { kind = 'cmd', name = m.name, lines = {}, label = m.label or m.name, icon = m.icon };
+                for i, l in ipairs(m.lines or {}) do raw.lines[i] = l; end
+                U.put(ed.b, ed.n, raw, ed.where);
+            end
+        end
+    else
+        imgui.TextDisabled('Lines (/wait 2 or <wait 2> pauses)');
+        imgui.InputTextMultiline('##hbe_lines', ed.lines, 4096, { -1, theme.px(84) });
+        imgui.TextDisabled('Target');
+        local t = wrap_buttons(TARGETS, 'hbe_t', true);
+        if (t ~= nil) then
+            -- the last line's trailing <target> (kept as an action when nothing else changed)
+            local txt = ed.lines[1] or '';
+            local head, last = txt:match('^(.*\n)([^\n]*)$');
+            if (last == nil) then head, last = '', txt; end
+            local nl, cnt = last:gsub('<%a+>(%s*)$', TARGETS[t] .. '%1', 1);
+            if (cnt == 0 and last:match('%S')) then nl = last .. ' ' .. TARGETS[t]; end
+            local new = head .. nl;
+            if (ed.kind ~= 'cmd' and CMD[ed.kind] ~= nil) then ed.orig = new; end
+            ed.lines[1] = new;
+        end
+        W.row_label('Label', lw);
+        imgui.PushItemWidth(-1);
+        imgui.InputText('##hbe_label', ed.label, 32);
+        imgui.PopItemWidth();
+        draw_icon_row('hbe_icon', lw, function () return ed and ed.icon; end, function (p) if (ed) then ed.icon = p; end end);
+    end
+    if (ed ~= nil and not ed.b.cross) then
+        W.row_label('Key', lw);
+        local k = H.slot_key(ed.b, ed.n);
+        imgui.Text((k ~= '') and H.key_label(k) or 'none');
+        imgui.SameLine();
+        if (imgui.SmallButton('Set##hbe_key')) then U.capture_key(ed.b, ed.n); end
+        imgui.SameLine();
+        if (imgui.SmallButton('None##hbe_nokey')) then H.set_key(ed.b, ed.n, ''); end
+    end
+    if (ed == nil) then return; end
+    imgui.Separator();
+    local items, acts = {}, {};
+    if (ed.macro == nil) then
+        items[#items + 1], acts[#acts + 1] = 'Save', 'save';
+        items[#items + 1], acts[#acts + 1] = 'As shared macro', 'macro';
+    elseif (ed.where ~= U.scope()) then
+        items[#items + 1], acts[#acts + 1] = 'Move to ' .. U.layer_name(U.scope()), 'move';
+    end
+    if (ed.where ~= nil) then items[#items + 1], acts[#acts + 1] = 'Clear', 'clear'; end
+    local hit = wrap_buttons(items, 'hbe_act');
+    local a = hit and acts[hit];
+    if (a == 'save') then U.put(ed.b, ed.n, ed_entry());
+    elseif (a == 'macro') then
+        local e = ed_entry();
+        if (e ~= nil) then
+            local m = H.macro_new(e.label or e.name or 'Macro', e.lines, e.label, e.icon);
+            U.put(ed.b, ed.n, { macro = m.id });
+        end
+    elseif (a == 'move') then U.put(ed.b, ed.n, { macro = ed.macro });
+    elseif (a == 'clear') then clear_slot(); end
+    if (ed ~= nil and ed.macro == nil) then
+        imgui.TextDisabled('Save writes to: ' .. U.layer_name(U.scope()));
+    end
+end
+
+local function draw_bind_window()
     if (not lib.open) then return; end
     local nc, nv = W.style_push();
-    imgui.SetNextWindowSize({ theme.px(560), theme.px(560) }, ImGuiCond_Appearing);
+    imgui.SetNextWindowSize({ theme.px(860), theme.px(560) }, ImGuiCond_Appearing);
     local open = { true };
-    if (imgui.Begin('Action library###goomui_hb_lib', open, WFLAGS)) then
+    if (imgui.Begin('Bind###goomui_hb_lib', open, WFLAGS)) then
         local lw = imgui.CalcTextSize('Save to') + imgui.GetFontSize() * 2;
-        W.row_label('Slot', lw);
-        if (lib.b ~= nil) then
-            imgui.TextColored(W.accent(), U.slot_title(lib.b, lib.n));
-            imgui.SameLine();
-            if (imgui.SmallButton('Edit##hbl_ed')) then U.open_editor(lib.b, lib.n); end
-            imgui.SameLine();
-            if (imgui.SmallButton('None##hbl_none')) then lib.b, lib.n = nil, nil; end
-        else
-            imgui.TextDisabled('click a slot to pick it, or drag an action onto any slot');
-        end
         local s = W.choice_row('Save to', scope_items(), U.scope(), 'hbl_scope', lw);
         if (s ~= nil) then lib.scope = s; end
+        W.tip('Palette: this palette only. Job: every palette of this job (a palette slot wins over it). '
+            .. 'All jobs: under everything. Pet: only while this pet is out, over everything.');
+        if (lib.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: saving to Palette.'); end
+        local foot = imgui.GetFrameHeightWithSpacing();
+        local avail = imgui.GetContentRegionAvail() or 600;
+        local leftw = math.floor(avail * 0.58);
+        -- left: the actions
+        imgui.BeginChild('##hbl_left', { leftw, -foot });
         local c = W.choice_row('Show', CATS, lib.cat, 'hbl_cat', lw);
         if (c ~= nil and c ~= lib.cat) then lib.cat, lib.sel = c, 1; end
         if (lib.cat ~= 'macro') then
@@ -770,31 +821,44 @@ local function draw_library()
         if (imgui.InputText('##hbl_q', lib.search, 64)) then lib.sel = 1; end
         imgui.PopItemWidth();
         local view = compute_view();
-        draw_list(view);
+        draw_list(view, (lib.cat == 'macro') and imgui.GetFrameHeightWithSpacing() or 0);
         if (lib.cat == 'macro') then
             local e = view[lib.sel];
-            if (imgui.Button('New...##hbl_new')) then open_macro(nil); end
+            local items = { 'New...' };
             if (e ~= nil) then
-                imgui.SameLine();
-                if (imgui.Button('Edit...##hbl_edit')) then open_macro(e.m); end
-                imgui.SameLine();
-                if (imgui.Button('Duplicate##hbl_dup')) then
-                    local l = {};
-                    for i, x in ipairs(e.m.lines or {}) do l[i] = x; end
-                    H.macro_new(e.m.name .. ' copy', l, e.m.label, e.m.icon);
-                end
-                imgui.SameLine();
-                if (lib.confirm == e.id) then
-                    if (imgui.Button(('Delete: %d slot(s) keep a copy. Sure?##hbl_del2'):fmt(H.macro_uses(e.id)))) then
-                        H.macro_delete(e.id);
-                        lib.confirm = nil;
-                    end
-                    imgui.SameLine();
-                    if (imgui.Button('No##hbl_del3')) then lib.confirm = nil; end
-                elseif (imgui.Button('Delete##hbl_del')) then lib.confirm = e.id; end
+                items[2], items[3] = 'Edit...', 'Duplicate';
+                items[4] = (lib.confirm == e.id) and ('Delete (%d keep a copy)?'):fmt(H.macro_uses(e.id)) or 'Delete';
+            end
+            local hit = wrap_buttons(items, 'hbl_mac');
+            if (hit == 1) then open_macro(nil);
+            elseif (hit == 2) then open_macro(e.m);
+            elseif (hit == 3) then
+                local l = {};
+                for i, x in ipairs(e.m.lines or {}) do l[i] = x; end
+                H.macro_new(e.m.name .. ' copy', l, e.m.label, e.m.icon);
+            elseif (hit == 4) then
+                if (lib.confirm == e.id) then H.macro_delete(e.id); lib.confirm = nil; load_ed();
+                else lib.confirm = e.id; end
             end
         end
-        imgui.TextDisabled('Click: put it in the slot. Drag: onto any slot. Controller: bind mode, dpad / confirm / tab.');
+        imgui.EndChild();
+        imgui.SameLine();
+        -- right: the slot
+        imgui.BeginChild('##hbl_right', { 0, -foot }, BORDER);
+        draw_slot_panel();
+        imgui.EndChild();
+        -- footer: controller bind mode
+        local cross = false;
+        for _, b in ipairs(H.bars()) do if (b.on and b.cross) then cross = true; end end
+        if (cross) then
+            local on = { pad.bind_mode() };
+            if (imgui.Checkbox('Controller bind mode##hbl_bm', on)) then pad.set_bind_mode(on[1]); end
+            W.tip(('On: a combo + button picks that crossbar slot here; with no combo held, the dpad moves in the list, '
+                .. '%s puts the action in the slot, %s switches category, %s closes.'):fmt(pad.control('BindingConfirm') or '?',
+                pad.control('BindingTab') or '?', pad.control('BindingCancel') or '?'));
+            imgui.SameLine();
+        end
+        imgui.TextDisabled('Click an action: into the slot. Drag: onto any slot. Hover: details.');
     end
     imgui.End();
     W.style_pop(nc, nv);
@@ -892,11 +956,11 @@ end
 ------------------------------------------------------------
 function U.draw()
     -- a bar or slot that went away closes what pointed at it
-    if (lib.b ~= nil and H.find_bar(lib.b.id) ~= lib.b) then lib.b, lib.n = nil, nil; end
-    if (ed ~= nil and H.find_bar(ed.b.id) ~= ed.b) then ed = nil; end
+    if (lib.b ~= nil and H.find_bar(lib.b.id) ~= lib.b) then U.set_target(nil, nil); end
+    -- the slot changed under the window (cleared from its menu, moved, another pet / palette): show it as it is now
+    if (lib.open and ed ~= nil and (H.slot_raw(ed.b, ed.n)) ~= ed.raw) then load_ed(); end
     if (cap ~= nil and H.find_bar(cap.b.id) ~= cap.b) then cap = nil; H.rebind(); end
-    draw_library();
-    draw_editor();
+    draw_bind_window();
     draw_macro_editor();
     draw_keybinds();
     draw_picker();

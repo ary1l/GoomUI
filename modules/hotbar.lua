@@ -995,8 +995,17 @@ local function move_slot(d, t)
     local fk, tk = tostring(d.n), tostring(t.n);
     local mine, theirs = from[fk], to[tk];
     if (mine == nil) then return; end
-    to[tk], from[fk] = mine, theirs;
+    if (imgui.GetIO().KeyCtrl) then to[tk] = deep_copy(mine);   -- ctrl held at the drop: copy
+    else to[tk], from[fk] = mine, theirs; end
     save();
+end
+
+-- dropped away from every bar: the slot is cleared (its layer)
+local function off_bars(mx, my)
+    for _, r in pairs(bar_rect) do
+        if (mx >= r[1] and mx < r[3] and my >= r[2] and my < r[4]) then return false; end
+    end
+    return true;
 end
 
 local function slot_input(dl, b, n, x, y, sz)
@@ -1039,8 +1048,7 @@ local function slot_menu()
         local b, n = menu.b, menu.n;
         local raw, where = slot_raw(b, n);
         imgui.TextDisabled(ui.slot_title(b, n));
-        if (imgui.MenuItem('Change action...')) then ui.open_library(b, n); end
-        if (imgui.MenuItem('Edit slot...')) then ui.open_editor(b, n); end
+        if (imgui.MenuItem('Bind...')) then ui.open_library(b, n); end
         if (not b.cross and imgui.MenuItem('Set key...')) then ui.capture_key(b, n); end
         if (raw ~= nil and imgui.MenuItem(('Clear (%s)'):fmt(ui.layer_name(where)))) then H.clear(b, n); end
         imgui.EndPopup();
@@ -1065,8 +1073,13 @@ local function bar_begin(b)
     return open, fp;
 end
 
+local bar_rect = {};   -- bar id -> { x1, y1, x2, y2 } of its window this frame (drag off a bar = clear)
+
 local function bar_end(b, open, fp)
     if (open) then
+        local rx, ry = imgui.GetWindowPos();
+        local rw, rh = imgui.GetWindowSize();
+        bar_rect[b.id] = { rx, ry, rx + rw, ry + rh };
         if (not S.locked) then
             -- moved by dragging the window: keep it, save on release
             local wx, wy = imgui.GetWindowPos();
@@ -1132,6 +1145,20 @@ local function draw_cross(b, now)
         local x0, y0 = imgui.GetCursorScreenPos();
         VS[1], VS[2] = w, h;
         imgui.Dummy(VS);
+        if (binding) then
+            -- bind mode prompt over the crossbar: what the buttons do now
+            local nm = function (k) return (pad.control(k) or '?'):gsub('_', ' '); end
+            local t = ui.library_open()
+                and ('BIND: dpad moves   %s puts it in the slot   %s category   %s closes   combo + button: another slot')
+                    :fmt(nm('BindingConfirm'), nm('BindingTab'), nm('BindingCancel'))
+                or 'BIND: hold a combo and press a button to pick that slot';
+            local fl = imgui.GetForegroundDrawList();
+            local tw = imgui.CalcTextSize(t) or 0;
+            local tx, ty = x0 + (w - tw) / 2, y0 - fs - 10;
+            rect(fl, tx - 6, ty - 3, tx + tw + 6, ty + fs + 3, C.band, 4);
+            frame(fl, tx - 6, ty - 3, tx + tw + 6, ty + fs + 3, C.pick, 4, 1);
+            theme.text_outlined(fl, tx, ty, C.pick, t);
+        end
         local sets = { 1, 2 };
         if (mode ~= 0) then sets[CROSS_SIDE[mode]] = mode; end
         local js = job_store(b);
@@ -1252,6 +1279,7 @@ function M.render(settings_open)
     if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, PAD_CB); end
     pad.tick();
     drop = nil;
+    bar_rect = {};
     for _, b in ipairs(S.bars) do
         if (b.on) then if (b.cross) then draw_cross(b, now); else draw_bar(b, now); end end
     end
@@ -1262,15 +1290,21 @@ function M.render(settings_open)
             local mx, my = imgui.GetMousePos();
             local fl = imgui.GetForegroundDrawList();
             local lb = (drag.from == 'lib') and drag.label or (drag.bd and (drag.bd.label or drag.bd.name)) or '?';
-            theme.text_outlined(fl, mx + 14, my + 4, C.drop, lb);
+            local clearing = drag.from == 'slot' and drop == nil and off_bars(mx, my);
+            if (clearing) then lb = lb .. '  - drop: clear';
+            elseif (drag.from == 'slot' and imgui.GetIO().KeyCtrl) then lb = lb .. '  - copy'; end
+            theme.text_outlined(fl, mx + 14, my + 4, clearing and C.bad or C.drop, lb);
             if (imgui.IsMouseReleased(0)) then
                 if (drop ~= nil) then
                     if (drag.from == 'lib') then
-                        H.assign(drop.b, drop.n, drag.entry, ui.scope());
+                        ui.put(drop.b, drop.n, drag.entry);
                         ui.set_target(drop.b, drop.n);
                     elseif (drop.b ~= drag.b or drop.n ~= drag.n) then
                         move_slot(drag, drop);
                     end
+                elseif (drag.from == 'slot' and off_bars(mx, my)) then
+                    local t = layer(drag.b, drag.scope);
+                    if (t ~= nil) then t[tostring(drag.n)] = nil; save(); end
                 end
                 drag = nil;
             end
@@ -1359,10 +1393,11 @@ local function remap(b)
 end
 
 function M.page()
-    W.section('Hotbars', 'Right-click a slot for its menu (change action, edit, key, clear). Shift-drag a slot onto another '
-        .. 'to move or swap it (locked). Unlock to drag bars.');
-    if (imgui.Button('Action library')) then ui.open_library(nil, nil); end
-    W.tip('Pick a slot (click it), then click an action, or drag an action onto any slot. Also /goomui hb lib.');
+    W.section('Hotbars', 'Right-click a slot for its menu (bind, key, clear). Shift-drag a slot onto another to move or '
+        .. 'swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). Unlock to drag bars.');
+    if (imgui.Button('Bind window')) then ui.open_library(nil, nil); end
+    W.tip('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
+        .. 'an action onto any slot. Hover an action for its details. Also /goomui hb lib.');
     imgui.SameLine();
     if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
     W.tip('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');

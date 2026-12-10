@@ -118,13 +118,13 @@
 
 | Command | Does |
 |---|---|
-| `/goomui hb lib` | action library: click a slot, then an action (or drag an action onto any slot); shared macros |
+| `/goomui hb lib` | bind window: actions on the left (hover for details), the picked slot on the right (lines, target, label, icon, key, layer); click a slot, then an action, or drag an action onto any slot; shared macros |
 | `/goomui hb keys` | keybinds of a bar: set (press the keys), none, default; red = two goomui slots on one key, amber = bound in Ashita by something else |
 | `/goomui hb stop` | stop running macros (with *Interrupt* on, a new macro stops the one running) |
 | `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
 | `/goomui hb <bar id> <slot>` | press a slot |
 
-Right-click a slot: change action, edit (lines, target, label, icon picker, key, layer), set key, clear. Layers, first found wins: pet out > palette > job > all jobs.
-Controller: hold both combo buttons and both palette buttons 1 s for bind mode; combo + button picks that slot in the library, dpad / confirm / cancel / tab drive it.
+Right-click a slot: bind, set key, clear. Shift-drag a slot onto another: move / swap (Ctrl at the drop: copy); drop it away from every bar: clear. Layers, first found wins: pet out > palette > job > all jobs.
+Controller: bind mode (hold both combo buttons and both palette buttons 1 s, or the checkbox in the bind window); combo + button picks that slot, dpad / confirm / cancel / tab drive the list; a prompt over the crossbar says which button does what.
 
 Icons: `scripts/refine_icons.py <pack resources folder> <out folder>` (Python + Pillow) turns a tHotBar-style pack (96 px tiles with the name baked in) into square 64 px art-only icons: name strip and tier chip removed (goomui draws the tier, e.g. II / G, as a badge), the whole art shown, relic / SP borders kept. Copy the out folder's `abilities`, `spells`, `weaponskills`, `misc`, `skillchains` into `Ashita/config/addons/goomui/icons/`.
