@@ -2142,8 +2142,12 @@ function M.render()
         -- Blue = the target being picked: the sub panel while sub-targeting, else main when a target menu is up.
         local force_blue = (sub_data == nil or not extras) and (last_menu_text ~= '')
         main_blue = force_blue
+        -- A non-mob NPC's panel has no HP bar row: drawn that much lower, so its bottom edge stays where a mob
+        -- panel's is (no gap under it). rcache.npc_pad = that row's height, from the last NPC panel drawn.
+        if main_data.is_real_npc then y = y + (rcache.npc_pad or 0) end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, last_menu_text, bw, cfg.show_distance, cfg.show_height)
+        if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
         rcache.h_main = mh and (mh + npc_pad) or rcache.h_main
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
         -- panel under it instead, before the debuff row).
