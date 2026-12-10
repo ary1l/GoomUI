@@ -9,7 +9,7 @@
 *   Key capture: press the key combination (Esc cancels).
 *
 * Sources:
-*   id ranges, Yours = HasSpell(index) / HasAbility(id), /ja for every ability, default target <t> when
+*   id ranges, Yours = HasSpell(index) + on these jobs (hotbar spell_jobs, tHotBar) / HasAbility(id), /ja for every ability, default target <t> when
 *   Targets & 0xFC else <me> ............................................ tHotBar bindinggui.lua (Thorny, MIT)
 *   key_data event: e.key (DirectInput key), e.down, e.blocked ........... Ashita example addon (atom0s)
 *   IKeyboard:D2S / S2D, IsBound ......................................... Ashita SDK annotations IInputManager.lua
@@ -589,6 +589,44 @@ end
 
 local function fmt_s(q) local s = (q or 0) / 4; return (s == math.floor(s)) and ('%ds'):fmt(s) or ('%.1fs'):fmt(s); end
 
+-- Hover on a bar slot (Hotbars page > Slot details): what it is, its cost and recast, why it is greyed, its lines,
+-- key and layer. Ability recast: the full length is not in client data; shown once seen (modules/bar.lua).
+function U.slot_tooltip(b, n, bd, i)
+    imgui.BeginTooltip();
+    imgui.PushTextWrapPos(imgui.GetFontSize() * 24);
+    local r = i.res;
+    imgui.TextColored(W.accent(), rname(r) or bd.label or bd.name or '?');
+    if (i.kind == 'ma' and r ~= nil) then
+        imgui.Text(('%s %s   Cast %s   Recast %s'):fmt((i.cost ~= '' and r.ManaCost == 0) and 'Tools' or 'MP',
+            (i.cost ~= '') and i.cost or '0', fmt_s(r.CastTime), fmt_s(r.RecastDelay)));
+    elseif (i.kind == 'ja' and r ~= nil) then
+        local t = {};
+        if (i.charges ~= nil) then t[#t + 1] = ('Charges %d'):fmt(i.charges); end
+        if (i.charges == nil and i.cost ~= '') then t[#t + 1] = 'Cost ' .. i.cost; end
+        if (i.full > 0) then t[#t + 1] = ('Recast %s (seen)'):fmt(fmt_s(i.full * 4)); end
+        if (#t > 0) then imgui.Text(table.concat(t, '   ')); end
+    elseif (i.kind == 'ws') then
+        imgui.Text(i.ready and 'Ready (TP 1000+)' or 'Needs 1000 TP');
+    elseif (i.kind == 'item' and r ~= nil) then
+        imgui.Text('Carried: ' .. i.cost);
+    end
+    if (i.rem > 0) then imgui.Text(('Ready in %s'):fmt(fmt_s(i.rem * 4))); end
+    if (i.why ~= nil) then imgui.TextColored(H.C.bad_v4, i.why); end
+    local d = r and r.Description and r.Description[1];
+    if (d ~= nil and d ~= '') then imgui.TextDisabled(d); end
+    if (bd.lines ~= nil and (#bd.lines > 1 or i.kind == 'cmd' or i.kind == 'ra')) then
+        imgui.Separator();
+        for _, l in ipairs(bd.lines) do imgui.TextDisabled(l); end
+    end
+    imgui.Separator();
+    local k = H.slot_key(b, n);
+    local _, where = H.slot_raw(b, n);
+    imgui.TextDisabled(('%s%s'):fmt(U.slot_title(b, n), (k ~= '') and ('   key ' .. H.key_label(k)) or ''));
+    if (where ~= nil) then imgui.TextDisabled('From: ' .. U.layer_name(where)); end
+    imgui.PopTextWrapPos();
+    imgui.EndTooltip();
+end
+
 -- hover: cost / cast / recast (spells: resource values in 1/4 s), the game's description, the slots using it
 local function entry_tooltip(e)
     imgui.BeginTooltip();
@@ -597,6 +635,14 @@ local function entry_tooltip(e)
     local r = e.res;
     if (lib.cat == 'ma' and r ~= nil) then
         imgui.Text(('MP %d   Cast %s   Recast %s'):fmt(r.ManaCost or 0, fmt_s(r.CastTime), fmt_s(r.RecastDelay)));
+    elseif ((lib.cat == 'ja' or lib.cat == 'ws') and r ~= nil) then
+        -- TP / MP cost from the resource; the recast length is not in client data: shown once seen this session
+        local t = {};
+        if ((r.TPCost or 0) > 0) then t[#t + 1] = ('TP %d'):fmt(r.TPCost); end
+        if ((r.ManaCost or 0) > 0) then t[#t + 1] = ('MP %d'):fmt(r.ManaCost); end
+        local full = H.ability_full(r);
+        if (full > 0) then t[#t + 1] = ('Recast %s (seen)'):fmt(fmt_s(full * 4)); end
+        if (#t > 0) then imgui.Text(table.concat(t, '   ')); end
     elseif (lib.cat == 'macro') then
         for _, l in ipairs(e.m.lines or {}) do imgui.TextDisabled(l); end
     end
@@ -776,9 +822,16 @@ local function draw_slot_panel()
         items[#items + 1], acts[#acts + 1] = 'Move to ' .. U.layer_name(U.scope()), 'move';
     end
     if (ed.where ~= nil) then items[#items + 1], acts[#acts + 1] = 'Clear', 'clear'; end
+    items[#items + 1], acts[#acts + 1] = 'Test', 'test';
+    if (H.undo_count() > 0) then items[#items + 1], acts[#acts + 1] = ('Undo (%d)'):fmt(H.undo_count()), 'undo'; end
     local hit = wrap_buttons(items, 'hbe_act');
     local a = hit and acts[hit];
-    if (a == 'save') then U.put(ed.b, ed.n, ed_entry());
+    if (a == 'test') then
+        -- runs what the panel shows now (unsaved edits included); a shared macro: its lines
+        local e = (ed.macro ~= nil) and H.macros()[tostring(ed.macro)] or ed_entry();
+        if (e ~= nil) then H.run_binding(e); end
+    elseif (a == 'undo') then H.undo();
+    elseif (a == 'save') then U.put(ed.b, ed.n, ed_entry());
     elseif (a == 'macro') then
         local e = ed_entry();
         if (e ~= nil) then

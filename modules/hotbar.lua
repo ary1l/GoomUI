@@ -27,6 +27,12 @@
 *   layouts/classic.lua (Thorny, MIT); input in modules/pad.lua
 *   <st> pick: the action goes to the target bar's menu panel (modules/bar.lua set_st_pending)
 *   game macro bars hidden: modules/nomacro.lua; their keys taken: Ctrl / Alt 1-0 bound to nothing (Ashita binds)
+*   usable now: spell job / job point / addendum / buff checks, MP cost modifiers, ninjutsu tools, ability costs
+*   (flourishes, runes, Angon / Tomahawk), charges .................. tHotBar updaters/spell.lua, ability.lua (MIT)
+*   status effects that block actions ............................ ffxiclopedia status effect pages; ids: Windower buffs
+*   Bind: req_input_closed (4.3); before 4.3 'hb k' checks IChatManager:IsInputOpen (ChatInputOpenStatus, 0 = closed)
+*   ............................................................ Ashita SDK annotations IInputManager / IChatManager
+*   events / hidden interface: modules/ui.lua (Tirem's statushelpers signatures, as XIUI)
 --]]
 
 require('common');
@@ -77,6 +83,10 @@ local function defaults()
         subjob = false,      -- layouts per main/sub job
         interrupt = false,   -- a new macro stops the ones still running
         replace_native = false,
+        sub_badges = true,   -- STR / SLP / element dot on actions that share a picture
+        item_sharp = true,   -- item pictures at a whole-number scale (the game's 32 px picture, not blurred)
+        slot_tips = true,    -- hover a slot: its details
+        hide_event = true,   -- bars hidden in events (cutscenes, NPC talk) and with the interface hidden
         next_id = 2, next_macro = 1,
         bars = { new_bar(1, 'Main', 4, 10, true) },
         binds = {},          -- binds[ctx][bar id] = { pal, pals = { { name, slots } }, slots (job layer), pets = { [pet] = { slots } } }
@@ -116,7 +126,21 @@ local function ser(v, ind, out)
     end
 end
 
+-- Undo: the slots and macros as they were before each save that changed them (a slider or key change does not count).
+local undo = { last = nil, list = {} };
+local function content_text()
+    local out = {};
+    ser({ binds = S.binds, macros = S.macros, next_macro = S.next_macro }, '', out);
+    return table.concat(out);
+end
+
 local function save()
+    local now = content_text();
+    if (undo.last ~= nil and now ~= undo.last) then
+        undo.list[#undo.list + 1] = undo.last;
+        if (#undo.list > 30) then table.remove(undo.list, 1); end
+    end
+    undo.last = now;
     local out = { '-- goomui hotbars (written by goomui; edit in game: /goomui > Hotbars)\nreturn ' };
     ser(S, '', out);
     out[#out + 1] = ';\n';
@@ -144,7 +168,25 @@ local function load_file()
     if (type(t.macros) ~= 'table') then t.macros = {}; end
     for _, b in ipairs(t.bars) do if (b.size == 48) then b.size = 44; end end   -- 48 was the default for a while (size has no setting; Scale does)
     S = t;
+    undo.last, undo.list = content_text(), {};
 end
+
+-- Puts back the slots and macros from before the last change; false when there is nothing to undo.
+local function undo_last()
+    local txt = table.remove(undo.list);
+    if (txt == nil) then return false; end
+    local fn = loadstring('return ' .. txt);
+    if (fn == nil) then return false; end
+    setfenv(fn, {});
+    local ok, t = pcall(fn);
+    if (not ok or type(t) ~= 'table') then return false; end
+    S.binds, S.macros, S.next_macro = t.binds or {}, t.macros or {}, t.next_macro or S.next_macro;
+    undo.last = nil;   -- this save is the undo itself, not a new step
+    save();
+    return true;
+end
+function H.undo() return undo_last(); end
+function H.undo_count() return #undo.list; end
 
 ------------------------------------------------------------
 -- KEY BINDS (Ashita keyboard binds, silent; each runs /goomui hb <bar id> <slot>)
@@ -488,7 +530,8 @@ local function tex_item(id)
         return nil;
     end
     local t = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
-    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)), pack = false };
+    local ok, desc = pcall(function () local r, d = t:GetLevelDesc(0); return (r == 0) and d or nil; end);
+    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)), pack = false, item = (ok and desc ~= nil) and desc.Width or 32 };
     tex[key] = e;
     return e;
 end
@@ -503,6 +546,7 @@ function H.forget(bd) if (bd ~= nil) then info[bd] = nil; end end
 -- A command line's action: '/ja "Name" <t>', '/ma Name <t>', ... -> kind, resource.
 local VERB = { ['/ja'] = 'ja', ['/jobability'] = 'ja', ['/pet'] = 'ja', ['/ma'] = 'ma', ['/magic'] = 'ma', ['/ninjutsu'] = 'ma',
     ['/song'] = 'ma', ['/ws'] = 'ws', ['/weaponskill'] = 'ws', ['/item'] = 'item' };
+local RANGED = { ['/ra'] = true, ['/range'] = true, ['/shoot'] = true };   -- ranged attack: the pack's misc/ra.png
 local function line_action(l)
     local verb, rest = l:match('^%s*(/%a+)%s+(.+)$');
     local kind = verb and VERB[verb:lower()];
@@ -528,11 +572,14 @@ local function meta(bd)
     for i = #lines, 1, -1 do
         local k, r = line_action(lines[i]);
         if (k ~= nil) then return k, r; end
+        local v = lines[i]:match('^%s*(/%a+)');
+        if (v ~= nil and RANGED[v:lower()]) then return 'ra', nil; end
     end
     return 'cmd', nil;
 end
 
 local function action_icon(kind, res)
+    if (kind == 'ra') then return tex_from_file('misc/ra.png') or tex_from_file('misc/command.png'); end
     if (res == nil) then return tex_from_file('misc/command.png'); end
     if (kind == 'ma') then return tex_from_file(('spells/%d.png'):fmt(res.Index)); end
     if (kind == 'ws') then return tex_from_file(('weaponskills/%d.png'):fmt(res.Id)); end
@@ -566,14 +613,87 @@ local function tier_of(name)
     return nil, name;
 end
 
+-- Sub badge: what tells apart actions that share one picture (the refined icon set has no chips). From the name:
+--   Boost- / Gain- / Absorb- / Indi- / Geo- / Teleport- / Recall-<X>: X (stats as they are, else its first 3 letters);
+--   Bar<status>(ra) and <status>na: the status (SLP, PSN, PAR, BLN, SIL, PET, VIR, AMN, CRS);
+--   etudes: the stat their description names.
+-- Element dot: storms, carols, threnodies, helixes, spirits, maneuvers, Quick Draw shots, spikes, Bar- / En- spells and
+-- runes, coloured by the element their NAME says (the resource's Element is the magic's own element: Barfire and
+-- Fire Carol read Water).
+local SUBPFX = { Boost = true, Gain = true, Absorb = true, Indi = true, Geo = true, Teleport = true, Recall = true };
+local STATUS = { { 'sleep', 'SLP' }, { 'poison', 'PSN' }, { 'paraly', 'PAR' }, { 'blind', 'BLN' }, { 'silen', 'SIL' },
+    { 'petr', 'PET' }, { 'vir', 'VIR' }, { 'amnes', 'AMN' } };
+local NA = { Poisona = 'PSN', Paralyna = 'PAR', Blindna = 'BLN', Silena = 'SIL', Stona = 'PET', Viruna = 'VIR', Cursna = 'CRS' };
+local EWORD = { { 'fire', 'Fire' }, { 'fira', 'Fire' }, { 'pyro', 'Fire' }, { 'blaze', 'Fire' }, { 'flame', 'Fire' },
+    { 'blizz', 'Ice' }, { 'ice', 'Ice' }, { 'cryo', 'Ice' }, { 'frost', 'Ice' }, { 'hail', 'Ice' },
+    { 'aero', 'Wind' }, { 'aera', 'Wind' }, { 'wind', 'Wind' }, { 'anemo', 'Wind' }, { 'air', 'Wind' },
+    { 'ston', 'Earth' }, { 'earth', 'Earth' }, { 'sand', 'Earth' }, { 'geo', 'Earth' },
+    { 'thund', 'Thunder' }, { 'lightning', 'Thunder' }, { 'ltng', 'Thunder' }, { 'iono', 'Thunder' }, { 'shock', 'Thunder' },
+    { 'water', 'Water' }, { 'rain', 'Water' }, { 'hydro', 'Water' },
+    { 'light', 'Light' }, { 'aurora', 'Light' }, { 'lumino', 'Light' },
+    { 'dark', 'Dark' }, { 'void', 'Dark' }, { 'nocto', 'Dark' } };
+local RUNE = { Ignis = 'Fire', Gelus = 'Ice', Flabra = 'Wind', Tellus = 'Earth', Sulpor = 'Thunder', Unda = 'Water',
+    Lux = 'Light', Tenebrae = 'Dark' };
+local EN = { fire = true, blizzard = true, aero = true, stone = true, thunder = true, water = true, light = true, dark = true };
+local STATS = { { 'STR', 'strength' }, { 'DEX', 'dexterity' }, { 'VIT', 'vitality' }, { 'AGI', 'agility' },
+    { 'INT', 'intelligence' }, { 'MND', 'mind' }, { 'CHR', 'charisma' } };
+local function word_element(w)
+    w = (w or ''):lower();
+    for _, e in ipairs(EWORD) do if (w:sub(1, #e[1]) == e[1]) then return e[2]; end end
+    return nil;
+end
+local el_col = {};
+local function sub_of(name, res)
+    if (name == nil) then return nil, nil; end
+    local sub, el = nil, nil;
+    local pfx, rest = name:match('^(%a+)%-(.+)$');
+    if (pfx ~= nil and SUBPFX[pfx]) then
+        sub = (rest:match('^%u+$') and #rest <= 4) and rest or rest:sub(1, 3):upper();
+    end
+    local bar = name:match('^Bar(%l.*)$');
+    if (bar ~= nil) then
+        for _, st in ipairs(STATUS) do if (bar:sub(1, #st[1]) == st[1]) then sub = st[2]; end end
+        if (sub == nil) then el = word_element(bar); end
+    end
+    sub = sub or NA[name];
+    if (name:find(' Etude$') and res ~= nil and res.Description ~= nil) then
+        local d = res.Description[1] or '';
+        for _, st in ipairs(STATS) do
+            if (d:find('%f[%a]' .. st[1] .. '%f[%A]') or d:lower():find(st[2], 1, true)) then sub = st[1]; end
+        end
+    end
+    if (el == nil) then
+        local en = name:match('^En(%l+)$') or name:match('^En(%l+) II$');
+        if (en ~= nil and EN[en]) then el = word_element(en);
+        elseif (RUNE[name]) then el = RUNE[name];
+        elseif (name:lower():find('storm') or name:find(' Carol') or name:find(' Threnody') or name:find('helix')
+            or name:find(' Spirit$') or name:find(' Maneuver$') or name:find(' Shot$') or name:find(' Spikes$')) then
+            el = word_element(name:match('^(%a+)'));
+        end
+    end
+    if (el ~= nil) then
+        local c = el_col[el];
+        if (c == nil) then
+            local rgb = theme.ELEMENT_RGB[el] or { 255, 255, 255 };
+            c = theme.u32(rgb[1], rgb[2], rgb[3]);
+            el_col[el] = c;
+        end
+        el = c;
+    end
+    return sub, el;
+end
+
 local function get_info(bd)
     local i = info[bd];
     if (i ~= nil) then return i; end
     local kind, res = meta(bd);
     local ic = icon_path(bd.icon) or action_icon(kind, res);
-    local tier, base = tier_of((res ~= nil and res.Name ~= nil and res.Name[1]) or bd.name);
+    local nm = (res ~= nil and res.Name ~= nil and res.Name[1]) or bd.name;
+    local tier, base = tier_of(nm);
+    local sub, el = nil, nil;
+    if (kind == 'ma' or kind == 'ja') then sub, el = sub_of(nm, res); end
     local own = bd.label ~= nil and bd.label ~= '';
-    i = { kind = kind, res = res, icon = ic or false, tier = tier,
+    i = { kind = kind, res = res, icon = ic or false, tier = tier, sub = sub, el = el,
         label = own and bd.label or ((tier ~= nil and base) or bd.name or '?'),
         t = 0, usable = true, rem = 0, full = 0, cost = '', cost_ok = true, ready = false };
     info[bd] = i;
@@ -799,6 +919,9 @@ local function refresh(bd, i, now)
         i.cost_ok = n > 0;
         i.usable = n > 0 and not ps.no_all;
         i.why = (n == 0) and 'None carried' or ps.no_all and 'Status effect blocks actions' or nil;
+    elseif (i.kind == 'ra') then
+        i.usable = not ps.no_all;
+        i.why = ps.no_all and 'Status effect blocks actions' or nil;
     else
         i.usable = true;
     end
@@ -908,6 +1031,7 @@ local C = {
     badge  = theme.u32(6, 8, 12, 225),
     badge_edge = theme.u32(255, 255, 255, 110),
 };
+C.bad_v4 = { 1.0, 0.43, 0.39, 1.0 };   -- C.bad for imgui text
 H.C = C;
 
 local function rect(dl, x1, y1, x2, y2, col, r)
@@ -1020,8 +1144,8 @@ local drag, drop = nil, nil;
 function H.lib_drag(entry, label) if (drag == nil) then drag = { from = 'lib', entry = entry, label = label }; end end
 function H.dragging() return drag ~= nil; end
 
-local function reveal()   -- empty slots drawn
-    return S.show_empty or editing or not S.locked or drag ~= nil or (ui ~= nil and ui.library_open());
+local function reveal()   -- empty slots drawn (also while nothing is bound at all: a first run shows its bars)
+    return S.show_empty or editing or not S.locked or drag ~= nil or F.none or (ui ~= nil and ui.library_open());
 end
 
 local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
@@ -1054,6 +1178,12 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 UV0[1], UV0[2], UV1[1], UV1[2] = (1 - a) / 2, 0, (1 + a) / 2, a;
                 dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
                 UV0[1], UV0[2], UV1[1], UV1[2] = 0, 0, 1, 1;
+            elseif (ic.item ~= nil and S.item_sharp ~= false and inner >= ic.item) then
+                -- the game's 32 px item picture at a whole-number scale, pixel aligned (scaled by a fraction it blurs)
+                local d = ic.item * math.floor(inner / ic.item);
+                local ix, iy = math.floor(x + (sz - d) / 2 + 0.5), math.floor(y + (sz - d) / 2 + 0.5);
+                V1[1], V1[2], V2[1], V2[2] = ix, iy, ix + d, iy + d;
+                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
             else
                 dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
             end
@@ -1100,6 +1230,24 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             rect(dl, bx2 - tw - 6, by2 - fs - 2, bx2, by2, C.badge, 3);
             frame(dl, bx2 - tw - 6, by2 - fs - 2, bx2, by2, C.badge_edge, 3, 1);
             theme.text_outlined(dl, bx2 - tw - 3, by2 - fs - 1, C.txt, i.tier);
+        end
+        -- sub badge (STR, SLP, ...) and element dot: bottom left, level with the tier badge
+        if (ic ~= nil and S.sub_badges ~= false and S.labels ~= 'pack' and (i.sub ~= nil or i.el ~= nil)) then
+            local by2 = (goom and S.labels ~= 'none' and S.labels ~= 'hover') and (y2 - fs - 3) or (y2 - 1);
+            local bx1 = x1 + 1;
+            if (i.sub ~= nil) then
+                local tw = imgui.CalcTextSize(i.sub) or 0;
+                rect(dl, bx1, by2 - fs - 2, bx1 + tw + 6, by2, C.badge, 3);
+                frame(dl, bx1, by2 - fs - 2, bx1 + tw + 6, by2, C.badge_edge, 3, 1);
+                theme.text_outlined(dl, bx1 + 3, by2 - fs - 1, C.txt, i.sub);
+                bx1 = bx1 + tw + 8;
+            end
+            if (i.el ~= nil) then
+                local rr = math.max(3, fs * 0.32);
+                V1[1], V1[2] = bx1 + rr + 1, by2 - rr - 2;
+                dl:AddCircleFilled(V1, rr + 1, 0xFF000000, 12);
+                dl:AddCircleFilled(V1, rr, i.el, 12);
+            end
         end
         -- cost (MP / item count): top right
         if ((S.show_cost or i.charges ~= nil) and i.cost ~= '') then
@@ -1174,6 +1322,7 @@ local function move_slot(d, t)
     save();
 end
 
+local bar_rect = {};   -- bar id -> { x1, y1, x2, y2 } of its window this frame (drag off a bar = clear)
 -- dropped away from every bar: the slot is cleared (its layer)
 local function off_bars(mx, my)
     for _, r in pairs(bar_rect) do
@@ -1182,6 +1331,7 @@ local function off_bars(mx, my)
     return true;
 end
 
+local tip = { key = nil, t = 0, seen = false };   -- the hovered slot and since when (tooltip delay)
 local function slot_input(dl, b, n, x, y, sz)
     -- left click: fires (bars locked), picks the library's target (library open) or edits (settings open);
     -- right click: the slot menu. Unlocked: no buttons, so a drag anywhere moves the bar.
@@ -1198,6 +1348,14 @@ local function slot_input(dl, b, n, x, y, sz)
         if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then
             menu = { b = b, n = n };
             imgui.OpenPopup('##hbslotmenu');
+        end
+        -- details after a short hover (Slot details on)
+        if (S.slot_tips ~= false and drag == nil and imgui.IsItemHovered() and not imgui.IsMouseDown(0)) then
+            local key = b.id .. ':' .. n;
+            if (tip.key ~= key) then tip.key, tip.t = key, os.clock(); end
+            tip.seen = true;
+            local bd = slot_binding(b, n);
+            if (bd ~= nil and os.clock() - tip.t >= 0.4) then ui.slot_tooltip(b, n, bd, get_info(bd)); end
         end
         -- shift + drag a bound slot: move / swap it (any bar)
         if (drag == nil and imgui.IsItemActive() and imgui.GetIO().KeyShift and imgui.IsMouseDragging(0)) then
@@ -1225,6 +1383,8 @@ local function slot_menu()
         if (imgui.MenuItem('Bind...')) then ui.open_library(b, n); end
         if (not b.cross and imgui.MenuItem('Set key...')) then ui.capture_key(b, n); end
         if (raw ~= nil and imgui.MenuItem(('Clear (%s)'):fmt(ui.layer_name(where)))) then H.clear(b, n); end
+        if (raw ~= nil and imgui.MenuItem('Test (run it)')) then run_binding((slot_binding(b, n))); end
+        if (#undo.list > 0 and imgui.MenuItem(('Undo last change (%d)'):fmt(#undo.list))) then undo_last(); end
         imgui.EndPopup();
     end
     W.style_pop(nc, nv);
@@ -1247,7 +1407,6 @@ local function bar_begin(b)
     return open, fp;
 end
 
-local bar_rect = {};   -- bar id -> { x1, y1, x2, y2 } of its window this frame (drag off a bar = clear)
 
 local function bar_end(b, open, fp)
     if (open) then
@@ -1270,6 +1429,10 @@ local function bar_end(b, open, fp)
     imgui.PopStyleVar(1);
 end
 
+local function first_bar()
+    for _, b in ipairs(S.bars) do if (b.on and not b.cross) then return b; end end
+    return nil;
+end
 local function draw_bar(b, now)
     local sc = tonumber(b.scale) or 1.0;
     local sz, gap = theme.px((b.size or 44) * sc), theme.px((b.gap or 4) * sc);
@@ -1288,6 +1451,14 @@ local function draw_bar(b, now)
             local x, y = x0 + c * (sz + gap), y0 + r * (sz + gap);
             draw_slot(dl, b, n, x, y, sz, now);
             slot_input(dl, b, n, x, y, sz);
+        end
+        if (F.none and b == first_bar()) then
+            local fl = imgui.GetForegroundDrawList();
+            local t = 'goomui hotbar: right-click a slot to bind it (or /goomui hb lib). Unlock in /goomui > Hotbars to move it.';
+            local fs = imgui.GetFontSize();
+            local tw = imgui.CalcTextSize(t) or 0;
+            rect(fl, x0 - 2, y0 - fs - 8, x0 + tw + 6, y0 - 3, C.band, 3);
+            theme.text_outlined(fl, x0 + 2, y0 - fs - 6, C.pick, t);
         end
     end
     bar_end(b, open, fp);
@@ -1394,6 +1565,11 @@ ui = require('modules/hbui');
 ui.init(H);
 
 function M.set_bar(b) bar = b; end
+function H.ability_full(res)   -- s, highest recast seen since it last read 0 (0 = not seen)
+    if (bar == nil or res == nil) then return 0; end
+    local _, full = bar.ability_recast(res);
+    return full or 0;
+end
 
 -- Character switch / load: this character's file, its keys, the game macro bars.
 function M.reload()
@@ -1467,9 +1643,22 @@ function M.render(settings_open)
     pad.tick();
     drop = nil;
     bar_rect = {};
+    -- nothing bound on any bar (first run): empty slots shown, a hint over the first bar
+    if (now >= (F.none_t or 0)) then
+        F.none_t = now + 1;
+        local none = true;
+        for _, b in ipairs(S.bars) do
+            if (b.on and none) then
+                for n = 1, b.rows * b.cols do if (slot_raw(b, n) ~= nil) then none = false; break; end end
+            end
+        end
+        F.none = none;
+    end
+    tip.seen = false;
     for _, b in ipairs(S.bars) do
         if (b.on) then if (b.cross) then draw_cross(b, now); else draw_bar(b, now); end end
     end
+    if (not tip.seen) then tip.key = nil; end
     if (drag ~= nil) then
         if (drag.from == 'slot' and not S.locked) then
             drag = nil;
@@ -1505,6 +1694,7 @@ function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     if (a == 'nop') then return nil; end
     if (a == 'stop') then M.stop(); return 'macros stopped'; end
+    if (a == 'undo') then return undo_last() and ('undone (%d more)'):fmt(#undo.list) or 'nothing to undo'; end
     if (a == 'lib' or a == 'actions') then ui.open_library(nil, nil); return nil; end
     if (a == 'keys' or a == 'keybinds') then ui.open_keybinds(); return nil; end
     if (a == 'pal') then
@@ -1536,7 +1726,7 @@ function M.command(args)
     end
     local id, n = tonumber(args[3]), tonumber(args[4]);
     if (id ~= nil and n ~= nil) then M.activate(id, n); return nil; end
-    return 'hb <bar id> <slot> | hb stop | hb lib | hb keys | hb pal <bar> next | prev | last | <name>';
+    return 'hb <bar id> <slot> | hb stop | hb undo | hb lib | hb keys | hb pal <bar> next | prev | last | <name>';
 end
 
 ------------------------------------------------------------
@@ -1587,21 +1777,58 @@ local function remap(b)
     if (imgui.SmallButton('Defaults##hbmapdef' .. b.id)) then b.map[dk] = {}; save(); end
 end
 
+-- Icon set check (Hotbars page): missing, the original pack (96 px tiles with strips) or the refined set.
+local icon_state = { t = -10, txt = '', bad = false };
+local function icon_status()
+    local now = os.clock();
+    if (now - icon_state.t < 5) then return icon_state; end
+    icon_state.t = now;
+    local n = 0;
+    for _, f in ipairs({ 'spells', 'abilities', 'weaponskills' }) do
+        local got = ashita.fs.get_directory(icon_dir() .. f, '.*\\.png');
+        n = n + ((type(got) == 'table') and #got or 0);
+    end
+    tex['spells/1.png'] = nil;   -- read again: icons may have been put in since
+    local probe = tex_from_file('spells/1.png');   -- Cure
+    if (n == 0) then
+        icon_state.txt, icon_state.bad = 'No icons found. Extract goomui_icons.zip into Ashita\\config\\addons\\ (it holds goomui\\icons\\...).', true;
+    elseif (probe ~= nil and probe.pack) then
+        icon_state.txt, icon_state.bad = ('%d icons: the original pack (labels baked in). The refined set (scripts/refine_icons.py) reads better.'):fmt(n), true;
+    else
+        icon_state.txt, icon_state.bad = ('%d icons found.'):fmt(n), false;
+    end
+    return icon_state;
+end
+
 function M.page()
-    W.section('Hotbars', 'Right-click a slot for its menu (bind, key, clear). Shift-drag a slot onto another to move or '
-        .. 'swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). Unlock to drag bars.');
+    W.section('Hotbars', 'Right-click a slot for its menu (bind, key, test, clear, undo). Shift-drag a slot onto another '
+        .. 'to move or swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). '
+        .. 'Unlock to drag bars.');
     if (imgui.Button('Bind window')) then ui.open_library(nil, nil); end
     W.tip('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
         .. 'an action onto any slot. Hover an action for its details. Also /goomui hb lib.');
     imgui.SameLine();
     if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
     W.tip('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
+    if (#undo.list > 0) then
+        imgui.SameLine();
+        if (imgui.Button(('Undo (%d)'):fmt(#undo.list))) then undo_last(); end
+        W.tip('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
+    end
     check('Lock position##hb_lock', S, 'locked');
+    local ist = icon_status();
+    if (ist.bad) then imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, ist.txt); else imgui.TextDisabled(ist.txt); end
+    W.tip('Icons folder: ' .. icon_dir());
+
+    W.section('Look');
     check('Key on each slot##hb_keys', S, 'show_keys');
-    check('Cost (MP, TP, tools, items; charges always)##hb_cost', S, 'show_cost');
+    imgui.SameLine();
     check('Recast##hb_recast', S, 'show_recast');
+    imgui.SameLine();
     check('Show empty slots##hb_empty', S, 'show_empty');
-    W.tip('Off: empty slots only while this window or the library is open, the bars are unlocked or a drag is on.');
+    W.tip('Off: empty slots only while this window or the bind window is open, the bars are unlocked, a drag is on, '
+        .. 'or nothing is bound yet.');
+    check('Cost (MP, TP, tools, items; charges always)##hb_cost', S, 'show_cost');
     check('Skillchain hints##hb_sc', S, 'sc_hints');
     W.tip('On weapon skills, for your target: the skillchain it would make (chip, dim until the window opens), the '
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
@@ -1613,7 +1840,18 @@ function M.page()
         .. 'slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
         .. '(the refined set from scripts/refine_icons.py has none).');
     if (pick ~= nil) then S.labels = pick; save(); end
-    imgui.TextDisabled(('Icons: %s'):fmt(icon_dir()));
+    check('Stat / status / element badges##hb_sub', S, 'sub_badges');
+    W.tip('Bottom left of actions that share one picture: STR, ACC, HAS ... (Boost-, Gain-, Absorb-, Indi-, Geo-, etudes), '
+        .. 'SLP, PSN ... (Bar- and -na spells), and a dot in the element\'s colour (storms, carols, threnodies, helixes, '
+        .. 'spirits, maneuvers, shots, spikes, Bar- / En- spells, runes).');
+    check('Sharp item pictures##hb_isharp', S, 'item_sharp');
+    W.tip('The game\'s item picture is 32 px: drawn at a whole-number size (32, 64 ...) it stays sharp; off, it fills '
+        .. 'the slot (blurred).');
+    check('Slot details on hover##hb_tips', S, 'slot_tips');
+    W.tip('Cost, cast / recast, why it is greyed (not on this job, status effect, no MP / tools / charges), its lines, key and layer.');
+    check('Hide in cutscenes##hb_hideev', S, 'hide_event');
+    W.tip('Bars hidden during events (cutscenes, NPC dialogue) and while the game\'s interface is hidden; the crossbar '
+        .. 'leaves the controller to the game meanwhile. Shown while this window is open.');
 
     W.section('Storage and macros');
     check('Layouts per subjob##hb_sub', S, 'subjob');
@@ -1625,9 +1863,13 @@ function M.page()
         .. 'macros (keys no slot uses do nothing).');
     if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
 
+    W.section('Bars', 'Click a bar to open its settings.');
     for idx, b in ipairs(S.bars) do
         imgui.PushID('hb_bar_' .. b.id);
-        W.section(('%s  (%s %d)'):fmt(b.name, b.cross and 'crossbar' or 'bar', b.id));
+        if (not imgui.TreeNode(('%s  (%s %d, %s)###hbbar'):fmt(b.name, b.cross and 'crossbar' or 'bar', b.id, b.on and 'on' or 'off'))) then
+            imgui.PopID();
+            goto continue;
+        end
         name_buf[b.id] = name_buf[b.id] or { b.name };
         imgui.PushItemWidth(imgui.GetFontSize() * 10);
         if (imgui.InputText('Name', name_buf[b.id], 32) and name_buf[b.id][1] ~= '') then b.name = name_buf[b.id][1]; end
@@ -1706,14 +1948,18 @@ function M.page()
             if (imgui.SmallButton('Delete bar')) then
                 table.remove(S.bars, idx);
                 save(); rebind();
+                imgui.TreePop();
                 imgui.PopID();
                 break;
             end
         end
+        imgui.TreePop();
         imgui.PopID();
+        ::continue::
     end
 
-    W.section('New bar');
+    imgui.TextDisabled('New bar:');
+    imgui.SameLine();
     if (imgui.Button('Add 1 x 10')) then
         S.bars[#S.bars + 1] = new_bar(S.next_id, 'Bar ' .. S.next_id, 1, 10, false); S.next_id = S.next_id + 1; save();
     end

@@ -12,11 +12,12 @@ Per 96 px tile:
   * a coloured frame (relic / mythic / SP / skillchain level) is kept as a thin border
   * written at 64 x 64 (downscaled here with Lanczos, lightly sharpened: crisper than the game scaling it)
 goomui reads 96 px icons as tiles with a strip; these are drawn whole.
+64 px pictures in spells / abilities with a tier numeral in a dark corner box: the box is painted out.
 Other sizes (64 px vector tiles, misc pictures) are copied as they are; a 96 px tile without a strip is resized whole.
 
 usage: python3 refine_icons.py <pack resources folder> <out folder>
        then copy the out folder's abilities, spells, weaponskills, misc, skillchains into
-       Ashita/config/addons/goomui/icons/
+       Ashita/config/addons/goomui/icons/ (or zip them under goomui/icons/ and extract into Ashita/config/addons/)
 Needs Pillow and numpy.
 """
 import os
@@ -164,9 +165,37 @@ def fit_square(art):
     return bg
 
 
+def find_corner_chip(im):
+    """64 px pictures with a tier numeral (white, dark outline) in the bottom right corner: its box (x0, y0, x1, y1)
+    padded by its outline, or None. The white pixels there count as a numeral when at least 10 and the ring round
+    them is mostly dark (art highlights sit on bright art)."""
+    a = np.asarray(im, dtype=np.int16)
+    h, w = a.shape[:2]
+    op = a[..., 3] > 100
+    dark = op & (a[..., :3].max(axis=2) < 60)
+    white = op & (a[..., :3].min(axis=2) > 170)
+    white[: int(h * 0.6), :] = False
+    white[:, : int(w * 0.6)] = False
+    if white.sum() < 10:
+        return None
+    grow = white.copy()
+    for _ in range(2):
+        p = np.pad(grow, 1)
+        grow = p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+    ring = grow & ~white & op
+    if ring.sum() == 0 or (dark & ring).sum() / ring.sum() < 0.45:
+        return None
+    ys, xs = np.nonzero(white)
+    return max(0, int(xs.min()) - 3), max(0, int(ys.min()) - 3), min(w, int(xs.max()) + 4), min(h, int(ys.max()) + 4)
+
+
 def refine(src, folder):
     im = Image.open(src).convert('RGBA')
     w, h = im.size
+    if w == 64 and h == 64 and folder in ('spells', 'abilities'):
+        # legacy picture with its tier numeral baked in a corner box: painted out (goomui draws the tier)
+        chip = find_corner_chip(im)
+        return inpaint(im, chip) if chip is not None else None
     if w != 96 or h != 96:
         return None
     s = strip_top(im)
