@@ -159,8 +159,9 @@ local function knows(kind, e)
     return true;
 end
 
+-- <t> when the action can target others (Targets & 0xFC), else <me>: weapon skills too,
+-- as tHotBar bindinggui.lua Update.Weaponskill
 local function default_target(kind, e)
-    if (kind == 'ws') then return '<t>'; end
     local t = e.res and e.res.Targets or 0;
     return (bit.band(t, 0xFC) ~= 0) and '<t>' or '<me>';
 end

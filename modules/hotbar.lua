@@ -147,7 +147,45 @@ local function content_text()
     return table.concat(out);
 end
 
+-- Three-way merge of a change made outside goomui (GoomSwap's app) into S, field by field: base = the file as goomui
+-- last read or wrote it, ours = S, theirs = the file now. A field only one side changed takes that side's value;
+-- one both changed keeps goomui's. Tables both sides hold are merged in place (bars and stores keep their identity).
+local function ser_text(v) local out = {}; ser(v, '', out); return table.concat(out); end
+local function merge3(base, ours, theirs)
+    local tb = ser_text(base);
+    if (ser_text(theirs) == tb) then return ours; end
+    if (type(ours) == 'table' and type(theirs) == 'table') then
+        local keys = {};
+        for k in pairs(ours) do keys[k] = true; end
+        for k in pairs(theirs) do keys[k] = true; end
+        for k in pairs(keys) do
+            ours[k] = merge3(type(base) == 'table' and base[k] or nil, ours[k], theirs[k]);
+        end
+        return ours;
+    end
+    if (ser_text(ours) == tb) then return theirs; end
+    return ours;
+end
+
+local function parse_text(txt)
+    local fn = (txt ~= nil and txt ~= '') and loadstring(txt) or nil;
+    if (fn == nil) then return nil; end
+    setfenv(fn, {});
+    local ok, t = pcall(fn);
+    return (ok and type(t) == 'table') and t or nil;
+end
+
 local function save()
+    -- changed outside goomui since goomui read it (the app wrote it, not yet seen by the 2 s check): merged, so
+    -- neither side's change is lost (a file that does not read whole is left to the check)
+    local txt = read_text(file_path());
+    if (txt ~= nil and disk.text ~= nil and txt ~= disk.text) then
+        local theirs = parse_text(txt);
+        if (theirs ~= nil) then
+            S = merge3(parse_text(disk.text), S, theirs);
+            print(chat.header(addon.name):append(chat.message('Hotbars changed outside the game: merged with this change.')));
+        end
+    end
     local now = content_text();
     if (undo.last ~= nil and now ~= undo.last) then
         undo.list[#undo.list + 1] = undo.last;
@@ -1672,7 +1710,9 @@ local PAD_CB = {
     pal = function (dir)
         if (pad_bar == nil) then return; end
         local js = job_store(pad_bar);
+        local was = js.pal;
         js.pal = (js.pal - 1 + dir) % #js.pals + 1;
+        if (js.pal ~= was) then js.last = was; end   -- (hb pal <bar> last goes back to it)
         save();
     end,
     bind = function (set, i) if (pad_bar ~= nil) then ui.open_library(pad_bar, (set - 1) * 8 + i); end end,
@@ -1893,7 +1933,7 @@ local function icon_status()
     tex['spells/1.png'] = nil;   -- read again: icons may have been put in since
     local probe = tex_from_file('spells/1.png');   -- Cure
     if (n == 0) then
-        icon_state.txt, icon_state.bad = 'No icons found. Extract goomui_icons.zip into Ashita\\config\\addons\\ (it holds goomui\\icons\\...).', true;
+        icon_state.txt, icon_state.bad = 'No icons found. GoomSwap\'s app (Update) puts tHotBar\'s in, or extract an icon zip into Ashita\\config\\addons\\ (it holds goomui\\icons\\...).', true;
     elseif (probe ~= nil and probe.pack) then
         icon_state.txt, icon_state.bad = ('%d icons: the original pack (labels baked in). The refined set (scripts/refine_icons.py) reads better.'):fmt(n), true;
     else
