@@ -1,6 +1,6 @@
 addon.name    = 'goomui';
 addon.author  = 'aryl';
-addon.version = '2.0';
+addon.version = '2.1';
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
 addon.link    = 'https://github.com/ary1l/goomui';
 
@@ -30,6 +30,8 @@ local minimap  = require('modules/minimap'); -- the client's zone map with dots 
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local perf     = require('modules/perf');   -- /goomui perf: timing of every draw callback and packet handler
+local hotbar   = require('modules/hotbar');
+local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter'); -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
 
@@ -148,9 +150,11 @@ local function adopt_bar(s)
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
+    timers.set_cfg(s);     -- and goomTimers'
     sortie.set_cfg(s);     -- and the Sortie radar's
     apply_theme(s.theme);
     theme.set_look(s.bar_style, s.bar_texture, s.bar_frame);
+    theme.set_bar_round(s.bar_round);
     theme.set_panel(s.panel_style, s.panel_alpha);
     theme.set_panel_extra(s);
     theme.set_ui_scale(s.ui_scale);
@@ -289,8 +293,16 @@ ashita.events.register('load', 'thud_load', function ()
         cfg.bar.bar_style, cfg.bar.bar_texture, cfg.bar.bar_frame = theme.shape, theme.texture, theme.frame;
         settings.save('bar');
     end
+    gui.on_bar_round = function (v, save)
+        if (cfg.bar == nil) then return; end
+        theme.set_bar_round(v);
+        cfg.bar.bar_round = (theme.bar_round ~= nil) and theme.bar_round or -1;
+        if (save) then settings.save('bar'); end
+    end
     gui.on_apply_all = apply_all;
+    gui.hotbar = hotbar;   -- Hotbars page
 
+    hotbar.set_bar(bar);   -- recast helpers
     settings.register('bar',  'thud_bar_switch',  adopt_bar);
     settings.register('ring', 'thud_ring_switch', adopt_ring);
     settings.register('aaev', 'thud_aaev_switch', adopt_aaev);
@@ -302,6 +314,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(sortie.unload);  -- ends NM tracking
     pcall(minimap.unload); -- frees the map textures
     bar.unload();
+    pcall(hotbar.unload);  -- its key binds
     aaev.unload();
     settings.save('bar');
     settings.save('ring');
@@ -395,6 +408,10 @@ ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', func
 ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
+ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
+    timers.render(function () settings.save('bar'); end, gui.open[1] and gui.page == 'timers');
+end));
+ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', function () hotbar.render(gui.open[1]); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
@@ -503,6 +520,9 @@ ashita.events.register('command', 'thud_command', function (e)
         reload_all();
     elseif (sub == 'starter') then
         starter_command(args[3] and args[3]:lower() or nil);
+    elseif (sub == 'hb') then
+        local m = hotbar.command(args);
+        if (m ~= nil) then say(m); end
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then

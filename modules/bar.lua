@@ -51,6 +51,20 @@ local default_cfg = T{
     show_jabar    = true,
     show_debuffs  = true,    -- debuffs on the targeted mob, under its HP bar (modules/mobdebuff.lua)
     debuff_icon   = 18,      -- their icon size, px
+    -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
+    timers_on     = true,
+    timers_locked = true,
+    timers_x = 1500, timers_y = 400, timers_w = 200,
+    timers_dx = 900, timers_dy = 260, timers_dsize = 32,
+    timers_warn   = 10,      -- time text turns amber at this many seconds left
+    timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
+    timers_other = false, timers_debuff = true,
+    timers_rc = false, timers_rx = 1500, timers_ry = 250, timers_rw = 180,   -- recasts window
+    timers_rc_spells = false, timers_rc_ready = 5,                          -- spells too; READY shown for n s
+    timers_rc_sp = true, timers_rc_ja = true, timers_rc_pet = true,         -- recast kinds
+    timers_rc_mode = 'all',                                                 -- 'all': all but hidden; 'only': picked only
+    timers_rc_hide = '|', timers_rc_only = '|',                             -- '|Name|Name|' lists
+    timers_rc_spell_list = '|',                                             -- spells tracked (only these)
     show_pool     = true,    -- treasure pool window (modules/pool.lua); shown while the pool has items
     pool_x = 1010, pool_y = 520,
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
@@ -84,6 +98,7 @@ local default_cfg = T{
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
     bar_texture   = 'none',  -- none / segmented / striped
     bar_frame     = false,   -- hollow frame in the fill colour
+    bar_round     = -1,      -- bar corner rounding, px 0 - 12; -1 = the shape's own
     cast_linger   = 2.5,     -- seconds a finished / interrupted cast and a JA stay on screen
     panel_style   = 'tinted',-- panel backgrounds: tinted / dark / clear / framed
     panel_alpha   = 1.0,     -- panel opacity multiplier (0.25 - 2)
@@ -95,7 +110,7 @@ local default_cfg = T{
     panel_round   = 4,       -- panel corner rounding, px (0 - 12)
     panel_stripe  = true,    -- the kind colour stripe on a panel's left edge
     -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
-    panel_fx_bar = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
+    panel_fx_bar = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }
@@ -640,12 +655,21 @@ local function set_menu_recast(raw, max_sec)
     end
 end
 
+-- A hotbar macro waiting on a <st> pick: { kind = 'ma' | 'ja' | 'ws', id, name, t, seen }. The game shows no menu
+-- for a macro's <st>, so the menu panel and the sub-target's '(name)' show this instead (modules/hotbar.lua sets it).
+local st_pending = nil
+function M.set_st_pending(kind, id, name)
+    if (kind ~= 'ma' and kind ~= 'ja' and kind ~= 'ws') or id == nil then st_pending = nil; return end
+    st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false }
+end
+
 local function rebuild_menu_info()
     menu_cache.active    = false
     menu_cache.is_charge = false
 
     -- Magic menu --------------------------------------------------------------
     local sid = menu_selected_id(msig.magic, msig.fn_spell)
+    if sid < 0 and st_pending ~= nil and st_pending.kind == 'ma' then sid = st_pending.id end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then
@@ -680,6 +704,7 @@ local function rebuild_menu_info()
 
     -- Abilities menu ----------------------------------------------------------
     local aid = menu_selected_id(msig.ability, msig.fn_ability)
+    if aid < 0 and st_pending ~= nil and st_pending.kind ~= 'ma' then aid = st_pending.id end
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
@@ -1063,6 +1088,38 @@ function M.anchor()
     return cfg.pos_x, cfg.pos_y + rcache.h_main + (rcache.h_below or 0), rcache.win_w, rcache.bar_dx, rcache.bw
 end
 function M.force_handle() force_handle = true end
+
+-- Hotbar buttons (modules/hotbar.lua): recast left and full length, in seconds, for an ability / spell resource.
+-- Full length: abilities from the highest timer seen (sample_recast_peaks), spells from RecastDelay (1/4 s).
+function M.ability_recast(ab)
+    if not ab then return 0, 0 end
+    local raw, full = get_ability_recast_raw(ab)
+    return (raw or 0) / 60, full or 0
+end
+-- goomTimers recast list: charges for an ability timer (Stratagems 231, Quick Draw 195, Ready 102), from its
+-- recast left (s) and the slot's calc1 / calc2. Returns avail, max, s to the next charge, s per charge; nil otherwise.
+function M.charges(tid, recast_sec, c1, c2)
+    local mc, ctime = charge_params(tid, c1, c2)
+    if not mc then return nil end
+    local avail, next_t = compute_charges(recast_sec, mc, ctime)
+    return avail, mc, next_t, ctime
+end
+-- Hotbar buttons: charges of a charge ability (Stratagems, Quick Draw, Ready) from its resource. Returns avail, max,
+-- s to the next charge, s per charge; nil for other abilities.
+function M.ability_charges(ab)
+    if not ab then return nil end
+    local raw, _, tid, c1, c2 = get_ability_recast_raw(ab)
+    local mc, ctime = charge_params(tid, c1, c2)
+    if not mc then return nil end
+    local avail, next_t = compute_charges((raw or 0) / 60, mc, ctime)
+    return avail, mc, next_t, ctime
+end
+function M.spell_recast(sp)
+    local rc = mgr.recast
+    if not (sp and rc) then return 0, 0 end
+    local t = rc:GetSpellTimer(sp.Index)
+    return (t and t > 0) and (t / 60) or 0, (sp.RecastDelay or 0) / 4
+end
 
 -- /goomui tinfo: what the target bar reads for the current target(s), for a target it does not show.
 function M.target_info()
@@ -2050,6 +2107,13 @@ function M.render()
         local sub_raw         = targ:GetIsSubTargetActive()
         local main_idx        = (sub_raw ~= 0) and targ:GetTargetIndex(1) or targ:GetTargetIndex(0)
         local current_sub_idx = (sub_raw ~= 0) and targ:GetTargetIndex(0) or 0
+        -- hotbar <st> macro: shown while the pick is up (gone when it closes, or 3 s if it never opened)
+        if st_pending ~= nil then
+            if sub_raw ~= 0 then st_pending.seen = true
+            elseif st_pending.seen or now - st_pending.t > 3 then
+                st_pending, last_menu_update = nil, 0
+            end
+        end
         local sub_idx
         if sub_raw ~= 0 and current_sub_idx ~= 0 then
             sub_target_persistence = current_sub_idx
@@ -2137,16 +2201,19 @@ function M.render()
     end
     local y = cfg.pos_y
     rcache.h_below = 0
+    -- the game's menu hint, else a hotbar <st> macro's action while its pick is up
+    local menu_shown = last_menu_text
+    if menu_shown == '' and st_pending ~= nil and st_pending.seen then menu_shown = '(' .. st_pending.name .. ')' end
 
     if main_data then
         -- Blue = the target being picked: the sub panel while sub-targeting, else main when a target menu is up.
-        local force_blue = (sub_data == nil or not extras) and (last_menu_text ~= '')
+        local force_blue = (sub_data == nil or not extras) and (menu_shown ~= '')
         main_blue = force_blue
         -- A non-mob NPC's panel has no HP bar row: drawn that much lower, so its bottom edge stays where a mob
         -- panel's is (no gap under it). rcache.npc_pad = that row's height, from the last NPC panel drawn.
         if main_data.is_real_npc then y = y + (rcache.npc_pad or 0) end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
-            bh, false, force_blue, last_menu_text, bw, cfg.show_distance, cfg.show_height)
+            bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
         if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
         rcache.h_main = mh and (mh + npc_pad) or rcache.h_main
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
@@ -2224,7 +2291,7 @@ function M.render()
             local sx, sy = split_pos('sub')
             push_w('sub')
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', sx, sy,
-                bh, true, true, last_menu_text, rcache.bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+                bh, true, true, menu_shown, rcache.bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             if sub_db then
                 draw_debuff_row(sub_data, sx, below and (sy + rcache.h_sub) or (sy - rcache.h_debuff_sub),
                     rcache.bw, '##thud_debuff_sub', 'h_debuff_sub', true)
@@ -2232,7 +2299,7 @@ function M.render()
             pop_w()
         elseif down then
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, dy,
-                bh, true, true, last_menu_text, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+                bh, true, true, menu_shown, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             dy = dy + rcache.h_sub
             if sub_db then
                 draw_debuff_row(sub_data, px, dy, bw, '##thud_debuff_sub', 'h_debuff_sub', true)
@@ -2246,7 +2313,7 @@ function M.render()
             end
             y = y - rcache.h_sub
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, y,
-                bh, true, true, last_menu_text, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+                bh, true, true, menu_shown, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             if sub_db then
                 if not below then
                     y = y - rcache.h_debuff_sub

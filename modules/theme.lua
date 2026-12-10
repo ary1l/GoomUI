@@ -477,8 +477,8 @@ end
 T.panel_bg, T.panel_border = nil, nil;   -- U32, nil = style colour / no border
 T.panel_border_w, T.panel_round, T.panel_stripe = 1, 4, true;
 -- Which windows take the own colour / border / rounding (bar.lua panel_fx_<mod>); off = the plain plate.
-T.PANEL_MODS = { 'bar', 'party', 'aaev', 'pool', 'sortie' };
-T.panel_fx = { bar = true, party = false, aaev = true, pool = true, sortie = true };
+T.PANEL_MODS = { 'bar', 'hotbar', 'timers', 'party', 'aaev', 'pool', 'sortie' };
+T.panel_fx = { bar = true, hotbar = true, timers = true, party = false, aaev = true, pool = true, sortie = true };
 local function clamp(v, lo, hi, def)
     v = tonumber(v) or def;
     return (v < lo) and lo or ((v > hi) and hi or v);
@@ -573,6 +573,18 @@ function T.scale_end()
     font_pushed = false;
 end
 
+-- Text m times the current size inside one window (a hotbar's own scale), on top of the UI scale; returns
+-- true when pushed (pop with T.font_pop). Ashita 4.3+ only, as scale_begin; older builds keep the size.
+function T.font_push(m)
+    if (m == nil or m == 1.0) then return false; end
+    local st = imgui.GetStyle();
+    if (font_size_ok == nil) then font_size_ok = (st ~= nil and type(st.FontSizeBase) == 'number'); end
+    if (not font_size_ok) then return false; end
+    imgui.PushFont(imgui.GetFont(), math.max(6, floor(imgui.GetFontSize() * m + 0.5)));
+    return true;
+end
+function T.font_pop(pushed) if (pushed) then imgui.PopFont(); end end
+
 -- Alpha byte times m (imgui U32 and sprite ARGB both keep alpha in the top byte).
 function T.scale_alpha(c, m)
     local a = floor(floor(c / 0x1000000) * m + 0.5);
@@ -605,12 +617,24 @@ end
 -- Same alpha byte position in imgui U32 (AABBGGRR) and sprite ARGB (AARRGGBB).
 local function with_alpha(c, a) return (c % 0x1000000) + a * 0x1000000; end
 
+-- Bar corner rounding (Look page > Bar look > Rounding; bar.lua bar_round): nil = the shape's own (2 px, flat and
+-- framed square), else px. imgui bars only: the party list's sprite bars stay square.
+T.bar_round = nil;
+function T.set_bar_round(v)
+    v = tonumber(v);
+    T.bar_round = (v ~= nil and v >= 0) and ((v > 12) and 12 or floor(v + 0.5)) or nil;
+end
+
 -- One bar in the current look through R(x, y, w, h, colour, rounding).
 -- K = T.U (imgui) or T.A (sprite): the overlay colours for that backend.
 function T.draw(R, K, x, y, w, h, frac, col)
     local shape, tex, frame = T.shape, T.texture, T.frame;
     local round = (not frame and shape ~= 'flat') and 2.0 or nil;
+    -- custom rounding: imgui only (K == T.U); sprite rects (party list) are square, so their overlays stay as they were
+    if (T.bar_round ~= nil and not frame and K == T.U) then round = (T.bar_round > 0) and T.bar_round or nil; end
     R(x, y, w, h, K.TRACK, round);
+    -- overlays stay inside the straight part of a rounded fill (1 px in, or the rounding radius)
+    local ins = (round ~= nil and round > 1) and math.ceil(round) or 1;
     if (frac == nil or frac <= 0) then frac = 0; end
     if (frac > 1) then frac = 1; end
 
@@ -635,13 +659,17 @@ function T.draw(R, K, x, y, w, h, frac, col)
     if (fh >= 3 and fw >= 3) then
         if (shape == 'glass') then
             local half = floor(fh * 0.5 + 0.5);
-            R(fx + 1, fy, fw - 2, half, K.GLASS_HI);
-            R(fx + 1, fy, fw - 2, 1, K.GLASS_TOP);
-            R(fx + 1, fy + half, fw - 2, fh - half, K.GLASS_LO);
+            if (fw > 2 * ins) then
+                R(fx + ins, fy, fw - 2 * ins, half, K.GLASS_HI);
+                R(fx + ins, fy, fw - 2 * ins, 1, K.GLASS_TOP);
+                R(fx + ins, fy + half, fw - 2 * ins, fh - half, K.GLASS_LO);
+            end
         elseif (shape == 'soft') then
-            R(fx + 1, fy, fw - 2, floor(fh * 0.45 + 0.5), K.HI_BAND);
-            R(fx + 1, fy, fw - 2, 1, K.HI_LINE);
-            R(fx + 1, fy + fh - 1, fw - 2, 1, K.LO_LINE);
+            if (fw > 2 * ins) then
+                R(fx + ins, fy, fw - 2 * ins, floor(fh * 0.45 + 0.5), K.HI_BAND);
+                R(fx + ins, fy, fw - 2 * ins, 1, K.HI_LINE);
+                R(fx + ins, fy + fh - 1, fw - 2 * ins, 1, K.LO_LINE);
+            end
         end
     end
     if (tex == 'segmented' and fwmax >= 40) then
@@ -650,9 +678,12 @@ function T.draw(R, K, x, y, w, h, frac, col)
             if (gx < fx + fw) then R(gx, fy, 1, fh, K.GAP); end
         end
     elseif (tex == 'striped') then
-        for sx = fx + 3, fx + fw - 2, 4 do R(sx, fy, 1, fh, K.STRIPE); end
+        for sx = fx + math.max(3, ins), fx + fw - math.max(2, ins), 4 do R(sx, fy, 1, fh, K.STRIPE); end
     elseif (tex == 'scanline') then
-        for sy = fy + 1, fy + fh - 1, 2 do R(fx, sy, fw, 1, K.SCAN); end
+        local sx0 = (round ~= nil) and ins or 0;
+        if (fw > 2 * sx0) then
+            for sy = fy + 1, fy + fh - 1, 2 do R(fx + sx0, sy, fw - 2 * sx0, 1, K.SCAN); end
+        end
     elseif (tex == 'fade') then
         -- dark-to-clear ramp across the track (darkest at the left), clipped to the fill: ~3 px bands (5-16)
         -- so the steps don't show. Black with alpha a is a * 0x1000000 in both imgui U32 and sprite ARGB.
@@ -660,7 +691,7 @@ function T.draw(R, K, x, y, w, h, frac, col)
         local n = floor(fwmax / 3);
         n = (n < 5) and 5 or ((n > 16) and 16 or n);
         local x0, x1 = fx, fx + fw;
-        if (round ~= nil) then x0, x1 = x0 + 1, x1 - 1; end
+        if (round ~= nil) then x0, x1 = x0 + ins, x1 - ins; end
         local bw = fwmax / n;
         for i = 1, n do
             local bx = math.max(x0, fx + floor((i - 1) * bw));

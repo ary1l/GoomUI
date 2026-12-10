@@ -11,6 +11,7 @@ local settings = require('settings');
 local theme    = require('modules/theme');
 local hidegame = require('modules/hidegame');
 local W        = require('modules/widgets');
+local timers   = require('modules/timers');   -- recast filter list (names seen this session)
 
 local G = { open = { false }, page = 'look', aaev_page = 1 };
 
@@ -79,12 +80,12 @@ local function label_col(...)
 end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
-local PANEL_FX = { { 'bar', 'Target bar' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
+local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
     { 'sortie', 'Sortie' } };
-local LOOK_KEYS = { theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
+local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
-    panel_fx_party = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
+    panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar
@@ -425,6 +426,16 @@ local function page_look()
         G.on_look(theme.shape, theme.texture, fr[1]);
     end
     W.tip('Hollow outline in the fill colour, fill inset.');
+    W.row_label('Rounding', x);
+    local br = { theme.bar_round or -1 };
+    local br_changed = imgui.SliderFloat('##gui_bar_round', br, -1, 12, (br[1] < 0) and 'shape' or '%.0f px',
+        ImGuiSliderFlags_AlwaysClamp);
+    if (br_changed and G.on_bar_round ~= nil) then G.on_bar_round(math.floor(br[1] + 0.5), false); end
+    if (W.released(br_changed) and G.on_bar_round ~= nil) then G.on_bar_round(theme.bar_round or -1, true); end
+    imgui.SameLine();
+    if (imgui.Button('Shape##gui_bar_round_reset') and G.on_bar_round ~= nil) then G.on_bar_round(-1, true); end
+    W.tip('Bar corner radius. Shape (far left): the shape\'s own (Soft / Glass 2 px, Flat square). '
+        .. 'Not with Frame. Target bar panels (HP, cast, menu, skillchain); party list bars stay square.');
 
     W.section('Panels', 'Target / cast / JA / menu panels and the AAEV plate.');
     pick = W.choice_row('Style', look_items.panel, theme.panel_style, 'gui_panel', x);
@@ -628,10 +639,112 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Window
 ----------------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------------
+-- goomTimers (keys in bar.lua)
+----------------------------------------------------------------------------------------------------
+local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abilities' }, { 'ja', 'Job abilities' },
+    { 'magic', 'Magic buffs' }, { 'other', 'Other (food, etc.)' } };
+
+local rc_spell_q, rc_spell_known = { '' }, true;
+
+local function page_timers(c)
+    W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
+        .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
+    check(c, 'bar', 'On##tm_on', 'timers_on');
+    check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
+    W.tip('Uncheck, then drag the buff list and the debuff strip.');
+    W.section('Buffs shown');
+    for _, k in ipairs(TIMER_KINDS) do check(c, 'bar', k[2] .. '##tm_' .. k[1], 'timers_' .. k[1]); end
+    slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+    slider(c, 'bar', 'Amber at (s)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
+    W.section('Debuffs on you');
+    check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
+    W.tip('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
+    slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+    W.section('Recasts');
+    check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
+    W.tip('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back.');
+    check(c, 'bar', 'Spells (picked)##tm_rcs', 'timers_rc_spells');
+    W.tip('Only the spells ticked below are tracked.');
+    if (c.timers_rc_spells == true) then
+        imgui.PushItemWidth(imgui.GetFontSize() * 12);
+        imgui.InputText('Search##tm_rcsq', rc_spell_q, 48);
+        imgui.PopItemWidth();
+        imgui.SameLine();
+        local m = { rc_spell_known };
+        if (imgui.Checkbox('Known only##tm_rcsk', m)) then rc_spell_known = m[1]; end
+        local q = (rc_spell_q[1] or ''):lower();
+        local pl = AshitaCore:GetMemoryManager():GetPlayer();
+        local list = c.timers_rc_spell_list or '|';
+        imgui.BeginChild('##tm_rcsl', { 0, imgui.GetFontSize() * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+        local shown = 0;
+        local function row(e, on)
+            local v = { on };
+            if (imgui.Checkbox(e.name .. '##tm_rcs_' .. e.id, v)) then
+                c.timers_rc_spell_list = timers.rc_toggle(c.timers_rc_spell_list, e.name);
+                settings.save('bar');
+            end
+        end
+        -- picked first, then the rest matching the search
+        for _, e in ipairs(timers.spells()) do
+            if (timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))) then shown = shown + 1; row(e, true); end
+        end
+        if (q ~= '' or rc_spell_known) then
+            for _, e in ipairs(timers.spells()) do
+                if (not timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))
+                    and (not rc_spell_known or (pl ~= nil and pl:HasSpell(e.index)))) then
+                    shown = shown + 1;
+                    if (shown > 300) then imgui.TextDisabled('... type to narrow'); break; end
+                    row(e, false);
+                end
+            end
+        end
+        if (shown == 0) then imgui.TextDisabled('Type a spell name, or tick Known only.'); end
+        imgui.EndChild();
+    end
+    slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
+    slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
+    W.tip('0: gone as soon as it is back.');
+    check(c, 'bar', 'SP abilities##tm_rcsp', 'timers_rc_sp');
+    imgui.SameLine();
+    check(c, 'bar', 'Job abilities##tm_rcja', 'timers_rc_ja');
+    imgui.SameLine();
+    check(c, 'bar', 'Pet commands##tm_rcpet', 'timers_rc_pet');
+    W.tip('Pet commands: Blood Pact Rage / Ward, Ready / Sic, Reward, Call Beast, Call Wyvern, Spirit Link, '
+        .. 'Deep Breathing, Steady Wing, Activate, Repair, Deploy, Deactivate, Retrieve.');
+    local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
+    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_rc_mode or 'all', 'tm_rcmode', x);
+    if (pick ~= nil) then c.timers_rc_mode = pick; settings.save('bar'); end
+    local only = c.timers_rc_mode == 'only';
+    local key = only and 'timers_rc_only' or 'timers_rc_hide';
+    local seen = timers.rc_seen();
+    -- names already in the list but not seen this session stay listed (so they can be unticked)
+    local have = {};
+    for _, e in ipairs(seen) do have[e.name] = true; end
+    for nm in (c[key] or ''):gmatch('[^|]+') do if (not have[nm]) then seen[#seen + 1] = { name = nm, cat = '' }; end end
+    if (#seen == 0) then
+        imgui.TextDisabled('Use an ability: it shows up here to pick.');
+    else
+        imgui.TextDisabled(only and 'Tick to show:' or 'Tick to hide:');
+        local col, cx = 0, imgui.GetCursorPosX();
+        for _, e in ipairs(seen) do
+            local v = { timers.rc_listed(c[key], e.name) };
+            if (col > 0) then imgui.SameLine(cx + imgui.GetFontSize() * 11 * col); end
+            if (imgui.Checkbox(e.name .. '##tm_rcp_' .. e.name, v)) then
+                c[key] = timers.rc_toggle(c[key], e.name);
+                settings.save('bar');
+            end
+            col = (col + 1) % 3;
+        end
+    end
+end
+
 local PAGES = {
     { 'look',   'Look' },
     { 'party',  'Party list' },
     { 'bar',    'Target bar' },
+    { 'hotbar', 'Hotbars' },
+    { 'timers', 'Timers' },
     { 'ring',   'Rings' },
     { 'cursor', 'Cursor' },
     { 'geo',    'GEO' },
@@ -707,6 +820,8 @@ function G.render(cfg, bar, ring, aaev, party)
         if (p == 'look') then page_look();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
+        elseif (p == 'hotbar' and G.hotbar ~= nil) then G.hotbar.page();
+        elseif (p == 'timers') then page_timers(bar_cfg);
         elseif (p == 'ring') then page_ring(ring_cfg, ring);
         elseif (p == 'cursor') then page_cursor(ring_cfg, ring);
         elseif (p == 'geo') then page_geo(ring_cfg, ring);

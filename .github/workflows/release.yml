@@ -1,0 +1,24 @@
+# goomui's releases: when goomui.lua's addon.version changes on main, a release (and its tag) of that version is
+# made, with GitHub's notes. GoomSwap's app updates goomui from the newest release (its tag's source zip), so bump
+# addon.version only when main is ready for players.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [goomui.lua]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release addon.version (once)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
+          if [ -z "$v" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
+          if gh release view "$v" >/dev/null 2>&1; then echo "goomui $v is released already"; exit 0; fi
+          gh release create "$v" --target "$GITHUB_SHA" --title "goomui $v" --generate-notes

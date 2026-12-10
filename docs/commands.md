@@ -113,3 +113,27 @@
 | `/goomui aaev delay <n>` \| `autohide` \| `always` | hiding after disengage |
 | `/goomui aaev zone` \| `zonereset` | zone accuracy / reset it |
 | `/goomui aaev config` \| `reload` \| `help` | settings page / reload settings / help |
+
+## Hotbars
+
+| Command | Does |
+|---|---|
+| `/goomui hb lib` | bind window: actions on the left (hover for details), the picked slot on the right (lines, target, label, icon, key, layer); click a slot, then an action, or drag an action onto any slot; shared macros |
+| `/goomui hb keys` | keybinds of a bar: set (press the keys), none, default; red = two goomui slots on one key, amber = bound in Ashita by something else |
+| `/goomui hb stop` | stop running macros (with *Interrupt* on, a new macro stops the one running) |
+| `/goomui hb undo` | put back the slots and macros from before the last change (30 steps; also in the slot menu, the bind window and the Hotbars page) |
+| `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
+| `/goomui hb <bar id> <slot>` | press a slot |
+
+Right-click a slot: bind, set key, clear, test (run it), undo. Hover a slot: cost, cast / recast, why it is greyed, its lines, key and layer. Shift-drag a slot onto another: move / swap (Ctrl at the drop: copy); drop it away from every bar: clear. Layers, first found wins: pet out > palette > job > all jobs.
+Controller: bind mode (hold both combo buttons and both palette buttons 1 s, or the checkbox in the bind window); combo + button picks that slot, dpad / confirm / cancel / tab drive the list; a prompt over the crossbar says which button does what.
+
+Greyed (never crossed out) while it cannot be used now: not learned, not on these jobs at this level (job point spells: points spent on the main job), its needed buff down (Addendum, Tabula Rasa, Elemental Seal, Unbridled), a status effect blocking it (silence / mute / Omerta: magic; amnesia / impairment: abilities and weapon skills; sleep, stun, petrification, terror, charm, KO: everything), or its cost unmet: MP after Light / Dark Arts, Addenda, Penury / Parsimony, Manafont / Manawell (as tHotBar), ninjutsu tools, finishing moves, runes, Angon / Tomahawk, TP. Charge abilities (Stratagems, Quick Draw, Ready) show the charges left and stay usable while one is. Bars hide during cutscenes / NPC dialogue and while the game's interface is hidden (*Hide in cutscenes*).
+
+GoomSwap modes: the bind window's *GoomSwap* list (Yours: the modes this job has now) puts a mode command on a slot (`/mset`, `/wm`, `/def`, `/dt` ...: no word = next value / on-off). The slot shows the mode's name and its value now, lit while on or changed from its load value; read from GoomSwap's HUD file, greyed without GoomSwap. Any slot whose single line is one of those commands (e.g. `/mset acc`) shows the same.
+
+GoomSwap's app (GoomSwap.exe, **Hotbars** on its top strip) edits these bars outside the game: drag actions onto slots there. goomui checks `hotbar.lua` every 2 s and loads a changed file again (chat says so); `/goomui hb undo` puts back the slots from before. A file that does not read whole (still being written) is left until it does.
+
+Badges: the tier (II, IV, G = Geo-, I = Indi-) bottom right; bottom left what tells same-picture actions apart: a stat or status (STR, ACC, SLP, PSN ...) and a dot in the element's colour (storms, carols, threnodies, helixes, spirits, maneuvers, shots, spikes, Bar- / En- spells, runes). Item pictures are drawn at a whole-number size (sharp). `/ra`, `/range`, `/shoot` lines use `misc/ra.png`.
+
+Icons: `scripts/refine_icons.py <pack resources folder> <out folder>` (Python + Pillow + numpy) turns a tHotBar-style pack (96 px tiles with the name baked in) into square 64 px art-only icons: name strip and tier chip removed (goomui draws the tier as a badge), the whole art shown, relic / SP borders kept; old 64 px pictures with a numeral in the corner get it painted out. Put the out folder's `abilities`, `spells`, `weaponskills`, `misc`, `skillchains` in `Ashita/config/addons/goomui/icons/` (a zip holding `goomui/icons/...` extracts straight into `Ashita/config/addons/`). The Hotbars page says whether icons are found and whether they are the refined set.
