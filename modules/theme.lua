@@ -471,6 +471,44 @@ function T.set_panel(style, alpha)
     T.panel_alpha = (alpha < 0.25) and 0.25 or ((alpha > 2.0) and 2.0 or alpha);
 end
 
+-- Panel extras (Look page > Panels; bar.lua keys panel_bg_on / panel_bg_col, panel_border / panel_border_col /
+-- panel_border_w, panel_round, panel_stripe): own plate colour (any style; Clear keeps it faint), a border,
+-- corner rounding, and the kind stripe on or off. Colours are { r, g, b } 0 - 1.
+T.panel_bg, T.panel_border = nil, nil;   -- U32, nil = style colour / no border
+T.panel_border_w, T.panel_round, T.panel_stripe = 1, 4, true;
+local function clamp(v, lo, hi, def)
+    v = tonumber(v) or def;
+    return (v < lo) and lo or ((v > hi) and hi or v);
+end
+local function rgb_u32(c, a, def)
+    if (type(c) ~= 'table') then c = def; end
+    return u32(clamp(c[1], 0, 1, def[1]) * 255, clamp(c[2], 0, 1, def[2]) * 255, clamp(c[3], 0, 1, def[3]) * 255, a);
+end
+T.PANEL_BG_DEF, T.PANEL_BORDER_DEF = { 0.16, 0.16, 0.17 }, { 0.30, 0.75, 0.80 };
+function T.set_panel_extra(s)
+    T.panel_bg = s.panel_bg_on and rgb_u32(s.panel_bg_col, 150, T.PANEL_BG_DEF) or nil;
+    T.panel_border = s.panel_border and rgb_u32(s.panel_border_col, 255, T.PANEL_BORDER_DEF) or nil;
+    T.panel_border_w = floor(clamp(s.panel_border_w, 1, 4, 1));
+    T.panel_round = clamp(s.panel_round, 0, 12, 4);
+    T.panel_stripe = (s.panel_stripe ~= false);
+end
+
+-- A panel's plate: background (own colour, else col) times the panel opacity, then the border inside the rect.
+local PV1, PV2 = { 0, 0 }, { 0, 0 };
+function T.plate(dl, x1, y1, x2, y2, col)
+    local c = col;
+    if (T.panel_bg ~= nil) then
+        c = (T.panel_style == 'clear') and T.scale_alpha(T.panel_bg, 0.45) or T.panel_bg;
+    end
+    PV1[1], PV1[2], PV2[1], PV2[2] = x1, y1, x2, y2;
+    dl:AddRectFilled(PV1, PV2, T.scale_alpha(c, T.panel_alpha), T.panel_round);
+    if (T.panel_border ~= nil) then
+        local h = T.panel_border_w / 2;
+        PV1[1], PV1[2], PV2[1], PV2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
+        dl:AddRect(PV1, PV2, T.panel_border, T.panel_round, 0, T.panel_border_w);
+    end
+end
+
 -- UI scale (0.5 - 3): one multiplier for goomui's text and pixel sizes, for small or high-DPI screens.
 -- Text: ImGui 1.92's PushFont(font, size) sets the base font size and recomputes the current size at once
 -- (imgui.cpp PushFont -> SetCurrentFont -> UpdateCurrentFontSize); Begin keeps it, PopFont restores it. So
