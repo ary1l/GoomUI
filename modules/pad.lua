@@ -139,8 +139,17 @@ end
 local INV = { ['menu    inventor'] = true, ['menu    bank    '] = true };
 local NAV = { 'BindingUp', 'BindingDown', 'BindingNext', 'BindingPrevious', 'BindingConfirm', 'BindingCancel', 'BindingTab' };
 
+-- Suspended (cutscene / hidden interface, modules/hotbar.lua): the game gets every button, combos reset.
+local off = false;
+function P.suspend(v)
+    v = v == true;
+    if (v and not off) then C.mode, C.left, C.right, C.prev, C.next = 0, false, false, false, false; end
+    off = v;
+end
+
 -- one button changed; true = the game must not see it
 local function trigger(name, down)
+    if (off) then return false; end
     local ct = P.control;
     local cl, cr, pp, pn = ct('ComboLeft'), ct('ComboRight'), ct('PreviousPalette'), ct('NextPalette');
     if (cfg.inv_pass ~= false and (name == cl or name == cr) and INV[ui.menu()]) then return false; end

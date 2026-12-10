@@ -49,6 +49,7 @@ local rm = AshitaCore:GetResourceManager();
 
 local bar = nil;   -- modules/bar.lua (recast helpers), set by goomui.lua
 local ui  = nil;   -- modules/hbui.lua, loaded after H is filled
+local cui = require('modules/ui');   -- client state: event (cutscene / NPC talk), hidden interface
 
 ------------------------------------------------------------
 -- STORE: config/addons/goomui/<Name>_<id>/hotbar.lua, written here (the settings lib merges defaults back in,
@@ -222,7 +223,9 @@ local function rebind()
             for n = 1, b.rows * b.cols do
                 local k = slot_key(b, n);
                 if (k ~= '' and not bound[k]) then
-                    local ok, r = pcall(kb_call, true, k, ('/goomui hb %d %d'):fmt(b.id, n));
+                    -- before Ashita 4.3 a bind has no 'input closed' requirement: 'hb k' skips while chat is open
+                    local cmd = ((ashita.interface_version or 0) < 4.3) and '/goomui hb k %d %d' or '/goomui hb %d %d';
+                    local ok, r = pcall(kb_call, true, k, cmd:fmt(b.id, n));
                     if (ok and r) then bound[k] = true; end
                 end
             end
@@ -312,7 +315,7 @@ local function all_store(b)
 end
 
 -- the pet that is out (name), read once a frame
-local F = { sid = 0, best = 0, pet = nil };
+local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0 };
 local function read_pet()
     local pt, ent = mm:GetParty(), mm:GetEntity();
     local me = pt and pt:GetMemberTargetIndex(0) or 0;
@@ -592,39 +595,210 @@ local function item_count(id)
     return n;
 end
 
+------------------------------------------------------------
+-- PLAYER STATE (once per 0.2 s): buffs, jobs; what the player's status effects block.
+-- Blocks (ffxiclopedia status effect pages; ids: Windower buffs resource): sleep 2 / 19, Lullaby 193, petrification 7,
+-- stun 10, terror 28, charm 14 / 17 and KO (HP 0) stop every action; silence 6, mute 29, Omerta 262 stop magic;
+-- amnesia 16, impairment 261 stop job abilities, weapon skills and pet commands.
+------------------------------------------------------------
+local PS = { t = -1, buffs = {}, main = 0, mainlv = 0, sub = 0, sublv = 0, no_all = false, no_ma = false, no_ja = false };
+local function pstate(now)
+    if (now - PS.t < 0.2) then return PS; end
+    PS.t = now;
+    local pl, pt = mm:GetPlayer(), mm:GetParty();
+    local b = {};
+    if (pl ~= nil) then
+        local ok, bl = pcall(pl.GetBuffs, pl);
+        if (ok and type(bl) == 'table') then
+            for _, id in ipairs(bl) do if (id ~= nil and id > 0 and id ~= 255) then b[id] = true; end end
+        end
+        PS.main, PS.mainlv, PS.sub, PS.sublv = pl:GetMainJob() or 0, pl:GetMainJobLevel() or 0, pl:GetSubJob() or 0, pl:GetSubJobLevel() or 0;
+    end
+    PS.buffs = b;
+    local ko = pt ~= nil and pt:GetMemberIsActive(0) == 1 and pt:GetMemberHP(0) == 0;
+    PS.no_all = (ko == true) or b[2] or b[19] or b[193] or b[7] or b[10] or b[28] or b[14] or b[17] or false;
+    PS.no_ma = PS.no_all or b[6] or b[29] or b[262] or false;
+    PS.no_ja = PS.no_all or b[16] or b[261] or false;
+    return PS;
+end
+H.pstate = pstate;
+
+-- Spell on the current jobs, as tHotBar updaters/spell.lua (Thorny, MIT): LevelRequired[job + 1] (-1 = not on that
+-- job) against main / sub level; a job in JobPointMask needs that many job points spent on the main job;
+-- Requirements bit 2 on SCH: Addendum White 401 / Black 402 (Type 1 / 2) or Enlightenment 416; bit 3: Tabula Rasa 377;
+-- bit 4: Elemental Seal 79; Unbridled spells (736-753): Unbridled Learning 485 / Wisdom 505.
+-- Returns on_job (castable at these levels), buffs_ok (its needed buff is up).
+local function spell_jobs(res, ps)
+    local lr = res.LevelRequired;
+    if (type(lr) ~= 'table') then return true, true; end
+    local req, jpm = res.Requirements or 0, res.JobPointMask or 0;
+    local function addendum(job)
+        if (job == 20 and bit.band(bit.rshift(req, 2), 1) == 1) then
+            return ps.buffs[416] == true or ps.buffs[(res.Type == 1) and 401 or 402] == true;
+        end
+        return true;
+    end
+    local main_ok, main_add, sub_ok, sub_add = false, false, false, false;
+    local mr = lr[ps.main + 1];
+    if (bit.band(bit.rshift(jpm, ps.main), 1) == 1) then
+        local pl = mm:GetPlayer();
+        local ok, spent = pcall(pl.GetJobPointsSpent, pl, ps.main);
+        main_ok = mr ~= nil and mr >= 0 and ok and (spent or 0) >= mr;
+        main_add = true;
+    elseif (mr ~= nil and mr >= 0 and ps.mainlv >= mr) then
+        main_ok, main_add = true, addendum(ps.main);
+    end
+    local sr = lr[ps.sub + 1];
+    if (bit.band(bit.rshift(jpm, ps.sub), 1) == 0 and sr ~= nil and sr >= 0 and ps.sublv >= sr) then
+        sub_ok, sub_add = true, addendum(ps.sub);
+    end
+    if (not main_ok and not sub_ok) then return false, false; end
+    local ok = (main_ok and main_add) or (sub_ok and sub_add);
+    if (ok) then
+        if (bit.band(bit.rshift(req, 4), 1) == 1) then ok = ps.buffs[79] == true;
+        elseif (bit.band(bit.rshift(req, 3), 1) == 1) then ok = ps.buffs[377] == true;
+        elseif (res.Index >= 736 and res.Index <= 753) then ok = ps.buffs[485] == true or ps.buffs[505] == true; end
+    end
+    return true, ok;
+end
+function H.spell_on_job(res) return (spell_jobs(res, pstate(os.clock()))); end
+
+-- MP cost with the player's buffs, as tHotBar ManaCost: Manafont 47 / Manawell 229 = 0; white (Type 1): Penury 360
+-- x0.5, else Light Arts 358 / Addendum: White 401 x0.9, Dark Arts 359 / Addendum: Black 402 x1.2; black (Type 2):
+-- Parsimony 361 x0.5, else Dark Arts / Addendum: Black x0.9, Light Arts / Addendum: White x1.2. Rounded up.
+local function mp_cost(res, ps)
+    local cost = res.ManaCost or 0;
+    local b = ps.buffs;
+    if (cost <= 0 or b[47] or b[229]) then return 0; end
+    local mod = nil;
+    if (res.Type == 1) then
+        if (b[360]) then mod = 0.5; elseif (b[358] or b[401]) then mod = 0.9; elseif (b[359] or b[402]) then mod = 1.2; end
+    elseif (res.Type == 2) then
+        if (b[361]) then mod = 0.5; elseif (b[359] or b[402]) then mod = 0.9; elseif (b[358] or b[401]) then mod = 1.2; end
+    end
+    return mod and math.ceil(cost * mod) or cost;
+end
+
+-- Ninjutsu tools by spell index: { its own tool, the NIN-main universal tool } (tHotBar updaters/spell.lua).
+-- Counted in the main inventory only, as tHotBar.
+local NIN_TOOL = {
+    [318] = { 2553, 2972 }, [319] = { 2555, 2973 }, [320] = { 1161, 2971 }, [321] = { 1161, 2971 }, [322] = { 1161, 2971 },
+    [323] = { 1164, 2971 }, [324] = { 1164, 2971 }, [325] = { 1164, 2971 }, [326] = { 1167, 2971 }, [327] = { 1167, 2971 },
+    [328] = { 1167, 2971 }, [329] = { 1170, 2971 }, [330] = { 1170, 2971 }, [331] = { 1170, 2971 }, [332] = { 1173, 2971 },
+    [333] = { 1173, 2971 }, [334] = { 1173, 2971 }, [335] = { 1176, 2971 }, [336] = { 1176, 2971 }, [337] = { 1176, 2971 },
+    [338] = { 1179, 2972 }, [339] = { 1179, 2972 }, [340] = { 1179, 2972 }, [341] = { 1182, 2973 }, [342] = { 1182, 2973 },
+    [343] = { 1182, 2973 }, [344] = { 1185, 2973 }, [345] = { 1185, 2973 }, [346] = { 1185, 2973 }, [347] = { 1188, 2973 },
+    [348] = { 1188, 2973 }, [349] = { 1188, 2973 }, [350] = { 1191, 2973 }, [351] = { 1191, 2973 }, [352] = { 1191, 2973 },
+    [353] = { 1194, 2972 }, [354] = { 1194, 2972 }, [505] = { 8803, 2972 }, [506] = { 8804, 2972 }, [507] = { 2642, 2972 },
+    [508] = { 2643, 2973 }, [509] = { 2644, 2972 }, [510] = { 2970, 2972 },
+};
+local function inv_count(ids)
+    local inv = mm:GetInventory();
+    if (inv == nil) then return 0; end
+    local want = {};
+    for _, id in ipairs(ids) do want[id] = true; end
+    local n = 0;
+    for s = 1, (inv:GetContainerCountMax(0) or 0) do
+        local it = inv:GetContainerItem(0, s);
+        if (it ~= nil and want[it.Id]) then n = n + (it.Count or 0); end
+    end
+    return n;
+end
+
+-- Ability costs, as tHotBar updaters/ability.lua: flourishes need finishing moves (buffs 381-385 = 1-5, 588 = 6),
+-- rune enchantments a rune up (buffs 523-530), Angon / Tomahawk their ammo (items 18259 / 18258); else MP cost,
+-- else TP cost.
+local FLOURISH = { [716] = 1, [717] = 1, [718] = 1, [719] = 1, [720] = 1, [721] = 2, [776] = 1, [825] = 2, [826] = 3 };
+local FMOVES = { [381] = 1, [382] = 2, [383] = 3, [384] = 4, [385] = 5, [588] = 6 };
+local RUNE_JA = { [856] = true, [878] = true, [880] = true, [881] = true, [883] = true, [884] = true, [885] = true,
+    [887] = true, [888] = true };
+local AMMO_JA = { [682] = 18259, [662] = 18258 };
+local function ja_cost(res, ps, pt)
+    local need = FLOURISH[res.Id];
+    if (need ~= nil) then
+        local n = 0;
+        for id, c in pairs(FMOVES) do if (ps.buffs[id]) then n = c; end end
+        return tostring(n), n >= need;
+    end
+    if (RUNE_JA[res.Id]) then
+        local n = 0;
+        for id = 523, 530 do if (ps.buffs[id]) then n = n + 1; end end
+        return tostring(n), n > 0;
+    end
+    if (AMMO_JA[res.Id]) then
+        local n = item_count(AMMO_JA[res.Id]);
+        return tostring(n), n > 0;
+    end
+    local mp = res.ManaCost or 0;
+    if (mp > 0) then return tostring(mp), (pt and pt:GetMemberMP(0) or 0) >= mp, true; end
+    local tp = res.TPCost or 0;
+    if (tp > 0) then return tostring(tp), (pt and pt:GetMemberTP(0) or 0) >= tp; end
+    return nil;
+end
+
 -- Usable now / recast / cost, every 0.2 s per binding.
 local function refresh(bd, i, now)
     if (now - i.t < ((i.kind == 'item') and 1.0 or 0.2)) then return; end
     i.t = now;
     local pl, pt = mm:GetPlayer(), mm:GetParty();
     local res = i.res;
-    i.rem, i.full, i.cost, i.cost_ok, i.ready = 0, 0, '', true, false;
+    local ps = pstate(now);
+    i.rem, i.full, i.cost, i.cost_ok, i.ready, i.charges, i.why, i.cost_mp = 0, 0, '', true, false, nil, nil, false;
     if (i.kind == 'ma' and res ~= nil) then
         local known = pl ~= nil and pl:HasSpell(res.Index);
-        local mp = pt and pt:GetMemberMP(0) or 0;
-        local cost = res.ManaCost or 0;
-        i.cost = (cost > 0) and tostring(cost) or '';
-        i.cost_ok = mp >= cost;
+        local on_job, buffs_ok = true, true;
+        if (known) then on_job, buffs_ok = spell_jobs(res, ps); end
+        local tools = NIN_TOOL[res.Index];
+        if (tools ~= nil) then
+            local n = inv_count((ps.main == 13) and tools or { tools[1] });
+            i.cost, i.cost_ok = tostring(n), n > 0;
+        else
+            local mp = pt and pt:GetMemberMP(0) or 0;
+            local cost = mp_cost(res, ps);
+            i.cost = (cost > 0) and tostring(cost) or '';
+            i.cost_ok = mp >= cost;
+            i.cost_mp = true;
+        end
         if (bar ~= nil) then i.rem, i.full = bar.spell_recast(res); end
-        i.usable = known and i.cost_ok;
+        i.usable = known and on_job and buffs_ok and i.cost_ok and not ps.no_ma;
+        i.why = (not known) and 'Not learned' or (not on_job) and 'Not on this job / level'
+            or (not buffs_ok) and 'Needs its buff (Addendum, Tabula Rasa, Elemental Seal, Unbridled)'
+            or ps.no_ma and 'Status effect blocks magic' or (not i.cost_ok) and ((tools ~= nil) and 'No tools' or 'Not enough MP') or nil;
     elseif (i.kind == 'ja' and res ~= nil) then
-        i.usable = pl ~= nil and pl:HasAbility(res.Id);
-        if (bar ~= nil) then i.rem, i.full = bar.ability_recast(res); end
+        local known = pl ~= nil and pl:HasAbility(res.Id);
+        i.usable = known and not ps.no_ja;
+        if (bar ~= nil) then
+            i.rem, i.full = bar.ability_recast(res);
+            -- charge abilities (Stratagems, Quick Draw, Ready): usable while a charge is left, the count in the corner
+            local av, mc, nxt, per = bar.ability_charges(res);
+            if (av ~= nil) then
+                i.charges, i.cost, i.cost_ok = av, tostring(av), av > 0;
+                if (av > 0) then i.rem, i.full = 0, 0; else i.rem, i.full = nxt, per; end
+            end
+        end
+        if (i.charges == nil) then
+            local c, ok, is_mp = ja_cost(res, ps, pt);
+            if (c ~= nil) then i.cost, i.cost_ok, i.cost_mp = c, ok, is_mp == true; i.usable = i.usable and ok; end
+        end
+        i.why = (not known) and 'Not on this job / level' or ps.no_ja and 'Status effect blocks abilities'
+            or (i.charges == 0) and 'No charges' or (not i.cost_ok) and 'Cost not met (MP / TP / finishing moves / runes / ammo)' or nil;
     elseif (i.kind == 'ws' and res ~= nil) then
         local tp = pt and pt:GetMemberTP(0) or 0;
         local known = pl ~= nil and pl:HasAbility(res.Id);
         local was = i.ready_known;
-        i.ready = known and tp >= 1000;
+        i.ready = known and tp >= 1000 and not ps.no_ja;
         i.ready_known = i.ready;
         if (i.ready and was == false) then i.ready_at = now; end   -- crossed 1000: one soft flash
         i.tp3k = known and tp >= 3000;
-        i.usable = known;
+        i.usable = known and not ps.no_ja;
         i.ws = true;
+        i.why = (not known) and 'Not known (weapon / skill)' or ps.no_ja and 'Status effect blocks weapon skills' or nil;
     elseif (i.kind == 'item' and res ~= nil) then
         local n = item_count(res.Id);
         i.cost = tostring(n);
         i.cost_ok = n > 0;
-        i.usable = n > 0;
+        i.usable = n > 0 and not ps.no_all;
+        i.why = (n == 0) and 'None carried' or ps.no_all and 'Status effect blocks actions' or nil;
     else
         i.usable = true;
     end
@@ -928,9 +1102,9 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             theme.text_outlined(dl, bx2 - tw - 3, by2 - fs - 1, C.txt, i.tier);
         end
         -- cost (MP / item count): top right
-        if (S.show_cost and i.cost ~= '') then
+        if ((S.show_cost or i.charges ~= nil) and i.cost ~= '') then
             local tw = imgui.CalcTextSize(i.cost) or 0;
-            theme.text_outlined(dl, x2 - tw - 1, y + 1, i.cost_ok and C.mp or C.bad, i.cost);
+            theme.text_outlined(dl, x2 - tw - 1, y + 1, (not i.cost_ok) and C.bad or i.cost_mp and C.mp or C.txt, i.cost);
         end
         theme.font_pop(fp);
         -- weapon skill: a soft flash when TP crosses 1000, a gold line on top at 3000
@@ -1253,6 +1427,19 @@ function M.render(settings_open)
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     if (loaded_path ~= file_path()) then M.reload(); end
     local now = os.clock();
+    -- hidden in events (cutscenes, NPC dialogue) and while the game's interface is hidden; the controller and the
+    -- bind window keep working off the bars only where they need the bars
+    if (now >= F.hid_t) then
+        F.hid_t = now + 0.2;
+        F.hid = S.hide_event ~= false and cui.warm() and (cui.event() or cui.hidden()) or false;
+    end
+    if (F.hid and not editing) then
+        pad.suspend(true);
+        drag, drop = nil, nil;
+        ui.draw();
+        return;
+    end
+    pad.suspend(false);
     F.pet = read_pet();
     F.sid, F.best = (S.sc_hints ~= false) and frame_target() or 0, 0;
     if (F.sid ~= 0) then
@@ -1339,6 +1526,14 @@ function M.command(args)
         end
         return 'hb pal <bar id or name> next | prev | last | <palette name>';
     end
+    if (a == 'k') then
+        local cm = AshitaCore:GetChatManager();
+        local ok, open = pcall(cm.IsInputOpen, cm);   -- ChatInputOpenStatus: 0 closed (Ashita constants.lua)
+        if (ok and open ~= nil and open ~= false and open ~= 0) then return nil; end
+        local id, n = tonumber(args[4]), tonumber(args[5]);
+        if (id ~= nil and n ~= nil) then M.activate(id, n); end
+        return nil;
+    end
     local id, n = tonumber(args[3]), tonumber(args[4]);
     if (id ~= nil and n ~= nil) then M.activate(id, n); return nil; end
     return 'hb <bar id> <slot> | hb stop | hb lib | hb keys | hb pal <bar> next | prev | last | <name>';
@@ -1403,7 +1598,7 @@ function M.page()
     W.tip('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
     check('Lock position##hb_lock', S, 'locked');
     check('Key on each slot##hb_keys', S, 'show_keys');
-    check('Cost (MP / item count)##hb_cost', S, 'show_cost');
+    check('Cost (MP, TP, tools, items; charges always)##hb_cost', S, 'show_cost');
     check('Recast##hb_recast', S, 'show_recast');
     check('Show empty slots##hb_empty', S, 'show_empty');
     W.tip('Off: empty slots only while this window or the library is open, the bars are unlocked or a drag is on.');

@@ -1104,6 +1104,16 @@ function M.charges(tid, recast_sec, c1, c2)
     local avail, next_t = compute_charges(recast_sec, mc, ctime)
     return avail, mc, next_t, ctime
 end
+-- Hotbar buttons: charges of a charge ability (Stratagems, Quick Draw, Ready) from its resource. Returns avail, max,
+-- s to the next charge, s per charge; nil for other abilities.
+function M.ability_charges(ab)
+    if not ab then return nil end
+    local raw, _, tid, c1, c2 = get_ability_recast_raw(ab)
+    local mc, ctime = charge_params(tid, c1, c2)
+    if not mc then return nil end
+    local avail, next_t = compute_charges((raw or 0) / 60, mc, ctime)
+    return avail, mc, next_t, ctime
+end
 function M.spell_recast(sp)
     local rc = mgr.recast
     if not (sp and rc) then return 0, 0 end

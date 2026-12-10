@@ -144,7 +144,7 @@ end
 local function knows(kind, e)
     local pl = mm:GetPlayer();
     if (pl == nil) then return false; end
-    if (kind == 'ma') then return pl:HasSpell(e.res.Index); end
+    if (kind == 'ma') then return pl:HasSpell(e.res.Index) and H.spell_on_job(e.res); end   -- learned and castable on these jobs
     if (kind == 'ja' or kind == 'ws') then return pl:HasAbility(e.id); end
     return true;
 end
