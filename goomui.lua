@@ -151,6 +151,7 @@ local function adopt_bar(s)
     sortie.set_cfg(s);     -- and the Sortie radar's
     apply_theme(s.theme);
     theme.set_look(s.bar_style, s.bar_texture, s.bar_frame);
+    theme.set_bar_round(s.bar_round);
     theme.set_panel(s.panel_style, s.panel_alpha);
     theme.set_panel_extra(s);
     theme.set_ui_scale(s.ui_scale);
@@ -288,6 +289,12 @@ ashita.events.register('load', 'thud_load', function ()
         theme.set_look(shape, texture, frame);
         cfg.bar.bar_style, cfg.bar.bar_texture, cfg.bar.bar_frame = theme.shape, theme.texture, theme.frame;
         settings.save('bar');
+    end
+    gui.on_bar_round = function (v, save)
+        if (cfg.bar == nil) then return; end
+        theme.set_bar_round(v);
+        cfg.bar.bar_round = (theme.bar_round ~= nil) and theme.bar_round or -1;
+        if (save) then settings.save('bar'); end
     end
     gui.on_apply_all = apply_all;
 

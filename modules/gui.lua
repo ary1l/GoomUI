@@ -81,7 +81,7 @@ end
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
 local PANEL_FX = { { 'bar', 'Target bar' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
     { 'sortie', 'Sortie' } };
-local LOOK_KEYS = { theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
+local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
@@ -425,6 +425,16 @@ local function page_look()
         G.on_look(theme.shape, theme.texture, fr[1]);
     end
     W.tip('Hollow outline in the fill colour, fill inset.');
+    W.row_label('Rounding', x);
+    local br = { theme.bar_round or -1 };
+    local br_changed = imgui.SliderFloat('##gui_bar_round', br, -1, 12, (br[1] < 0) and 'shape' or '%.0f px',
+        ImGuiSliderFlags_AlwaysClamp);
+    if (br_changed and G.on_bar_round ~= nil) then G.on_bar_round(math.floor(br[1] + 0.5), false); end
+    if (W.released(br_changed) and G.on_bar_round ~= nil) then G.on_bar_round(theme.bar_round or -1, true); end
+    imgui.SameLine();
+    if (imgui.Button('Shape##gui_bar_round_reset') and G.on_bar_round ~= nil) then G.on_bar_round(-1, true); end
+    W.tip('Bar corner radius. Shape (far left): the shape\'s own (Soft / Glass 2 px, Flat square). '
+        .. 'Not with Frame. Target bar panels (HP, cast, menu, skillchain); party list bars stay square.');
 
     W.section('Panels', 'Target / cast / JA / menu panels and the AAEV plate.');
     pick = W.choice_row('Style', look_items.panel, theme.panel_style, 'gui_panel', x);

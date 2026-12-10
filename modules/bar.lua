@@ -84,6 +84,7 @@ local default_cfg = T{
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
     bar_texture   = 'none',  -- none / segmented / striped
     bar_frame     = false,   -- hollow frame in the fill colour
+    bar_round     = -1,      -- bar corner rounding, px 0 - 12; -1 = the shape's own
     cast_linger   = 2.5,     -- seconds a finished / interrupted cast and a JA stay on screen
     panel_style   = 'tinted',-- panel backgrounds: tinted / dark / clear / framed
     panel_alpha   = 1.0,     -- panel opacity multiplier (0.25 - 2)
