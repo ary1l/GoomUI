@@ -655,12 +655,21 @@ local function set_menu_recast(raw, max_sec)
     end
 end
 
+-- A hotbar macro waiting on a <st> pick: { kind = 'ma' | 'ja' | 'ws', id, name, t, seen }. The game shows no menu
+-- for a macro's <st>, so the menu panel and the sub-target's '(name)' show this instead (modules/hotbar.lua sets it).
+local st_pending = nil
+function M.set_st_pending(kind, id, name)
+    if (kind ~= 'ma' and kind ~= 'ja' and kind ~= 'ws') or id == nil then st_pending = nil; return end
+    st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false }
+end
+
 local function rebuild_menu_info()
     menu_cache.active    = false
     menu_cache.is_charge = false
 
     -- Magic menu --------------------------------------------------------------
     local sid = menu_selected_id(msig.magic, msig.fn_spell)
+    if sid < 0 and st_pending ~= nil and st_pending.kind == 'ma' then sid = st_pending.id end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then
@@ -695,6 +704,7 @@ local function rebuild_menu_info()
 
     -- Abilities menu ----------------------------------------------------------
     local aid = menu_selected_id(msig.ability, msig.fn_ability)
+    if aid < 0 and st_pending ~= nil and st_pending.kind ~= 'ma' then aid = st_pending.id end
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
@@ -2087,6 +2097,13 @@ function M.render()
         local sub_raw         = targ:GetIsSubTargetActive()
         local main_idx        = (sub_raw ~= 0) and targ:GetTargetIndex(1) or targ:GetTargetIndex(0)
         local current_sub_idx = (sub_raw ~= 0) and targ:GetTargetIndex(0) or 0
+        -- hotbar <st> macro: shown while the pick is up (gone when it closes, or 3 s if it never opened)
+        if st_pending ~= nil then
+            if sub_raw ~= 0 then st_pending.seen = true
+            elseif st_pending.seen or now - st_pending.t > 3 then
+                st_pending, last_raw_menu_text, last_menu_update = nil, nil, 0
+            end
+        end
         local sub_idx
         if sub_raw ~= 0 and current_sub_idx ~= 0 then
             sub_target_persistence = current_sub_idx
@@ -2121,6 +2138,9 @@ function M.render()
                 end
             end
 
+            if st_pending ~= nil and sub_raw ~= 0 and last_menu_text == '' then
+                last_menu_text, last_raw_menu_text = '(' .. st_pending.name .. ')', nil
+            end
             main_data = (main_idx ~= 0)
                 and parse_target_data(main_idx, main_target_cache, false, entity, targ) or nil
             if main_data == nil and main_idx == 0 and targ:GetIsActive(0) ~= 0 then

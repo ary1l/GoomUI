@@ -1,31 +1,33 @@
 #!/usr/bin/env python3
 """
 goomui: turn a tHotBar-style icon pack (96 px tiles with a name strip baked in) into square art-only icons for
-goomui's hotbars, which draw their own name, key and cost.
+goomui's hotbars, which draw their own name, tier (II, G, ...), key and cost in its own font.
 
 Per 96 px tile:
   * the name strip is found (the translucent white line across the tile) and dropped, with the tile's frame
-  * the art above it is cropped to a square around its centre
-  * the tier chip (II, I, G, ...: a box with a white outline, right side of the art) is moved into the
-    bottom-right corner, so Haste and Haste II still differ
+  * the tier chip (II, I, G, ...: a dark box with a white outline) is painted out (filled from the art around it);
+    goomui draws the tier itself, readable at any size
+  * the whole width of the art is kept (no zoom): it is centred in the square, a blurred, darker copy of the
+    art fills above and below it
   * a coloured frame (relic / mythic / SP / skillchain level) is kept as a thin border
-  * written as 80 x 80 PNG under the same folder and name (goomui reads 96 px icons as tiles with a strip;
-    80 px are drawn whole)
+  * written at 64 x 64 (downscaled here with Lanczos, lightly sharpened: crisper than the game scaling it)
+goomui reads 96 px icons as tiles with a strip; these are drawn whole.
 Other sizes (64 px vector tiles, misc pictures) are copied as they are; a 96 px tile without a strip is resized whole.
-Skillchain tiles keep their full width (the element pips span it): fitted into the square, not cropped.
 
 usage: python3 refine_icons.py <pack resources folder> <out folder>
        then copy the out folder's abilities, spells, weaponskills, misc, skillchains into
        Ashita/config/addons/goomui/icons/
-Needs Pillow.
+Needs Pillow and numpy.
 """
 import os
 import shutil
 import sys
 
-from PIL import Image, ImageDraw
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
-OUT = 80
+OUT = 64
+FEATHER = 3   # px (at 80) of soft edge between the art and the blurred fill
 FOLDERS = ('abilities', 'spells', 'weaponskills', 'misc', 'skillchains')
 
 
@@ -106,6 +108,62 @@ def rounded_mask(size, r):
     return m
 
 
+def inpaint(art, box):
+    """Fill box (x0, y0, x1, y1, art coordinates) from the pixels around it: repeated neighbour averaging."""
+    a = np.asarray(art.convert('RGB'), dtype=np.float64).copy()
+    h, w = a.shape[:2]
+    x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
+    if x1 <= x0 or y1 <= y0:
+        return art
+    m = np.zeros((h, w), dtype=bool)
+    m[y0:y1, x0:x1] = True
+    # start: a blend from the row above the box to the row below it (or the nearest of them), then smooth
+    above = a[y0 - 1, x0:x1] if y0 > 0 else None
+    below = a[y1, x0:x1] if y1 < h else None
+    for y in range(y0, y1):
+        if above is not None and below is not None:
+            f = (y - y0 + 1) / (y1 - y0 + 1)
+            a[y, x0:x1] = above * (1 - f) + below * f
+        else:
+            a[y, x0:x1] = above if above is not None else below
+    for _ in range(150):
+        p = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode='edge')
+        avg = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 4
+        a[m] = avg[m]
+    out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+    al = np.asarray(art.getchannel('A')).copy()
+    al[m] = 255   # the chip was translucent: the filled art is not
+    out.putalpha(Image.fromarray(al, 'L'))
+    return out
+
+
+def fit_square(art):
+    """The whole art centred in a square, a blurred darker copy of it filling the rest."""
+    side = max(art.size)
+    k = side / min(art.size)
+    bg = art.resize((round(art.width * k), round(art.height * k)), Image.LANCZOS)
+    bg = bg.crop(((bg.width - side) // 2, (bg.height - side) // 2, (bg.width - side) // 2 + side,
+                  (bg.height - side) // 2 + side))
+    bg = bg.filter(ImageFilter.GaussianBlur(side / 14))
+    bg = Image.blend(Image.new('RGBA', bg.size, (8, 10, 14, 255)), bg, 0.55)
+    fg = art.copy()
+    # feathered edges where the art meets the fill
+    alpha = np.asarray(fg.getchannel('A'), dtype=np.float64).copy()
+    if art.height < side:
+        for i in range(FEATHER):
+            f = (i + 1) / (FEATHER + 1)
+            alpha[i, :] *= f
+            alpha[-1 - i, :] *= f
+    if art.width < side:
+        for i in range(FEATHER):
+            f = (i + 1) / (FEATHER + 1)
+            alpha[:, i] *= f
+            alpha[:, -1 - i] *= f
+    fg.putalpha(Image.fromarray(alpha.astype(np.uint8), 'L'))
+    bg.alpha_composite(fg, ((side - art.width) // 2, (side - art.height) // 2))
+    return bg
+
+
 def refine(src, folder):
     im = Image.open(src).convert('RGBA')
     w, h = im.size
@@ -113,39 +171,24 @@ def refine(src, folder):
         return None
     s = strip_top(im)
     if s is None:
-        # a 96 px tile with no strip (its label is part of the picture): kept whole, at 80 px
-        return im.resize((OUT, OUT), Image.LANCZOS)
+        # a 96 px tile with no strip (its label is part of the picture): kept whole
+        return im.resize((OUT, OUT), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.0, 60, 2))
     border = border_colour(im, s)
-    inset = 8
-    top, bot = inset, s - 1
-    side = bot - top
     if folder == 'skillchains':
-        art = im.crop((3, 2, w - 3, bot))
-        sq = Image.new('RGBA', (art.width, art.width), (16, 18, 22, 255))
-        sq.paste(art, (0, (art.width - art.height) // 2), art)
-        out = sq.resize((OUT, OUT), Image.LANCZOS)
+        box = (3, 2, w - 3, s - 1)          # the element pips sit near the top edge
+        chip = None
     else:
+        box = (8, 8, w - 8, s - 1)
         chip = find_chip(im, s)
-        c = None
-        if chip is not None:
-            # lift the chip out, blank where it was (the crop would keep half of it), put it back flush right
-            c = im.crop(chip)
-            im = im.copy()
-            ImageDraw.Draw(im).rectangle((chip[0], chip[1], chip[2] - 1, chip[3] - 1), fill=(5, 7, 11, 255))
-        x0 = (w - side) // 2
-        out = im.crop((x0, top, x0 + side, bot)).resize((OUT, OUT), Image.LANCZOS)
-        if c is not None:
-            k = min(OUT / side, (OUT - 2) / c.width)   # wide chips (LGHT, WATRAoE) fit the tile
-            c = c.resize((max(1, round(c.width * k)), max(1, round(c.height * k))), Image.LANCZOS)
-            cy = max(0, min(OUT - c.height, round((chip[1] - top) * OUT / side)))
-            # cover the blanked strip fully: right-aligned, as wide as what is left of the blank inside the crop
-            bx = max(0, round((chip[0] - x0) * OUT / side))
-            out.paste(Image.new('RGBA', (OUT - bx, c.height), (5, 7, 11, 255)), (bx, cy))
-            out.alpha_composite(c, (OUT - c.width, cy))
+    art = im.crop(box)
+    if chip is not None:
+        art = inpaint(art, (chip[0] - box[0], chip[1] - box[1], chip[2] - box[0], chip[3] - box[1]))
+    sq = fit_square(art)
+    out = sq.resize((OUT, OUT), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.0, 60, 2))
     r = OUT // 9
     if border is not None:
         d = ImageDraw.Draw(out)
-        d.rounded_rectangle((0, 0, OUT - 1, OUT - 1), r, outline=border + (255,), width=max(2, OUT // 26))
+        d.rounded_rectangle((0, 0, OUT - 1, OUT - 1), r, outline=border + (255,), width=2)
     out.putalpha(Image.composite(out.getchannel('A'), Image.new('L', out.size, 0), rounded_mask(OUT, r)))
     return out
 

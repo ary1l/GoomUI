@@ -25,6 +25,7 @@
 *   resonance and chains: modules/mobmarks.lua + modules/scdata.lua (tHotBar state/skillchain.lua, MIT)
 *   crossbar: 6 trigger combos x 8 (dpad + face), element order and diamond layout .. tCrossBar controller.lua,
 *   layouts/classic.lua (Thorny, MIT); input in modules/pad.lua
+*   <st> pick: the action goes to the target bar's menu panel (modules/bar.lua set_st_pending)
 *   game macro bars hidden: modules/nomacro.lua; their keys taken: Ctrl / Alt 1-0 bound to nothing (Ashita binds)
 --]]
 
@@ -549,13 +550,28 @@ local function icon_path(p)
 end
 H.icon_path = icon_path;
 
+-- Tier badge from the action's name, drawn by goomui (readable at any size): 'Haste II' -> 'II' (label 'Haste'),
+-- 'Indi-Haste' -> 'I', 'Geo-Haste' -> 'G' (label 'Haste'). The refined icon set has no baked-in chips.
+local function tier_of(name)
+    if (name == nil) then return nil, name; end
+    local base, t = name:match('^(.-)%s+([IVX]+)$');
+    if (t ~= nil and #t <= 4) then return t, base; end
+    local rest = name:match('^Indi%-(.+)$');
+    if (rest ~= nil) then return 'I', rest; end
+    rest = name:match('^Geo%-(.+)$');
+    if (rest ~= nil) then return 'G', rest; end
+    return nil, name;
+end
+
 local function get_info(bd)
     local i = info[bd];
     if (i ~= nil) then return i; end
     local kind, res = meta(bd);
     local ic = icon_path(bd.icon) or action_icon(kind, res);
-    i = { kind = kind, res = res, icon = ic or false,
-        label = (bd.label ~= nil and bd.label ~= '') and bd.label or (bd.name or '?'),
+    local tier, base = tier_of((res ~= nil and res.Name ~= nil and res.Name[1]) or bd.name);
+    local own = bd.label ~= nil and bd.label ~= '';
+    i = { kind = kind, res = res, icon = ic or false, tier = tier,
+        label = own and bd.label or ((tier ~= nil and base) or bd.name or '?'),
         t = 0, usable = true, rem = 0, full = 0, cost = '', cost_ok = true, ready = false };
     info[bd] = i;
     return i;
@@ -636,6 +652,11 @@ local function run_lines(lines, gen)
             end
         end
         if (cmd ~= nil and cmd ~= '') then
+            -- an <st...> pick: the target bar shows what it is for (the game shows nothing for a macro's pick)
+            if (bar ~= nil and bar.set_st_pending ~= nil and cmd:find('<st%a*>')) then
+                local k, res = line_action(cmd);
+                if (res ~= nil) then bar.set_st_pending(k, res.Id, res.Name and res.Name[1]); end
+            end
             AshitaCore:GetChatManager():QueueCommand(-1, cmd);
             if (idx < #lines) then
                 for tag, flags in pairs(ST) do
@@ -709,6 +730,8 @@ local C = {
     wslow  = theme.u32(8, 10, 12, 60),
     drop   = theme.u32(120, 220, 210),
     pick   = theme.u32(255, 210, 120),
+    badge  = theme.u32(6, 8, 12, 225),
+    badge_edge = theme.u32(255, 255, 255, 110),
 };
 H.C = C;
 
@@ -893,6 +916,15 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             else
                 theme.text_outlined(dl, x + (sz - tw) / 2, y + (sz - fs) / 2, i.usable and C.txt or C.key, s);
             end
+        end
+        -- tier badge (II, IV, I = Indi-, G = Geo-): bottom right, over the label strip when there is one
+        if (i.tier ~= nil and ic ~= nil and S.labels ~= 'pack') then
+            local tw = imgui.CalcTextSize(i.tier) or 0;
+            local by2 = (goom and S.labels ~= 'none' and S.labels ~= 'hover') and (y2 - fs - 3) or (y2 - 1);
+            local bx2 = x2 - 1;
+            rect(dl, bx2 - tw - 6, by2 - fs - 2, bx2, by2, C.badge, 3);
+            frame(dl, bx2 - tw - 6, by2 - fs - 2, bx2, by2, C.badge_edge, 3, 1);
+            theme.text_outlined(dl, bx2 - tw - 3, by2 - fs - 1, C.txt, i.tier);
         end
         -- cost (MP / item count): top right
         if (S.show_cost and i.cost ~= '') then
