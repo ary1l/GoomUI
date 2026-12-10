@@ -76,8 +76,37 @@ local rows, debs = {}, {};     -- { id, k, endt (os.clock, nil = no timer), full
 local inst = {};               -- 'id:k' -> { last = s, full = s }
 local next_read = 0;
 
--- recasts: key ('a<id>' / 's<id>') -> { name, endt, full, back (os.clock it came back) }
+-- recasts: key ('a<id>' / 's<id>') -> { name, cat, endt, full, back (os.clock it came back) }
 local rcs, rlist = {}, {};
+local seen_rc = {};   -- name -> cat, every recast seen this session (for the filter list)
+
+-- Pet command timer ids (Windower Resources ability_recasts.lua, as modules/bar.lua ABILITY_TIMER):
+-- Blood Pact: Rage 173, Ward 174; Ready / Sic 102, Reward 103, Call Beast 104; Call Wyvern 163, Spirit Link 162,
+-- Deep Breathing 164, Steady Wing 70; Activate 205, Repair 206, Deploy 207, Deactivate 208, Retrieve 209.
+local PET_TIMER = { [173] = true, [174] = true, [102] = true, [103] = true, [104] = true, [163] = true, [162] = true,
+    [164] = true, [70] = true, [205] = true, [206] = true, [207] = true, [208] = true, [209] = true };
+
+local function listed(list, name) return type(list) == 'string' and list:find('|' .. name .. '|', 1, true) ~= nil; end
+local function rc_shown(r)
+    if (cfg['timers_rc_' .. r.cat] == false) then return false; end
+    if (r.cat == 'spells' and cfg.timers_rc_spells ~= true) then return false; end
+    if (cfg.timers_rc_mode == 'only') then return listed(cfg.timers_rc_only, r.name); end
+    return not listed(cfg.timers_rc_hide, r.name);
+end
+
+-- for the settings page: every recast seen this session, sorted, with its kind
+function M.rc_seen()
+    local out = {};
+    for n, c in pairs(seen_rc) do out[#out + 1] = { name = n, cat = c }; end
+    table.sort(out, function (a, b) if (a.cat ~= b.cat) then return a.cat < b.cat; end return a.name < b.name; end);
+    return out;
+end
+function M.rc_listed(list, name) return listed(list, name); end
+function M.rc_toggle(list, name)
+    list = (type(list) == 'string' and list ~= '') and list or '|';
+    if (listed(list, name)) then return (list:gsub('|' .. name:gsub('%p', '%%%0') .. '|', '|', 1)); end
+    return list .. name .. '|';
+end
 local rnames = {};
 local function ab_name(id, slot)
     if (slot == 0) then return 'SP1 (1-hour)'; end
@@ -106,22 +135,26 @@ local function read_recasts(now)
     local rc = AshitaCore:GetMemoryManager():GetRecast();
     if (rc == nil) then return; end
     local live = {};
-    local function put(k, name, t)
+    local function put(k, name, cat, t)
         local s = t / 60;
+        seen_rc[name] = cat;
         local r = rcs[k];
-        if (r == nil or r.back ~= nil or s > (r.endt - now) + 1) then r = { name = name, full = s }; rcs[k] = r; end
+        if (r == nil or r.back ~= nil or s > (r.endt - now) + 1) then r = { name = name, cat = cat, full = s }; rcs[k] = r; end
         if (s > r.full) then r.full = s; end
         r.endt = now + s;
         live[k] = true;
     end
     for slot = 0, 31 do
         local id, t = rc:GetAbilityTimerId(slot), rc:GetAbilityTimer(slot);
-        if ((id ~= 0 or slot == 0) and t ~= nil and t > 0 and t < 0xFFFF0000) then put('a' .. id, ab_name(id, slot), t); end
+        if ((id ~= 0 or slot == 0) and t ~= nil and t > 0 and t < 0xFFFF0000) then
+            local cat = (slot == 0 or id == 254) and 'sp' or (PET_TIMER[id] and 'pet' or 'ja');
+            put('a' .. id, ab_name(id, slot), cat, t);
+        end
     end
     if (cfg.timers_rc_spells == true) then
         for id = 0, 1024 do
             local t = rc:GetSpellTimer(id);
-            if (t ~= nil and t > 0) then put('s' .. id, sp_name(id), t); end
+            if (t ~= nil and t > 0) then put('s' .. id, sp_name(id), 'spells', t); end
         end
     end
     local hold = tonumber(cfg.timers_rc_ready) or 5;
@@ -129,7 +162,7 @@ local function read_recasts(now)
     for k, r in pairs(rcs) do
         if (not live[k] and r.back == nil) then r.back = now; end
         if (r.back ~= nil and now - r.back >= hold) then rcs[k] = nil;
-        else n = n + 1; rlist[n] = r; end
+        elseif (rc_shown(r)) then n = n + 1; rlist[n] = r; end
     end
     for i = #rlist, n + 1, -1 do rlist[i] = nil; end
     table.sort(rlist, function (a, b)

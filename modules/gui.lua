@@ -11,6 +11,7 @@ local settings = require('settings');
 local theme    = require('modules/theme');
 local hidegame = require('modules/hidegame');
 local W        = require('modules/widgets');
+local timers   = require('modules/timers');   -- recast filter list (names seen this session)
 
 local G = { open = { false }, page = 'look', aaev_page = 1 };
 
@@ -665,6 +666,38 @@ local function page_timers(c)
     slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.tip('0: gone as soon as it is back.');
+    check(c, 'bar', 'SP abilities##tm_rcsp', 'timers_rc_sp');
+    imgui.SameLine();
+    check(c, 'bar', 'Job abilities##tm_rcja', 'timers_rc_ja');
+    imgui.SameLine();
+    check(c, 'bar', 'Pet commands##tm_rcpet', 'timers_rc_pet');
+    W.tip('Pet commands: Blood Pact Rage / Ward, Ready / Sic, Reward, Call Beast, Call Wyvern, Spirit Link, '
+        .. 'Deep Breathing, Steady Wing, Activate, Repair, Deploy, Deactivate, Retrieve.');
+    local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
+    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_rc_mode or 'all', 'tm_rcmode', x);
+    if (pick ~= nil) then c.timers_rc_mode = pick; settings.save('bar'); end
+    local only = c.timers_rc_mode == 'only';
+    local key = only and 'timers_rc_only' or 'timers_rc_hide';
+    local seen = timers.rc_seen();
+    -- names already in the list but not seen this session stay listed (so they can be unticked)
+    local have = {};
+    for _, e in ipairs(seen) do have[e.name] = true; end
+    for nm in (c[key] or ''):gmatch('[^|]+') do if (not have[nm]) then seen[#seen + 1] = { name = nm, cat = '' }; end end
+    if (#seen == 0) then
+        imgui.TextDisabled('Use an ability: it shows up here to pick.');
+    else
+        imgui.TextDisabled(only and 'Tick to show:' or 'Tick to hide:');
+        local col, cx = 0, imgui.GetCursorPosX();
+        for _, e in ipairs(seen) do
+            local v = { timers.rc_listed(c[key], e.name) };
+            if (col > 0) then imgui.SameLine(cx + imgui.GetFontSize() * 11 * col); end
+            if (imgui.Checkbox(e.name .. '##tm_rcp_' .. e.name, v)) then
+                c[key] = timers.rc_toggle(c[key], e.name);
+                settings.save('bar');
+            end
+            col = (col + 1) % 3;
+        end
+    end
 end
 
 local PAGES = {
