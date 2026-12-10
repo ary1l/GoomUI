@@ -445,6 +445,7 @@ local C = {
     bad    = theme.u32(255, 110, 100),
     recast = theme.u32(255, 240, 200),
     wslow  = theme.u32(8, 10, 12, 60),
+    drop   = theme.u32(120, 220, 210),
 };
 
 local function rect(dl, x1, y1, x2, y2, col, r)
@@ -670,6 +671,21 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
 local WPAD = { 4, 4 };
 local moved = {};
 
+-- shift-drag state: drag = { b, n, bd, scope } while held; drop = slot under the mouse this frame
+local drag, drop = nil, nil;
+
+-- move drag's binding onto drop, in the same store it came from (palette or all-palettes);
+-- whatever drop held in that store goes back to drag's slot
+local function move_slot(d, t)
+    local function store(b) if (d.scope == 'all') then return all_store(b).slots; end local js = job_store(b); return js.pals[js.pal].slots; end
+    local from, to = store(d.b), store(t.b);
+    local fk, tk = tostring(d.n), tostring(t.n);
+    local mine, theirs = from[fk], to[tk];
+    if (mine == nil) then return; end
+    to[tk], from[fk] = mine, theirs;
+    save();
+end
+
 local function draw_bar(b, now)
     local sz, gap = theme.px(b.size or 40), theme.px(b.gap or 4);
     local nr, nc = b.rows, b.cols;
@@ -700,9 +716,26 @@ local function draw_bar(b, now)
                 imgui.SetCursorScreenPos({ x, y });
                 VS[1], VS[2] = sz, sz;
                 if (imgui.InvisibleButton(('##hbs%d_%d'):fmt(b.id, n), VS)) then
-                    if (editing) then open_editor(b, n); else M.activate(b.id, n); end
+                    if (drag ~= nil) then
+                        -- released on its own slot: a cancelled move, not a click
+                    elseif (editing) then open_editor(b, n); else M.activate(b.id, n); end
                 end
                 if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then open_editor(b, n); end
+                -- shift + drag a bound slot: move / swap it (any bar)
+                if (drag == nil and imgui.IsItemActive() and imgui.GetIO().KeyShift and imgui.IsMouseDragging(0)) then
+                    local bd, scope = slot_binding(b, n);
+                    if (bd ~= nil) then drag = { b = b, n = n, bd = bd, scope = scope }; end
+                end
+            end
+            if (drag ~= nil) then
+                local mx, my = imgui.GetMousePos();
+                if (mx >= x and mx < x + sz and my >= y and my < y + sz) then
+                    drop = { b = b, n = n };
+                    rect(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, C.drop, 4);
+                end
+                if (drag.b == b and drag.n == n) then
+                    dl:AddRectFilled({ x, y }, { x + sz, y + sz }, 0x99000000, 4);
+                end
             end
         end
         if (not S.locked) then
@@ -913,8 +946,23 @@ function M.render(settings_open)
             end
         end
     end
+    drop = nil;
     for _, b in ipairs(S.bars) do
         if (b.on) then draw_bar(b, now); end
+    end
+    if (drag ~= nil) then
+        if (not S.locked) then
+            drag = nil;
+        else
+            local mx, my = imgui.GetMousePos();
+            local fl = imgui.GetForegroundDrawList();
+            local lb = drag.bd.label or drag.bd.name or '?';
+            theme.text_outlined(fl, mx + 14, my + 4, C.drop, lb);
+            if (imgui.IsMouseReleased(0)) then
+                if (drop ~= nil and (drop.b ~= drag.b or drop.n ~= drag.n)) then move_slot(drag, drop); end
+                drag = nil;
+            end
+        end
     end
     draw_editor();
 end
@@ -961,7 +1009,7 @@ local function check(label, t, key, after)
 end
 
 function M.page()
-    W.section('Hotbars', 'Right-click a slot to bind it (or click it while this window is open). Unlock to drag bars.');
+    W.section('Hotbars', 'Right-click a slot to bind it (or click it while this window is open). Shift-drag a slot onto another to move or swap it (locked). Unlock to drag bars.');
     check('Lock position##hb_lock', S, 'locked');
     check('Key on each slot##hb_keys', S, 'show_keys');
     check('Cost (MP / item count)##hb_cost', S, 'show_cost');
