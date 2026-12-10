@@ -30,7 +30,8 @@ local minimap  = require('modules/minimap'); -- the client's zone map with dots 
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local perf     = require('modules/perf');   -- /goomui perf: timing of every draw callback and packet handler
-local hotbar   = require('modules/hotbar');  -- hotbars: bars, palettes, key binds (Hotbars page)
+local hotbar   = require('modules/hotbar');
+local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter'); -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
 
@@ -149,6 +150,7 @@ local function adopt_bar(s)
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
+    timers.set_cfg(s);     -- and goomTimers'
     sortie.set_cfg(s);     -- and the Sortie radar's
     apply_theme(s.theme);
     theme.set_look(s.bar_style, s.bar_texture, s.bar_frame);
@@ -406,6 +408,9 @@ ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', func
 ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
+ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
+    timers.render(function () settings.save('bar'); end, gui.open[1] and gui.page == 'timers');
+end));
 ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', function () hotbar.render(gui.open[1]); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));

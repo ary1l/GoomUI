@@ -51,6 +51,14 @@ local default_cfg = T{
     show_jabar    = true,
     show_debuffs  = true,    -- debuffs on the targeted mob, under its HP bar (modules/mobdebuff.lua)
     debuff_icon   = 18,      -- their icon size, px
+    -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
+    timers_on     = true,
+    timers_locked = true,
+    timers_x = 1500, timers_y = 400, timers_w = 200,
+    timers_dx = 900, timers_dy = 260, timers_dsize = 32,
+    timers_warn   = 10,      -- time text turns amber at this many seconds left
+    timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
+    timers_other = false, timers_debuff = true,
     show_pool     = true,    -- treasure pool window (modules/pool.lua); shown while the pool has items
     pool_x = 1010, pool_y = 520,
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
@@ -96,7 +104,7 @@ local default_cfg = T{
     panel_round   = 4,       -- panel corner rounding, px (0 - 12)
     panel_stripe  = true,    -- the kind colour stripe on a panel's left edge
     -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
-    panel_fx_bar = true, panel_fx_hotbar = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
+    panel_fx_bar = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }

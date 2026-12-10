@@ -79,12 +79,12 @@ local function label_col(...)
 end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
-local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
+local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
     { 'sortie', 'Sortie' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
-    panel_fx_party = true, panel_fx_hotbar = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
+    panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar
@@ -638,11 +638,34 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Window
 ----------------------------------------------------------------------------------------------------
+----------------------------------------------------------------------------------------------------
+-- goomTimers (keys in bar.lua)
+----------------------------------------------------------------------------------------------------
+local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abilities' }, { 'ja', 'Job abilities' },
+    { 'magic', 'Magic buffs' }, { 'other', 'Other (food, etc.)' } };
+
+local function page_timers(c)
+    W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
+        .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
+    check(c, 'bar', 'On##tm_on', 'timers_on');
+    check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
+    W.tip('Uncheck, then drag the buff list and the debuff strip.');
+    W.section('Buffs shown');
+    for _, k in ipairs(TIMER_KINDS) do check(c, 'bar', k[2] .. '##tm_' .. k[1], 'timers_' .. k[1]); end
+    slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+    slider(c, 'bar', 'Amber at (s)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
+    W.section('Debuffs on you');
+    check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
+    W.tip('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
+    slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+end
+
 local PAGES = {
     { 'look',   'Look' },
     { 'party',  'Party list' },
     { 'bar',    'Target bar' },
     { 'hotbar', 'Hotbars' },
+    { 'timers', 'Timers' },
     { 'ring',   'Rings' },
     { 'cursor', 'Cursor' },
     { 'geo',    'GEO' },
@@ -719,6 +742,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
         elseif (p == 'hotbar' and G.hotbar ~= nil) then G.hotbar.page();
+        elseif (p == 'timers') then page_timers(bar_cfg);
         elseif (p == 'ring') then page_ring(ring_cfg, ring);
         elseif (p == 'cursor') then page_cursor(ring_cfg, ring);
         elseif (p == 'geo') then page_geo(ring_cfg, ring);
