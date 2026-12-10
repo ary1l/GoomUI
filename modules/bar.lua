@@ -96,7 +96,7 @@ local default_cfg = T{
     panel_round   = 4,       -- panel corner rounding, px (0 - 12)
     panel_stripe  = true,    -- the kind colour stripe on a panel's left edge
     -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
-    panel_fx_bar = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
+    panel_fx_bar = true, panel_fx_hotbar = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }
@@ -1064,6 +1064,20 @@ function M.anchor()
     return cfg.pos_x, cfg.pos_y + rcache.h_main + (rcache.h_below or 0), rcache.win_w, rcache.bar_dx, rcache.bw
 end
 function M.force_handle() force_handle = true end
+
+-- Hotbar buttons (modules/hotbar.lua): recast left and full length, in seconds, for an ability / spell resource.
+-- Full length: abilities from the highest timer seen (sample_recast_peaks), spells from RecastDelay (1/4 s).
+function M.ability_recast(ab)
+    if not ab then return 0, 0 end
+    local raw, full = get_ability_recast_raw(ab)
+    return (raw or 0) / 60, full or 0
+end
+function M.spell_recast(sp)
+    local rc = mgr.recast
+    if not (sp and rc) then return 0, 0 end
+    local t = rc:GetSpellTimer(sp.Index)
+    return (t and t > 0) and (t / 60) or 0, (sp.RecastDelay or 0) / 4
+end
 
 -- /goomui tinfo: what the target bar reads for the current target(s), for a target it does not show.
 function M.target_info()

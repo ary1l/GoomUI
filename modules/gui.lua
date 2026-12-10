@@ -79,12 +79,12 @@ local function label_col(...)
 end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
-local PANEL_FX = { { 'bar', 'Target bar' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
+local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
     { 'sortie', 'Sortie' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
-    panel_fx_party = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
+    panel_fx_party = true, panel_fx_hotbar = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar
@@ -642,6 +642,7 @@ local PAGES = {
     { 'look',   'Look' },
     { 'party',  'Party list' },
     { 'bar',    'Target bar' },
+    { 'hotbar', 'Hotbars' },
     { 'ring',   'Rings' },
     { 'cursor', 'Cursor' },
     { 'geo',    'GEO' },
@@ -717,6 +718,7 @@ function G.render(cfg, bar, ring, aaev, party)
         if (p == 'look') then page_look();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
+        elseif (p == 'hotbar' and G.hotbar ~= nil) then G.hotbar.page();
         elseif (p == 'ring') then page_ring(ring_cfg, ring);
         elseif (p == 'cursor') then page_cursor(ring_cfg, ring);
         elseif (p == 'geo') then page_geo(ring_cfg, ring);
