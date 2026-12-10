@@ -1557,6 +1557,33 @@ local function layAllyLo(R, d, ox, oy, s, sel, sub, c)
     addHit(ox, oy, AL.w * s, AL.h * s, R.nmL);
 end
 
+-- List plate (Look page > Panels: Own colour / Border): reserved before a list's rows so it draws under them
+-- (rects draw in insertion order), filled once the row count is known. 5 slots: plate + 4 border edges.
+local function plateReserve()
+    local i = F.nR;
+    for j = i + 1, i + 5 do F.RX[j], F.RY[j], F.RW[j], F.RH[j], F.RC[j] = 0, 0, 0, 0, 0; end
+    F.nR = i + 5;
+    return i;
+end
+local function plateSet(j, x, y, w, h, c)
+    F.RX[j], F.RY[j], F.RW[j], F.RH[j], F.RC[j] = floor(x), floor(y), floor(w + 0.5), floor(h + 0.5), c;
+end
+local function plateFill(i, x, y, w, h)
+    local bg = theme.panel_bg_argb;
+    if (bg ~= nil) then
+        if (theme.panel_style == 'clear') then bg = theme.scale_alpha(bg, 0.45); end
+        plateSet(i + 1, x, y, w, h, theme.scale_alpha(bg, theme.panel_alpha));
+    end
+    local bc = theme.panel_border_argb;
+    if (bc ~= nil) then
+        local t = theme.panel_border_w;
+        plateSet(i + 2, x, y, w, t, bc);
+        plateSet(i + 3, x, y + h - t, w, t, bc);
+        plateSet(i + 4, x, y + t, t, h - 2 * t, bc);
+        plateSet(i + 5, x + w - t, y + t, t, h - 2 * t, bc);
+    end
+end
+
 local function fullTick(party, c)
     F.nR, F.nI, F.nHit, F.nO, F.nBuf = 0, 0, 0, 0, 0;
     F.budget, F.iconBudget = K.fontBudget, K.iconBudget;
@@ -1575,6 +1602,8 @@ local function fullTick(party, c)
         local s = L.scale * theme.ui_scale;
         local n = 0;
         local enabled = (li == 0) or not S.hideAlliance;
+        local pi = (enabled and theme.panel_fx.party and (theme.panel_bg_argb ~= nil or theme.panel_border_argb ~= nil))
+            and plateReserve() or nil;
         for k = 0, 5 do
             local idx = li * 6 + k;
             if (enabled and (setup or party:GetMemberIsActive(idx) ~= 0)) then
@@ -1602,6 +1631,16 @@ local function fullTick(party, c)
             else
                 hideRow(F.rows[idx]);
             end
+        end
+        if (pi ~= nil and n > 0) then
+            -- the rows' own marks span x - 2 .. w + 4; the plate sits 2 px outside them
+            local rw, rh;
+            if (S.lowfi) then
+                rw, rh = (li == 0) and PL.w or AL.w, (li == 0) and PL.h or AL.h;
+            else
+                rw, rh = (li == 0) and pW() or aW(), (li == 0) and P.h or A.h;
+            end
+            plateFill(pi, L.x - 4 * s, L.y - 3 * s, (rw + 8) * s, n * rh * s + 4 * s);
         end
     end
 end

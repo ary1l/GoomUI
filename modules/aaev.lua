@@ -910,6 +910,19 @@ local function refresh_cols()
         -- Same plate as the target bar panels (Look page > Panels: clear = none, opacity).
         local pa = (theme.panel_style == 'clear') and 0 or math.min(255, theme.PLATE[4] * theme.panel_alpha);
         tc.bg = theme.f4(theme.PLATE[1], theme.PLATE[2], theme.PLATE[3], pa);
+        -- Look page > Panels > Apply to AAEV: own plate colour, border, rounding
+        local fx = theme.panel_fx.aaev;
+        local bf = fx and theme.panel_bg_f or nil;
+        if (bf ~= nil) then
+            local a = math.min(255, 150 * theme.panel_alpha) * ((theme.panel_style == 'clear') and 0.45 or 1);
+            tc.bg = { bf[1], bf[2], bf[3], a / 255 };
+        end
+        local rf = fx and theme.panel_border_f or nil;
+        tc.border = (rf ~= nil) and { rf[1], rf[2], rf[3], 1.0 } or nil;
+        tc.border_w = theme.panel_border_w;
+        tc.round = fx and theme.panel_round or nil;
+    else
+        tc.border, tc.round = nil, nil;
     end
     tc.good = settings.ThemeColors and T_GOOD or RATE_GOOD;
     tc.bad  = settings.ThemeColors and T_BAD or RATE_BAD;
@@ -1369,10 +1382,12 @@ local function draw_chart(log_type)
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, tc.spacing);
     -- Theme: rounded plate, no border (same look as the target bar panels).
     local nvars = 2;
+    local ncols = 1;
     if (settings.ThemeColors) then
-        imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, 3.0);
-        imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0);
+        imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, tc.round or 3.0);
+        imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, tc.border and tc.border_w or 0.0);
         nvars = 4;
+        if (tc.border) then imgui.PushStyleColor(ImGuiCol_Border, tc.border); ncols = 2; end
     end
 
     if (imgui.Begin(WIN_NAME[log_type], nil, flags)) then
@@ -1477,7 +1492,7 @@ local function draw_chart(log_type)
     end
     imgui.End();
     imgui.PopStyleVar(nvars);
-    imgui.PopStyleColor(1);
+    imgui.PopStyleColor(ncols);
 end
 
 -- One-line strip: [round bars][LAST .. ACC .. CRIT .. AVG .. MULTI .. WS], cells spread
@@ -1535,8 +1550,11 @@ local function draw_strip(log_type)
     imgui.PushStyleColor(ImGuiCol_WindowBg, tc.bg);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, strip.pad);
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, strip.sp);
-    imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, 2.0);
-    imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0);
+    local tb = settings.ThemeColors and tc.border or nil; -- Look page border (AAEV on), theme colours only
+    imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, (settings.ThemeColors and tc.round) or 2.0);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, tb and tc.border_w or 0.0);
+    local ncols = 1;
+    if (tb) then imgui.PushStyleColor(ImGuiCol_Border, tb); ncols = 2; end
     VD[1], VD[2] = 1, 1;
     imgui.PushStyleVar(ImGuiStyleVar_WindowMinSize, VD);   -- imgui's 32px minimum would not fit the gap
     local nvars = 5;
@@ -1599,7 +1617,7 @@ local function draw_strip(log_type)
     end
     imgui.End();
     imgui.PopStyleVar(nvars);
-    imgui.PopStyleColor(1);
+    imgui.PopStyleColor(ncols);
 end
 
 function M.render()

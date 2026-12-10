@@ -67,6 +67,13 @@ local default_cfg = T{
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
     single_bar    = false,   -- only the target panel: no pet / sub-target / cast / JA / menu panels
+    -- Detached extra panels: each at its own place (<k>_x / <k>_y, set when first detached; dragged with its own
+    -- handle while unlocked), out of the stack. <k>_w: own width, 0 = the target bar's width.
+    split_pet  = false, pet_w  = 0,
+    split_sub  = false, sub_w  = 0,
+    split_cast = false, cast_w = 0,
+    split_ja   = false, ja_w   = 0,
+    split_menu = false, menu_w = 0,
     hide_game_party    = false, -- the game's own party list hidden (modules/hidegame.lua, Party list page > Game UI)
     hide_game_alliance = false, -- the game's alliance lists hidden
     hide_game_target   = false, -- the game's target frame hidden, and with it the game's target arrow
@@ -80,6 +87,15 @@ local default_cfg = T{
     cast_linger   = 2.5,     -- seconds a finished / interrupted cast and a JA stay on screen
     panel_style   = 'tinted',-- panel backgrounds: tinted / dark / clear / framed
     panel_alpha   = 1.0,     -- panel opacity multiplier (0.25 - 2)
+    panel_bg_on   = false,   -- own panel plate colour (panel_bg_col, { r, g, b } 0 - 1) instead of the style's
+    panel_bg_col  = T{ 0.16, 0.16, 0.17 },
+    panel_border  = false,   -- border round every panel: colour, width 1 - 4 px
+    panel_border_col = T{ 0.30, 0.75, 0.80 },
+    panel_border_w = 1,
+    panel_round   = 4,       -- panel corner rounding, px (0 - 12)
+    panel_stripe  = true,    -- the kind colour stripe on a panel's left edge
+    -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
+    panel_fx_bar = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }
@@ -859,14 +875,14 @@ local function begin_panel(win_id, px, py, panel_col, accent)
         local ps = theme.panel_style
         if ps == 'dark' then panel_col = C.PANEL_BG
         elseif ps == 'clear' then panel_col = theme.scale_alpha(C.PANEL_BG, 0.45) end
-        dl:AddRectFilled(v_p1, v_p2, theme.scale_alpha(panel_col, theme.panel_alpha), 4.0)
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, panel_col, 'bar') -- own colour / border / rounding (Look page)
         if ps == 'framed' and accent then
             local fc = theme.scale_alpha(accent, 0.85)
             theme.frect(dl, wx, wy, wx + ww, wy + 1, fc)
             theme.frect(dl, wx, wy + wh - 1, wx + ww, wy + wh, fc)
             theme.frect(dl, wx + ww - 1, wy, wx + ww, wy + wh, fc)
         end
-        if accent then
+        if accent and theme.panel_stripe then
             v_p1[1], v_p1[2] = wx, wy + 2
             v_p2[1], v_p2[2] = wx + theme.px(5), wy + wh - 2
             dl:AddRectFilled(v_p1, v_p2, accent)
@@ -930,19 +946,49 @@ end
 ------------------------------------------------------------
 -- DRAG HANDLE + SETTINGS PANEL
 ------------------------------------------------------------
-local handle_moved = false
-
 local function save_cfg() pcall(settings.save, 'bar') end
 
-local function draw_drag_handle()
-    local offset = math.max(rcache.bh, 18) + 10
-    if force_handle then
-        v_pos[1], v_pos[2] = cfg.pos_x, cfg.pos_y + offset
+-- Detachable extra panels (cfg.split_<k>), their names on the drag handle and their last drawn heights.
+local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu' }
+local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu' }
+local function split_h(k)
+    if k == 'pet' then return pet.bar_h end
+    return rcache['h_' .. k] or 24
+end
+local function split_on(k) return cfg['split_' .. k] == true and not cfg.single_bar end
+local function split_pos(k)
+    return tonumber(cfg[k .. '_x']) or cfg.pos_x, tonumber(cfg[k .. '_y']) or cfg.pos_y
+end
+
+-- A detached panel's own width: rcache.bw / win_w swapped in while it draws (every panel draws from them).
+local saved_bw, saved_ww
+local function push_w(k)
+    saved_bw, saved_ww = rcache.bw, rcache.win_w
+    local w = tonumber(cfg[k .. '_w']) or 0
+    if w > 0 then
+        rcache.bw = theme.px(math.max(100, math.min(800, w)))
+        rcache.win_w = rcache.bw + theme.px(16)
+    end
+end
+local function pop_w()
+    if saved_bw then rcache.bw, rcache.win_w = saved_bw, saved_ww end
+    saved_bw, saved_ww = nil, nil
+end
+
+-- One drag handle per position: the target bar's (pos_x / pos_y) and each detached panel's (<k>_x / <k>_y).
+-- It sits under its panel; force_handle puts every handle back under its panel.
+local handles = {}
+local function draw_drag_handle(key, kx, ky, h, label)
+    local hs = handles[key]
+    if not hs then hs = { force = true, moved = false, off = 0 }; handles[key] = hs end
+    if force_handle or hs.force then
+        hs.off = math.max(h, 18) + 10
+        v_pos[1], v_pos[2] = tonumber(cfg[kx]) or cfg.pos_x, (tonumber(cfg[ky]) or cfg.pos_y) + hs.off
         imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
-        force_handle = false
+        hs.force = false
     end
     p_open[1] = true
-    if imgui.Begin('##thud_handle', p_open, FLAGS_MOVABLE) then
+    if imgui.Begin('##thud_handle' .. ((key == 'main') and '' or ('_' .. key)), p_open, FLAGS_MOVABLE) then
         local wx, wy = imgui.GetWindowPos()
         local ww, wh = imgui.GetWindowSize()
         local dl = imgui.GetWindowDrawList()
@@ -953,20 +999,30 @@ local function draw_drag_handle()
         end
         imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
-        imgui.TextColored(C.HANDLE_TXT, 'goomui - drag to move  -  re-check Lock when done')
+        imgui.TextColored(C.HANDLE_TXT, label)
 
-        local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5) - offset
-        if nx ~= cfg.pos_x or ny ~= cfg.pos_y then
-            cfg.pos_x, cfg.pos_y = nx, ny
-            handle_moved = true
+        local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5) - hs.off
+        if nx ~= cfg[kx] or ny ~= cfg[ky] then
+            cfg[kx], cfg[ky] = nx, ny
+            hs.moved = true
         end
         -- Save on release, only if the handle moved.
-        if handle_moved and imgui.IsMouseReleased(0) then
-            handle_moved = false
+        if hs.moved and imgui.IsMouseReleased(0) then
+            hs.moved = false
             save_cfg()
         end
     end
     imgui.End()
+end
+
+local function draw_drag_handles()
+    draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'goomui - drag to move  -  re-check Lock when done')
+    for _, k in ipairs(SPLIT) do
+        if split_on(k) then
+            draw_drag_handle(k, k .. '_x', k .. '_y', split_h(k), 'goomui ' .. SPLIT_NAME[k] .. ' - drag to move')
+        end
+    end
+    force_handle = false
 end
 
 ------------------------------------------------------------
@@ -1948,6 +2004,7 @@ end
 
 function M.render()
     if not is_game_active() then return end
+    pop_w() -- a detached panel's width left swapped in by an error last frame
 
     local now = os.clock()
     local dt  = now - cast_state.last_present
@@ -2071,8 +2128,10 @@ function M.render()
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
-        local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + pet.bar_h + rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP
-            + rcache.h_cast + rcache.h_ja + rcache.h_menu + (ab_amount and rcache.h_absorb or 0)
+        local function st(k, h) return split_on(k) and 0 or h end -- detached panels are not in the stack
+        local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + st('pet', pet.bar_h)
+            + st('sub', rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP)
+            + st('cast', rcache.h_cast) + st('ja', rcache.h_ja) + st('menu', rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
             + (sheol_row and rcache.h_sheol or 0)
         down = cfg.pos_y < tallest
     end
@@ -2140,7 +2199,13 @@ function M.render()
         advance(rcache.h_sheol)
     end
 
-    if extras and pet.data then
+    if extras and pet.data and split_on('pet') then
+        local sx, sy = split_pos('pet')
+        push_w('pet')
+        pet.bar_h = draw_bar(pet.data, '##thud_pet', sx, sy,
+            bh, false, false, nil, rcache.bw, cfg.show_distance, cfg.show_height) or pet.bar_h
+        pop_w()
+    elseif extras and pet.data then
         local py = slot(pet.bar_h)
         pet.bar_h = draw_bar(pet.data, '##thud_pet', px, py,
             bh, false, false, nil, bw, cfg.show_distance, cfg.show_height) or pet.bar_h
@@ -2150,7 +2215,18 @@ function M.render()
     if extras and sub_data then
         -- same mob as the main target: its row is already on the main panel
         local sub_db = not (main_data and main_data.sid == sub_data.sid) and debuff_shown(sub_data)
-        if down then
+        if split_on('sub') then
+            -- its debuff row right under it (Below the HP bar) or right above it
+            local sx, sy = split_pos('sub')
+            push_w('sub')
+            rcache.h_sub = draw_bar(sub_data, '##thud_sub', sx, sy,
+                bh, true, true, last_menu_text, rcache.bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+            if sub_db then
+                draw_debuff_row(sub_data, sx, below and (sy + rcache.h_sub) or (sy - rcache.h_debuff_sub),
+                    rcache.bw, '##thud_debuff_sub', 'h_debuff_sub', true)
+            end
+            pop_w()
+        elseif down then
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, dy,
                 bh, true, true, last_menu_text, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             dy = dy + rcache.h_sub
@@ -2180,16 +2256,30 @@ function M.render()
 
     -- Also at 100% before the server's finish arrives, so the bar does not blink out.
     if extras and has_cast and (cast_state.done_at > 0 or disp_frac > 0) then
-        local cy = slot(rcache.h_cast)
-        rcache.h_cast = draw_cast_bar((cast_state.done_at > 0) and cast_state.done_frac or cast_state.render_frac,
-            px, cy, bw) or rcache.h_cast
-        advance(rcache.h_cast)
+        local frac = (cast_state.done_at > 0) and cast_state.done_frac or cast_state.render_frac
+        if split_on('cast') then
+            local sx, sy = split_pos('cast')
+            push_w('cast')
+            rcache.h_cast = draw_cast_bar(frac, sx, sy, rcache.bw) or rcache.h_cast
+            pop_w()
+        else
+            local cy = slot(rcache.h_cast)
+            rcache.h_cast = draw_cast_bar(frac, px, cy, bw) or rcache.h_cast
+            advance(rcache.h_cast)
+        end
     end
 
     if extras and cfg.show_jabar and now < ja_state.expires then
-        local jy = slot(rcache.h_ja)
-        rcache.h_ja = draw_ja_bar(px, jy) or rcache.h_ja
-        advance(rcache.h_ja)
+        if split_on('ja') then
+            local sx, sy = split_pos('ja')
+            push_w('ja')
+            rcache.h_ja = draw_ja_bar(sx, sy) or rcache.h_ja
+            pop_w()
+        else
+            local jy = slot(rcache.h_ja)
+            rcache.h_ja = draw_ja_bar(px, jy) or rcache.h_ja
+            advance(rcache.h_ja)
+        end
     end
 
     if extras and cfg.show_menuinfo then
@@ -2198,13 +2288,20 @@ function M.render()
             rebuild_menu_info()
         end
         if menu_cache.active then
-            local my = slot(rcache.h_menu)
-            rcache.h_menu = draw_menu_panel(px, my) or rcache.h_menu
-            advance(rcache.h_menu)
+            if split_on('menu') then
+                local sx, sy = split_pos('menu')
+                push_w('menu')
+                rcache.h_menu = draw_menu_panel(sx, sy) or rcache.h_menu
+                pop_w()
+            else
+                local my = slot(rcache.h_menu)
+                rcache.h_menu = draw_menu_panel(px, my) or rcache.h_menu
+                advance(rcache.h_menu)
+            end
         end
     end
 
-    if not cfg.locked then draw_drag_handle() end
+    if not cfg.locked then draw_drag_handles() end
 end
 
 return M

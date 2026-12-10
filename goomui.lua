@@ -152,6 +152,7 @@ local function adopt_bar(s)
     apply_theme(s.theme);
     theme.set_look(s.bar_style, s.bar_texture, s.bar_frame);
     theme.set_panel(s.panel_style, s.panel_alpha);
+    theme.set_panel_extra(s);
     theme.set_ui_scale(s.ui_scale);
     bar.update_rcache();
     aaev.retheme();
@@ -266,6 +267,13 @@ ashita.events.register('load', 'thud_load', function ()
         cfg.bar.panel_style, cfg.bar.panel_alpha = theme.panel_style, theme.panel_alpha;
         settings.save('bar');
         aaev.retheme();   -- AAEV plate follows the panel look
+    end
+    gui.panel_cfg = function () return cfg.bar; end
+    gui.on_panel_extra = function (save)
+        if (cfg.bar == nil) then return; end
+        theme.set_panel_extra(cfg.bar);
+        aaev.retheme();   -- AAEV plate / border follow (Apply to AAEV)
+        if (save) then settings.save('bar'); end
     end
     gui.on_scale = function (v)
         if (cfg.bar == nil) then return; end

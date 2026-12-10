@@ -471,6 +471,73 @@ function T.set_panel(style, alpha)
     T.panel_alpha = (alpha < 0.25) and 0.25 or ((alpha > 2.0) and 2.0 or alpha);
 end
 
+-- Panel extras (Look page > Panels; bar.lua keys panel_bg_on / panel_bg_col, panel_border / panel_border_col /
+-- panel_border_w, panel_round, panel_stripe): own plate colour (any style; Clear keeps it faint), a border,
+-- corner rounding, and the kind stripe on or off. Colours are { r, g, b } 0 - 1.
+T.panel_bg, T.panel_border = nil, nil;   -- U32, nil = style colour / no border
+T.panel_border_w, T.panel_round, T.panel_stripe = 1, 4, true;
+-- Which windows take the own colour / border / rounding (bar.lua panel_fx_<mod>); off = the plain plate.
+T.PANEL_MODS = { 'bar', 'party', 'aaev', 'pool', 'sortie' };
+T.panel_fx = { bar = true, party = false, aaev = true, pool = true, sortie = true };
+local function clamp(v, lo, hi, def)
+    v = tonumber(v) or def;
+    return (v < lo) and lo or ((v > hi) and hi or v);
+end
+local function rgb_u32(c, a, def)
+    if (type(c) ~= 'table') then c = def; end
+    return u32(clamp(c[1], 0, 1, def[1]) * 255, clamp(c[2], 0, 1, def[2]) * 255, clamp(c[3], 0, 1, def[3]) * 255, a);
+end
+-- Same colour as a D3DCOLOR (ARGB) for the party list's sprites, and as an ImVec4 (0 - 1) for AAEV's window.
+local function rgb_argb(c, a, def)
+    if (type(c) ~= 'table') then c = def; end
+    local r = floor(clamp(c[1], 0, 1, def[1]) * 255 + 0.5);
+    local g = floor(clamp(c[2], 0, 1, def[2]) * 255 + 0.5);
+    local b = floor(clamp(c[3], 0, 1, def[3]) * 255 + 0.5);
+    return a * 0x1000000 + r * 0x10000 + g * 0x100 + b;
+end
+local function rgb_f(c, def)
+    if (type(c) ~= 'table') then c = def; end
+    return { clamp(c[1], 0, 1, def[1]), clamp(c[2], 0, 1, def[2]), clamp(c[3], 0, 1, def[3]) };
+end
+T.PANEL_BG_DEF, T.PANEL_BORDER_DEF = { 0.16, 0.16, 0.17 }, { 0.30, 0.75, 0.80 };
+function T.set_panel_extra(s)
+    T.panel_bg = s.panel_bg_on and rgb_u32(s.panel_bg_col, 150, T.PANEL_BG_DEF) or nil;
+    T.panel_border = s.panel_border and rgb_u32(s.panel_border_col, 255, T.PANEL_BORDER_DEF) or nil;
+    T.panel_bg_argb = s.panel_bg_on and rgb_argb(s.panel_bg_col, 150, T.PANEL_BG_DEF) or nil;
+    T.panel_border_argb = s.panel_border and rgb_argb(s.panel_border_col, 255, T.PANEL_BORDER_DEF) or nil;
+    T.panel_bg_f = s.panel_bg_on and rgb_f(s.panel_bg_col, T.PANEL_BG_DEF) or nil;
+    T.panel_border_f = s.panel_border and rgb_f(s.panel_border_col, T.PANEL_BORDER_DEF) or nil;
+    T.panel_border_w = floor(clamp(s.panel_border_w, 1, 4, 1));
+    T.panel_round = clamp(s.panel_round, 0, 12, 4);
+    T.panel_stripe = (s.panel_stripe ~= false);
+    for _, m in ipairs(T.PANEL_MODS) do
+        local v = s['panel_fx_' .. m];
+        if (v == nil) then v = (m ~= 'party'); end
+        T.panel_fx[m] = (v == true);
+    end
+end
+-- Own colour / border for this window (nil when off for it).
+function T.fx_bg(mod) return T.panel_fx[mod] and T.panel_bg or nil; end
+function T.fx_border(mod) return T.panel_fx[mod] and T.panel_border or nil; end
+
+-- A panel's plate: background (own colour, else col) times the panel opacity, then the border inside the rect.
+local PV1, PV2 = { 0, 0 }, { 0, 0 };
+-- mod: the window's key in T.panel_fx; off for it = col, 4 px corners, no border (the look before these options).
+function T.plate(dl, x1, y1, x2, y2, col, mod)
+    local on = T.panel_fx[mod] == true;
+    local c, bg, round = col, on and T.panel_bg or nil, on and T.panel_round or 4.0;
+    if (bg ~= nil) then
+        c = (T.panel_style == 'clear') and T.scale_alpha(bg, 0.45) or bg;
+    end
+    PV1[1], PV1[2], PV2[1], PV2[2] = x1, y1, x2, y2;
+    dl:AddRectFilled(PV1, PV2, T.scale_alpha(c, T.panel_alpha), round);
+    if (on and T.panel_border ~= nil) then
+        local h = T.panel_border_w / 2;
+        PV1[1], PV1[2], PV2[1], PV2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
+        dl:AddRect(PV1, PV2, T.panel_border, round, 0, T.panel_border_w);
+    end
+end
+
 -- UI scale (0.5 - 3): one multiplier for goomui's text and pixel sizes, for small or high-DPI screens.
 -- Text: ImGui 1.92's PushFont(font, size) sets the base font size and recomputes the current size at once
 -- (imgui.cpp PushFont -> SetCurrentFont -> UpdateCurrentFontSize); Begin keeps it, PopFont restores it. So

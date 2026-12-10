@@ -5,6 +5,7 @@
 --]]
 
 require('common');
+local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
@@ -78,13 +79,19 @@ local function label_col(...)
 end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
+local PANEL_FX = { { 'bar', 'Target bar' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
+    { 'sortie', 'Sortie' } };
 local LOOK_KEYS = { theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
-    panel_alpha = true, ui_scale = true };
+    panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
+    panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
+    panel_fx_party = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar
 ----------------------------------------------------------------------------------------------------
 local STACK_ITEMS = { { 'auto', 'Auto' }, { 'up', 'Up' }, { 'down', 'Down' } };
+local SPLIT_ITEMS = { { 'pet', 'Pet HP bar' }, { 'sub', 'Sub-target' }, { 'cast', 'Cast bar' }, { 'ja', 'JA flash bar' },
+    { 'menu', 'Menu recast info' } };
 
 local function page_bar(c, bar)
     W.section('Panels');
@@ -97,6 +104,28 @@ local function page_bar(c, bar)
         label_col('Extra panels stack'));
     W.tip('Auto: above the target panel, or under it when they would not all fit above the bar.');
     if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
+
+    W.section('Detached panels', 'Own place and width, out of the stack.');
+    for i, d in ipairs(SPLIT_ITEMS) do
+        local k = d[1];
+        check(c, 'bar', d[2] .. '##thud_split_' .. k, 'split_' .. k, function ()
+            -- first detach: start next to the target bar, each a step above the last
+            if (c['split_' .. k] and c[k .. '_x'] == nil) then
+                c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i;
+            end
+            bar.force_handle();
+        end);
+        if (c['split_' .. k]) then
+            imgui.Indent();
+            if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
+            if (edit_int(c, bar.defaults, 'X##thud_sx_' .. k, k .. '_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
+            if (edit_int(c, bar.defaults, 'Y##thud_sy_' .. k, k .. '_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
+            if (edit_int(c, bar.defaults, 'Width##thud_sw_' .. k, k .. '_w', 0, 800)) then settings.save('bar'); end
+            W.tip('0: the target bar\'s width. Else 100 - 800.');
+            imgui.Unindent();
+        end
+    end
+    W.tip('Unlock the position (below) to drag each detached panel by its own handle. Single bar hides them.');
 
     W.section('Target');
     check(c, 'bar', 'Distance', 'show_distance');
@@ -404,6 +433,52 @@ local function page_look()
     local op = { theme.panel_alpha };
     if (imgui.SliderFloat('##gui_panel_alpha', op, 0.25, 2.0, '%.2f') and G.on_panel ~= nil) then
         G.on_panel(theme.panel_style, op[1]);
+    end
+    local pc = (G.panel_cfg ~= nil) and G.panel_cfg() or nil;
+    if (pc ~= nil) then
+        local function extra(save) if (G.on_panel_extra ~= nil) then G.on_panel_extra(save); end end
+        -- colour row: checkbox, then its picker (alpha from Opacity / full)
+        local function colour(label, on_key, col_key, def, tip)
+            imgui.SetCursorPosX(x);
+            local on = { pc[on_key] == true };
+            if (imgui.Checkbox(label .. '##gui_' .. on_key, on)) then pc[on_key] = on[1]; extra(true); end
+            W.tip(tip);
+            if (pc[on_key]) then
+                local c = (type(pc[col_key]) == 'table') and pc[col_key] or def;
+                local v = { c[1] or def[1], c[2] or def[2], c[3] or def[3], 1.0 };
+                imgui.SameLine();
+                local changed = imgui.ColorEdit4('##gui_' .. col_key, v,
+                    bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs));
+                if (changed) then pc[col_key] = T{ v[1], v[2], v[3] }; extra(false); end
+                if (W.released(changed)) then extra(true); end
+            end
+        end
+        colour('Own colour', 'panel_bg_on', 'panel_bg_col', theme.PANEL_BG_DEF,
+            'One plate colour for every panel (any style; Clear keeps it faint). Opacity still applies.');
+        colour('Border', 'panel_border', 'panel_border_col', theme.PANEL_BORDER_DEF,
+            'A border round every panel, in this colour.');
+        local function num(label, key, lo, hi, def)
+            W.row_label(label, x);
+            local v = { tonumber(pc[key]) or def };
+            local changed = imgui.SliderFloat('##gui_' .. key, v, lo, hi, '%.0f', ImGuiSliderFlags_AlwaysClamp);
+            if (changed) then pc[key] = math.floor(v[1] + 0.5); extra(false); end
+            if (W.released(changed)) then extra(true); end
+        end
+        if (pc.panel_border) then num('Border px', 'panel_border_w', 1, 4, 1); end
+        num('Rounding', 'panel_round', 0, 12, 4);
+        imgui.SetCursorPosX(x);
+        local st = { pc.panel_stripe ~= false };
+        if (imgui.Checkbox('Kind stripe##gui_panel_stripe', st)) then pc.panel_stripe = st[1]; extra(true); end
+        W.tip('The coloured bar on a panel\'s left edge.');
+        W.row_label('Apply to', x);
+        for i, m in ipairs(PANEL_FX) do
+            if (i > 1) then imgui.SameLine(); end
+            local key = 'panel_fx_' .. m[1];
+            local v = { theme.panel_fx[m[1]] == true };
+            if (imgui.Checkbox(m[2] .. '##gui_' .. key, v)) then pc[key] = v[1]; extra(true); end
+        end
+        W.tip('Windows that take Own colour, Border and Rounding. Off: their usual plate '
+            .. '(the party list: none).');
     end
 
     W.section('UI scale', 'Text and sizes of every goomui window. Also: /goomui scale <0.5-3>. '
