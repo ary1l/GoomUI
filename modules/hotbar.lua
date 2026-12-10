@@ -816,7 +816,8 @@ draw_cross = function (b, now)
             local tw = imgui.CalcTextSize(t) or 0;
             local cx = hx + (hw - tw) / 2;
             if (mode == set) then rect(dl, cx - 5, y0, cx + tw + 5, y0 + fs + 2, theme.scale_alpha(C.drop, 0.85), 3); end
-            theme.text_outlined(dl, cx, y0 + 1, (mode == set) and 0xFF101010 or C.key, t);
+            if (mode == set) then V1[1], V1[2] = cx, y0 + 1; dl:AddText(V1, 0xFF101010, t);   -- dark on the chip, no outline
+            else theme.text_outlined(dl, cx, y0 + 1, C.key, t); end
             for cl = 0, 1 do
                 local dx = hx + cl * (cw + cgap);
                 -- centre mark: a small plus for the dpad, four dots for the face buttons
