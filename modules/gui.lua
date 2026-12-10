@@ -658,6 +658,13 @@ local function page_timers(c)
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
     W.tip('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
     slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+    W.section('Recasts');
+    check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
+    W.tip('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back.');
+    check(c, 'bar', 'Spells too##tm_rcs', 'timers_rc_spells');
+    slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
+    slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
+    W.tip('0: gone as soon as it is back.');
 end
 
 local PAGES = {

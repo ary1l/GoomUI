@@ -8,6 +8,9 @@
 *   kinds ........................... modules/timerdata.lua (Windower Resources resources_data)
 *   names ........................... client resource strings 'buffs.names'
 *   icons ........................... client status icons (GetStatusIconByIndex), as modules/mobdebuff.lua
+*   recasts: IRecast ability slots 0-31 (slot 0 = the one-hour, timer id 254 = SP2), GetAbilityByTimerId, spell
+*   timers by spell id; values in 1/60 s; full length = the highest value seen (no recast delay in client data
+*   for abilities) .................. modules/party.lua / modules/bar.lua (atom0s recast)
 --]]
 
 require('common');
@@ -73,6 +76,69 @@ local rows, debs = {}, {};     -- { id, k, endt (os.clock, nil = no timer), full
 local inst = {};               -- 'id:k' -> { last = s, full = s }
 local next_read = 0;
 
+-- recasts: key ('a<id>' / 's<id>') -> { name, endt, full, back (os.clock it came back) }
+local rcs, rlist = {}, {};
+local rnames = {};
+local function ab_name(id, slot)
+    if (slot == 0) then return 'SP1 (1-hour)'; end
+    if (id == 254) then return 'SP2'; end
+    local k = 'a' .. id;
+    local n = rnames[k];
+    if (n == nil) then
+        local a = rm:GetAbilityByTimerId(id);
+        n = (a ~= nil and a.Name[1] ~= nil and a.Name[1] ~= '') and a.Name[1] or ('Recast %d'):fmt(id);
+        rnames[k] = n;
+    end
+    return n;
+end
+local function sp_name(id)
+    local k = 's' .. id;
+    local n = rnames[k];
+    if (n == nil) then
+        local sp = rm:GetSpellById(id);
+        n = (sp ~= nil and sp.Name[1] ~= nil and sp.Name[1] ~= '') and sp.Name[1] or ('Spell %d'):fmt(id);
+        rnames[k] = n;
+    end
+    return n;
+end
+
+local function read_recasts(now)
+    local rc = AshitaCore:GetMemoryManager():GetRecast();
+    if (rc == nil) then return; end
+    local live = {};
+    local function put(k, name, t)
+        local s = t / 60;
+        local r = rcs[k];
+        if (r == nil or r.back ~= nil or s > (r.endt - now) + 1) then r = { name = name, full = s }; rcs[k] = r; end
+        if (s > r.full) then r.full = s; end
+        r.endt = now + s;
+        live[k] = true;
+    end
+    for slot = 0, 31 do
+        local id, t = rc:GetAbilityTimerId(slot), rc:GetAbilityTimer(slot);
+        if ((id ~= 0 or slot == 0) and t ~= nil and t > 0 and t < 0xFFFF0000) then put('a' .. id, ab_name(id, slot), t); end
+    end
+    if (cfg.timers_rc_spells == true) then
+        for id = 0, 1024 do
+            local t = rc:GetSpellTimer(id);
+            if (t ~= nil and t > 0) then put('s' .. id, sp_name(id), t); end
+        end
+    end
+    local hold = tonumber(cfg.timers_rc_ready) or 5;
+    local n = 0;
+    for k, r in pairs(rcs) do
+        if (not live[k] and r.back == nil) then r.back = now; end
+        if (r.back ~= nil and now - r.back >= hold) then rcs[k] = nil;
+        else n = n + 1; rlist[n] = r; end
+    end
+    for i = #rlist, n + 1, -1 do rlist[i] = nil; end
+    table.sort(rlist, function (a, b)
+        if ((a.back ~= nil) ~= (b.back ~= nil)) then return a.back ~= nil; end   -- READY first
+        if (a.endt ~= b.endt) then return a.endt < b.endt; end
+        return a.name < b.name;
+    end);
+end
+
 local function read(now)
     local n = BT.readSelf(ids, secs);
     local seen, nrow, ndeb, keep = {}, 0, 0, {};
@@ -122,6 +188,8 @@ local C = {
     warn  = theme.u32(255, 190, 90),
     red   = theme.u32(235, 70, 60),
     redbg = theme.u32(60, 10, 10, 170),
+    ready = theme.u32(120, 230, 150),
+    rc    = theme.u32(120, 220, 210),
 };
 -- bar colour per kind
 local KCOL = {
@@ -251,6 +319,48 @@ local function draw_debuffs(now, save_fn, preview)
     end_win();
 end
 
+local function draw_recasts(now, save_fn, preview)
+    if (cfg.timers_rc == false) then return; end
+    local list = rlist;
+    if (preview and #list == 0) then
+        list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Hasso', endt = now + 45, full = 60 } };
+    end
+    if (#list == 0) then return; end
+    if (begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn)) then
+        local dl = imgui.GetWindowDrawList();
+        local w = theme.px(tonumber(cfg.timers_rw) or 180);
+        local fs = imgui.GetFontSize();
+        local rh, gap = math.floor(fs + 4), theme.px(3);
+        local x0, y0 = imgui.GetCursorScreenPos();
+        VS[1], VS[2] = w, #list * rh + (#list - 1) * gap;
+        local wx, wy = imgui.GetWindowPos();
+        theme.plate(dl, wx, wy, x0 + w + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
+        imgui.Dummy(VS);
+        for k, r in ipairs(list) do
+            local y = y0 + (k - 1) * (rh + gap);
+            local by = y + rh - theme.px(4);
+            rect(dl, x0, by, x0 + w, y + rh, C.track, 2);
+            local t, tcol;
+            if (r.back ~= nil) then
+                -- back: full bar, READY, a short glow as it lands
+                local a = math.max(0, 1 - (now - r.back) / 0.6);
+                rect(dl, x0, by, x0 + w, y + rh, C.ready, 2);
+                if (a > 0) then rect(dl, x0 - 2, y - 1, x0 + w + 2, y + rh + 1, theme.scale_alpha(C.ready, a * 0.35), 3); end
+                t, tcol = 'READY', C.ready;
+            else
+                local left = math.max(0, r.endt - now);
+                local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
+                if (frac > 0) then rect(dl, x0, by, x0 + w * frac, y + rh, C.rc, 2); end
+                t, tcol = fmt(left), C.txt;
+            end
+            local tw = imgui.CalcTextSize(t) or 0;
+            theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, r.name);
+            theme.text_outlined(dl, x0 + w - tw, y - 1, tcol, t);
+        end
+    end
+    end_win();
+end
+
 -- settings_open: preview rows / icons while the settings window is on the Timers page and nothing is up
 function M.render(save_fn, preview)
     if (cfg == nil or cfg.timers_on == false) then return; end
@@ -260,9 +370,11 @@ function M.render(save_fn, preview)
     if (now >= next_read) then
         next_read = now + 0.5;
         read(now);
+        if (cfg.timers_rc ~= false) then read_recasts(now); end
     end
     draw_buffs(now, save_fn, preview);
     draw_debuffs(now, save_fn, preview);
+    draw_recasts(now, save_fn, preview);
 end
 
 return M;

@@ -59,6 +59,8 @@ local default_cfg = T{
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
     timers_other = false, timers_debuff = true,
+    timers_rc = false, timers_rx = 1500, timers_ry = 250, timers_rw = 180,   -- recasts window
+    timers_rc_spells = false, timers_rc_ready = 5,                          -- spells too; READY shown for n s
     show_pool     = true,    -- treasure pool window (modules/pool.lua); shown while the pool has items
     pool_x = 1010, pool_y = 520,
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
