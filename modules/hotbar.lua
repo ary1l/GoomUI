@@ -71,7 +71,7 @@ end
 local function defaults()
     return {
         locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false, sc_hints = true,
-        labels = 'goomui',   -- goomui: icon art + goomui text label; pack: the icon's own label strip
+        labels = 'goomui',   -- goomui: art + text strip; hover: art, name over the slot under the mouse; none: art only; pack: the icon's own label strip
         subjob = false,      -- layouts per main/sub job
         interrupt = false,   -- a new macro stops the ones still running
         replace_native = false,
@@ -873,7 +873,18 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         -- small text: label strip over the bottom of the art (goomui text), or the name centred when there is no icon
         local fp = theme.font_push(SMALL);
         local fs = imgui.GetFontSize();
-        if (goom or ic == nil) then
+        local hover_mode = (S.labels == 'hover');
+        if (ic ~= nil and hover_mode) then
+            -- the full name above the slot under the mouse (foreground: not cut by the bar's window)
+            local mx, my = imgui.GetMousePos();
+            if (mx >= x and mx < x + sz and my >= y and my < y + sz) then
+                local fl = imgui.GetForegroundDrawList();
+                local tw = imgui.CalcTextSize(i.label) or 0;
+                local tx, ty = x + (sz - tw) / 2, y - fs - 4;
+                rect(fl, tx - 4, ty - 1, tx + tw + 4, ty + fs + 1, C.band, 3);
+                theme.text_outlined(fl, tx, ty, i.usable and C.txt or C.key, i.label);
+            end
+        elseif ((goom and S.labels ~= 'none') or ic == nil) then
             local s = fit(i.label, inner - 2);
             local tw = imgui.CalcTextSize(s) or 0;
             if (ic ~= nil) then
@@ -1333,8 +1344,10 @@ function M.page()
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
-    local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
-    W.tip('goomui text: the icon\'s art with the name in goomui\'s font under it. Icon\'s own: the pack\'s label strip.');
+    local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
+        { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
+    W.tip('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, the name shows over the '
+        .. 'slot under the mouse. None: icons only. Icon\'s own: the pack\'s picture with its own label strip.');
     if (pick ~= nil) then S.labels = pick; save(); end
     imgui.TextDisabled(('Icons: %s'):fmt(icon_dir()));
 
