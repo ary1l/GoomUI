@@ -33,6 +33,7 @@
 *   Bind: req_input_closed (4.3); before 4.3 'hb k' checks IChatManager:IsInputOpen (ChatInputOpenStatus, 0 = closed)
 *   ............................................................ Ashita SDK annotations IInputManager / IChatManager
 *   events / hidden interface: modules/ui.lua (Tirem's statushelpers signatures, as XIUI)
+*   GoomSwap mode slots: commands / mode names ........ GoomSwap common/gcdisplay.lua BAR_CMD, BAR_TCMD, gcinclude AliasList
 --]]
 
 require('common');
@@ -55,6 +56,7 @@ local rm = AshitaCore:GetResourceManager();
 
 local bar = nil;   -- modules/bar.lua (recast helpers), set by goomui.lua
 local ui  = nil;   -- modules/hbui.lua, loaded after H is filled
+local goomswap = require('modules/goomswap');   -- GoomSwap's modes (mode slots), when it runs here
 local cui = require('modules/ui');   -- client state: event (cutscene / NPC talk), hidden interface
 
 ------------------------------------------------------------
@@ -547,6 +549,41 @@ function H.forget(bd) if (bd ~= nil) then info[bd] = nil; end end
 local VERB = { ['/ja'] = 'ja', ['/jobability'] = 'ja', ['/pet'] = 'ja', ['/ma'] = 'ma', ['/magic'] = 'ma', ['/ninjutsu'] = 'ma',
     ['/song'] = 'ma', ['/ws'] = 'ws', ['/weaponskill'] = 'ws', ['/item'] = 'item' };
 local RANGED = { ['/ra'] = true, ['/range'] = true, ['/shoot'] = true };   -- ranged attack: the pack's misc/ra.png
+
+-- GoomSwap modes (optional): a slot whose line is one of GoomSwap's mode commands shows that mode's value, read from
+-- GoomSwap's HUD file (modules/goomswap.lua). Commands and mode names: GoomSwap common/gcdisplay.lua BAR_CMD /
+-- BAR_TCMD (the bar's pills) and common/gcinclude.lua AliasList (/mset = /lac fwd mset); /def cycles DT > MDT >
+-- Aminon > off (docs/commands.md). No word: the next value (cycles) or flip (toggles).
+local GS = {   -- command word, mode name in the HUD file, name, short name (the slot), toggle
+    { 'wm', 'Weapons', 'Weapon mode', 'Weapon' }, { 'mset', 'MeleeSet', 'Melee mode', 'Melee' },
+    { 'wsset', 'WsSet', 'WS mode', 'WS' }, { 'idleset', 'IdleSet', 'Idle mode', 'Idle' },
+    { 'def', 'def', 'Defense (DT > MDT > Aminon > off)', 'Def' },
+    { 'dt', 'DTset', 'DT', 'DT', true }, { 'mdt', 'MDTset', 'MDT', 'MDT', true }, { 'aminon', 'Aminon', 'Aminon', 'Aminon', true },
+    { 'nukeset', 'NukeSet', 'Nuke mode', 'Nuke' }, { 'burst', 'Burst', 'Burst every nuke', 'Burst', true },
+    { 'mw', 'Main', 'Main pick', 'Main' }, { 'subw', 'Sub', 'Sub pick', 'Sub' }, { 'rw', 'Range', 'Range pick', 'Range' },
+    { 'ammoset', 'Ammo', 'Ammo pick', 'Ammo' }, { 'sir', 'SIR', 'SIR', 'SIR', true }, { 'th', 'TH', 'TH', 'TH', true },
+    { 'kite', 'Kite', 'Kite', 'Kite', true }, { 'proc', 'PROC', 'Proc', 'Proc', true },
+    { 'tankset', 'TankSet', 'Tank set', 'Tank' }, { 'weapon', 'Weapon', 'Club / Staff', 'Weapon' },
+    { 'death', 'Death', 'Death set', 'Death', true }, { 'hoxne', 'Hoxne', 'Hoxne', 'Hoxne' },
+    { 'pupmode', 'PupMode', 'PUP mode', 'PUP' }, { 'forcestring', 'String', 'Harp every song', 'Harp', true },
+    { 'songlock', 'SongLock', 'Song lock', 'Lock', true },
+};
+local GS_BY = {};
+for _, g in ipairs(GS) do GS_BY[g[1]] = { word = g[1], key = g[2], name = g[3], short = g[4], toggle = g[5] == true }; end
+H.GS = GS;
+function H.gs_mode(word) return GS_BY[word]; end
+-- one line: '/mset' or '/mset acc' -> the mode; anything else nil
+function H.gs_has(g)   -- this character's GoomSwap has that mode now (false without GoomSwap)
+    local pt = mm:GetParty();
+    local v = pt and goomswap.read(pt:GetMemberName(0)) or nil;
+    if (v == nil) then return false; end
+    if (g.key == 'def') then return v.tog.DTset ~= nil; end
+    return (g.toggle and v.tog[g.key] or v.cyc[g.key]) ~= nil;
+end
+local function gs_line(l)
+    local w = l:match('^%s*/(%a+)%s*%a*%s*$');
+    return w and GS_BY[w:lower()] or nil;
+end
 local function line_action(l)
     local verb, rest = l:match('^%s*(/%a+)%s+(.+)$');
     local kind = verb and VERB[verb:lower()];
@@ -574,6 +611,8 @@ local function meta(bd)
         if (k ~= nil) then return k, r; end
         local v = lines[i]:match('^%s*(/%a+)');
         if (v ~= nil and RANGED[v:lower()]) then return 'ra', nil; end
+        local g = gs_line(lines[i]);
+        if (g ~= nil) then return 'gs', g; end
     end
     return 'cmd', nil;
 end
@@ -688,7 +727,7 @@ local function get_info(bd)
     if (i ~= nil) then return i; end
     local kind, res = meta(bd);
     local ic = icon_path(bd.icon) or action_icon(kind, res);
-    local nm = (res ~= nil and res.Name ~= nil and res.Name[1]) or bd.name;
+    local nm = (kind ~= 'gs' and res ~= nil and res.Name ~= nil and res.Name[1]) or bd.name;
     local tier, base = tier_of(nm);
     local sub, el = nil, nil;
     if (kind == 'ma' or kind == 'ja') then sub, el = sub_of(nm, res); end
@@ -919,6 +958,26 @@ local function refresh(bd, i, now)
         i.cost_ok = n > 0;
         i.usable = n > 0 and not ps.no_all;
         i.why = (n == 0) and 'None carried' or ps.no_all and 'Status effect blocks actions' or nil;
+    elseif (i.kind == 'gs' and res ~= nil) then
+        -- this character's GoomSwap modes (its HUD file, rewritten at least every 3 s; none without GoomSwap)
+        local v = pt and goomswap.read(pt:GetMemberName(0)) or nil;
+        i.usable = v ~= nil;
+        i.why = (v == nil) and 'GoomSwap is not running here' or nil;
+        i.gs_on, i.gs_val = false, '';
+        if (v ~= nil) then
+            if (res.key == 'def') then
+                local d = (v.tog.DTset == 'true' and 'DT') or (v.tog.MDTset == 'true' and 'MDT') or (v.tog.Aminon == 'true' and 'Aminon') or nil;
+                i.gs_val, i.gs_on = d or 'off', d ~= nil;
+            elseif (res.toggle) then
+                local t = v.tog[res.key];
+                if (t == nil) then i.gs_val, i.usable, i.why = '-', false, 'Not on this job';
+                else i.gs_on = t == 'true'; i.gs_val = i.gs_on and 'on' or 'off'; end
+            else
+                local c = v.cyc[res.key];
+                if (c == nil) then i.gs_val, i.usable, i.why = '-', false, 'Not on this job';
+                else i.gs_val, i.gs_on = c, v.cycd[res.key] ~= true; end
+            end
+        end
     elseif (i.kind == 'ra') then
         i.usable = not ps.no_all;
         i.why = ps.no_all and 'Status effect blocks actions' or nil;
@@ -1212,6 +1271,17 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 rect(fl, tx - 4, ty - 1, tx + tw + 4, ty + fs + 1, C.band, 3);
                 theme.text_outlined(fl, tx, ty, i.usable and C.txt or C.key, i.label);
             end
+        elseif (i.kind == 'gs' and ic == nil) then
+            -- GoomSwap mode: its name small on top, its value in the middle (lit while on / not at its load value)
+            local s = fit(i.label, inner - 2);
+            local tw = imgui.CalcTextSize(s) or 0;
+            theme.text_outlined(dl, x + (sz - tw) / 2, y + (S.show_keys and fs + 1 or 2), C.key, s);
+            theme.font_pop(fp);
+            local v = fit(i.gs_val or '', inner - 2);
+            tw = imgui.CalcTextSize(v) or 0;
+            local vy = y + sz - imgui.GetFontSize() - 4;
+            theme.text_outlined(dl, x + (sz - tw) / 2, vy, (not i.usable) and C.key or i.gs_on and C.drop or C.txt, v);
+            fp = theme.font_push(SMALL);
         elseif ((goom and S.labels ~= 'none') or ic == nil) then
             local s = fit(i.label, inner - 2);
             local tw = imgui.CalcTextSize(s) or 0;

@@ -95,6 +95,15 @@ local function build_list(kind)
             out[#out + 1] = { name = nm, low = nm:lower(), id = id, res = res };
         end
     end
+    if (kind == 'gs') then
+        -- GoomSwap modes (modules/hotbar.lua GS): kept in GoomSwap's bar order, not sorted
+        for _, g in ipairs(H.GS) do
+            local m = H.gs_mode(g[1]);
+            out[#out + 1] = { name = ('%s  /%s'):fmt(g[3], g[1]), low = (g[3] .. ' /' .. g[1]):lower(), id = g[1], gs = m };
+        end
+        lists[kind] = out;
+        return out;
+    end
     if (kind == 'ma') then for i = 1, 0x400 do add(rm:GetSpellById(i), i); end
     elseif (kind == 'ws') then for i = 1, 0x1FF do add(rm:GetAbilityById(i), i); end
     elseif (kind == 'ja') then for i = 0x200, 0x600 do add(rm:GetAbilityById(i), i); end end
@@ -146,6 +155,7 @@ local function knows(kind, e)
     if (pl == nil) then return false; end
     if (kind == 'ma') then return pl:HasSpell(e.res.Index) and H.spell_on_job(e.res); end   -- learned and castable on these jobs
     if (kind == 'ja' or kind == 'ws') then return pl:HasAbility(e.id); end
+    if (kind == 'gs') then return H.gs_has(e.gs); end
     return true;
 end
 
@@ -156,6 +166,7 @@ local function default_target(kind, e)
 end
 
 local function action_entry(kind, e)
+    if (kind == 'gs') then return { kind = 'cmd', name = e.gs.name, lines = { '/' .. e.gs.word }, label = e.gs.short }; end
     return { kind = kind, id = e.id, name = e.name, lines = { ('%s "%s" %s'):fmt(CMD[kind], e.name, default_target(kind, e)) } };
 end
 
@@ -442,7 +453,8 @@ end
 ------------------------------------------------------------
 -- BIND WINDOW: the action list (left) and the picked slot (right), one window
 ------------------------------------------------------------
-local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' } };
+local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
+    { 'gs', 'GoomSwap' } };
 local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' },
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
@@ -544,6 +556,7 @@ end
 
 local function entry_icon(e)
     if (lib.cat == 'macro') then local i = H.get_info(e.m); return i.icon or nil; end
+    if (lib.cat == 'gs') then return nil; end
     return H.action_icon(lib.cat, e.res);
 end
 
@@ -579,6 +592,7 @@ local function uses_of(e)
             if (raw ~= nil) then
                 local hit;
                 if (lib.cat == 'macro') then hit = raw.macro ~= nil and tostring(raw.macro) == tostring(e.id);
+                elseif (lib.cat == 'gs') then hit = type(raw.lines) == 'table' and #raw.lines == 1 and raw.lines[1] == '/' .. e.id;
                 else hit = raw.kind == lib.cat and raw.id == e.id; end
                 if (hit) then out[#out + 1] = U.slot_title(b, n); end
             end
@@ -609,6 +623,8 @@ function U.slot_tooltip(b, n, bd, i)
         imgui.Text(i.ready and 'Ready (TP 1000+)' or 'Needs 1000 TP');
     elseif (i.kind == 'item' and r ~= nil) then
         imgui.Text('Carried: ' .. i.cost);
+    elseif (i.kind == 'gs' and r ~= nil) then
+        imgui.Text(('GoomSwap %s: %s'):fmt(r.name, i.gs_val or '-'));
     end
     if (i.rem > 0) then imgui.Text(('Ready in %s'):fmt(fmt_s(i.rem * 4))); end
     if (i.why ~= nil) then imgui.TextColored(H.C.bad_v4, i.why); end
@@ -643,6 +659,10 @@ local function entry_tooltip(e)
         local full = H.ability_full(r);
         if (full > 0) then t[#t + 1] = ('Recast %s (seen)'):fmt(fmt_s(full * 4)); end
         if (#t > 0) then imgui.Text(table.concat(t, '   ')); end
+    elseif (lib.cat == 'gs') then
+        imgui.TextDisabled(e.gs.toggle and ('/%s turns it on / off.'):fmt(e.gs.word)
+            or ('/%s: the next value (/%s <name> sets one).'):fmt(e.gs.word, e.gs.word));
+        imgui.TextDisabled('The slot shows the value now (lit: on, or changed from the value it loads with). Needs GoomSwap.');
     elseif (lib.cat == 'macro') then
         for _, l in ipairs(e.m.lines or {}) do imgui.TextDisabled(l); end
     end
