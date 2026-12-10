@@ -39,6 +39,7 @@
 require('common');
 local d3d8     = require('d3d8');
 local ffi      = require('ffi');
+local chat     = require('chat');
 local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
@@ -98,6 +99,16 @@ end
 
 local S = defaults();
 local loaded_path = nil;
+-- the file's text as goomui last read or wrote it: GoomSwap's app (its Hotbars view) writes this file too, and a
+-- different text on disk is reloaded (M.render checks every 2 s)
+local disk = { text = nil, t = 0 };
+local function read_text(p)
+    local f = io.open(p, 'r');
+    if (f == nil) then return nil; end
+    local s = f:read('*a');
+    f:close();
+    return s;
+end
 
 local function file_path() return settings.settings_path() .. 'hotbar.lua'; end
 
@@ -148,13 +159,15 @@ local function save()
     out[#out + 1] = ';\n';
     local f = io.open(file_path(), 'w');
     if (f == nil) then return; end
-    f:write(table.concat(out));
+    disk.text = table.concat(out);
+    f:write(disk.text);
     f:close();
 end
 
 local function load_file()
     local p = file_path();
     loaded_path = p;
+    disk.text = read_text(p);
     local fn = loadfile(p);
     local t = nil;
     if (fn ~= nil) then
@@ -1673,6 +1686,25 @@ function M.render(settings_open)
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     if (loaded_path ~= file_path()) then M.reload(); end
     local now = os.clock();
+    if (now >= disk.t) then
+        disk.t = now + 2;
+        local txt = read_text(file_path());
+        local fn = (txt ~= nil and txt ~= '' and txt ~= disk.text) and loadstring(txt) or nil;
+        if (fn ~= nil) then setfenv(fn, {}); end
+        local okp, tp = false, nil;
+        if (fn ~= nil) then okp, tp = pcall(fn); end
+        if (okp and type(tp) == 'table') then   -- (a file being written, or broken, waits: never defaults over it)
+            -- changed outside goomui (GoomSwap's app): read again; the slots as they were stay one undo away
+            local prev, list = undo.last, undo.list;
+            M.reload();
+            if (prev ~= nil and prev ~= undo.last) then
+                list[#list + 1] = prev;
+                if (#list > 30) then table.remove(list, 1); end
+            end
+            undo.list = list;
+            print(chat.header(addon.name):append(chat.message('Hotbars changed outside the game: loaded again.')));
+        end
+    end
     -- hidden in events (cutscenes, NPC dialogue) and while the game's interface is hidden; the controller and the
     -- bind window keep working off the bars only where they need the bars
     if (now >= F.hid_t) then
