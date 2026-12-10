@@ -1347,7 +1347,8 @@ function M.page()
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
     W.tip('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, the name shows over the '
-        .. 'slot under the mouse. None: icons only. Icon\'s own: the pack\'s picture with its own label strip.');
+        .. 'slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
+        .. '(the refined set from scripts/refine_icons.py has none).');
     if (pick ~= nil) then S.labels = pick; save(); end
     imgui.TextDisabled(('Icons: %s'):fmt(icon_dir()));
 

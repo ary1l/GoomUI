@@ -126,3 +126,5 @@
 
 Right-click a slot: change action, edit (lines, target, label, icon picker, key, layer), set key, clear. Layers, first found wins: pet out > palette > job > all jobs.
 Controller: hold both combo buttons and both palette buttons 1 s for bind mode; combo + button picks that slot in the library, dpad / confirm / cancel / tab drive it.
+
+Icons: `scripts/refine_icons.py <pack resources folder> <out folder>` (Python + Pillow) turns a tHotBar-style pack (96 px tiles with the name baked in) into square art-only icons, the tier chip (II, G, LGHT2, ...) kept in the corner, relic / SP borders kept. Copy the out folder's `abilities`, `spells`, `weaponskills`, `misc`, `skillchains` into `Ashita/config/addons/goomui/icons/`.
