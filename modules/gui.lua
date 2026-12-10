@@ -105,7 +105,8 @@ local function page_bar(c, bar)
     W.tip('Auto: above the target panel, or under it when they would not all fit above the bar.');
     if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
 
-    W.section('Detached panels', 'Own place and width, out of the stack.');
+    W.section('Detached panels', 'Own place and width, out of the stack. Unlock the position (below) to drag each '
+        .. 'by its own handle. Single bar hides them.');
     for i, d in ipairs(SPLIT_ITEMS) do
         local k = d[1];
         check(c, 'bar', d[2] .. '##thud_split_' .. k, 'split_' .. k, function ()
@@ -125,7 +126,6 @@ local function page_bar(c, bar)
             imgui.Unindent();
         end
     end
-    W.tip('Unlock the position (below) to drag each detached panel by its own handle. Single bar hides them.');
 
     W.section('Target');
     check(c, 'bar', 'Distance', 'show_distance');
