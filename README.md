@@ -35,6 +35,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
   them to every character (MultiSend reloads logged-in boxes). A shipped `starter.lua` (one player's settings,
   `/goomui starter save`) is what new characters start with, scaled to each screen ([details](docs/settings.md#starter-settings)).
+- **Hotbars:** icon set shipped in `assets/icons` (a set of your own in `config/addons/goomui/icons` comes first).
 - **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
   shared; hovering a box's party row shows its GoomSwap weapon and modes; GoomSwap's `/th` shows your TH tag.
 

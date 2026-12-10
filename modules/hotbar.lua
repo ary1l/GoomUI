@@ -3,7 +3,7 @@
 * What a slot holds is looked up in layers: the pet that is out (pet-aware slots), the current palette, the job (all of
 * its palettes), then all jobs. The job is the main job, or main/sub when per-subjob storage is on (a new main/sub
 * layout starts as a copy of the main job's). A slot holds an action, a command, or a shared macro (edit the macro
-* once and every slot using it follows). Icons from config/addons/goomui/icons (tHotBar-style pack) or the item's own
+* once and every slot using it follows). Icons from config/addons/goomui/icons (tHotBar-style pack), else the shipped assets/icons, or the item's own
 * picture; recast drain, cost, key, press flash; greyed (never crossed out) while not usable. Any action can be
 * bound, known or not: the game decides when it is sent (Imperator without the sword on).
 * The action library, slot editor, icon picker and keybinds window are in modules/hbui.lua.
@@ -541,8 +541,22 @@ end
 ------------------------------------------------------------
 local tex = {};
 
-local function icon_dir()
+-- Two places: the player's own set (config\addons\goomui\icons, where GoomSwap's app or a hand-extracted
+-- goomui_icons.zip puts it) and the set shipped with goomui (assets\icons). The own set is used when it has any
+-- icons; a file it lacks is read from the shipped set.
+local function user_icon_dir()
     return ('%sconfig\\addons\\goomui\\icons\\'):fmt(AshitaCore:GetInstallPath());
+end
+local function shipped_icon_dir() return ('%s\\assets\\icons\\'):fmt(addon.path); end
+local dir_pick = { t = -10, dir = nil };
+local function icon_dir()
+    local now = os.clock();
+    if (dir_pick.dir == nil or now - dir_pick.t >= 5) then
+        dir_pick.t = now;
+        local got = ashita.fs.get_directory(user_icon_dir() .. 'spells', '.*\\.png');
+        dir_pick.dir = (type(got) == 'table' and #got > 0) and user_icon_dir() or shipped_icon_dir();
+    end
+    return dir_pick.dir;
 end
 H.icon_dir = icon_dir;
 
@@ -551,7 +565,9 @@ local function tex_from_file(rel)
     if (e ~= nil) then return e or nil; end
     tex[rel] = false;
     local dev = d3d8.get_device();
-    local path = icon_dir() .. rel:gsub('/', '\\');
+    local file = rel:gsub('/', '\\');
+    local path = icon_dir() .. file;
+    if (not ashita.fs.exists(path)) then path = shipped_icon_dir() .. file; end
     if (dev == nil or not ashita.fs.exists(path)) then return nil; end
     local tp = ffi.new('IDirect3DTexture8*[1]');
     if (ffi.C.D3DXCreateTextureFromFileA(dev, path, tp) ~= ffi.C.S_OK) then return nil; end
@@ -1933,7 +1949,7 @@ local function icon_status()
     tex['spells/1.png'] = nil;   -- read again: icons may have been put in since
     local probe = tex_from_file('spells/1.png');   -- Cure
     if (n == 0) then
-        icon_state.txt, icon_state.bad = 'No icons found. GoomSwap\'s app (Update) puts goomui\'s set in, or extract goomui_icons.zip into Ashita\\config\\addons\\ (it holds goomui\\icons\\...).', true;
+        icon_state.txt, icon_state.bad = 'No icons found: goomui\'s assets\\icons is missing (download goomui again), or put a set in Ashita\\config\\addons\\goomui\\icons.', true;
     elseif (probe ~= nil and probe.pack) then
         icon_state.txt, icon_state.bad = ('%d icons: the original pack (labels baked in). The refined set (scripts/refine_icons.py) reads better.'):fmt(n), true;
     else
