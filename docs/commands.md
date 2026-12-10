@@ -113,3 +113,16 @@
 | `/goomui aaev delay <n>` \| `autohide` \| `always` | hiding after disengage |
 | `/goomui aaev zone` \| `zonereset` | zone accuracy / reset it |
 | `/goomui aaev config` \| `reload` \| `help` | settings page / reload settings / help |
+
+## Hotbars
+
+| Command | Does |
+|---|---|
+| `/goomui hb lib` | action library: click a slot, then an action (or drag an action onto any slot); shared macros |
+| `/goomui hb keys` | keybinds of a bar: set (press the keys), none, default; red = two goomui slots on one key, amber = bound in Ashita by something else |
+| `/goomui hb stop` | stop running macros (with *Interrupt* on, a new macro stops the one running) |
+| `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
+| `/goomui hb <bar id> <slot>` | press a slot |
+
+Right-click a slot: change action, edit (lines, target, label, icon picker, key, layer), set key, clear. Layers, first found wins: pet out > palette > job > all jobs.
+Controller: hold both combo buttons and both palette buttons 1 s for bind mode; combo + button picks that slot in the library, dpad / confirm / cancel / tab drive it.

@@ -1,13 +1,17 @@
 --[[
-* goomui: hotbars. Any number of named bars, any rows x columns, horizontal or vertical. Each bar keeps named
-* palettes per main job plus an all-jobs layer under them (a slot empty in the palette shows the all-jobs one).
-* Ashita key binds per slot; icons from config/addons/goomui/icons (tHotBar-style pack) or the item's own picture;
-* recast drain, cost, key, press flash; greyed (never crossed out) while not usable. Any action can be bound,
-* known or not: the game decides when it is sent (Imperator without the sword on).
+* goomui: hotbars and the controller crossbar. Any number of named bars, any rows x columns, horizontal or vertical.
+* What a slot holds is looked up in layers: the pet that is out (pet-aware slots), the current palette, the job (all of
+* its palettes), then all jobs. The job is the main job, or main/sub when per-subjob storage is on (a new main/sub
+* layout starts as a copy of the main job's). A slot holds an action, a command, or a shared macro (edit the macro
+* once and every slot using it follows). Icons from config/addons/goomui/icons (tHotBar-style pack) or the item's own
+* picture; recast drain, cost, key, press flash; greyed (never crossed out) while not usable. Any action can be
+* bound, known or not: the game decides when it is sent (Imperator without the sword on).
+* The action library, slot editor, icon picker and keybinds window are in modules/hbui.lua.
 *
 * Sources:
 *   Keyboard Bind / Unbind, 4.3 signature, silent binds ...... tHotBar ashitashim.lua, display.lua (Thorny, MIT)
-*   macro lines, /wait, <wait n>, <st> waits .................. tHotBar macro.lua (Thorny, MIT)
+*   macro lines, /wait, <wait n>, <st> waits; /tb stop, interrupt mode .. tHotBar macro.lua, readme (Thorny, MIT)
+*   binding scope palette > job > global ...................... tHotBar / tCrossBar readme
 *   id ranges: WS 1-0x1FF, JA 0x200-0x600, spells 1-0x400 ...... tHotBar bindinggui.lua
 *   default target: <t> when Targets & 0xFC, else <me> ......... tHotBar bindinggui.lua
 *   icon names: abilities/<Id - 0x200>.png (1hr.png for recast timer 0 / 254), spells/<Index>.png,
@@ -15,10 +19,13 @@
 *   default keys 1-0, ^, !, +, @ rows ......................... tHotBar layouts/10x5.lua
 *   known: IPlayer:HasSpell(index) / HasAbility(id) ........... tHotBar state/player.lua
 *   item picture from the item resource Bitmap ............... modules/mobdebuff.lua, tHotBar texturecache.lua
+*   resource by name: Get*ByName(name, 0) ...................... Ashita blusets blu.lua
+*   pet: IEntity:GetPetTargetIndex(own index) ................. modules/bar.lua
 *   skillchain hints: target = <t> (or the <st> pick), not players / trusts' targets, as tHotBar weaponskill.lua;
 *   resonance and chains: modules/mobmarks.lua + modules/scdata.lua (tHotBar state/skillchain.lua, MIT)
 *   crossbar: 6 trigger combos x 8 (dpad + face), element order and diamond layout .. tCrossBar controller.lua,
 *   layouts/classic.lua (Thorny, MIT); input in modules/pad.lua
+*   game macro bars hidden: modules/nomacro.lua; their keys taken: Ctrl / Alt 1-0 bound to nothing (Ashita binds)
 --]]
 
 require('common');
@@ -31,13 +38,16 @@ local theme    = require('modules/theme');
 local W        = require('modules/widgets');
 local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
 local pad      = require('modules/pad');        -- controller input (crossbar)
+local nomacro  = require('modules/nomacro');    -- hide the game's macro bars
 
 local M = {};
+local H = {};   -- internals shared with modules/hbui.lua
 
 local mm = AshitaCore:GetMemoryManager();
 local rm = AshitaCore:GetResourceManager();
 
 local bar = nil;   -- modules/bar.lua (recast helpers), set by goomui.lua
+local ui  = nil;   -- modules/hbui.lua, loaded after H is filled
 
 ------------------------------------------------------------
 -- STORE: config/addons/goomui/<Name>_<id>/hotbar.lua, written here (the settings lib merges defaults back in,
@@ -53,17 +63,22 @@ end
 
 -- Crossbar: rows 6 (the trigger combos) x cols 8 (dpad up, right, down, left, face top, right, bottom, left).
 local function new_cross(id)
-    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 48, gap = 4, scale = 1.0,
-        device = 'xbox', dbl_tap = true, priority = true, tap = 0.4, inv_pass = true, idle = 'show', keys = {} };
+    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 48, gap = 4,
+        scale = 1.0, device = 'xbox', dbl_tap = true, priority = true, tap = 0.4, inv_pass = true, idle = 'show',
+        bind_hold = 1.0, map = {}, keys = {} };
 end
 
 local function defaults()
     return {
         locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false, sc_hints = true,
-        labels = 'goomui',  -- goomui: icon art + goomui text label; pack: the icon's own label strip
-        next_id = 2,
+        labels = 'goomui',   -- goomui: icon art + goomui text label; pack: the icon's own label strip
+        subjob = false,      -- layouts per main/sub job
+        interrupt = false,   -- a new macro stops the ones still running
+        replace_native = false,
+        next_id = 2, next_macro = 1,
         bars = { new_bar(1, 'Main', 4, 10, true) },
-        binds = {},          -- binds[JOB][bar id] = { pal = n, pals = { { name, slots = { ['n'] = binding } } } }
+        binds = {},          -- binds[ctx][bar id] = { pal, pals = { { name, slots } }, slots (job layer), pets = { [pet] = { slots } } }
+        macros = {},         -- macros['id'] = { id, name, lines, label, icon }
     };                       -- binds.ALL[bar id] = { slots = {...} }
 end
 
@@ -124,6 +139,7 @@ local function load_file()
     for k, v in pairs(d) do if (t[k] == nil) then t[k] = v; end end
     if (type(t.bars) ~= 'table') then t.bars = d.bars; end
     if (type(t.binds) ~= 'table') then t.binds = {}; end
+    if (type(t.macros) ~= 'table') then t.macros = {}; end
     S = t;
 end
 
@@ -156,17 +172,34 @@ local function kb_call(on, key, cmd)
     return true;
 end
 
+-- Is this key bound in Ashita by something other than goomui? (keybinds window)
+function H.bound_elsewhere(key)
+    if (key == nil or key == '' or bound[key]) then return false; end
+    local kb = AshitaCore:GetInputManager():GetKeyboard();
+    local w, m = parse_key(key);
+    local dik = kb:S2D(w);
+    if (dik == nil or dik == 0) then return false; end
+    local a, ap, c, s, wn = m.alt == true, m.apps == true, m.ctrl == true, m.shift == true, m.win == true;
+    local ok, r;
+    if ((ashita.interface_version or 0) < 4.3) then ok, r = pcall(kb.IsBound, kb, dik, true, a, ap, c, s, wn);
+    else ok, r = pcall(kb.IsBound, kb, dik, true, a, ap, c, s, wn, true, false); end
+    return ok and r == true;
+end
+
 -- Slot n's key: its own (keys['n'], '' = none), else the bar's default rows when keyrows is on.
-local function slot_key(b, n)
-    if (b.cross) then return ''; end
-    local k = b.keys and b.keys[tostring(n)];
-    if (k ~= nil) then return k; end
-    if (not b.keyrows) then return ''; end
+local function default_key(b, n)
+    if (b.cross or not b.keyrows) then return ''; end
     local r, c = math.floor((n - 1) / b.cols) + 1, (n - 1) % b.cols + 1;
     if (PREFIX[r] == nil or COLKEY[c] == nil) then return ''; end
     return PREFIX[r] .. COLKEY[c];
 end
-M.slot_key = slot_key;
+local function slot_key(b, n)
+    if (b.cross) then return ''; end
+    local k = b.keys and b.keys[tostring(n)];
+    if (k ~= nil) then return k; end
+    return default_key(b, n);
+end
+M.slot_key, H.slot_key = slot_key, slot_key;
 
 local function unbind_all()
     local kb = AshitaCore:GetInputManager():GetKeyboard();
@@ -193,33 +226,81 @@ local function rebind()
             end
         end
     end
+    -- game macros replaced: the Ctrl / Alt 1-0 keys goomui does not use do nothing (no native macro runs)
+    if (S.replace_native) then
+        for _, p in ipairs({ '^', '!' }) do
+            for c = 1, 10 do
+                local k = p .. COLKEY[c];
+                if (not bound[k]) then
+                    local ok, r = pcall(kb_call, true, k, '/goomui hb nop');
+                    if (ok and r) then bound[k] = true; end
+                end
+            end
+        end
+    end
     kb:SetSilentBinds(silent);
+end
+H.rebind = rebind;
+H.unbind_all = unbind_all;   -- key capture: goomui keys do not fire while a key is picked
+
+-- Set slot n's key ('' = none; the default row key is stored as no override).
+function H.set_key(b, n, k)
+    b.keys = b.keys or {};
+    b.keys[tostring(n)] = nil;
+    if (k ~= default_key(b, n)) then b.keys[tostring(n)] = k; end
+    save();
+    rebind();
 end
 
 ------------------------------------------------------------
--- BINDINGS: palette (job) over all-jobs
+-- BINDINGS: pet > palette > job > all jobs
 ------------------------------------------------------------
-local function job_abbr()
-    local pl = mm:GetPlayer();
-    local j = pl and pl:GetMainJob() or 0;
-    if (j == nil or j == 0) then return 'NONE'; end
+local function abbr(j)
+    if (j == nil or j == 0) then return nil; end
     return rm:GetString('jobs.names_abbr', j) or ('JOB' .. j);
 end
 
-local function job_store(b, job)
-    job = job or job_abbr();
-    S.binds[job] = S.binds[job] or {};
+local function main_abbr()
+    local pl = mm:GetPlayer();
+    return abbr(pl and pl:GetMainJob() or 0) or 'NONE';
+end
+
+-- storage key for the current job: 'WAR', or 'WAR/SAM' with per-subjob storage
+local function ctx_key()
+    local main = main_abbr();
+    if (not S.subjob) then return main; end
+    local pl = mm:GetPlayer();
+    local sub = abbr(pl and pl:GetSubJob() or 0);
+    return sub and (main .. '/' .. sub) or main;
+end
+H.ctx_key = ctx_key;
+
+local function deep_copy(t)
+    if (type(t) ~= 'table') then return t; end
+    local o = {};
+    for k, v in pairs(t) do o[k] = deep_copy(v); end
+    return o;
+end
+
+local function job_store(b, ctx)
+    ctx = ctx or ctx_key();
+    S.binds[ctx] = S.binds[ctx] or {};
     local id = tostring(b.id);
-    local js = S.binds[job][id];
+    local js = S.binds[ctx][id];
     if (js == nil) then
-        js = { pal = 1, pals = { { name = 'Base', slots = {} } } };
-        S.binds[job][id] = js;
+        -- a new main/sub layout starts as a copy of the main job's
+        local main = ctx:match('^([^/]+)/');
+        local from = main and S.binds[main] and S.binds[main][id];
+        js = from and deep_copy(from) or { pal = 1, pals = { { name = 'Base', slots = {} } } };
+        S.binds[ctx][id] = js;
     end
     if (type(js.pals) ~= 'table' or #js.pals == 0) then js.pals = { { name = 'Base', slots = {} } }; end
     if (js.pal == nil or js.pals[js.pal] == nil) then js.pal = 1; end
+    if (type(js.slots) ~= 'table') then js.slots = {}; end
+    if (type(js.pets) ~= 'table') then js.pets = {}; end
     return js;
 end
-M.job_store = job_store;
+M.job_store, H.job_store = job_store, job_store;
 
 local function all_store(b)
     S.binds.ALL = S.binds.ALL or {};
@@ -228,16 +309,131 @@ local function all_store(b)
     return S.binds.ALL[id];
 end
 
--- binding, and 'pal' / 'all' for where it came from
-local function slot_binding(b, n)
+-- the pet that is out (name), read once a frame
+local F = { sid = 0, best = 0, pet = nil };
+local function read_pet()
+    local pt, ent = mm:GetParty(), mm:GetEntity();
+    local me = pt and pt:GetMemberTargetIndex(0) or 0;
+    if (me == 0 or ent == nil) then return nil; end
+    local pi = ent:GetPetTargetIndex(me) or 0;
+    if (pi == 0) then return nil; end
+    local n = ent:GetName(pi);
+    return (n ~= nil and n ~= '') and n or nil;
+end
+function H.pet() return F.pet; end
+
+-- The slots table a layer writes to: 'pet' (the pet out now), 'pal', 'job', 'all'.
+local function layer(b, where)
+    if (where == 'all') then return all_store(b).slots; end
+    local js = job_store(b);
+    if (where == 'job') then return js.slots; end
+    if (where == 'pet') then
+        if (F.pet == nil) then return nil; end
+        js.pets[F.pet] = js.pets[F.pet] or { slots = {} };
+        return js.pets[F.pet].slots;
+    end
+    return js.pals[js.pal].slots;
+end
+H.layer = layer;
+
+-- A slot's raw entry and the layer it came from.
+local function slot_raw(b, n)
     local key = tostring(n);
     local js = job_store(b);
+    if (F.pet ~= nil and js.pets[F.pet] ~= nil) then
+        local v = js.pets[F.pet].slots[key];
+        if (v ~= nil) then return v, 'pet'; end
+    end
     local p = js.pals[js.pal];
     local v = p and p.slots[key];
     if (v ~= nil) then return v, 'pal'; end
+    v = js.slots[key];
+    if (v ~= nil) then return v, 'job'; end
     v = all_store(b).slots[key];
     if (v ~= nil) then return v, 'all'; end
     return nil, nil;
+end
+H.slot_raw = slot_raw;
+
+-- A shared macro reference resolves to the macro itself.
+local function resolve(v)
+    if (v ~= nil and v.macro ~= nil) then return S.macros[tostring(v.macro)]; end
+    return v;
+end
+H.resolve = resolve;
+
+-- binding (resolved), and where it came from
+local function slot_binding(b, n)
+    local v, where = slot_raw(b, n);
+    return resolve(v), where;
+end
+H.slot_binding = slot_binding;
+
+function H.assign(b, n, entry, where)
+    local t = layer(b, where or 'pal');
+    if (t == nil) then return false; end
+    t[tostring(n)] = entry;
+    save();
+    return true;
+end
+
+function H.clear(b, n)
+    local _, where = slot_raw(b, n);
+    if (where ~= nil) then layer(b, where)[tostring(n)] = nil; save(); end
+end
+
+------------------------------------------------------------
+-- SHARED MACROS
+------------------------------------------------------------
+function H.macros() return S.macros; end
+
+function H.macro_new(name, lines, label, icon)
+    local id = S.next_macro or 1;
+    S.next_macro = id + 1;
+    local m = { id = id, name = name, lines = lines, label = label, icon = icon };
+    S.macros[tostring(id)] = m;
+    save();
+    return m;
+end
+
+-- Delete a macro: slots that use it keep its commands (as their own copy).
+function H.macro_delete(id)
+    local m = S.macros[tostring(id)];
+    if (m == nil) then return; end
+    local function fix(slots)
+        for k, v in pairs(slots) do
+            if (type(v) == 'table' and v.macro ~= nil and tostring(v.macro) == tostring(id)) then
+                slots[k] = { kind = 'cmd', name = m.name, lines = deep_copy(m.lines), label = m.label or m.name, icon = m.icon };
+            end
+        end
+    end
+    for ctx, bars in pairs(S.binds) do
+        for _, js in pairs(bars) do
+            if (type(js) == 'table') then
+                if (js.slots) then fix(js.slots); end
+                for _, p in ipairs(js.pals or {}) do fix(p.slots or {}); end
+                for _, p in pairs(js.pets or {}) do fix(p.slots or {}); end
+            end
+        end
+    end
+    S.macros[tostring(id)] = nil;
+    save();
+end
+
+-- How many slots (any job / layer) use a macro.
+function H.macro_uses(id)
+    local n, sid = 0, tostring(id);
+    local function count(slots) for _, v in pairs(slots or {}) do if (type(v) == 'table' and tostring(v.macro) == sid) then n = n + 1; end end end
+    for _, bars in pairs(S.binds) do
+        for _, js in pairs(bars) do
+            if (type(js) == 'table') then
+                count(js.slots);
+                for _, p in ipairs(js.pals or {}) do count(p.slots); end
+                for _, p in pairs(js.pets or {}) do count(p.slots); end
+            end
+        end
+    end
+    return n;
 end
 
 ------------------------------------------------------------
@@ -248,6 +444,7 @@ local tex = {};
 local function icon_dir()
     return ('%sconfig\\addons\\goomui\\icons\\'):fmt(AshitaCore:GetInstallPath());
 end
+H.icon_dir = icon_dir;
 
 local function tex_from_file(rel)
     local e = tex[rel];
@@ -269,6 +466,8 @@ local function tex_from_file(rel)
     tex[rel] = e;
     return e;
 end
+H.tex_from_file = tex_from_file;
+function H.tex_drop(rel) tex[rel] = nil; end   -- icon picker: free a page's textures (slots keep theirs)
 
 local function tex_item(id)
     local key = 'item:' .. id;
@@ -288,46 +487,79 @@ local function tex_item(id)
     tex[key] = e;
     return e;
 end
+H.tex_item = tex_item;
 
 ------------------------------------------------------------
 -- ACTION INFO (per binding table, rebuilt when it changes)
 ------------------------------------------------------------
 local info = setmetatable({}, { __mode = 'k' });
+function H.forget(bd) if (bd ~= nil) then info[bd] = nil; end end
 
-local function res_of(bd)
-    if (bd.kind == 'ma') then return rm:GetSpellById(bd.id or 0); end
-    if (bd.kind == 'ja' or bd.kind == 'ws') then return rm:GetAbilityById(bd.id or 0); end
-    if (bd.kind == 'item') then return rm:GetItemById(bd.id or 0); end
-    return nil;
+-- A command line's action: '/ja "Name" <t>', '/ma Name <t>', ... -> kind, resource.
+local VERB = { ['/ja'] = 'ja', ['/jobability'] = 'ja', ['/pet'] = 'ja', ['/ma'] = 'ma', ['/magic'] = 'ma', ['/ninjutsu'] = 'ma',
+    ['/song'] = 'ma', ['/ws'] = 'ws', ['/weaponskill'] = 'ws', ['/item'] = 'item' };
+local function line_action(l)
+    local verb, rest = l:match('^%s*(/%a+)%s+(.+)$');
+    local kind = verb and VERB[verb:lower()];
+    if (kind == nil) then return nil; end
+    local name = rest:match('^"([^"]+)"') or rest:match('^(.-)%s+<[^>]+>%s*$') or rest:match('^(.-)%s*$');
+    if (name == nil or name == '') then return nil; end
+    local res;
+    if (kind == 'ma') then res = rm:GetSpellByName(name, 0);
+    elseif (kind == 'item') then res = rm:GetItemByName(name, 0);
+    else res = rm:GetAbilityByName(name, 0); end
+    if (res == nil) then return nil; end
+    if (kind == 'ja' and res.Id < 0x200) then kind = 'ws'; end   -- /ja on a weapon skill id: show it as one
+    return kind, res;
 end
 
-local function icon_of(bd, res)
-    if (bd.icon ~= nil and bd.icon ~= '') then
-        local id = bd.icon:match('^item:(%d+)$');
-        if (id ~= nil) then return tex_item(tonumber(id)); end
-        return tex_from_file(bd.icon);
+-- What a binding shows: an action's own kind + resource; a command or macro: its last action line
+-- (Boost, wait, Combo shows Combo, as XIUI+ picks the main action).
+local function meta(bd)
+    if (bd.kind == 'ma') then return 'ma', rm:GetSpellById(bd.id or 0); end
+    if (bd.kind == 'ja' or bd.kind == 'ws') then return bd.kind, rm:GetAbilityById(bd.id or 0); end
+    if (bd.kind == 'item') then return 'item', rm:GetItemById(bd.id or 0); end
+    local lines = bd.lines or {};
+    for i = #lines, 1, -1 do
+        local k, r = line_action(lines[i]);
+        if (k ~= nil) then return k, r; end
     end
+    return 'cmd', nil;
+end
+
+local function action_icon(kind, res)
     if (res == nil) then return tex_from_file('misc/command.png'); end
-    if (bd.kind == 'ma') then return tex_from_file(('spells/%d.png'):fmt(res.Index)); end
-    if (bd.kind == 'ws') then return tex_from_file(('weaponskills/%d.png'):fmt(res.Id)); end
-    if (bd.kind == 'ja') then
+    if (kind == 'ma') then return tex_from_file(('spells/%d.png'):fmt(res.Index)); end
+    if (kind == 'ws') then return tex_from_file(('weaponskills/%d.png'):fmt(res.Id)); end
+    if (kind == 'ja') then
         if (res.RecastTimerId == 0 or res.RecastTimerId == 254) then return tex_from_file('abilities/1hr.png'); end
         return tex_from_file(('abilities/%d.png'):fmt(res.Id - 0x200));
     end
-    if (bd.kind == 'item') then return tex_item(res.Id); end
+    if (kind == 'item') then return tex_item(res.Id); end
     return nil;
 end
+H.action_icon = action_icon;
+
+local function icon_path(p)
+    if (p == nil or p == '') then return nil; end
+    local id = p:match('^item:(%d+)$');
+    if (id ~= nil) then return tex_item(tonumber(id)); end
+    return tex_from_file(p);
+end
+H.icon_path = icon_path;
 
 local function get_info(bd)
     local i = info[bd];
     if (i ~= nil) then return i; end
-    local res = res_of(bd);
-    i = { res = res, icon = icon_of(bd, res) or false,
+    local kind, res = meta(bd);
+    local ic = icon_path(bd.icon) or action_icon(kind, res);
+    i = { kind = kind, res = res, icon = ic or false,
         label = (bd.label ~= nil and bd.label ~= '') and bd.label or (bd.name or '?'),
         t = 0, usable = true, rem = 0, full = 0, cost = '', cost_ok = true, ready = false };
     info[bd] = i;
     return i;
 end
+H.get_info = get_info;
 
 local function item_count(id)
     local inv = mm:GetInventory();
@@ -345,12 +577,12 @@ end
 
 -- Usable now / recast / cost, every 0.2 s per binding.
 local function refresh(bd, i, now)
-    if (now - i.t < ((bd.kind == 'item') and 1.0 or 0.2)) then return; end
+    if (now - i.t < ((i.kind == 'item') and 1.0 or 0.2)) then return; end
     i.t = now;
     local pl, pt = mm:GetPlayer(), mm:GetParty();
     local res = i.res;
     i.rem, i.full, i.cost, i.cost_ok, i.ready = 0, 0, '', true, false;
-    if (bd.kind == 'ma' and res ~= nil) then
+    if (i.kind == 'ma' and res ~= nil) then
         local known = pl ~= nil and pl:HasSpell(res.Index);
         local mp = pt and pt:GetMemberMP(0) or 0;
         local cost = res.ManaCost or 0;
@@ -358,10 +590,10 @@ local function refresh(bd, i, now)
         i.cost_ok = mp >= cost;
         if (bar ~= nil) then i.rem, i.full = bar.spell_recast(res); end
         i.usable = known and i.cost_ok;
-    elseif (bd.kind == 'ja' and res ~= nil) then
+    elseif (i.kind == 'ja' and res ~= nil) then
         i.usable = pl ~= nil and pl:HasAbility(res.Id);
         if (bar ~= nil) then i.rem, i.full = bar.ability_recast(res); end
-    elseif (bd.kind == 'ws' and res ~= nil) then
+    elseif (i.kind == 'ws' and res ~= nil) then
         local tp = pt and pt:GetMemberTP(0) or 0;
         local known = pl ~= nil and pl:HasAbility(res.Id);
         local was = i.ready_known;
@@ -371,7 +603,7 @@ local function refresh(bd, i, now)
         i.tp3k = known and tp >= 3000;
         i.usable = known;
         i.ws = true;
-    elseif (bd.kind == 'item' and res ~= nil) then
+    elseif (i.kind == 'item' and res ~= nil) then
         local n = item_count(res.Id);
         i.cost = tostring(n);
         i.cost_ok = n > 0;
@@ -382,12 +614,15 @@ local function refresh(bd, i, now)
 end
 
 ------------------------------------------------------------
--- MACROS (tHotBar macro.lua: lines in order, /wait n and trailing <wait n>, wait out an <st> pick)
+-- MACROS (tHotBar macro.lua: lines in order, /wait n and trailing <wait n>, wait out an <st> pick).
+-- Each run carries the stop count it started under; /goomui hb stop (or a new macro, interrupt mode) moves it on.
 ------------------------------------------------------------
 local ST = { ['<st>'] = 799, ['<stpc>'] = 525, ['<stnpc>'] = 18 };  -- GetSubTargetFlags while picking
+local run_gen = 0;
 
-local function run_lines(lines)
+local function run_lines(lines, gen)
     for idx, line in ipairs(lines) do
+        if (gen ~= run_gen) then return; end
         local cmd, wait = nil, nil;
         if (line:sub(1, 6) == '/wait ') then
             wait = tonumber(line:sub(7));
@@ -406,34 +641,50 @@ local function run_lines(lines)
                     if (cmd:find(tag, 1, true)) then
                         local tg = mm:GetTarget();
                         local t_end = os.clock() + 3;
-                        while (tg:GetSubTargetFlags() ~= flags and os.clock() < t_end) do coroutine.sleepf(1); end
-                        while (tg:GetSubTargetFlags() == flags) do coroutine.sleepf(1); end
+                        while (tg:GetSubTargetFlags() ~= flags and os.clock() < t_end and gen == run_gen) do coroutine.sleepf(1); end
+                        while (tg:GetSubTargetFlags() == flags and gen == run_gen) do coroutine.sleepf(1); end
                         coroutine.sleepf(1);
                     end
                 end
             end
         end
         if (idx < #lines and wait ~= nil) then
-            if (wait < 0.1) then coroutine.sleepf(1); else coroutine.sleep(wait); end
+            if (wait < 0.1) then coroutine.sleepf(1);
+            else
+                local t_end = os.clock() + wait;   -- in steps, so a stop lands within 0.1 s
+                while (os.clock() < t_end and gen == run_gen) do coroutine.sleep(math.min(0.1, t_end - os.clock())); end
+            end
         end
     end
 end
 
+function M.stop() run_gen = run_gen + 1; end
+
 local flash = {};   -- 'bar:n' -> os.clock() of the last press
 
+local function run_binding(bd)
+    if (bd == nil or type(bd.lines) ~= 'table' or #bd.lines == 0) then return; end
+    if (S.interrupt) then run_gen = run_gen + 1; end
+    local lines, gen = {}, run_gen;
+    for _, l in ipairs(bd.lines) do lines[#lines + 1] = l; end
+    ashita.tasks.once(function () run_lines(lines, gen); end);
+end
+H.run_binding = run_binding;
+
+local function find_bar(id)
+    for _, b in ipairs(S.bars) do if (b.id == id) then return b; end end
+    return nil;
+end
+H.find_bar = find_bar;
+function H.bars() return S.bars; end
+function H.store() return S; end
+H.save = function () save(); end
+
 function M.activate(bar_id, n)
-    for _, b in ipairs(S.bars) do
-        if (b.id == bar_id and b.on) then
-            local bd = slot_binding(b, n);
-            flash[bar_id .. ':' .. n] = os.clock();
-            if (bd ~= nil and type(bd.lines) == 'table' and #bd.lines > 0) then
-                local lines = {};
-                for _, l in ipairs(bd.lines) do lines[#lines + 1] = l; end
-                ashita.tasks.once(function () run_lines(lines); end);
-            end
-            return;
-        end
-    end
+    local b = find_bar(bar_id);
+    if (b == nil or not b.on) then return; end
+    flash[bar_id .. ':' .. n] = os.clock();
+    run_binding((slot_binding(b, n)));
 end
 
 ------------------------------------------------------------
@@ -456,11 +707,17 @@ local C = {
     recast = theme.u32(255, 240, 200),
     wslow  = theme.u32(8, 10, 12, 60),
     drop   = theme.u32(120, 220, 210),
+    pick   = theme.u32(255, 210, 120),
 };
+H.C = C;
 
 local function rect(dl, x1, y1, x2, y2, col, r)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
     if (r) then dl:AddRectFilled(V1, V2, col, r); else dl:AddRectFilled(V1, V2, col); end
+end
+local function frame(dl, x1, y1, x2, y2, col, r, th)
+    V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
+    dl:AddRect(V1, V2, col, r or 0, 0, th or 1);
 end
 
 local function fmt_t(s)
@@ -478,6 +735,7 @@ local function key_label(k)
     while (#w > 1 and KEYSHOW[w:sub(1, 1)] ~= nil) do out = out .. KEYSHOW[w:sub(1, 1)]; w = w:sub(2); end
     return out .. w:upper();
 end
+H.key_label = key_label;
 
 -- text cut to fit w px (cached per text, width and font size)
 local fit_cache, fit_n = {}, 0;
@@ -499,19 +757,7 @@ local function fit(s, w)
     return r;
 end
 
-local editing = false;   -- settings window open: empty slots shown, right-click edits
-local ed = nil;          -- slot editor state
-
-local function open_editor(b, n)
-    local bd, where = slot_binding(b, n);
-    ed = { bar = b, n = n, scope = (where == 'all') and 'all' or 'pal',
-        kind = bd and bd.kind or 'ja', id = bd and bd.id or nil, name = bd and bd.name or '',
-        lines = { bd and table.concat(bd.lines or {}, '\n') or '' }, label = { bd and bd.label or '' },
-        icon = { bd and bd.icon or '' }, key = { slot_key(b, n) }, search = { '' }, mine = true, list = nil };
-end
-
--- per frame: the target's server id (0: none / a player) and the best skillchain level any WS slot would make
-local F = { sid = 0, best = 0 };
+local editing = false;   -- settings window open: empty slots shown, clicks edit
 
 local SC_ABBR = { Liquefaction = 'LIQ', Induration = 'IND', Detonation = 'DET', Scission = 'SCI', Impaction = 'IMP',
     Reverberation = 'REV', Transfixion = 'TRA', Compression = 'COM', Fusion = 'FUS', Fragmentation = 'FRAG',
@@ -556,7 +802,6 @@ local function ant_trail(dl, x1, y1, x2, y2, col, now)
     local d = off;
     while (d < per + off) do
         local a, e = d, math.min(d + dash, per + off);
-        -- split at corners: short steps
         local s = a;
         while (s < e) do
             local t = math.min(e, s + 3);
@@ -570,11 +815,23 @@ local function ant_trail(dl, x1, y1, x2, y2, col, now)
     end
 end
 
+-- drag state: drag = { from = 'slot', b, n, bd, scope } (shift-drag) or { from = 'lib', entry, label } (library);
+-- drop = the slot under the mouse this frame
+local drag, drop = nil, nil;
+function H.lib_drag(entry, label) if (drag == nil) then drag = { from = 'lib', entry = entry, label = label }; end end
+function H.dragging() return drag ~= nil; end
+
+local function reveal()   -- empty slots drawn
+    return S.show_empty or editing or not S.locked or drag ~= nil or (ui ~= nil and ui.library_open());
+end
+
+local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
+
 local function draw_slot(dl, b, n, x, y, sz, now)
     local bd = slot_binding(b, n);
     local r = theme.panel_round and math.min(theme.panel_round, sz / 4) or 4;
     if (bd == nil) then
-        if (S.show_empty or editing or not S.locked) then
+        if (reveal()) then
             theme.plate(dl, x, y, x + sz, y + sz, C.slot, 'hotbar');
             rect(dl, x + 3, y + 3, x + sz - 3, y + sz - 3, C.empty, r);
         end
@@ -586,56 +843,51 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         local tint = i.usable and 0xFFFFFFFF or 0xFF7A7A7A;
         local ws_low = i.ws and i.usable and not i.ready;      -- WS under 1000 TP: slightly dimmed
         if (ws_low) then tint = 0xFFB4B4B4; end
-        local pad = 2;
-        local inner = sz - pad * 2;
+        local pad_ = 2;
+        local inner = sz - pad_ * 2;
         local goom = (S.labels ~= 'pack');
-        -- goomui labels: the pack's art (above its label strip, measured per icon size) at its own aspect, a text band under it
-        local art_h = goom and math.floor(inner * ((ic ~= nil and ic.pack) and ic.art or 0.70) + 0.5) or inner;
-        local band_h = goom and (inner - art_h) or 0;
+        local x1, y1, x2, y2 = x + pad_, y + pad_, x + sz - pad_, y + sz - pad_;
         if (ic ~= nil) then
+            V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
             if (ic.pack and goom) then
-                UV1[1], UV1[2] = 1, ic.art;
-                V1[1], V1[2], V2[1], V2[2] = x + pad, y + pad, x + sz - pad, y + pad + art_h;
+                -- goomui labels: the square centre of the pack's art (above its own label strip) fills the slot
+                local a = ic.art;
+                UV0[1], UV0[2], UV1[1], UV1[2] = (1 - a) / 2, 0, (1 + a) / 2, a;
                 dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
-                UV1[1], UV1[2] = 1, 1;
-            elseif (goom) then
-                -- a square picture (item): centred in the art area
-                local ox = (inner - art_h) / 2;
-                V1[1], V1[2], V2[1], V2[2] = x + pad + ox, y + pad, x + pad + ox + art_h, y + pad + art_h;
-                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
+                UV0[1], UV0[2], UV1[1], UV1[2] = 0, 0, 1, 1;
             else
-                V1[1], V1[2], V2[1], V2[2] = x + pad, y + pad, x + sz - pad, y + sz - pad;
                 dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
             end
         end
-        if (not i.usable) then rect(dl, x + pad, y + pad, x + sz - pad, y + sz - pad, C.dim, r);
-        elseif (ws_low) then rect(dl, x + pad, y + pad, x + sz - pad, y + sz - pad, C.wslow, r); end
+        if (not i.usable) then rect(dl, x1, y1, x2, y2, C.dim, r);
+        elseif (ws_low) then rect(dl, x1, y1, x2, y2, C.wslow, r); end
         -- recast: a dark fill draining downward, time left in the middle
         if (S.show_recast and i.rem > 0) then
             local frac = (i.full > 0) and math.min(1, i.rem / i.full) or 1;
-            rect(dl, x + pad, y + pad + (sz - pad * 2) * (1 - frac), x + sz - pad, y + sz - pad, C.drain);
+            rect(dl, x1, y1 + inner * (1 - frac), x2, y2, C.drain);
             local s = fmt_t(i.rem);
             local tw = imgui.CalcTextSize(s) or 0;
-            local ah = (ic ~= nil) and art_h or inner;
-            theme.text_outlined(dl, x + (sz - tw) / 2, y + pad + (ah - imgui.GetFontSize()) / 2, C.recast, s);
+            theme.text_outlined(dl, x + (sz - tw) / 2, y + (sz - imgui.GetFontSize()) / 2, C.recast, s);
         end
-        -- label band (goomui text) or nothing (pack label / no icon: centered name)
+        -- small text: label strip over the bottom of the art (goomui text), or the name centred when there is no icon
+        local fp = theme.font_push(SMALL);
+        local fs = imgui.GetFontSize();
         if (goom or ic == nil) then
-            local s = fit(i.label, sz - 4);
+            local s = fit(i.label, inner - 2);
             local tw = imgui.CalcTextSize(s) or 0;
-            local fs = imgui.GetFontSize();
-            if (ic ~= nil and band_h > 0) then
-                rect(dl, x + pad, y + pad + art_h, x + sz - pad, y + sz - pad, C.band);
-                theme.text_outlined(dl, x + (sz - tw) / 2, y + sz - pad - (band_h + fs) / 2, i.usable and C.txt or C.key, s);
+            if (ic ~= nil) then
+                rect(dl, x1, y2 - fs - 2, x2, y2, C.band);
+                theme.text_outlined(dl, x + (sz - tw) / 2, y2 - fs - 1, i.usable and C.txt or C.key, s);
             else
                 theme.text_outlined(dl, x + (sz - tw) / 2, y + (sz - fs) / 2, i.usable and C.txt or C.key, s);
             end
         end
+        -- cost (MP / item count): top right
         if (S.show_cost and i.cost ~= '') then
             local tw = imgui.CalcTextSize(i.cost) or 0;
-            local cy = (band_h > 0) and (y + pad + art_h - imgui.GetFontSize()) or (y + sz - imgui.GetFontSize() - 1);
-            theme.text_outlined(dl, x + sz - tw - 3, cy, i.cost_ok and C.mp or C.bad, i.cost);
+            theme.text_outlined(dl, x2 - tw - 1, y + 1, i.cost_ok and C.mp or C.bad, i.cost);
         end
+        theme.font_pop(fp);
         -- weapon skill: a soft flash when TP crosses 1000, a gold line on top at 3000
         if (i.ws) then
             if (i.ready_at ~= nil) then
@@ -665,13 +917,22 @@ local function draw_slot(dl, b, n, x, y, sz, now)
     end
     if (S.show_keys) then
         local k = key_label(slot_key(b, n));
-        if (k ~= '') then theme.text_outlined(dl, x + 3, y + 1, C.key, k); end
+        if (k ~= '') then
+            local fp = theme.font_push(SMALL);
+            theme.text_outlined(dl, x + 3, y + 1, C.key, k);
+            theme.font_pop(fp);
+        end
     end
     local ft = flash[b.id .. ':' .. n];
     if (ft ~= nil) then
         local a = 1 - (now - ft) / 0.25;
         if (a > 0) then rect(dl, x, y, x + sz, y + sz, theme.scale_alpha(0xFFFFFFFF, a * 0.45), r);
         else flash[b.id .. ':' .. n] = nil; end
+    end
+    -- the action library's target slot
+    if (ui ~= nil) then
+        local tb, tn = ui.target();
+        if (tb == b and tn == n) then frame(dl, x - 1, y - 1, x + sz + 1, y + sz + 1, C.pick, 4, 2); end
     end
 end
 
@@ -680,15 +941,12 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoSavedSettings);
 local WPAD = { 4, 4 };
 local moved = {};
+local menu = nil;   -- { b, n } of the slot whose right-click menu is open
 
--- shift-drag state: drag = { b, n, bd, scope } while held; drop = slot under the mouse this frame
-local drag, drop = nil, nil;
-
--- move drag's binding onto drop, in the same store it came from (palette or all-palettes);
--- whatever drop held in that store goes back to drag's slot
+-- move / swap a slot's entry onto another slot, in the layer it came from
 local function move_slot(d, t)
-    local function store(b) if (d.scope == 'all') then return all_store(b).slots; end local js = job_store(b); return js.pals[js.pal].slots; end
-    local from, to = store(d.b), store(t.b);
+    local from, to = layer(d.b, d.scope), layer(t.b, d.scope);
+    if (from == nil or to == nil) then return; end
     local fk, tk = tostring(d.n), tostring(t.n);
     local mine, theirs = from[fk], to[tk];
     if (mine == nil) then return; end
@@ -697,43 +955,56 @@ local function move_slot(d, t)
 end
 
 local function slot_input(dl, b, n, x, y, sz)
-    -- clicks: left fires / edits (settings open), right edits. Unlocked: none, so a drag anywhere moves the bar.
+    -- left click: fires (bars locked), picks the library's target (library open) or edits (settings open);
+    -- right click: the slot menu. Unlocked: no buttons, so a drag anywhere moves the bar.
     if (S.locked) then
         imgui.SetCursorScreenPos({ x, y });
         VS[1], VS[2] = sz, sz;
         if (imgui.InvisibleButton(('##hbs%d_%d'):fmt(b.id, n), VS)) then
             if (drag ~= nil) then
                 -- released on its own slot: a cancelled move, not a click
-            elseif (editing) then open_editor(b, n); else M.activate(b.id, n); end
+            elseif (ui.library_open()) then ui.set_target(b, n);
+            elseif (editing) then ui.open_editor(b, n);
+            else M.activate(b.id, n); end
         end
-        if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then open_editor(b, n); end
+        if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then
+            menu = { b = b, n = n };
+            imgui.OpenPopup('##hbslotmenu');
+        end
         -- shift + drag a bound slot: move / swap it (any bar)
         if (drag == nil and imgui.IsItemActive() and imgui.GetIO().KeyShift and imgui.IsMouseDragging(0)) then
-            local bd, scope = slot_binding(b, n);
-            if (bd ~= nil) then drag = { b = b, n = n, bd = bd, scope = scope }; end
+            local raw, scope = slot_raw(b, n);
+            if (raw ~= nil) then drag = { from = 'slot', b = b, n = n, bd = resolve(raw), scope = scope }; end
         end
     end
     if (drag ~= nil) then
         local mx, my = imgui.GetMousePos();
         if (mx >= x and mx < x + sz and my >= y and my < y + sz) then
             drop = { b = b, n = n };
-            rect(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, C.drop, 4);
+            frame(dl, x, y, x + sz, y + sz, C.drop, 4, 2);
         end
-        if (drag.b == b and drag.n == n) then
-            dl:AddRectFilled({ x, y }, { x + sz, y + sz }, 0x99000000, 4);
-        end
+        if (drag.from == 'slot' and drag.b == b and drag.n == n) then rect(dl, x, y, x + sz, y + sz, 0x99000000, 4); end
     end
 end
 
-local draw_cross;
+local function slot_menu()
+    if (menu == nil) then return; end
+    local nc, nv = W.style_push();
+    if (imgui.BeginPopup('##hbslotmenu')) then
+        local b, n = menu.b, menu.n;
+        local raw, where = slot_raw(b, n);
+        imgui.TextDisabled(ui.slot_title(b, n));
+        if (imgui.MenuItem('Change action...')) then ui.open_library(b, n); end
+        if (imgui.MenuItem('Edit slot...')) then ui.open_editor(b, n); end
+        if (not b.cross and imgui.MenuItem('Set key...')) then ui.capture_key(b, n); end
+        if (raw ~= nil and imgui.MenuItem(('Clear (%s)'):fmt(ui.layer_name(where)))) then H.clear(b, n); end
+        imgui.EndPopup();
+    end
+    W.style_pop(nc, nv);
+end
 
-local function draw_bar(b, now)
-    if (b.cross) then return draw_cross(b, now); end
-    local sc = tonumber(b.scale) or 1.0;
-    local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
-    local nr, nc = b.rows, b.cols;
-    if (b.vertical) then nr, nc = b.cols, b.rows; end
-    local w, h = nc * sz + (nc - 1) * gap, nr * sz + (nr - 1) * gap;
+-- window placement shared by bars and the crossbar; returns open, font pushed
+local function bar_begin(b)
     local flags = FLAGS;
     if (S.locked) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove); end
     if (b.force or not moved[b.id]) then
@@ -743,10 +1014,38 @@ local function draw_bar(b, now)
     end
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
-    local fpush = false;
-    if (imgui.Begin('##goomui_hb_' .. b.id, p_open, flags)) then
-        fpush = theme.font_push(sc);
-        local wx, wy = imgui.GetWindowPos();
+    local open = imgui.Begin('##goomui_hb_' .. b.id, p_open, flags);
+    local fp = false;
+    if (open) then fp = theme.font_push(tonumber(b.scale) or 1.0); end
+    return open, fp;
+end
+
+local function bar_end(b, open, fp)
+    if (open) then
+        if (not S.locked) then
+            -- moved by dragging the window: keep it, save on release
+            local wx, wy = imgui.GetWindowPos();
+            local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
+            if (nx ~= b.x or ny ~= b.y) then b.x, b.y = nx, ny; moved[b.id] = 'drag'; end
+            if (moved[b.id] == 'drag' and imgui.IsMouseReleased(0)) then moved[b.id] = true; save(); end
+            theme.text_outlined(imgui.GetWindowDrawList(), wx + 2, wy - imgui.GetFontSize() - 2, C.key, b.name .. '  - drag');
+        end
+        if (not moved[b.id]) then moved[b.id] = true; end
+        slot_menu();
+    end
+    theme.font_pop(fp);
+    imgui.End();
+    imgui.PopStyleVar(1);
+end
+
+local function draw_bar(b, now)
+    local sc = tonumber(b.scale) or 1.0;
+    local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
+    local nr, nc = b.rows, b.cols;
+    if (b.vertical) then nr, nc = b.cols, b.rows; end
+    local w, h = nc * sz + (nc - 1) * gap, nr * sz + (nr - 1) * gap;
+    local open, fp = bar_begin(b);
+    if (open) then
         local dl = imgui.GetWindowDrawList();
         local x0, y0 = imgui.GetCursorScreenPos();
         VS[1], VS[2] = w, h;
@@ -758,30 +1057,20 @@ local function draw_bar(b, now)
             draw_slot(dl, b, n, x, y, sz, now);
             slot_input(dl, b, n, x, y, sz);
         end
-        if (not S.locked) then
-            -- moved by dragging the window: keep it, save on release
-            local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
-            if (nx ~= b.x or ny ~= b.y) then b.x, b.y = nx, ny; moved[b.id] = 'drag'; end
-            if (moved[b.id] == 'drag' and imgui.IsMouseReleased(0)) then moved[b.id] = true; save(); end
-            theme.text_outlined(dl, wx + 2, wy - imgui.GetFontSize() - 2, C.key, b.name .. '  - drag');
-        end
-        if (not moved[b.id]) then moved[b.id] = true; end
     end
-    theme.font_pop(fpush);
-    imgui.End();
-    imgui.PopStyleVar(1);
+    bar_end(b, open, fp);
 end
 
 -- Crossbar: two halves (left L2 side, right R2 side), each a dpad diamond and a face diamond (tCrossBar classic).
 -- Idle: L2 set left, R2 set right. A combo shows its set on its side (1, 3, 5 left; 2, 4, 6 right), the other dims.
 local CROSS_SIDE = { 1, 2, 1, 2, 1, 2 };
-local XY = {};   -- element i -> { col, row } in units of o: up (1,0), right (2,1), down (1,2), left (0,1)
-XY[1], XY[2], XY[3], XY[4] = { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 };
+local XY = { { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 } };   -- up, right, down, left in units of o
 
-draw_cross = function (b, now)
+local function draw_cross(b, now)
     local mode = pad.mode();
     local idle = b.idle or 'show';
-    if (mode == 0 and idle == 'hide' and S.locked and not editing) then return; end
+    local binding = pad.bind_mode();
+    if (mode == 0 and idle == 'hide' and S.locked and not editing and not binding and not ui.library_open()) then return; end
     local sc = tonumber(b.scale) or 1.0;
     local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
     local o = math.floor(sz * 1.3 + gap + 0.5);         -- diamond centre -> element centre
@@ -792,26 +1081,14 @@ draw_cross = function (b, now)
     local fs = math.floor(imgui.GetFontSize() * sc + 0.5);   -- text is pushed to this size inside the window
     local top = fs + 4;
     local w, h = 2 * hw + hgap, top + cw;
-    local flags = FLAGS;
-    if (S.locked) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove); end
-    if (b.force or not moved[b.id]) then
-        V1[1], V1[2] = b.x, b.y;
-        imgui.SetNextWindowPos(V1, ImGuiCond_Always);
-        b.force = nil;
-    end
-    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
-    p_open[1] = true;
-    local fpush = false;
-    if (imgui.Begin('##goomui_hb_' .. b.id, p_open, flags)) then
-        fpush = theme.font_push(sc);
-        local wx, wy = imgui.GetWindowPos();
+    local open, fp = bar_begin(b);
+    if (open) then
         local dl = imgui.GetWindowDrawList();
         local x0, y0 = imgui.GetCursorScreenPos();
         VS[1], VS[2] = w, h;
         imgui.Dummy(VS);
         local sets = { 1, 2 };
         if (mode ~= 0) then sets[CROSS_SIDE[mode]] = mode; end
-        local dev = pad.device();
         local js = job_store(b);
         for side = 1, 2 do
             local set = sets[side];
@@ -820,11 +1097,16 @@ draw_cross = function (b, now)
             -- set chip above the half: combo name (+ palette on the left one when there are several)
             local t = pad.SET_NAMES[set];
             if (side == 1 and #js.pals > 1) then t = t .. '  ' .. js.pals[js.pal].name; end
+            if (side == 1 and binding) then t = t .. '  - BIND MODE'; end
             local tw = imgui.CalcTextSize(t) or 0;
             local cx = hx + (hw - tw) / 2;
-            if (mode == set) then rect(dl, cx - 5, y0, cx + tw + 5, y0 + fs + 2, theme.scale_alpha(C.drop, 0.85), 3); end
-            if (mode == set) then V1[1], V1[2] = cx, y0 + 1; dl:AddText(V1, 0xFF101010, t);   -- dark on the chip, no outline
-            else theme.text_outlined(dl, cx, y0 + 1, C.key, t); end
+            if (mode == set) then
+                rect(dl, cx - 5, y0, cx + tw + 5, y0 + fs + 2, theme.scale_alpha(binding and C.pick or C.drop, 0.85), 3);
+                V1[1], V1[2] = cx, y0 + 1;
+                dl:AddText(V1, 0xFF101010, t);   -- dark on the chip, no outline
+            else
+                theme.text_outlined(dl, cx, y0 + 1, binding and C.pick or C.key, t);
+            end
             for cl = 0, 1 do
                 local dx = hx + cl * (cw + cgap);
                 -- centre mark: a small plus for the dpad, four dots for the face buttons
@@ -843,215 +1125,55 @@ draw_cross = function (b, now)
                     local n = (set - 1) * 8 + i;
                     local x, y = dx + XY[k][1] * o, hy + XY[k][2] * o;
                     draw_slot(dl, b, n, x, y, sz, now);
-                    if (S.show_keys and cl == 1) then theme.text_outlined(dl, x + 3, y + 1, C.key, dev.face[k]); end
+                    if (S.show_keys and cl == 1) then
+                        local fp = theme.font_push(SMALL);
+                        theme.text_outlined(dl, x + 3, y + 1, C.key, pad.face_label(k));
+                        theme.font_pop(fp);
+                    end
                     if (not live) then rect(dl, x, y, x + sz, y + sz, C.dim, 4); end
                     slot_input(dl, b, n, x, y, sz);
                 end
             end
         end
-        if (not S.locked) then
-            local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
-            if (nx ~= b.x or ny ~= b.y) then b.x, b.y = nx, ny; moved[b.id] = 'drag'; end
-            if (moved[b.id] == 'drag' and imgui.IsMouseReleased(0)) then moved[b.id] = true; save(); end
-            theme.text_outlined(dl, wx + 2, wy - fs - 2, C.key, b.name .. '  - drag');
-        end
-        if (not moved[b.id]) then moved[b.id] = true; end
     end
-    theme.font_pop(fpush);
-    imgui.End();
-    imgui.PopStyleVar(1);
-end
-
-------------------------------------------------------------
--- SLOT EDITOR (right-click a slot, or click it while the settings window is open)
-------------------------------------------------------------
-local KINDS = { { 'ja', 'Ability' }, { 'ma', 'Spell' }, { 'ws', 'Weapon skill' }, { 'item', 'Item' }, { 'cmd', 'Command' } };
-local TARGETS = { '<t>', '<st>', '<me>', '<stpc>', '<stnpc>', '<bt>', '<stal>' };
-local CMD = { ja = '/ja', ma = '/ma', ws = '/ws', item = '/item' };
-local lists = {};   -- kind -> sorted { name, id, res } of every action of that kind
-
-local function build_list(kind)
-    if (lists[kind] ~= nil) then return lists[kind]; end
-    local out, seen = {}, {};
-    local function add(res, id)
-        local nm = res and res.Name and res.Name[1];
-        if (nm ~= nil and nm ~= '' and nm ~= '.' and not seen[nm]) then
-            seen[nm] = true;
-            out[#out + 1] = { name = nm, id = id, res = res, low = nm:lower() };
-        end
-    end
-    if (kind == 'ma') then
-        for i = 1, 0x400 do add(rm:GetSpellById(i), i); end
-    elseif (kind == 'ws') then
-        for i = 1, 0x1FF do add(rm:GetAbilityById(i), i); end
-    elseif (kind == 'ja') then
-        for i = 0x200, 0x600 do add(rm:GetAbilityById(i), i); end
-    elseif (kind == 'item') then
-        -- carried items only (every item would be ~30k rows): inventory, temporary, wardrobes
-        local inv = mm:GetInventory();
-        for _, c in ipairs({ 0, 3, 8, 10, 11, 12, 13, 14, 15, 16 }) do
-            for s = 1, (inv and inv:GetContainerCountMax(c) or 0) do
-                local it = inv:GetContainerItem(c, s);
-                if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then add(rm:GetItemById(it.Id), it.Id); end
-            end
-        end
-        lists[kind] = nil;   -- inventory changes: rebuilt each open
-    end
-    table.sort(out, function (a, b) return a.low < b.low; end);
-    if (kind ~= 'item') then lists[kind] = out; end
-    return out;
-end
-
-local function knows(kind, e)
-    local pl = mm:GetPlayer();
-    if (pl == nil) then return false; end
-    if (kind == 'ma') then return pl:HasSpell(e.res.Index); end
-    if (kind == 'ja' or kind == 'ws') then return pl:HasAbility(e.id); end
-    return true;
-end
-
-local function default_lines(kind, e, target)
-    if (kind == 'ws') then return ('/ws "%s" %s'):fmt(e.name, target); end
-    return ('%s "%s" %s'):fmt(CMD[kind], e.name, target);
-end
-
-local function default_target(kind, e)
-    if (kind == 'ws') then return '<t>'; end
-    local t = e.res and e.res.Targets or 0;
-    return (bit.band(t, 0xFC) ~= 0) and '<t>' or '<me>';
-end
-
-local function ed_save()
-    local b = ed.bar;
-    local lines = {};
-    for l in (ed.lines[1] or ''):gmatch('[^\r\n]+') do lines[#lines + 1] = l; end
-    local store = (ed.scope == 'all') and all_store(b).slots or job_store(b).pals[job_store(b).pal].slots;
-    if (#lines == 0) then
-        store[tostring(ed.n)] = nil;
-    else
-        store[tostring(ed.n)] = { kind = ed.kind, id = ed.id, name = ed.name, lines = lines,
-            label = ed.label[1] ~= '' and ed.label[1] or nil, icon = ed.icon[1] ~= '' and ed.icon[1] or nil };
-    end
-    if (b.cross) then save(); return; end
-    -- key: '' = none; the default (keyrows) is kept when unchanged
-    local k = ed.key[1] or '';
-    b.keys = b.keys or {};
-    b.keys[tostring(ed.n)] = nil;                                       -- back to the default row key ...
-    if (k ~= slot_key(b, ed.n)) then b.keys[tostring(ed.n)] = k; end    -- ... unless typed otherwise
-    save();
-    rebind();
-end
-
-local ED_FLAGS = bit.bor(ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings);
-
-local function draw_editor()
-    if (ed == nil) then return; end
-    local nc, nv = W.style_push();
-    imgui.SetNextWindowSize({ theme.px(460), theme.px(520) }, ImGuiCond_Appearing);
-    local open = { true };
-    local title = ('%s - slot %d'):fmt(ed.bar.name, ed.n);
-    if (ed.bar.cross) then
-        local set, i = math.floor((ed.n - 1) / 8) + 1, (ed.n - 1) % 8 + 1;
-        local d = pad.device();
-        title = ('%s - %s + %s'):fmt(ed.bar.name, pad.SET_NAMES[set] or '?', (i <= 4) and d.macros[i] or d.face[i - 4]);
-    end
-    if (imgui.Begin(title .. '###goomui_hb_edit', open, ED_FLAGS)) then
-        local lw = imgui.CalcTextSize('Search') + imgui.GetFontSize() * 2;
-        local pick = W.choice_row('Save to', { { 'pal', 'This palette (' .. job_abbr() .. ')' }, { 'all', 'All jobs' } },
-            ed.scope, 'hbe_scope', lw);
-        if (pick ~= nil) then ed.scope = pick; end
-        pick = W.choice_row('Type', KINDS, ed.kind, 'hbe_kind', lw);
-        if (pick ~= nil and pick ~= ed.kind) then ed.kind = pick; ed.list = nil; end
-
-        if (ed.kind ~= 'cmd') then
-            W.row_label('Search', lw);
-            imgui.PushItemWidth(-imgui.GetFontSize() * 7);
-            imgui.InputText('##hbe_search', ed.search, 64);
-            imgui.PopItemWidth();
-            imgui.SameLine();
-            local m = { ed.mine };
-            if (imgui.Checkbox('Known only##hbe_mine', m)) then ed.mine = m[1]; end
-            W.tip('Off: every action of this type, known or not (Imperator without the sword on). '
-                .. 'The game decides when it can be used.');
-            local list = build_list(ed.kind);
-            local q = (ed.search[1] or ''):lower();
-            imgui.BeginChild('##hbe_list', { 0, theme.px(200) }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
-            local shown = 0;
-            for _, e in ipairs(list) do
-                if ((q == '' or e.low:find(q, 1, true)) and (not ed.mine or knows(ed.kind, e))) then
-                    shown = shown + 1;
-                    if (shown > 400) then imgui.TextDisabled('... type to narrow'); break; end
-                    if (imgui.Selectable(e.name .. '##hbe_' .. e.id, ed.id == e.id)) then
-                        ed.id, ed.name = e.id, e.name;
-                        ed.lines[1] = default_lines(ed.kind, e, default_target(ed.kind, e));
-                    end
-                end
-            end
-            if (shown == 0) then imgui.TextDisabled(ed.mine and 'None known: untick Known only' or 'No match'); end
-            imgui.EndChild();
-            if (ed.id ~= nil) then
-                imgui.TextDisabled('Target:');
-                for _, t in ipairs(TARGETS) do
-                    imgui.SameLine();
-                    if (imgui.SmallButton(t .. '##hbe_t')) then
-                        ed.lines[1] = (ed.lines[1] or ''):gsub('<[%w]+>%s*$', t, 1);
-                    end
-                end
-            end
-        else
-            ed.id, ed.name = nil, (ed.label[1] ~= '' and ed.label[1]) or 'Command';
-        end
-
-        imgui.TextDisabled('Lines (one command each; /wait 2 or a trailing <wait 2> pauses)');
-        imgui.InputTextMultiline('##hbe_lines', ed.lines, 4096, { -1, theme.px(80) });
-        W.row_label('Label', lw);
-        imgui.InputText('##hbe_label', ed.label, 32);
-        W.tip('Empty: the action\'s name.');
-        W.row_label('Icon', lw);
-        imgui.InputText('##hbe_icon', ed.icon, 128);
-        W.tip('Empty: from the action. Else a file under config/addons/goomui/icons (spells/1.png) or item:<id>.');
-        if (not ed.bar.cross) then
-            W.row_label('Key', lw);
-            imgui.InputText('##hbe_key', ed.key, 16);
-            W.tip('Ashita bind keys: 1, ^1 = Ctrl+1, !1 = Alt+1, +1 = Shift+1, @1 = Win+1. Empty: no key.');
-        end
-
-        imgui.Separator();
-        if (imgui.Button('Save##hbe_save')) then ed_save(); ed = nil; end
-        imgui.SameLine();
-        if (imgui.Button('Clear slot##hbe_clear')) then ed.lines[1] = ''; ed_save(); ed = nil; end
-        imgui.SameLine();
-        if (imgui.Button('Cancel##hbe_cancel')) then ed = nil; end
-    end
-    imgui.End();
-    W.style_pop(nc, nv);
-    if (not open[1]) then ed = nil; end
+    bar_end(b, open, fp);
 end
 
 ------------------------------------------------------------
 -- MODULE API
 ------------------------------------------------------------
+H.build_meta = meta;
+H.new_bar, H.new_cross = new_bar, new_cross;
+ui = require('modules/hbui');
+ui.init(H);
+
 function M.set_bar(b) bar = b; end
 
--- Character switch / load: this character's file, its keys.
+-- Character switch / load: this character's file, its keys, the game macro bars.
 function M.reload()
     load_file();
     info = setmetatable({}, { __mode = 'k' });
     for _, b in ipairs(S.bars) do b.force = true; end
     rebind();
+    nomacro.set(S.replace_native == true);
 end
 
-function M.unload() unbind_all(); pad.set(nil); end
+function M.unload() unbind_all(); pad.set(nil); nomacro.unload(); end
 
 -- the controller drives the first crossbar that is on
 local pad_bar = nil;
-local function cross_macro(set, i) if (pad_bar ~= nil) then M.activate(pad_bar.id, (set - 1) * 8 + i); end end
-local function cross_pal(dir)
-    if (pad_bar == nil) then return; end
-    local js = job_store(pad_bar);
-    js.pal = (js.pal - 1 + dir) % #js.pals + 1;
-    save();
-end
+local PAD_CB = {
+    macro = function (set, i) if (pad_bar ~= nil) then M.activate(pad_bar.id, (set - 1) * 8 + i); end end,
+    pal = function (dir)
+        if (pad_bar == nil) then return; end
+        local js = job_store(pad_bar);
+        js.pal = (js.pal - 1 + dir) % #js.pals + 1;
+        save();
+    end,
+    bind = function (set, i) if (pad_bar ~= nil) then ui.open_library(pad_bar, (set - 1) * 8 + i); end end,
+    nav = function (cmd) ui.nav(cmd); end,
+    nav_on = function () return ui.library_open(); end,
+};
 
 function M.render(settings_open)
     editing = settings_open == true;
@@ -1059,6 +1181,7 @@ function M.render(settings_open)
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     if (loaded_path ~= file_path()) then M.reload(); end
     local now = os.clock();
+    F.pet = read_pet();
     F.sid, F.best = (S.sc_hints ~= false) and frame_target() or 0, 0;
     if (F.sid ~= 0) then
         local pt = mm:GetParty();
@@ -1067,9 +1190,12 @@ function M.render(settings_open)
                 if (b.on) then
                     for n = 1, b.rows * b.cols do
                         local bd = slot_binding(b, n);
-                        if (bd ~= nil and bd.kind == 'ws') then
-                            local _, lv, wait = mobmarks.chain(F.sid, bd.id or 0);
-                            if (lv ~= nil and wait <= 0 and lv > F.best) then F.best = lv; end
+                        if (bd ~= nil) then
+                            local i = get_info(bd);
+                            if (i.kind == 'ws' and i.res ~= nil) then
+                                local _, lv, wait = mobmarks.chain(F.sid, i.res.Id);
+                                if (lv ~= nil and wait <= 0 and lv > F.best) then F.best = lv; end
+                            end
                         end
                     end
                 end
@@ -1078,50 +1204,65 @@ function M.render(settings_open)
     end
     local cb = nil;
     for _, b in ipairs(S.bars) do if (b.on and b.cross) then cb = b; break; end end
-    if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, cross_macro, cross_pal); end
+    if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, PAD_CB); end
+    pad.tick();
     drop = nil;
     for _, b in ipairs(S.bars) do
-        if (b.on) then draw_bar(b, now); end
+        if (b.on) then if (b.cross) then draw_cross(b, now); else draw_bar(b, now); end end
     end
     if (drag ~= nil) then
-        if (not S.locked) then
+        if (drag.from == 'slot' and not S.locked) then
             drag = nil;
         else
             local mx, my = imgui.GetMousePos();
             local fl = imgui.GetForegroundDrawList();
-            local lb = drag.bd.label or drag.bd.name or '?';
+            local lb = (drag.from == 'lib') and drag.label or (drag.bd and (drag.bd.label or drag.bd.name)) or '?';
             theme.text_outlined(fl, mx + 14, my + 4, C.drop, lb);
             if (imgui.IsMouseReleased(0)) then
-                if (drop ~= nil and (drop.b ~= drag.b or drop.n ~= drag.n)) then move_slot(drag, drop); end
+                if (drop ~= nil) then
+                    if (drag.from == 'lib') then
+                        H.assign(drop.b, drop.n, drag.entry, ui.scope());
+                        ui.set_target(drop.b, drop.n);
+                    elseif (drop.b ~= drag.b or drop.n ~= drag.n) then
+                        move_slot(drag, drop);
+                    end
+                end
                 drag = nil;
             end
         end
     end
-    draw_editor();
+    ui.draw();
 end
 
--- /goomui hb <bar id> <slot> | /goomui hb pal <bar id|name> next|prev|<name>
+-- /goomui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
+    if (a == 'nop') then return nil; end
+    if (a == 'stop') then M.stop(); return 'macros stopped'; end
+    if (a == 'lib' or a == 'actions') then ui.open_library(nil, nil); return nil; end
+    if (a == 'keys' or a == 'keybinds') then ui.open_keybinds(); return nil; end
     if (a == 'pal') then
         local who, what = args[4], args[5];
         for _, b in ipairs(S.bars) do
             if (tostring(b.id) == who or (who ~= nil and b.name:lower() == who:lower())) then
                 local js = job_store(b);
+                local was = js.pal;
                 if (what == 'next') then js.pal = js.pal % #js.pals + 1;
-                elseif (what == 'prev') then js.pal = (js.pal - 2) % #js.pals + 1;
+                elseif (what == 'prev' or what == 'previous') then js.pal = (js.pal - 2) % #js.pals + 1;
+                elseif (what == 'last') then if (js.last ~= nil and js.pals[js.last] ~= nil) then js.pal = js.last; end
                 else
                     for i, p in ipairs(js.pals) do if (what ~= nil and p.name:lower() == what:lower()) then js.pal = i; end end
                 end
+                if (js.pal ~= was) then js.last = was; end
                 save();
                 return ('%s: palette %s'):fmt(b.name, js.pals[js.pal].name);
             end
         end
-        return 'hb pal <bar id or name> next | prev | <palette name>';
+        return 'hb pal <bar id or name> next | prev | last | <palette name>';
     end
     local id, n = tonumber(args[3]), tonumber(args[4]);
     if (id ~= nil and n ~= nil) then M.activate(id, n); return nil; end
-    return 'hb <bar id> <slot> | hb pal <bar> next | prev | <name>';
+    return 'hb <bar id> <slot> | hb stop | hb lib | hb keys | hb pal <bar> next | prev | last | <name>';
 end
 
 ------------------------------------------------------------
@@ -1141,27 +1282,74 @@ local function check(label, t, key, after)
     if (imgui.Checkbox(label, v)) then t[key] = v[1]; if (after) then after(); end save(); end
 end
 
+local function float_slider(label, t, key, lo, hi, fmt, def)
+    local v = { tonumber(t[key]) or def };
+    if (imgui.SliderFloat(label, v, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp)) then t[key] = v[1]; end
+    if (W.released(false)) then save(); end
+end
+
+-- controller remap: one row per control, a combo of the device's buttons
+local function remap(b)
+    local dk = b.device or 'xbox';
+    local dev = pad.DEVICES[dk];
+    b.map = (type(b.map) == 'table') and b.map or {};
+    b.map[dk] = (type(b.map[dk]) == 'table') and b.map[dk] or {};
+    local mp = b.map[dk];
+    local lw = imgui.GetFontSize() * 9;
+    for _, c in ipairs(pad.CONTROLS) do
+        local cur = pad.control(c[1], b, dk);
+        imgui.PushItemWidth(lw);
+        if (imgui.BeginCombo(c[2] .. '##hbmap' .. b.id .. c[1], cur:gsub('_', ' '))) then
+            for _, name in ipairs(dev.list) do
+                if (imgui.Selectable(name:gsub('_', ' ') .. '##' .. name, name == cur)) then
+                    mp[c[1]] = (name ~= dev.def[c[1]]) and name or nil;
+                    save();
+                end
+            end
+            imgui.EndCombo();
+        end
+        imgui.PopItemWidth();
+    end
+    if (imgui.SmallButton('Defaults##hbmapdef' .. b.id)) then b.map[dk] = {}; save(); end
+end
+
 function M.page()
-    W.section('Hotbars', 'Right-click a slot to bind it (or click it while this window is open). Shift-drag a slot onto another to move or swap it (locked). Unlock to drag bars.');
+    W.section('Hotbars', 'Right-click a slot for its menu (change action, edit, key, clear). Shift-drag a slot onto another '
+        .. 'to move or swap it (locked). Unlock to drag bars.');
+    if (imgui.Button('Action library')) then ui.open_library(nil, nil); end
+    W.tip('Pick a slot (click it), then click an action, or drag an action onto any slot. Also /goomui hb lib.');
+    imgui.SameLine();
+    if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
+    W.tip('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
     check('Lock position##hb_lock', S, 'locked');
     check('Key on each slot##hb_keys', S, 'show_keys');
     check('Cost (MP / item count)##hb_cost', S, 'show_cost');
     check('Recast##hb_recast', S, 'show_recast');
     check('Show empty slots##hb_empty', S, 'show_empty');
+    W.tip('Off: empty slots only while this window or the library is open, the bars are unlocked or a drag is on.');
     check('Skillchain hints##hb_sc', S, 'sc_hints');
     W.tip('On weapon skills, for your target: the skillchain it would make (chip, dim until the window opens), the '
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
-    W.tip('Off: empty slots only while this window is open or the bars are unlocked.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
     W.tip('goomui text: the icon\'s art with the name in goomui\'s font under it. Icon\'s own: the pack\'s label strip.');
     if (pick ~= nil) then S.labels = pick; save(); end
     imgui.TextDisabled(('Icons: %s'):fmt(icon_dir()));
 
+    W.section('Storage and macros');
+    check('Layouts per subjob##hb_sub', S, 'subjob');
+    W.tip('On: WAR/SAM and WAR/NIN keep their own layouts (a new one starts as a copy of WAR\'s). Off: one per main job.');
+    check('A new macro stops running ones##hb_int', S, 'interrupt');
+    W.tip('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
+    check('Replace the game\'s macros##hb_native', S, 'replace_native', function () nomacro.set(S.replace_native); rebind(); end);
+    W.tip('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
+        .. 'macros (keys no slot uses do nothing).');
+    if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
+
     for idx, b in ipairs(S.bars) do
         imgui.PushID('hb_bar_' .. b.id);
-        W.section(('%s  (bar %d)'):fmt(b.name, b.id));
+        W.section(('%s  (%s %d)'):fmt(b.name, b.cross and 'crossbar' or 'bar', b.id));
         name_buf[b.id] = name_buf[b.id] or { b.name };
         imgui.PushItemWidth(imgui.GetFontSize() * 10);
         if (imgui.InputText('Name', name_buf[b.id], 32) and name_buf[b.id][1] ~= '') then b.name = name_buf[b.id][1]; end
@@ -1174,48 +1362,57 @@ function M.page()
             local lx = imgui.CalcTextSize('Controller') + imgui.GetFontSize() * 2;
             local opts = {};
             for _, k in ipairs(pad.ORDER) do opts[#opts + 1] = { k, pad.DEVICES[k].name }; end
-            local pick = W.choice_row('Controller', opts, b.device, 'hb_dev' .. b.id, lx);
-            if (pick ~= nil) then b.device = pick; save(); end
+            local p2 = W.choice_row('Controller', opts, b.device, 'hb_dev' .. b.id, lx);
+            if (p2 ~= nil) then b.device = p2; save(); end
             W.tip('DualSense works for most DirectInput pads, Xbox for most XInput pads (as in tCrossBar).');
-            pick = W.choice_row('When idle', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } }, b.idle or 'show', 'hb_idle' .. b.id, lx);
-            if (pick ~= nil) then b.idle = pick; save(); end
+            p2 = W.choice_row('When idle', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } }, b.idle or 'show', 'hb_idle' .. b.id, lx);
+            if (p2 ~= nil) then b.idle = p2; save(); end
             check('Double tap sets (L2 x2, R2 x2)', b, 'dbl_tap');
             check('R2 > L2 set', b, 'priority');
             W.tip('On: holding R2 then L2 is its own set. Off: it shows the L2 > R2 set.');
             check('Triggers to the game in inventory / bank', b, 'inv_pass');
-            local tv = { b.tap or 0.4 };
-            if (imgui.SliderFloat('Double tap time', tv, 0.1, 1.5, '%.2f s', ImGuiSliderFlags_AlwaysClamp)) then b.tap = tv[1]; end
-            if (W.released(false)) then save(); end
+            float_slider('Double tap time', b, 'tap', 0.1, 1.5, '%.2f s', 0.4);
+            float_slider('Bind mode hold', b, 'bind_hold', 0.3, 3.0, '%.1f s', 1.0);
+            W.tip('Hold both combo buttons and both palette buttons this long to turn bind mode on / off. In bind mode a '
+                .. 'combo + button opens the library for that slot; with the library open the dpad moves, confirm '
+                .. 'binds, cancel closes, the category button switches category.');
+            if (pad.bind_mode()) then
+                imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, 'Bind mode is on.');
+                imgui.SameLine();
+                if (imgui.SmallButton('Turn off')) then pad.set_bind_mode(false); end
+            end
+            if (imgui.TreeNode('Buttons (' .. pad.DEVICES[b.device or 'xbox'].name .. ')')) then
+                remap(b);
+                imgui.TreePop();
+            end
         else
             check('On', b, 'on', rebind);
             imgui.SameLine();
             check('Vertical', b, 'vertical');
             imgui.SameLine();
             check('Default keys', b, 'keyrows', rebind);
-            W.tip('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (slot editor) wins.');
+            W.tip('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (keybinds) wins.');
             int_slider('Rows', b, 'rows', 1, 12);
             int_slider('Columns', b, 'cols', 1, 12);
         end
-        local sv = { tonumber(b.scale) or 1.0 };
-        if (imgui.SliderFloat('Scale', sv, 0.5, 2.0, '%.2f', ImGuiSliderFlags_AlwaysClamp)) then b.scale = sv[1]; end
-        if (W.released(false)) then save(); end
+        float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
         W.tip('Slots, gaps and text together. 1.00 = 48 px slots.');
         int_slider('Gap', b, 'gap', 0, 20);
 
         -- palettes (this job)
         local js = job_store(b);
-        imgui.TextDisabled(('Palettes (%s):'):fmt(job_abbr()));
+        imgui.TextDisabled(('Palettes (%s):'):fmt(ctx_key()));
         for i, p in ipairs(js.pals) do
             imgui.SameLine();
-            if (W.choice(p.name, js.pal == i, 'hb_pal' .. i)) then js.pal = i; save(); end
+            if (W.choice(p.name, js.pal == i, 'hb_pal' .. i)) then if (js.pal ~= i) then js.last = js.pal; end js.pal = i; save(); end
         end
         imgui.SameLine();
         if (imgui.SmallButton('+##hb_paladd')) then
             js.pals[#js.pals + 1] = { name = 'Palette ' .. (#js.pals + 1), slots = {} };
-            js.pal = #js.pals;
+            js.last, js.pal = js.pal, #js.pals;
             save();
         end
-        W.tip(('Switch: /goomui hb pal %d next | prev | <name>  (bind it to a key: /bind ^up /goomui hb pal %d prev)')
+        W.tip(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
             :fmt(b.id, b.id));
         local pn = { js.pals[js.pal].name };
         imgui.PushItemWidth(imgui.GetFontSize() * 10);
@@ -1224,7 +1421,7 @@ function M.page()
         imgui.PopItemWidth();
         if (#js.pals > 1) then
             imgui.SameLine();
-            if (imgui.SmallButton('Delete palette')) then table.remove(js.pals, js.pal); js.pal = 1; save(); end
+            if (imgui.SmallButton('Delete palette')) then table.remove(js.pals, js.pal); js.pal, js.last = 1, nil; save(); end
         end
 
         if (#S.bars > 1) then
