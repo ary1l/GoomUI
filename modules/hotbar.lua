@@ -249,7 +249,13 @@ local function tex_from_file(rel)
     local tp = ffi.new('IDirect3DTexture8*[1]');
     if (ffi.C.D3DXCreateTextureFromFileA(dev, path, tp) ~= ffi.C.S_OK) then return nil; end
     local t = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
-    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)), pack = true };
+    -- the label strip: 96 px pack icons have it from row 67 (spells, abilities) / 71 (weapon skills, inside their
+    -- border), measured over every icon of the pack; 64 px icons have none (art = whole picture)
+    local ok, desc = pcall(function () local r, d = t:GetLevelDesc(0); return (r == 0) and d or nil; end);
+    local w = (ok and desc ~= nil) and desc.Width or 0;
+    local art = 1;
+    if (w == 96) then art = (rel:sub(1, 13) == 'weaponskills/') and (71 / 96) or (67 / 96); end
+    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)), pack = art < 1, art = art };
     tex[rel] = e;
     return e;
 end
@@ -426,7 +432,6 @@ end
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local VS = { 0, 0 };
 local p_open = { true };
-local ART = 0.69;   -- pack icons: art above, the baked label strip below (tHotBar-style pack, 96 px: line at ~66)
 
 local C = {
     slot   = theme.u32(14, 16, 20, 170),
@@ -573,12 +578,12 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         local pad = 2;
         local inner = sz - pad * 2;
         local goom = (S.labels ~= 'pack');
-        -- goomui labels: the pack's art (top ART of the picture, full width) at its own aspect, a text band under it
-        local art_h = goom and math.floor(inner * ART + 0.5) or inner;
+        -- goomui labels: the pack's art (above its label strip, measured per icon size) at its own aspect, a text band under it
+        local art_h = goom and math.floor(inner * ((ic ~= nil and ic.pack) and ic.art or 0.70) + 0.5) or inner;
         local band_h = goom and (inner - art_h) or 0;
         if (ic ~= nil) then
             if (ic.pack and goom) then
-                UV1[1], UV1[2] = 1, ART;
+                UV1[1], UV1[2] = 1, ic.art;
                 V1[1], V1[2], V2[1], V2[2] = x + pad, y + pad, x + sz - pad, y + pad + art_h;
                 dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
                 UV1[1], UV1[2] = 1, 1;
