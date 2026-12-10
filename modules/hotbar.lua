@@ -17,6 +17,8 @@
 *   item picture from the item resource Bitmap ............... modules/mobdebuff.lua, tHotBar texturecache.lua
 *   skillchain hints: target = <t> (or the <st> pick), not players / trusts' targets, as tHotBar weaponskill.lua;
 *   resonance and chains: modules/mobmarks.lua + modules/scdata.lua (tHotBar state/skillchain.lua, MIT)
+*   crossbar: 6 trigger combos x 8 (dpad + face), element order and diamond layout .. tCrossBar controller.lua,
+*   layouts/classic.lua (Thorny, MIT); input in modules/pad.lua
 --]]
 
 require('common');
@@ -28,6 +30,7 @@ local settings = require('settings');
 local theme    = require('modules/theme');
 local W        = require('modules/widgets');
 local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
+local pad      = require('modules/pad');        -- controller input (crossbar)
 
 local M = {};
 
@@ -46,6 +49,12 @@ local COLKEY = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=' };
 local function new_bar(id, name, rows, cols, keyrows)
     return { id = id, name = name, on = true, rows = rows, cols = cols, vertical = false,
         x = 500, y = 500 + 60 * (id - 1), size = 40, gap = 4, keyrows = keyrows, keys = {} };
+end
+
+-- Crossbar: rows 6 (the trigger combos) x cols 8 (dpad up, right, down, left, face top, right, bottom, left).
+local function new_cross(id)
+    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 40, gap = 4,
+        device = 'xbox', dbl_tap = true, priority = true, tap = 0.4, inv_pass = true, idle = 'show', keys = {} };
 end
 
 local function defaults()
@@ -149,6 +158,7 @@ end
 
 -- Slot n's key: its own (keys['n'], '' = none), else the bar's default rows when keyrows is on.
 local function slot_key(b, n)
+    if (b.cross) then return ''; end
     local k = b.keys and b.keys[tostring(n)];
     if (k ~= nil) then return k; end
     if (not b.keyrows) then return ''; end
@@ -686,7 +696,39 @@ local function move_slot(d, t)
     save();
 end
 
+local function slot_input(dl, b, n, x, y, sz)
+    -- clicks: left fires / edits (settings open), right edits. Unlocked: none, so a drag anywhere moves the bar.
+    if (S.locked) then
+        imgui.SetCursorScreenPos({ x, y });
+        VS[1], VS[2] = sz, sz;
+        if (imgui.InvisibleButton(('##hbs%d_%d'):fmt(b.id, n), VS)) then
+            if (drag ~= nil) then
+                -- released on its own slot: a cancelled move, not a click
+            elseif (editing) then open_editor(b, n); else M.activate(b.id, n); end
+        end
+        if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then open_editor(b, n); end
+        -- shift + drag a bound slot: move / swap it (any bar)
+        if (drag == nil and imgui.IsItemActive() and imgui.GetIO().KeyShift and imgui.IsMouseDragging(0)) then
+            local bd, scope = slot_binding(b, n);
+            if (bd ~= nil) then drag = { b = b, n = n, bd = bd, scope = scope }; end
+        end
+    end
+    if (drag ~= nil) then
+        local mx, my = imgui.GetMousePos();
+        if (mx >= x and mx < x + sz and my >= y and my < y + sz) then
+            drop = { b = b, n = n };
+            rect(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, C.drop, 4);
+        end
+        if (drag.b == b and drag.n == n) then
+            dl:AddRectFilled({ x, y }, { x + sz, y + sz }, 0x99000000, 4);
+        end
+    end
+end
+
+local draw_cross;
+
 local function draw_bar(b, now)
+    if (b.cross) then return draw_cross(b, now); end
     local sz, gap = theme.px(b.size or 40), theme.px(b.gap or 4);
     local nr, nc = b.rows, b.cols;
     if (b.vertical) then nr, nc = b.cols, b.rows; end
@@ -711,32 +753,7 @@ local function draw_bar(b, now)
             if (b.vertical) then r, c = c, r; end
             local x, y = x0 + c * (sz + gap), y0 + r * (sz + gap);
             draw_slot(dl, b, n, x, y, sz, now);
-            -- clicks: left fires / edits (settings open), right edits. Unlocked: none, so a drag anywhere moves the bar.
-            if (S.locked) then
-                imgui.SetCursorScreenPos({ x, y });
-                VS[1], VS[2] = sz, sz;
-                if (imgui.InvisibleButton(('##hbs%d_%d'):fmt(b.id, n), VS)) then
-                    if (drag ~= nil) then
-                        -- released on its own slot: a cancelled move, not a click
-                    elseif (editing) then open_editor(b, n); else M.activate(b.id, n); end
-                end
-                if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then open_editor(b, n); end
-                -- shift + drag a bound slot: move / swap it (any bar)
-                if (drag == nil and imgui.IsItemActive() and imgui.GetIO().KeyShift and imgui.IsMouseDragging(0)) then
-                    local bd, scope = slot_binding(b, n);
-                    if (bd ~= nil) then drag = { b = b, n = n, bd = bd, scope = scope }; end
-                end
-            end
-            if (drag ~= nil) then
-                local mx, my = imgui.GetMousePos();
-                if (mx >= x and mx < x + sz and my >= y and my < y + sz) then
-                    drop = { b = b, n = n };
-                    rect(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, C.drop, 4);
-                end
-                if (drag.b == b and drag.n == n) then
-                    dl:AddRectFilled({ x, y }, { x + sz, y + sz }, 0x99000000, 4);
-                end
-            end
+            slot_input(dl, b, n, x, y, sz);
         end
         if (not S.locked) then
             -- moved by dragging the window: keep it, save on release
@@ -744,6 +761,91 @@ local function draw_bar(b, now)
             if (nx ~= b.x or ny ~= b.y) then b.x, b.y = nx, ny; moved[b.id] = 'drag'; end
             if (moved[b.id] == 'drag' and imgui.IsMouseReleased(0)) then moved[b.id] = true; save(); end
             theme.text_outlined(dl, wx + 2, wy - imgui.GetFontSize() - 2, C.key, b.name .. '  - drag');
+        end
+        if (not moved[b.id]) then moved[b.id] = true; end
+    end
+    imgui.End();
+    imgui.PopStyleVar(1);
+end
+
+-- Crossbar: two halves (left L2 side, right R2 side), each a dpad diamond and a face diamond (tCrossBar classic).
+-- Idle: L2 set left, R2 set right. A combo shows its set on its side (1, 3, 5 left; 2, 4, 6 right), the other dims.
+local CROSS_SIDE = { 1, 2, 1, 2, 1, 2 };
+local XY = {};   -- element i -> { col, row } in units of o: up (1,0), right (2,1), down (1,2), left (0,1)
+XY[1], XY[2], XY[3], XY[4] = { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 };
+
+draw_cross = function (b, now)
+    local mode = pad.mode();
+    local idle = b.idle or 'show';
+    if (mode == 0 and idle == 'hide' and S.locked and not editing) then return; end
+    local sz, gap = theme.px(b.size or 40), theme.px(b.gap or 4);
+    local o = math.floor(sz * 1.3 + gap + 0.5);         -- diamond centre -> element centre
+    local cw = 2 * o + sz;                               -- one diamond
+    local cgap = math.floor(sz * 0.5 + 0.5);             -- dpad diamond -> face diamond
+    local hw = 2 * cw + cgap;                            -- one half
+    local hgap = math.floor(sz * 0.9 + 0.5);             -- left half -> right half
+    local fs = imgui.GetFontSize();
+    local top = fs + 4;
+    local w, h = 2 * hw + hgap, top + cw;
+    local flags = FLAGS;
+    if (S.locked) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove); end
+    if (b.force or not moved[b.id]) then
+        V1[1], V1[2] = b.x, b.y;
+        imgui.SetNextWindowPos(V1, ImGuiCond_Always);
+        b.force = nil;
+    end
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
+    p_open[1] = true;
+    if (imgui.Begin('##goomui_hb_' .. b.id, p_open, flags)) then
+        local wx, wy = imgui.GetWindowPos();
+        local dl = imgui.GetWindowDrawList();
+        local x0, y0 = imgui.GetCursorScreenPos();
+        VS[1], VS[2] = w, h;
+        imgui.Dummy(VS);
+        local sets = { 1, 2 };
+        if (mode ~= 0) then sets[CROSS_SIDE[mode]] = mode; end
+        local dev = pad.device();
+        local js = job_store(b);
+        for side = 1, 2 do
+            local set = sets[side];
+            local hx, hy = x0 + (side - 1) * (hw + hgap), y0 + top;
+            local live = (mode == set) or (mode == 0 and idle ~= 'faint');
+            -- set chip above the half: combo name (+ palette on the left one when there are several)
+            local t = pad.SET_NAMES[set];
+            if (side == 1 and #js.pals > 1) then t = t .. '  ' .. js.pals[js.pal].name; end
+            local tw = imgui.CalcTextSize(t) or 0;
+            local cx = hx + (hw - tw) / 2;
+            if (mode == set) then rect(dl, cx - 5, y0, cx + tw + 5, y0 + fs + 2, theme.scale_alpha(C.drop, 0.85), 3); end
+            theme.text_outlined(dl, cx, y0 + 1, (mode == set) and 0xFF101010 or C.key, t);
+            for cl = 0, 1 do
+                local dx = hx + cl * (cw + cgap);
+                -- centre mark: a small plus for the dpad, four dots for the face buttons
+                local mx, my, m = dx + o + sz / 2, hy + o + sz / 2, math.max(3, math.floor(sz * 0.14));
+                if (cl == 0) then
+                    rect(dl, mx - m * 2, my - 1, mx + m * 2, my + 1, C.empty);
+                    rect(dl, mx - 1, my - m * 2, mx + 1, my + m * 2, C.empty);
+                else
+                    for k = 1, 4 do
+                        local px, py = mx + (XY[k][1] - 1) * m * 2, my + (XY[k][2] - 1) * m * 2;
+                        rect(dl, px - 2, py - 2, px + 2, py + 2, C.empty, 2);
+                    end
+                end
+                for k = 1, 4 do
+                    local i = cl * 4 + k;
+                    local n = (set - 1) * 8 + i;
+                    local x, y = dx + XY[k][1] * o, hy + XY[k][2] * o;
+                    draw_slot(dl, b, n, x, y, sz, now);
+                    if (S.show_keys and cl == 1) then theme.text_outlined(dl, x + 3, y + 1, C.key, dev.face[k]); end
+                    if (not live) then rect(dl, x, y, x + sz, y + sz, C.dim, 4); end
+                    slot_input(dl, b, n, x, y, sz);
+                end
+            end
+        end
+        if (not S.locked) then
+            local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
+            if (nx ~= b.x or ny ~= b.y) then b.x, b.y = nx, ny; moved[b.id] = 'drag'; end
+            if (moved[b.id] == 'drag' and imgui.IsMouseReleased(0)) then moved[b.id] = true; save(); end
+            theme.text_outlined(dl, wx + 2, wy - fs - 2, C.key, b.name .. '  - drag');
         end
         if (not moved[b.id]) then moved[b.id] = true; end
     end
@@ -821,6 +923,7 @@ local function ed_save()
         store[tostring(ed.n)] = { kind = ed.kind, id = ed.id, name = ed.name, lines = lines,
             label = ed.label[1] ~= '' and ed.label[1] or nil, icon = ed.icon[1] ~= '' and ed.icon[1] or nil };
     end
+    if (b.cross) then save(); return; end
     -- key: '' = none; the default (keyrows) is kept when unchanged
     local k = ed.key[1] or '';
     b.keys = b.keys or {};
@@ -837,7 +940,13 @@ local function draw_editor()
     local nc, nv = W.style_push();
     imgui.SetNextWindowSize({ theme.px(460), theme.px(520) }, ImGuiCond_Appearing);
     local open = { true };
-    if (imgui.Begin(('%s - slot %d###goomui_hb_edit'):fmt(ed.bar.name, ed.n), open, ED_FLAGS)) then
+    local title = ('%s - slot %d'):fmt(ed.bar.name, ed.n);
+    if (ed.bar.cross) then
+        local set, i = math.floor((ed.n - 1) / 8) + 1, (ed.n - 1) % 8 + 1;
+        local d = pad.device();
+        title = ('%s - %s + %s'):fmt(ed.bar.name, pad.SET_NAMES[set] or '?', (i <= 4) and d.macros[i] or d.face[i - 4]);
+    end
+    if (imgui.Begin(title .. '###goomui_hb_edit', open, ED_FLAGS)) then
         local lw = imgui.CalcTextSize('Search') + imgui.GetFontSize() * 2;
         local pick = W.choice_row('Save to', { { 'pal', 'This palette (' .. job_abbr() .. ')' }, { 'all', 'All jobs' } },
             ed.scope, 'hbe_scope', lw);
@@ -892,9 +1001,11 @@ local function draw_editor()
         W.row_label('Icon', lw);
         imgui.InputText('##hbe_icon', ed.icon, 128);
         W.tip('Empty: from the action. Else a file under config/addons/goomui/icons (spells/1.png) or item:<id>.');
-        W.row_label('Key', lw);
-        imgui.InputText('##hbe_key', ed.key, 16);
-        W.tip('Ashita bind keys: 1, ^1 = Ctrl+1, !1 = Alt+1, +1 = Shift+1, @1 = Win+1. Empty: no key.');
+        if (not ed.bar.cross) then
+            W.row_label('Key', lw);
+            imgui.InputText('##hbe_key', ed.key, 16);
+            W.tip('Ashita bind keys: 1, ^1 = Ctrl+1, !1 = Alt+1, +1 = Shift+1, @1 = Win+1. Empty: no key.');
+        end
 
         imgui.Separator();
         if (imgui.Button('Save##hbe_save')) then ed_save(); ed = nil; end
@@ -921,7 +1032,17 @@ function M.reload()
     rebind();
 end
 
-function M.unload() unbind_all(); end
+function M.unload() unbind_all(); pad.set(nil); end
+
+-- the controller drives the first crossbar that is on
+local pad_bar = nil;
+local function cross_macro(set, i) if (pad_bar ~= nil) then M.activate(pad_bar.id, (set - 1) * 8 + i); end end
+local function cross_pal(dir)
+    if (pad_bar == nil) then return; end
+    local js = job_store(pad_bar);
+    js.pal = (js.pal - 1 + dir) % #js.pals + 1;
+    save();
+end
 
 function M.render(settings_open)
     editing = settings_open == true;
@@ -946,6 +1067,9 @@ function M.render(settings_open)
             end
         end
     end
+    local cb = nil;
+    for _, b in ipairs(S.bars) do if (b.on and b.cross) then cb = b; break; end end
+    if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, cross_macro, cross_pal); end
     drop = nil;
     for _, b in ipairs(S.bars) do
         if (b.on) then draw_bar(b, now); end
@@ -1034,14 +1158,35 @@ function M.page()
         if (imgui.InputText('Name', name_buf[b.id], 32) and name_buf[b.id][1] ~= '') then b.name = name_buf[b.id][1]; end
         if (imgui.IsItemDeactivatedAfterEdit()) then save(); end
         imgui.PopItemWidth();
-        check('On', b, 'on', rebind);
-        imgui.SameLine();
-        check('Vertical', b, 'vertical');
-        imgui.SameLine();
-        check('Default keys', b, 'keyrows', rebind);
-        W.tip('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (slot editor) wins.');
-        int_slider('Rows', b, 'rows', 1, 12);
-        int_slider('Columns', b, 'cols', 1, 12);
+        if (b.cross) then
+            check('On', b, 'on');
+            W.tip('Hold L2 / R2 (or both, or double tap) and press a dpad or face button. Holding L2 + L1 / R2 + R1 '
+                .. 'switches palette. Only the first crossbar that is on takes the controller.');
+            local lx = imgui.CalcTextSize('Controller') + imgui.GetFontSize() * 2;
+            local opts = {};
+            for _, k in ipairs(pad.ORDER) do opts[#opts + 1] = { k, pad.DEVICES[k].name }; end
+            local pick = W.choice_row('Controller', opts, b.device, 'hb_dev' .. b.id, lx);
+            if (pick ~= nil) then b.device = pick; save(); end
+            W.tip('DualSense works for most DirectInput pads, Xbox for most XInput pads (as in tCrossBar).');
+            pick = W.choice_row('When idle', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } }, b.idle or 'show', 'hb_idle' .. b.id, lx);
+            if (pick ~= nil) then b.idle = pick; save(); end
+            check('Double tap sets (L2 x2, R2 x2)', b, 'dbl_tap');
+            check('R2 > L2 set', b, 'priority');
+            W.tip('On: holding R2 then L2 is its own set. Off: it shows the L2 > R2 set.');
+            check('Triggers to the game in inventory / bank', b, 'inv_pass');
+            local tv = { b.tap or 0.4 };
+            if (imgui.SliderFloat('Double tap time', tv, 0.1, 1.5, '%.2f s', ImGuiSliderFlags_AlwaysClamp)) then b.tap = tv[1]; end
+            if (W.released(false)) then save(); end
+        else
+            check('On', b, 'on', rebind);
+            imgui.SameLine();
+            check('Vertical', b, 'vertical');
+            imgui.SameLine();
+            check('Default keys', b, 'keyrows', rebind);
+            W.tip('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (slot editor) wins.');
+            int_slider('Rows', b, 'rows', 1, 12);
+            int_slider('Columns', b, 'cols', 1, 12);
+        end
         int_slider('Slot size', b, 'size', 20, 96);
         int_slider('Gap', b, 'gap', 0, 20);
 
@@ -1089,6 +1234,10 @@ function M.page()
     if (imgui.Button('Add 4 x 1 (items)')) then
         local b = new_bar(S.next_id, 'Items', 4, 1, false); S.next_id = S.next_id + 1;
         S.bars[#S.bars + 1] = b; save();
+    end
+    imgui.SameLine();
+    if (imgui.Button('Add crossbar')) then
+        S.bars[#S.bars + 1] = new_cross(S.next_id); S.next_id = S.next_id + 1; save();
     end
 end
 
