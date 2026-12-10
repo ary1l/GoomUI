@@ -540,7 +540,7 @@ local function draw_chip(n)
         chipW, chipH = ww, wh;
         local act, soon, newest = summary(n);
         local dl = imgui.GetWindowDrawList();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG);
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'pool');
         if (theme.panel_stripe) then dl:AddRectFilled({ wx, wy + 2 }, { wx + 3, wy + wh - 2 }, ACCENT); end
         if (newest ~= nil and now() - newest < 4) then -- a new drop: outlined for a few seconds
             dl:AddRect({ wx, wy }, { wx + ww, wy + wh }, ACCENT, 4.0, 0, 1.5);
@@ -613,7 +613,7 @@ function M.render()
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG);
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'pool');
         if (theme.panel_stripe) then dl:AddRectFilled({ wx, wy + 2 }, { wx + 5, wy + wh - 2 }, ACCENT); end
         imgui.PushTextWrapPos(WIDTH - theme.px(8));
         imgui.Dummy({ WIDTH - theme.px(16), 0 }); -- fixed width (the window auto-sizes to its content)

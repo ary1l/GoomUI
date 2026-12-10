@@ -79,9 +79,12 @@ local function label_col(...)
 end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
+local PANEL_FX = { { 'bar', 'Target bar' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
+    { 'sortie', 'Sortie' } };
 local LOOK_KEYS = { theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
-    panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true };
+    panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
+    panel_fx_party = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar
@@ -467,6 +470,15 @@ local function page_look()
         local st = { pc.panel_stripe ~= false };
         if (imgui.Checkbox('Kind stripe##gui_panel_stripe', st)) then pc.panel_stripe = st[1]; extra(true); end
         W.tip('The coloured bar on a panel\'s left edge.');
+        W.row_label('Apply to', x);
+        for i, m in ipairs(PANEL_FX) do
+            if (i > 1) then imgui.SameLine(); end
+            local key = 'panel_fx_' .. m[1];
+            local v = { theme.panel_fx[m[1]] == true };
+            if (imgui.Checkbox(m[2] .. '##gui_' .. key, v)) then pc[key] = v[1]; extra(true); end
+        end
+        W.tip('Windows that take Own colour, Border and Rounding. Off: their usual plate '
+            .. '(the party list: none).');
     end
 
     W.section('UI scale', 'Text and sizes of every goomui window. Also: /goomui scale <0.5-3>. '

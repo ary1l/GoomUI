@@ -94,6 +94,8 @@ local default_cfg = T{
     panel_border_w = 1,
     panel_round   = 4,       -- panel corner rounding, px (0 - 12)
     panel_stripe  = true,    -- the kind colour stripe on a panel's left edge
+    -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
+    panel_fx_bar = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }
@@ -873,7 +875,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
         local ps = theme.panel_style
         if ps == 'dark' then panel_col = C.PANEL_BG
         elseif ps == 'clear' then panel_col = theme.scale_alpha(C.PANEL_BG, 0.45) end
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, panel_col) -- own colour / border / rounding (Look page)
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, panel_col, 'bar') -- own colour / border / rounding (Look page)
         if ps == 'framed' and accent then
             local fc = theme.scale_alpha(accent, 0.85)
             theme.frect(dl, wx, wy, wx + ww, wy + 1, fc)

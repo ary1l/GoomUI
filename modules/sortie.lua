@@ -186,7 +186,7 @@ local function draw(px, py)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG);
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'sortie');
         if (theme.panel_stripe) then dl:AddRectFilled({ wx, wy + 2 }, { wx + theme.px(5), wy + wh - 2 }, ACCENT); end
         imgui.Dummy({ theme.px(230), 0 }); -- fixed minimum width
         imgui.TextColored(COL.title, ('Sortie  [%s]'):format(sector));

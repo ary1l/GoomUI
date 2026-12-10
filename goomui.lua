@@ -272,6 +272,7 @@ ashita.events.register('load', 'thud_load', function ()
     gui.on_panel_extra = function (save)
         if (cfg.bar == nil) then return; end
         theme.set_panel_extra(cfg.bar);
+        aaev.retheme();   -- AAEV plate / border follow (Apply to AAEV)
         if (save) then settings.save('bar'); end
     end
     gui.on_scale = function (v)
