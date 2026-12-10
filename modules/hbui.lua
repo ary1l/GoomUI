@@ -761,8 +761,9 @@ local function draw_library()
         local c = W.choice_row('Show', CATS, lib.cat, 'hbl_cat', lw);
         if (c ~= nil and c ~= lib.cat) then lib.cat, lib.sel = c, 1; end
         if (lib.cat ~= 'macro') then
-            local m = W.choice_row('From', { { true, (lib.cat == 'item') and 'Carried' or 'Yours' }, { false, 'All' } }, lib.mine, 'hbl_mine', lw);
-            if (m ~= nil) then lib.mine, lib.sel = m, 1; end
+            local m = W.choice_row('From', { { 'mine', (lib.cat == 'item') and 'Carried' or 'Yours' }, { 'all', 'All' } },
+                lib.mine and 'mine' or 'all', 'hbl_mine', lw);
+            if (m ~= nil) then lib.mine, lib.sel = (m == 'mine'), 1; end
         end
         W.row_label('Search', lw);
         imgui.PushItemWidth(-1);
