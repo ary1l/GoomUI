@@ -2101,7 +2101,7 @@ function M.render()
         if st_pending ~= nil then
             if sub_raw ~= 0 then st_pending.seen = true
             elseif st_pending.seen or now - st_pending.t > 3 then
-                st_pending, last_raw_menu_text, last_menu_update = nil, nil, 0
+                st_pending, last_menu_update = nil, 0
             end
         end
         local sub_idx
@@ -2138,9 +2138,6 @@ function M.render()
                 end
             end
 
-            if st_pending ~= nil and sub_raw ~= 0 and last_menu_text == '' then
-                last_menu_text, last_raw_menu_text = '(' .. st_pending.name .. ')', nil
-            end
             main_data = (main_idx ~= 0)
                 and parse_target_data(main_idx, main_target_cache, false, entity, targ) or nil
             if main_data == nil and main_idx == 0 and targ:GetIsActive(0) ~= 0 then
@@ -2194,16 +2191,19 @@ function M.render()
     end
     local y = cfg.pos_y
     rcache.h_below = 0
+    -- the game's menu hint, else a hotbar <st> macro's action while its pick is up
+    local menu_shown = last_menu_text
+    if menu_shown == '' and st_pending ~= nil and st_pending.seen then menu_shown = '(' .. st_pending.name .. ')' end
 
     if main_data then
         -- Blue = the target being picked: the sub panel while sub-targeting, else main when a target menu is up.
-        local force_blue = (sub_data == nil or not extras) and (last_menu_text ~= '')
+        local force_blue = (sub_data == nil or not extras) and (menu_shown ~= '')
         main_blue = force_blue
         -- A non-mob NPC's panel has no HP bar row: drawn that much lower, so its bottom edge stays where a mob
         -- panel's is (no gap under it). rcache.npc_pad = that row's height, from the last NPC panel drawn.
         if main_data.is_real_npc then y = y + (rcache.npc_pad or 0) end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
-            bh, false, force_blue, last_menu_text, bw, cfg.show_distance, cfg.show_height)
+            bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
         if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
         rcache.h_main = mh and (mh + npc_pad) or rcache.h_main
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
@@ -2281,7 +2281,7 @@ function M.render()
             local sx, sy = split_pos('sub')
             push_w('sub')
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', sx, sy,
-                bh, true, true, last_menu_text, rcache.bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+                bh, true, true, menu_shown, rcache.bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             if sub_db then
                 draw_debuff_row(sub_data, sx, below and (sy + rcache.h_sub) or (sy - rcache.h_debuff_sub),
                     rcache.bw, '##thud_debuff_sub', 'h_debuff_sub', true)
@@ -2289,7 +2289,7 @@ function M.render()
             pop_w()
         elseif down then
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, dy,
-                bh, true, true, last_menu_text, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+                bh, true, true, menu_shown, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             dy = dy + rcache.h_sub
             if sub_db then
                 draw_debuff_row(sub_data, px, dy, bw, '##thud_debuff_sub', 'h_debuff_sub', true)
@@ -2303,7 +2303,7 @@ function M.render()
             end
             y = y - rcache.h_sub
             rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, y,
-                bh, true, true, last_menu_text, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
+                bh, true, true, menu_shown, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             if sub_db then
                 if not below then
                     y = y - rcache.h_debuff_sub
