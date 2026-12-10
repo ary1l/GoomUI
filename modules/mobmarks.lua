@@ -13,12 +13,17 @@
 *   a result whose proc message is a skillchain (modules/aaev_data.lua: 288-301, 385-398, 767-770) opens a 10 s burst
 *   window on that mob; another weapon skill on it without one ends it (BG-Wiki Magic Burst; GoomSwap's MBWindow).
 *   A chain inside an open window counts as the next step (2, 3, ...). Burst elements: GoomSwap's MBELEM.
-* Both clear on zone (0x00A) and when the mob dies or despawns (0x00E, as ring.lua reads it).
+* Resonance (hotbar skillchain hints): the properties a mob is open to and its chain window, as tHotBar
+*   state/skillchain.lua: a weapon skill that lands (messages 103 185 187 238) opens its own properties (depth 0);
+*   a skillchain inside the window (open s 1 early - close s 1 late) goes one deeper, Light on Light = Light2,
+*   else a fresh chain at depth 1. Window: opens 3.5 s after, closes 9.8 - depth s after. Kept for every mob.
+* All clear on zone (0x00A) and when the mob dies or despawns (0x00E, as ring.lua reads it).
 --]]
 
 local parse_action = require('modules/action');
 local dupes = require('modules/dupes');
 local SC_MSG = require('modules/aaev_data').skillchain_messages;
+local SCD = require('modules/scdata');   -- WS properties + skillchain table (tHotBar, MIT)
 
 local M = {};
 
@@ -40,13 +45,56 @@ M.ELEMENTS = {
 
 local tag, lvl, procAt = {}, {}, {}; -- server id -> true / TH level / os.clock() of that proc
 local win = {};                      -- server id -> { prop, step, t (os.clock() it opened) }
+local reso = {};                     -- server id -> { props = { name, ... }, depth, open, close } (os.clock())
+local WS_HIT = { [103] = true, [185] = true, [187] = true, [238] = true };
 
 function M.clear()
-    tag, lvl, procAt, win = {}, {}, {}, {};
+    tag, lvl, procAt, win, reso = {}, {}, {}, {}, {};
 end
 
 local function forget(id)
-    tag[id], lvl[id], procAt[id], win[id] = nil, nil, nil, nil;
+    tag[id], lvl[id], procAt[id], win[id], reso[id] = nil, nil, nil, nil, nil;
+end
+
+local function has(t, v) for _, x in ipairs(t) do if (x == v) then return true; end end return false; end
+
+local function resonate(a, tg, r1, now)
+    local sc = (r1 ~= nil and r1.proc ~= nil) and SC_MSG[r1.proc.message] or nil;
+    if (sc ~= nil) then
+        local r = reso[tg.id];
+        local name = sc.name;
+        if (r ~= nil and now + 1 > r.open and now - 1 < r.close) then
+            local depth = r.depth + 1;
+            local props = { name };
+            if (name == 'Light' and has(r.props, 'Light')) then props = { 'Light2' };
+            elseif (name == 'Darkness' and has(r.props, 'Darkness')) then props = { 'Darkness2' }; end
+            reso[tg.id] = { props = props, depth = depth, open = now + 3.5, close = now + 9.8 - depth };
+        else
+            reso[tg.id] = { props = { name }, depth = 1, open = now + 3.5, close = now + 8.8 };
+        end
+    elseif (a.category == 3 and r1 ~= nil and WS_HIT[r1.message]) then
+        local props = SCD.ws[a.param];
+        if (props ~= nil) then reso[tg.id] = { props = props, depth = 0, open = now + 3.5, close = now + 9.8 }; end
+    end
+end
+
+-- Weapon skill wsid on mob sid: the skillchain it would make, its level, s until the window opens (0: open),
+-- s until it closes. nil when none.
+function M.chain(sid, wsid)
+    local r = reso[sid];
+    if (r == nil) then return nil; end
+    local now = os.clock();
+    if (now > r.close) then reso[sid] = nil; return nil; end
+    local wp = SCD.ws[wsid];
+    if (wp == nil) then return nil; end
+    for _, c in ipairs(SCD.chains) do
+        if (has(r.props, c[2]) and has(wp, c[3])) then
+            local lv = SCD.level[c[1]] or 1;
+            if (c[2] == 'Light' or c[2] == 'Darkness') then lv = 4; end   -- Light on Light / Darkness on Darkness
+            return c[1], lv, math.max(0, r.open - now), r.close - now;
+        end
+    end
+    return nil;
 end
 
 -- want_th / want_sc: the Target bar page's switches; off = nothing kept for it.
@@ -61,7 +109,7 @@ function M.packet_in(e, want_th, want_sc)
         end
         return;
     end
-    if (id ~= 0x028 or not (want_th or want_sc) or dupes.repeated(e)) then return; end
+    if (id ~= 0x028 or dupes.repeated(e)) then return; end
     local ok, a = pcall(parse_action, e);
     if (not ok or a == nil) then return; end
     local now = os.clock();
@@ -70,6 +118,7 @@ function M.packet_in(e, want_th, want_sc)
     for t = 1, #a.targets do
         local tg = a.targets[t];
         local r1 = tg.results[1];
+        if (a.category == 3 or a.category == 4) then resonate(a, tg, r1, now); end
         if (tagcat ~= nil and (tagcat == 'any' or (r1 ~= nil and r1.miss == 0 and not NOLAND[r1.message]))) then
             tag[tg.id] = true;
         end

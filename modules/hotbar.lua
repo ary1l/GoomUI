@@ -15,6 +15,8 @@
 *   default keys 1-0, ^, !, +, @ rows ......................... tHotBar layouts/10x5.lua
 *   known: IPlayer:HasSpell(index) / HasAbility(id) ........... tHotBar state/player.lua
 *   item picture from the item resource Bitmap ............... modules/mobdebuff.lua, tHotBar texturecache.lua
+*   skillchain hints: target = <t> (or the <st> pick), not players / trusts' targets, as tHotBar weaponskill.lua;
+*   resonance and chains: modules/mobmarks.lua + modules/scdata.lua (tHotBar state/skillchain.lua, MIT)
 --]]
 
 require('common');
@@ -25,6 +27,7 @@ local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
 local W        = require('modules/widgets');
+local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
 
 local M = {};
 
@@ -47,7 +50,7 @@ end
 
 local function defaults()
     return {
-        locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false,
+        locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false, sc_hints = true,
         labels = 'goomui',  -- goomui: icon art + goomui text label; pack: the icon's own label strip
         next_id = 2,
         bars = { new_bar(1, 'Main', 4, 10, true) },
@@ -345,8 +348,13 @@ local function refresh(bd, i, now)
     elseif (bd.kind == 'ws' and res ~= nil) then
         local tp = pt and pt:GetMemberTP(0) or 0;
         local known = pl ~= nil and pl:HasAbility(res.Id);
+        local was = i.ready_known;
         i.ready = known and tp >= 1000;
+        i.ready_known = i.ready;
+        if (i.ready and was == false) then i.ready_at = now; end   -- crossed 1000: one soft flash
+        i.tp3k = known and tp >= 3000;
         i.usable = known;
+        i.ws = true;
     elseif (bd.kind == 'item' and res ~= nil) then
         local n = item_count(res.Id);
         i.cost = tostring(n);
@@ -431,6 +439,7 @@ local C = {
     mp     = theme.u32(110, 180, 255),
     bad    = theme.u32(255, 110, 100),
     recast = theme.u32(255, 240, 200),
+    wslow  = theme.u32(8, 10, 12, 60),
 };
 
 local function rect(dl, x1, y1, x2, y2, col, r)
@@ -485,6 +494,66 @@ local function open_editor(b, n)
         icon = { bd and bd.icon or '' }, key = { slot_key(b, n) }, search = { '' }, mine = true, list = nil };
 end
 
+-- per frame: the target's server id (0: none / a player) and the best skillchain level any WS slot would make
+local F = { sid = 0, best = 0 };
+
+local SC_ABBR = { Liquefaction = 'LIQ', Induration = 'IND', Detonation = 'DET', Scission = 'SCI', Impaction = 'IMP',
+    Reverberation = 'REV', Transfixion = 'TRA', Compression = 'COM', Fusion = 'FUS', Fragmentation = 'FRAG',
+    Gravitation = 'GRAV', Distortion = 'DIST', Light = 'LIGHT', Darkness = 'DARK' };
+local sc_col = {};
+local function sc_colour(name)
+    local c = sc_col[name];
+    if (c == nil) then
+        local el = mobmarks.ELEMENTS[name] and mobmarks.ELEMENTS[name][1] or 'Light';
+        local rgb = theme.ELEMENT_RGB[el] or { 255, 255, 255 };
+        c = theme.u32(rgb[1], rgb[2], rgb[3]);
+        sc_col[name] = c;
+    end
+    return c;
+end
+
+local function frame_target()
+    local tg = mm:GetTarget();
+    if (tg == nil) then return 0; end
+    local idx = tg:GetTargetIndex(tg:GetIsSubTargetActive());
+    if (idx == nil or idx == 0 or (idx >= 0x400 and idx < 0x700)) then return 0; end
+    local ent = mm:GetEntity();
+    if (idx >= 0x700 and ent:GetTrustOwnerTargetIndex(idx) ~= 0) then return 0; end
+    return ent:GetServerId(idx) or 0;
+end
+
+-- dashes marching round a rect (the ant trail)
+local function ant_trail(dl, x1, y1, x2, y2, col, now)
+    local w, h = x2 - x1, y2 - y1;
+    local per = 2 * (w + h);
+    local dash, gap = 6, 4;
+    local off = (now * 24) % (dash + gap);
+    local function pt(d)
+        d = d % per;
+        if (d < w) then return x1 + d, y1; end
+        d = d - w;
+        if (d < h) then return x2, y1 + d; end
+        d = d - h;
+        if (d < w) then return x2 - d, y2; end
+        return x1, y2 - (d - w);
+    end
+    local d = off;
+    while (d < per + off) do
+        local a, e = d, math.min(d + dash, per + off);
+        -- split at corners: short steps
+        local s = a;
+        while (s < e) do
+            local t = math.min(e, s + 3);
+            local ax, ay = pt(s);
+            local bx, by = pt(t);
+            V1[1], V1[2], V2[1], V2[2] = ax, ay, bx, by;
+            dl:AddLine(V1, V2, col, 2);
+            s = t;
+        end
+        d = d + dash + gap;
+    end
+end
+
 local function draw_slot(dl, b, n, x, y, sz, now)
     local bd = slot_binding(b, n);
     local r = theme.panel_round and math.min(theme.panel_round, sz / 4) or 4;
@@ -499,6 +568,8 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         theme.plate(dl, x, y, x + sz, y + sz, C.slot, 'hotbar');
         local ic = i.icon or nil;
         local tint = i.usable and 0xFFFFFFFF or 0xFF7A7A7A;
+        local ws_low = i.ws and i.usable and not i.ready;      -- WS under 1000 TP: slightly dimmed
+        if (ws_low) then tint = 0xFFB4B4B4; end
         local pad = 2;
         local inner = sz - pad * 2;
         local goom = (S.labels ~= 'pack');
@@ -521,7 +592,8 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
             end
         end
-        if (not i.usable) then rect(dl, x + pad, y + pad, x + sz - pad, y + sz - pad, C.dim, r); end
+        if (not i.usable) then rect(dl, x + pad, y + pad, x + sz - pad, y + sz - pad, C.dim, r);
+        elseif (ws_low) then rect(dl, x + pad, y + pad, x + sz - pad, y + sz - pad, C.wslow, r); end
         -- recast: a dark fill draining downward, time left in the middle
         if (S.show_recast and i.rem > 0) then
             local frac = (i.full > 0) and math.min(1, i.rem / i.full) or 1;
@@ -548,10 +620,31 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             local cy = (band_h > 0) and (y + pad + art_h - imgui.GetFontSize()) or (y + sz - imgui.GetFontSize() - 1);
             theme.text_outlined(dl, x + sz - tw - 3, cy, i.cost_ok and C.mp or C.bad, i.cost);
         end
-        -- weapon skill ready (TP 1000+): ring in the TP-max colour
-        if (i.ready and i.rem <= 0) then
-            V1[1], V1[2], V2[1], V2[2] = x + 1, y + 1, x + sz - 1, y + sz - 1;
-            dl:AddRect(V1, V2, theme.U.TP_MAX, r, 0, 2);
+        -- weapon skill: a soft flash when TP crosses 1000, a gold line on top at 3000
+        if (i.ws) then
+            if (i.ready_at ~= nil) then
+                local a = 1 - (now - i.ready_at) / 0.5;
+                if (a > 0) then rect(dl, x, y, x + sz, y + sz, theme.scale_alpha(0xFFFFFFFF, a * 0.35), r);
+                else i.ready_at = nil; end
+            end
+            if (i.tp3k) then rect(dl, x + 3, y + 1, x + sz - 3, y + 3, theme.U.TP_MAX, 1); end
+            -- skillchain hint: result chip (top right), window drain (bottom), ant trail on the best one
+            local res = i.res;
+            local scn, lv, wait, left = nil, nil, nil, nil;
+            if (F.sid ~= 0 and res ~= nil and S.sc_hints ~= false) then scn, lv, wait, left = mobmarks.chain(F.sid, res.Id); end
+            if (scn ~= nil) then
+                local col = sc_colour(scn);
+                local a = (wait > 0) and 0.45 or 1;
+                local t = (SC_ABBR[scn] or scn) .. ((lv >= 4) and '+' or '');
+                local tw, fs = imgui.CalcTextSize(t) or 0, imgui.GetFontSize();
+                local cx2 = x + sz - 2;
+                rect(dl, cx2 - tw - 6, y + 2, cx2, y + 2 + fs, theme.scale_alpha(col, a * 0.9), 3);
+                V1[1], V1[2] = cx2 - tw - 3, y + 2;
+                dl:AddText(V1, theme.scale_alpha(0xFF101010, a), t);
+                local frac = (wait > 0) and 1 or math.min(1, left / 6.3);
+                rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * frac, y + sz - 1, theme.scale_alpha(col, a));
+                if (wait <= 0 and i.ready and lv >= F.best) then ant_trail(dl, x, y, x + sz, y + sz, col, now); end
+            end
         end
     end
     if (S.show_keys) then
@@ -798,6 +891,23 @@ function M.render(settings_open)
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     if (loaded_path ~= file_path()) then M.reload(); end
     local now = os.clock();
+    F.sid, F.best = (S.sc_hints ~= false) and frame_target() or 0, 0;
+    if (F.sid ~= 0) then
+        local pt = mm:GetParty();
+        if ((pt and pt:GetMemberTP(0) or 0) >= 1000) then
+            for _, b in ipairs(S.bars) do
+                if (b.on) then
+                    for n = 1, b.rows * b.cols do
+                        local bd = slot_binding(b, n);
+                        if (bd ~= nil and bd.kind == 'ws') then
+                            local _, lv, wait = mobmarks.chain(F.sid, bd.id or 0);
+                            if (lv ~= nil and wait <= 0 and lv > F.best) then F.best = lv; end
+                        end
+                    end
+                end
+            end
+        end
+    end
     for _, b in ipairs(S.bars) do
         if (b.on) then draw_bar(b, now); end
     end
@@ -852,6 +962,10 @@ function M.page()
     check('Cost (MP / item count)##hb_cost', S, 'show_cost');
     check('Recast##hb_recast', S, 'show_recast');
     check('Show empty slots##hb_empty', S, 'show_empty');
+    check('Skillchain hints##hb_sc', S, 'sc_hints');
+    W.tip('On weapon skills, for your target: the skillchain it would make (chip, dim until the window opens), the '
+        .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
+        .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
     W.tip('Off: empty slots only while this window is open or the bars are unlocked.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
