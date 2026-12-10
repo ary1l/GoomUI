@@ -1933,7 +1933,7 @@ local function icon_status()
     tex['spells/1.png'] = nil;   -- read again: icons may have been put in since
     local probe = tex_from_file('spells/1.png');   -- Cure
     if (n == 0) then
-        icon_state.txt, icon_state.bad = 'No icons found. GoomSwap\'s app (Update) puts tHotBar\'s in, or extract an icon zip into Ashita\\config\\addons\\ (it holds goomui\\icons\\...).', true;
+        icon_state.txt, icon_state.bad = 'No icons found. GoomSwap\'s app (Update) puts goomui\'s set in, or extract goomui_icons.zip into Ashita\\config\\addons\\ (it holds goomui\\icons\\...).', true;
     elseif (probe ~= nil and probe.pack) then
         icon_state.txt, icon_state.bad = ('%d icons: the original pack (labels baked in). The refined set (scripts/refine_icons.py) reads better.'):fmt(n), true;
     else
