@@ -58,12 +58,12 @@ local COLKEY = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=' };
 
 local function new_bar(id, name, rows, cols, keyrows)
     return { id = id, name = name, on = true, rows = rows, cols = cols, vertical = false,
-        x = 500, y = 500 + 60 * (id - 1), size = 48, gap = 4, scale = 1.0, keyrows = keyrows, keys = {} };
+        x = 500, y = 500 + 60 * (id - 1), size = 44, gap = 4, scale = 1.0, keyrows = keyrows, keys = {} };
 end
 
 -- Crossbar: rows 6 (the trigger combos) x cols 8 (dpad up, right, down, left, face top, right, bottom, left).
 local function new_cross(id)
-    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 48, gap = 4,
+    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 44, gap = 4,
         scale = 1.0, device = 'xbox', dbl_tap = true, priority = true, tap = 0.4, inv_pass = true, idle = 'show',
         bind_hold = 1.0, map = {}, keys = {} };
 end
@@ -140,6 +140,7 @@ local function load_file()
     if (type(t.bars) ~= 'table') then t.bars = d.bars; end
     if (type(t.binds) ~= 'table') then t.binds = {}; end
     if (type(t.macros) ~= 'table') then t.macros = {}; end
+    for _, b in ipairs(t.bars) do if (b.size == 48) then b.size = 44; end end   -- 48 was the default for a while (size has no setting; Scale does)
     S = t;
 end
 
@@ -1040,7 +1041,7 @@ end
 
 local function draw_bar(b, now)
     local sc = tonumber(b.scale) or 1.0;
-    local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
+    local sz, gap = theme.px((b.size or 44) * sc), theme.px((b.gap or 4) * sc);
     local nr, nc = b.rows, b.cols;
     if (b.vertical) then nr, nc = b.cols, b.rows; end
     local w, h = nc * sz + (nc - 1) * gap, nr * sz + (nr - 1) * gap;
@@ -1072,7 +1073,7 @@ local function draw_cross(b, now)
     local binding = pad.bind_mode();
     if (mode == 0 and idle == 'hide' and S.locked and not editing and not binding and not ui.library_open()) then return; end
     local sc = tonumber(b.scale) or 1.0;
-    local sz, gap = theme.px((b.size or 48) * sc), theme.px((b.gap or 4) * sc);
+    local sz, gap = theme.px((b.size or 44) * sc), theme.px((b.gap or 4) * sc);
     local o = math.floor(sz * 1.3 + gap + 0.5);         -- diamond centre -> element centre
     local cw = 2 * o + sz;                               -- one diamond
     local cgap = math.floor(sz * 0.5 + 0.5);             -- dpad diamond -> face diamond
@@ -1396,7 +1397,7 @@ function M.page()
             int_slider('Columns', b, 'cols', 1, 12);
         end
         float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
-        W.tip('Slots, gaps and text together. 1.00 = 48 px slots.');
+        W.tip('Slots, gaps and text together. 1.00 = 44 px slots.');
         int_slider('Gap', b, 'gap', 0, 20);
 
         -- palettes (this job)
