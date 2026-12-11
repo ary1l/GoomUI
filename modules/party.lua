@@ -2306,9 +2306,9 @@ local function present()
         lastTick = now;
         crumb.step('party list: update');
         if (perf.on) then
-            local t0 = perf.now();
+            local t0, k0 = perf.now(), perf.kb();
             safeTick();
-            perf.sub('Party list: update', perf.now() - t0);
+            perf.sub('Party list: update', perf.now() - t0, perf.kb() - k0);
         else
             safeTick();
         end
@@ -2316,9 +2316,9 @@ local function present()
     if (visible and F ~= nil and AshitaCore:GetFontManager():GetVisible()) then
         crumb.step('party list: sprite draw');
         if (perf.on) then
-            local t0 = perf.now();
+            local t0, k0 = perf.now(), perf.kb();
             drawFrame();
-            perf.sub('Party list: sprites', perf.now() - t0);
+            perf.sub('Party list: sprites', perf.now() - t0, perf.kb() - k0);
         else
             drawFrame();
         end
@@ -2331,12 +2331,13 @@ end
 -- Ashita unloading goomui.
 ashita.events.register('d3d_present', 'goomui_present', function ()
     local t0 = perf.on and perf.now() or nil;
+    local k0 = t0 and perf.kb();
     crumb.begin('party list');
     theme.scale_begin();
     local ok, err = xpcall(present, debug.traceback);
     theme.scale_end();
     crumb.done();
-    if (t0 ~= nil) then perf.add('Party list', perf.now() - t0); end
+    if (t0 ~= nil) then perf.add('Party list', perf.now() - t0, perf.kb() - k0); end
     if (not ok) then reportErr('frame', err); end
 end);
 

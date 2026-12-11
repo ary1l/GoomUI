@@ -386,12 +386,13 @@ local function guard(label, fn, noscale)
     return function (...)
         if (failed) then return; end
         local t0 = perf.on and perf.now() or nil;
+        local k0 = t0 and perf.kb();
         crumb.begin(label);
         if (not noscale) then theme.scale_begin(); end
         local ok, err = xpcall(fn, trace, ...);
         if (not noscale) then theme.scale_end(); end
         crumb.done();
-        if (t0 ~= nil) then perf.add(label, perf.now() - t0); end
+        if (t0 ~= nil) then perf.add(label, perf.now() - t0, perf.kb() - k0); end
         if (ok) then return; end
         failed = true;
         print(chat.header(addon.name):append(chat.error(label .. ' off until reload (please report this):')));

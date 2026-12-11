@@ -1139,7 +1139,7 @@ end
 -- DRAW
 ------------------------------------------------------------
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
-local VS = { 0, 0 };
+local VS, VP = { 0, 0 }, { 0, 0 };
 local p_open = { true };
 
 local C = {
@@ -1491,7 +1491,8 @@ local function slot_input(dl, b, n, x, y, sz)
     -- left click: fires (bars locked), picks the library's target (library open) or edits (settings open);
     -- right click: the slot menu. Unlocked: no buttons, so a drag anywhere moves the bar.
     if (S.locked) then
-        imgui.SetCursorScreenPos({ x, y });
+        VP[1], VP[2] = x, y;
+        imgui.SetCursorScreenPos(VP);
         VS[1], VS[2] = sz, sz;
         if (imgui.InvisibleButton(('##hbs%d_%d'):fmt(b.id, n), VS)) then
             if (drag ~= nil) then

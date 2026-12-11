@@ -968,10 +968,12 @@ local cur = { zone = -1, rec = nil, floor = nil, floor_at = 0, scan_at = 0, zoom
 local jobcol = {};
 local grp = {};
 local mates = {}; -- target index -> scan stamp: in your party / alliance and in this zone at that scan
--- Entity slots holding something, swept once a second (scans then check only those): static NPCs and mobs 1-1023,
+-- Entity slots holding something, swept about once a second, a part each scan (scans then check only those): static NPCs and mobs 1-1023,
 -- player slots 1024-1791 (only with other players' dots on) and spawned entities from 1792 (XiPackets 0x000E index
 -- ranges).
-local slots = { n = 0, at = 0, zone = -1 };
+local slots = { n = 0, zone = -1 };
+local sweep = { i = 1, n = 0, list = {} }; -- the sweep under way (slots it has found so far)
+local SWEEP_STEP = 600;
 -- Floor per entity while it stays put: index -> { x, h, y, floor }.
 local fcache = {};
 
@@ -1028,24 +1030,28 @@ local function scan(zone, self_idx, px, py, rec, multi)
 
     if (cfg.npcs or cfg.mobs or cfg.pcs) then
         local n_npc, n_mob, n_pc = 0, 0, 0;
-        local now = os.clock();
-        if (slots.zone ~= zone or now >= slots.at) then
-            if (slots.zone ~= zone) then table.clear(fcache); end
-            slots.zone, slots.at = zone, now + 1;
-            local lim, n = min(ent:GetEntityMapSize() or 0, 4096), 0;
-            for i = 1, min(1023, lim - 1) do
-                if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
-            end
-            if (cfg.pcs) then
-                for i = 1024, min(1791, lim - 1) do
-                    if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
-                end
-            end
-            for i = 1792, lim - 1 do
-                if (ent:GetServerId(i) ~= 0) then n = n + 1; slots[n] = i; end
-            end
-            slots.n = n;
+        -- the sweep: a new zone at once; else SWEEP_STEP slots a scan (5 a second), the list swapped in when done,
+        -- so no frame pays for all ~2300 slots (a 5 ms spike once a second before)
+        local lim = min(ent:GetEntityMapSize() or 0, 4096);
+        local full = (slots.zone ~= zone);
+        if (full) then
+            table.clear(fcache);
+            slots.zone, sweep.i, sweep.n = zone, 1, 0;
         end
+        local stop = full and lim or min(lim, sweep.i + SWEEP_STEP);
+        local i, n, list = sweep.i, sweep.n, sweep.list;
+        while (i < stop) do
+            if (i == 1024 and not cfg.pcs) then i = 1792; -- other players' slots: only with their dots on
+            else
+                if (ent:GetServerId(i) ~= 0) then n = n + 1; list[n] = i; end
+                i = i + 1;
+            end
+        end
+        if (i >= lim) then -- done: the new list in, the next sweep starts
+            for k = 1, n do slots[k] = list[k]; end
+            slots.n, i, n = n, 1, 0;
+        end
+        sweep.i, sweep.n = i, n;
         for si = 1, slots.n do
             local i = slots[si];
             if (i ~= self_idx and i ~= pet and ent:GetServerId(i) ~= 0) then

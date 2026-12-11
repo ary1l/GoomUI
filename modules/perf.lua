@@ -6,8 +6,9 @@
     whole milliseconds, too coarse for pieces that take a fraction of one.
 
     /goomui perf [seconds]: every goomui draw callback and packet handler timed for that long (default 10, 2-60).
-    The report: goomui's whole frame (its pieces in one frame added up), each piece's average and longest time, the
-    packets handled; then Lua memory allocated per second, measured over 1 s with the collector stopped.
+    The report: goomui's whole frame (its pieces in one frame added up), each piece's average and longest time and the
+    Lua memory it allocates per second (the collector is stopped for the window, so the counts are exact), the
+    packets handled; then Lua memory allocated per second in all, measured over 1 s.
 --]]
 
 local ffi = require('ffi');
@@ -43,20 +44,24 @@ local say = print;
 
 local function ms(s) return s * 1000; end
 
-local function note(label, dt)
+-- Lua memory in use, KB (collectgarbage('count')): a piece's allocation is the count after it less the count before
+function M.kb() return collectgarbage('count'); end
+
+local function note(label, dt, kb)
     local r = rec[label];
-    if (r == nil) then r = { 0, 0, 0 }; rec[label] = r; order[#order + 1] = label; end
+    if (r == nil) then r = { 0, 0, 0, 0 }; rec[label] = r; order[#order + 1] = label; end
     r[1], r[3] = r[1] + dt, r[3] + 1;
+    if (kb ~= nil and kb > 0) then r[4] = r[4] + kb; end
     if (dt > r[2]) then r[2] = dt; end
     return r;
 end
 
 -- A part of a callback (label 'Piece: part'): reported like a callback, not counted in the frame again.
-function M.sub(label, dt) note(label, dt); end
+function M.sub(label, dt, kb) note(label, dt, kb); end
 
 -- Times one draw callback (label) of the frame: dt seconds.
-function M.add(label, dt)
-    local r = note(label, dt);
+function M.add(label, dt, kb)
+    local r = note(label, dt, kb);
     -- a frame runs each callback once: the first label seen marks where one frame ends and the next begins
     if (fr.key == nil) then fr.key = label; end
     if (label == fr.key and r[3] > 1) then
@@ -79,7 +84,8 @@ local function report()
     table.sort(order, function (a, b) return rec[a][1] > rec[b][1]; end);
     for _, l in ipairs(order) do
         local r = rec[l];
-        say(('  %-24s avg %.3f ms, longest %.3f ms (%d calls)'):format(l, ms(r[1] / math.max(r[3], 1)), ms(r[2]), r[3]));
+        say(('  %-24s avg %.3f ms, longest %.3f ms (%d calls), %.0f KB/s'):format(l, ms(r[1] / math.max(r[3], 1)),
+            ms(r[2]), r[3], r[4] / math.max(span, 0.001)));
     end
     say(('  %-24s %d handled, %.3f ms per second in all, longest %.3f ms'):format('Packets', pk[3],
         ms(pk[1] / math.max(span, 0.001)), ms(pk[2])));
@@ -95,6 +101,7 @@ function M.tick()
         if (M.now() < t_stop) then return; end
         M.on = false;
         report();
+        collectgarbage('restart');
         collectgarbage('stop');
         mem = { at = M.now(), base = collectgarbage('count') };
         return;
@@ -116,6 +123,7 @@ function M.start(secs, out)
     fr = { sum = 0, longest = 0, n = 0, acc = 0, key = nil };
     t_start = M.now();
     t_stop = t_start + secs;
+    collectgarbage('stop'); -- for the window: a piece's count difference is then what it allocated
     M.on = true;
 end
 
