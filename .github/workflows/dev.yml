@@ -1,5 +1,5 @@
-# goomui's dev builds: each push to the dev branch replaces the pre-release 'dev-build'; its tag points at that commit
-# with the dev version in goomui.lua, and the app downloads the tag's source zip (as for a release). Version: the last release's (goomui.lua addon.version) with the build number added,
+# goomui's dev builds: each push to the dev branch replaces the hidden branch 'builds': a zip of that commit with the dev
+# version in goomui.lua, and release.json (the app reads it as a release). Version: the last release's (goomui.lua addon.version) with the build number added,
 # <version>.<run>: newer than that release, older than the next. GoomSwap's app takes it with Home's "Dev builds".
 name: Dev build
 on:
@@ -32,6 +32,19 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git commit -q -am "Dev build $v"
+          # the hidden branch 'builds' (one commit, replaced each time): this commit's files as goomui-dev-<v>.zip and
+          # release.json, which the app reads as it reads a release (tag_name, name = version, body = notes, the zip's
+          # link). Not on Releases.
+          zip=goomui-dev-$v.zip
+          git archive --format=zip --prefix=goomui/ -o "/tmp/$zip" HEAD
+          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/builds/$zip"
+          mkdir /tmp/db && cp "/tmp/$zip" /tmp/db/
+          jq -n --arg v "$v" --rawfile body /tmp/notes.md --arg url "$url" \
+            '{tag_name: "dev-build", name: $v, body: $body, assets: [{browser_download_url: $url}]}' > /tmp/db/release.json
+          (cd /tmp/db && git init -q -b builds && git add -A \
+            && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Dev build $v" \
+            && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" builds)
+          # (for now also the old pre-release, for apps from before the branch: drop once every tester has a newer app)
           gh release delete dev-build --cleanup-tag --yes || true
           git push -f origin HEAD:refs/tags/dev-build
           gh release create dev-build --verify-tag --prerelease --title "$v" --notes-file /tmp/notes.md
