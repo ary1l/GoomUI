@@ -298,7 +298,12 @@ end
 local function draw_buffs(now, save_fn, preview)
     local list = rows;
     if (preview and #list == 0) then
-        list = { { id = 195, kind = 'song', endt = now + 95, full = 120 }, { id = 310, kind = 'roll', endt = now + 8, full = 300 } };
+        -- one or two of each kind (ids from timerdata.lua), one under the amber time
+        list = { { id = 33, kind = 'magic', endt = now + 170, full = 180 }, { id = 40, kind = 'magic', endt = now + 1500, full = 1800 },
+            { id = 116, kind = 'magic', endt = now + 60, full = 180 }, { id = 195, kind = 'song', endt = now + 95, full = 120 },
+            { id = 214, kind = 'song', endt = now + 40, full = 120 }, { id = 310, kind = 'roll', endt = now + 8, full = 300 },
+            { id = 311, kind = 'roll', endt = now + 210, full = 300 }, { id = 56, kind = 'ja', endt = now + 120, full = 180 },
+            { id = 44, kind = 'sp', endt = now + 30, full = 45 } };
     end
     local shown = {};
     for _, r in ipairs(list) do
@@ -345,7 +350,7 @@ end
 
 local function draw_debuffs(now, save_fn, preview)
     local list = debs;
-    if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 } }; end
+    if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
     if (begin_win('##goomui_timers_deb', 'timers_dx', 'timers_dy', save_fn)) then
         local dl = imgui.GetWindowDrawList();

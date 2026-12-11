@@ -2087,7 +2087,35 @@ local function update_cast(now, dt)
     return disp_frac
 end
 
-function M.render()
+-- The Target bar page's sample: a claimed mob at 64%, 12.3 away, with five debuffs (status ids from
+-- timerdata.lua's debuff list: paralysis, slow, blindness, silence, dia) kept ticking in mobdebuff.
+local PREVIEW_SID = 0x7FFFFFF0
+local PREVIEW_DEBUFFS = { { 4, 95 }, { 13, 170 }, { 5, 60 }, { 6, 25 }, { 134, 9 } }
+local preview_cache = nil
+local function preview_mob()
+    if preview_cache == nil then
+        preview_cache = { raw_name = 'Sample Mob', display_name = 'Sample Mob', is_mob = true, is_pc = false,
+            is_npc = false, is_real_npc = false, is_self = false, sid = PREVIEW_SID, name_color = C.CLAIM,
+            dist_str = '12.3', dist_color = C.DIST_NEAR }
+        apply_hp(preview_cache, 64)
+    end
+    if cfg.show_height then preview_cache.hgt_str, preview_cache.hgt_color = '+0.4', C.HEIGHT_OK
+    else preview_cache.hgt_str = nil end
+    local now = os.time()
+    local t = mobdebuff.enemies[PREVIEW_SID]
+    if t == nil or not mobdebuff.has(PREVIEW_SID) then
+        t = {}
+        for i, d in ipairs(PREVIEW_DEBUFFS) do t[d[1]] = { expiry = now + d[2], seq = -100 + i } end
+        mobdebuff.enemies[PREVIEW_SID] = t
+    else
+        for i, d in ipairs(PREVIEW_DEBUFFS) do -- each one back to full when it runs out
+            if (t[d[1]] == nil or t[d[1]].expiry <= now) then t[d[1]] = { expiry = now + d[2], seq = -100 + i } end
+        end
+    end
+    return preview_cache
+end
+
+function M.render(preview)
     if not is_game_active() then return end
     pop_w() -- a detached panel's width left swapped in by an error last frame
 
@@ -2204,6 +2232,8 @@ function M.render()
         sub_data  = nil
         pet.data  = nil
     end
+    -- settings open on Target bar with nothing targeted: a sample mob with debuffs, to see the look
+    if preview and main_data == nil then main_data = preview_mob() end
 
     -- Panels stack from pos_y: the target panel at pos_y, the extra panels (pet, sub-target, cast, JA, menu) above it
     -- ('up') or under it ('down'). 'auto' stacks down when the tallest stack would not fit above the bar, so a bar near
