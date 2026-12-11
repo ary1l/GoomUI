@@ -94,7 +94,7 @@ local function icon_status()
 end
 
 function P.page()
-    S = H.S();
+    S = H.store();
     W.section('Hotbars', 'Right-click a slot for its menu (bind, key, test, clear, undo). Shift-drag a slot onto another '
         .. 'to move or swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). '
         .. 'Unlock to drag bars.');
