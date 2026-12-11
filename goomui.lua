@@ -473,6 +473,7 @@ local HELP = {
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
     '/goomui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
+    '/goomui sortie where  your position and the nearest warp spot (to report a missed sector)',
     '/goomui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
     '/goomui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
     '/goomui map zoom <1-8> | size <120-600> | edges labels|map|off | floors|drawn|art|sheol on|off | lock',

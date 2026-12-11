@@ -270,6 +270,18 @@ function M.command(args)
         pcall(settings.save, 'bar');
         return 'Sortie radar ' .. ((cfg.show_sortie ~= false) and 'on.' or 'off.');
     end
+    if (a == 'where') then -- the player's position, the sector, the nearest warp spot (to fix WARPS)
+        local px, py, pz = player_pos();
+        if (px == nil) then return 'Sortie: no position.'; end
+        local near, nd = nil, math.huge;
+        for _, w in ipairs(WARPS) do
+            local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
+            local d = math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < nd) then near, nd = w, d; end
+        end
+        return ('Sortie: zone %d, at %.1f, %.1f, %.1f (x, y, height); sector %s; nearest warp spot %s at %.1f, %.1f, %.1f: %.1f away.')
+            :format(zone(), px, py, pz, sector, near[4], near[1], near[2], near[3], nd);
+    end
     if (a == 'index') then
         local s, kind, n = (args[4] or ''):upper(), (args[5] or ''):lower(), args[6] and args[6]:lower() or nil;
         if (SECTORS[s] == nil or SECTORS[s][kind] == nil or n == nil) then
@@ -291,7 +303,7 @@ function M.command(args)
     local s = a:upper();
     if (s == 'BOSS') then s = 'Boss'; end
     if (s ~= 'Boss' and SECTORS[s] == nil) then
-        return 'sortie [on|off|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]';
+        return 'sortie [on|off|where|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]';
     end
     set_sector(s);
     return ('Sortie radar: sector %s.'):format(s);
