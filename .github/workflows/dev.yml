@@ -37,7 +37,7 @@ jobs:
           # link). Not on Releases.
           zip=goomui-dev-$v.zip
           git archive --format=zip --prefix=goomui/ -o "/tmp/$zip" HEAD
-          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/builds/$zip"
+          url="https://raw.githubusercontent.com/ary1l/goomui/builds/$zip"
           mkdir /tmp/db && cp "/tmp/$zip" /tmp/db/
           jq -n --arg v "$v" --rawfile body /tmp/notes.md --arg url "$url" \
             '{tag_name: "dev-build", name: $v, body: $body, assets: [{browser_download_url: $url}]}' > /tmp/db/release.json
