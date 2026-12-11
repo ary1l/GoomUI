@@ -15,6 +15,7 @@ local mobdebuff = require('modules/mobdebuff')
 local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
 local absorb   = require('modules/absorb')   -- Absorb-TP row: the last Absorb-TP that landed
 local goomswap = require('modules/goomswap') -- GoomSwap's /th, when it runs here (optional)
+local hidegame = require('modules/hidegame') -- the game's spell cost box: a magic / ability list is open
 local ui       = require('modules/ui')       -- mouse position (the panels take no mouse input)
 
 local M = {}
@@ -492,6 +493,7 @@ do
 end
 
 local MENU_UPDATE = 0.10
+local MENU_LINGER = 3 -- s the menu panel stays after its list or pick closes
 
 -- Pet commands and Blood Pacts by name -> recast timer id (Windower resources ability_recasts.lua).
 local ABILITY_TIMER = {
@@ -670,10 +672,13 @@ local function rebuild_menu_info()
     -- Magic menu --------------------------------------------------------------
     -- a hotbar <st> pick: only its action (the game's menus keep their last entry after they close: a stale
     -- Barpetrify over the hotbar's Haste II)
-    -- the game's lists only while a menu has focus or a target pick is up (a closed list's object stays in memory
-    -- with its last entry: Barpetrify long after the menu closed)
-    local t = mgr.targ
-    local open = (st_pending == nil) and ((ui.menu() ~= '') or ((t ~= nil) and (t:GetIsSubTargetActive() ~= 0)))
+    -- the game's lists only while one is open (a closed list's object stays in memory with its last entry:
+    -- Barpetrify long after the menu closed). Magic / abilities: the game's spell cost box is up (else, with no
+    -- signature for it, a menu has focus); mounts: a menu has focus.
+    local focus = (st_pending == nil) and (ui.menu() ~= '')
+    local lo = false
+    if st_pending == nil then lo = hidegame.list_open() end
+    local open = (lo == true) or ((lo == nil) and focus)
     local sid
     if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
     else sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1 end
@@ -767,7 +772,7 @@ local function rebuild_menu_info()
     menu_cache.last_aid = -2
 
     -- Mount menu --------------------------------------------------------------
-    local mid = open and menu_selected_id(msig.mount, msig.fn_mount) or -1
+    local mid = focus and menu_selected_id(msig.mount, msig.fn_mount) or -1
     if mid >= 0 then
         menu_cache.active = true
         -- The recast is read every rebuild; only the name waits for a new mount id.
@@ -1884,16 +1889,6 @@ function M.packet_out(e)
 
     local entity_mgr = mgr.entity
 
-    -- the hotbar <st> action leaves the game's queue: XiPackets GP_CLI_ACTION ActionID 3 magic (spell id),
-    -- 7 weapon skill (its ability id), 9 job ability (its ability id - 0x200)
-    if st_pending ~= nil and st_pending.seen and e.id == 0x1A then
-        local k, id = st_pending.kind, st_pending.id
-        if (k == 'ma' and category == 3 and action_id == id) or (k == 'ws' and category == 7 and action_id == id)
-            or (k == 'ja' and category == 9 and action_id + 0x200 == id) then
-            st_pending, last_menu_update = nil, 0
-        end
-    end
-
     if e.id == 0x1A and category == 9 then
         local r  = rm:GetAbilityById(action_id + 512)
         local nm = r and r.Name[1]
@@ -2125,14 +2120,11 @@ function M.render()
         local sub_raw         = targ:GetIsSubTargetActive()
         local main_idx        = (sub_raw ~= 0) and targ:GetTargetIndex(1) or targ:GetTargetIndex(0)
         local current_sub_idx = (sub_raw ~= 0) and targ:GetTargetIndex(0) or 0
-        -- hotbar <st> macro: shown while the pick is up, then while the action waits in the game's queue (until it
-        -- is sent: packet_out; 10 s at most, as a cancelled pick sends nothing), or 3 s if the pick never opened
+        -- hotbar <st> macro: shown while the pick is up (gone when it closes, or 3 s if it never opened; the menu
+        -- panel stays 3 s more: MENU_LINGER)
         if st_pending ~= nil then
             if sub_raw ~= 0 then st_pending.seen = true
-            elseif st_pending.seen then
-                st_pending.queued = st_pending.queued or now
-                if now - st_pending.queued > 10 then st_pending, last_menu_update = nil, 0 end
-            elseif now - st_pending.t > 3 then
+            elseif st_pending.seen or now - st_pending.t > 3 then
                 st_pending, last_menu_update = nil, 0
             end
         end
@@ -2380,7 +2372,9 @@ function M.render()
             last_menu_update = now
             rebuild_menu_info()
         end
-        if menu_cache.active then
+        -- shown while a list entry is hovered or a pick is up, and MENU_LINGER s after (what was picked)
+        if menu_cache.active then menu_cache.seen_at = now end
+        if menu_cache.active or ((menu_cache.seen_at ~= nil) and (now - menu_cache.seen_at < MENU_LINGER)) then
             if split_on('menu') then
                 local sx, sy = split_pos('menu')
                 push_w('menu')
