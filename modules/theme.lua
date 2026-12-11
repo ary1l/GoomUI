@@ -575,12 +575,19 @@ end
 
 -- Text m times the current size inside one window (a hotbar's own scale), on top of the UI scale; returns
 -- true when pushed (pop with T.font_pop). Ashita 4.3+ only, as scale_begin; older builds keep the size.
+-- The style is read once and the font once a frame: each GetStyle / GetFont call hands back a new Lua object
+-- (sol2 userdata), and hotbar slots push several times a frame.
+local font_f, font_c = -1, nil;
 function T.font_push(m)
     if (m == nil or m == 1.0) then return false; end
-    local st = imgui.GetStyle();
-    if (font_size_ok == nil) then font_size_ok = (st ~= nil and type(st.FontSizeBase) == 'number'); end
+    if (font_size_ok == nil) then
+        local st = imgui.GetStyle();
+        font_size_ok = (st ~= nil and type(st.FontSizeBase) == 'number');
+    end
     if (not font_size_ok) then return false; end
-    imgui.PushFont(imgui.GetFont(), math.max(6, floor(imgui.GetFontSize() * m + 0.5)));
+    local f = imgui.GetFrameCount and imgui.GetFrameCount() or nil;
+    if (f == nil or f ~= font_f or font_c == nil) then font_f, font_c = f or -1, imgui.GetFont(); end
+    imgui.PushFont(font_c, math.max(6, floor(imgui.GetFontSize() * m + 0.5)));
     return true;
 end
 function T.font_pop(pushed) if (pushed) then imgui.PopFont(); end end
