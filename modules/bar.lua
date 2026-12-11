@@ -2234,9 +2234,13 @@ function M.render()
     local menu_shown = last_menu_text
     if menu_shown == '' and st_pending ~= nil and st_pending.seen then menu_shown = '(' .. st_pending.name .. ')' end
 
+    -- the pick is the held target (an item's pick opens on you while you target yourself): one panel, the main one
+    local sub_shown = sub_data
+    if sub_shown and main_data and sub_shown.sid == main_data.sid then sub_shown = nil end
+
     if main_data then
         -- Blue = the target being picked: the sub panel while sub-targeting, else main when a target menu is up.
-        local force_blue = (sub_data == nil or not extras) and (menu_shown ~= '')
+        local force_blue = (sub_shown == nil or not extras) and (menu_shown ~= '')
         main_blue = force_blue
         -- A non-mob NPC's panel has no HP bar row: drawn that much lower, so its bottom edge stays where a mob
         -- panel's is (no gap under it). rcache.npc_pad = that row's height, from the last NPC panel drawn.
@@ -2312,7 +2316,7 @@ function M.render()
         advance(pet.bar_h)
     end
 
-    if extras and sub_data then
+    if extras and sub_shown then
         -- same mob as the main target: its row is already on the main panel
         local sub_db = not (main_data and main_data.sid == sub_data.sid) and debuff_shown(sub_data)
         if split_on('sub') then
