@@ -153,41 +153,6 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.tip('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
-    check(c, 'bar', 'Odyssey resistances', 'show_sheol');
-    W.tip('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
-        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
-        .. 'Joke lands, red: it cannot). '
-        .. 'Community-sourced data, not exact.');
-
-    W.section('Sortie');
-    check(c, 'bar', 'Sortie radar', 'show_sortie');
-    W.tip('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
-        .. 'Drag to move. Wrong index: /goomui sortie index <A-H> <nm|bitzer> <n>');
-    do
-        local sortie = require('modules/sortie');
-        local now = sortie.sector();
-        imgui.TextDisabled(now and ('Sector now: ' .. now) or 'Sector: (not in Sortie)');
-        imgui.SameLine();
-        if (imgui.SmallButton('Where am I##sortie_where')) then
-            print(chat.header(addon.name):append(chat.message(sortie.command({ nil, nil, 'where' }) or '')));
-        end
-        W.tip('Prints your position and the nearest warp spot: send it if the radar shows the wrong sector.');
-        imgui.TextDisabled('Set by hand:');
-        for _, k in ipairs({ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Boss' }) do
-            imgui.SameLine();
-            if (imgui.SmallButton(k .. '##sortie_set')) then sortie.command({ nil, nil, k }); end
-        end
-        W.tip('Only when it shows the wrong sector: it moves on by itself at the next warp.');
-    end
-
-    W.section('Treasure pool');
-    check(c, 'bar', 'Treasure pool window', 'show_pool');
-    W.tip('Lots and passes per member. Shown while the pool has items.');
-    check(c, 'bar', 'One-line summary by the party list', 'pool_dock');
-    W.tip('Click the summary for the full window. Off: window only.');
-    check(c, 'bar', 'Lotting here makes my other characters pass', 'pool_mine');
-    W.tip('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
-        .. 'and zone pass that item. Needs MultiSend and goomui on each. Once only: /goomui pool mine');
 
     W.section('Position and size', 'Pixels.');
     local lk = { c.locked };
@@ -274,6 +239,51 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Rings / cursor / GEO
 ----------------------------------------------------------------------------------------------------
+-- Content: Odyssey, Sortie and the treasure pool, in one place (settings of the target bar and minimap)
+local function page_content(c, m)
+    W.section('Odyssey (Sheol)');
+    check(c, 'bar', 'Odyssey resistances', 'show_sheol');
+    W.tip('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
+        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
+        .. 'Joke lands, red: it cannot). '
+        .. 'Community-sourced data, not exact.');
+    if (m ~= nil) then
+        check(m, 'minimap', 'Sheol floor pictures on the minimap##gui_map_sheol', 'sheol');
+        W.tip('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with goomui), conflux and translocator labels '
+            .. 'included, lined up with the zone so the dots sit on them. Off: the floor drawn from the zone\'s own mesh.');
+    end
+
+    W.section('Sortie');
+    check(c, 'bar', 'Sortie radar', 'show_sortie');
+    W.tip('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
+        .. 'Drag to move. Wrong index: /goomui sortie index <A-H> <nm|bitzer> <n>');
+    do
+        local sortie = require('modules/sortie');
+        local now = sortie.sector();
+        imgui.TextDisabled(now and ('Sector now: ' .. now) or 'Sector: (not in Sortie)');
+        imgui.SameLine();
+        if (imgui.SmallButton('Where am I##sortie_where')) then
+            print(chat.header(addon.name):append(chat.message(sortie.command({ nil, nil, 'where' }) or '')));
+        end
+        W.tip('Prints your position and the nearest warp spot: send it if the radar shows the wrong sector.');
+        imgui.TextDisabled('Set by hand:');
+        for _, k in ipairs({ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Boss' }) do
+            imgui.SameLine();
+            if (imgui.SmallButton(k .. '##sortie_set')) then sortie.command({ nil, nil, k }); end
+        end
+        W.tip('Only when it shows the wrong sector: it moves on by itself at the next warp.');
+    end
+
+    W.section('Treasure pool');
+    check(c, 'bar', 'Treasure pool window', 'show_pool');
+    W.tip('Lots and passes per member. Shown while the pool has items.');
+    check(c, 'bar', 'One-line summary by the party list', 'pool_dock');
+    W.tip('Click the summary for the full window. Off: window only.');
+    check(c, 'bar', 'Lotting here makes my other characters pass', 'pool_mine');
+    W.tip('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
+        .. 'and zone pass that item. Needs MultiSend and goomui on each. Once only: /goomui pool mine');
+end
+
 local function page_ring(c, ring)
     local hook = ring.on_change;
 
@@ -604,9 +614,6 @@ local function page_map(c)
     check(c, 'minimap', 'Full colour art for the older maps##gui_map_art', 'art', function () map_cmd('reload'); end);
     W.tip('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 110 maps its DATs keep at '
         .. '256 colours: Bastok, Windurst, Jeuno, the older fields and dungeons. Off: those maps from their DATs, cleaned.');
-    check(c, 'minimap', 'Sheol floor pictures (Odyssey)##gui_map_sheol', 'sheol');
-    W.tip('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with goomui), conflux and translocator labels '
-        .. 'included, lined up with the zone so the dots sit on them. Off: the floor drawn from the zone\'s own mesh.');
 
     W.section('Dots');
     check(c, 'minimap', 'Party##gui_map_party', 'party');
@@ -768,6 +775,7 @@ local PAGES = {
     { 'cursor', 'Cursor' },
     { 'geo',    'GEO' },
     { 'map',    'Minimap' },
+    { 'content', 'Odyssey, Sortie, Pool' },
     { 'aaev',   'AAEV' },
 };
 local nav_w = { fs = nil, w = 0 };
@@ -839,6 +847,7 @@ function G.render(cfg, bar, ring, aaev, party)
         if (p == 'look') then page_look();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
+        elseif (p == 'content') then page_content(bar_cfg, cfg.map);
         elseif (p == 'hotbar' and G.hotbar ~= nil) then G.hotbar.page();
         elseif (p == 'timers') then page_timers(bar_cfg);
         elseif (p == 'ring') then page_ring(ring_cfg, ring);

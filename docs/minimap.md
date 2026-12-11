@@ -120,7 +120,7 @@ On a Sheol floor, gooMinimap shows sheolhelper's picture of that floor (A-1 to A
 conflux and translocator labels) instead of the drawn map, lined up with the zone so you and the dots sit on it.
 Elsewhere in Walk of Echoes [P1] / [P2] (the zone's two small areas off the 17 floors), the drawn map.
 
-- *Sheol floor pictures (Odyssey)*, on by default; `/goomui map sheol on|off`. Off: the drawn map everywhere.
+- *Sheol floor pictures on the minimap* (goomui page Odyssey, Sortie, Pool), on by default; `/goomui map sheol on|off`. Off: the drawn map everywhere.
 - The picture follows where you stand: the 17 floors lie 92 yalms apart or more in the zone, each picture shows in
   its floor's area. No packets or menus are watched, so it is right after a reload or a disconnect too.
 - Zoom is kept apart from the zone's drawn map: a picture pixel is 2 yalms, so its first zoom is twice the zone's.

@@ -1,5 +1,5 @@
 --[[
-* goomui: Odyssey resistances on the target bar (Target bar page > Mob marks > Odyssey resistances).
+* goomui: Odyssey resistances on the target bar (goomui page Odyssey, Sortie, Pool > Odyssey resistances).
 *
 * sheolhelper's resistance table (Marian Arlt / Deridjian; Ashita v4 port 2.1a): for a Nostos / Agon mob, its weapon
 * and element damage taken and whether Cruel Joke can land, as a row in the target panel's colours.
