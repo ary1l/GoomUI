@@ -1,16 +1,17 @@
 --[[
     goomui: Sortie radar. In Outer Ra'Kaznar [U1] / [U2] / [U3] a small window shows the current sector's NM and,
     in sectors E-H, its Bitzer: distance, direction and position. Gone outside those zones.
-    Port of sortieradar (Psyn, Ashita port of the Windower addon).
+    Port of SortieRadar 1.2.0 (Psyn, Windower; github.com/Superdela/ffxi-windower-addons): its landing spots, boss
+    room exit (100 from the arena spot: the A-D region there or the sector before), A-D walking regions, zone-in
+    band (A + D), track once per sector (asked again after 10 s without updates), Bitzer from the entity list.
 
     Sources (checked 2026-12):
       zones ........ 275 / 133 / 189 = Outer Ra'Kaznar [U1] / [U2] / [U3] (sortieradar).
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
                      /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
-      sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (zone-in = A);
-                     boss arenas = Boss (sortieradar); else the sector whose spots are clearly nearest (goomui,
-                     from /goomui sortie where readings). /goomui sortie <A-H> sets it by hand. Another Sortie zone straight after: a new run (A).
-      0x0F5 x/y/z 0 = NM dead / despawned (sortieradar).
+      sector ....... SortieRadar 1.2.0 (above); /goomui sortie <A-H> sets it by hand. Another Sortie zone straight
+                     after: a new run (A).
+      0x0F5 x/y/z 0 = NM dead / despawned; a State other than 1: the track ended (SortieRadar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
                      track an entity (wide scan tracking).
       0x0F6 out .... XiPackets GP_CLI_COMMAND_TRACKING_END (size 0x08): 0x04 padding, always 0.
@@ -21,8 +22,9 @@
       0x00E in ..... XiPackets GP_SERV_COMMAND_CHAR_NPC: 0x08 ActIndex u16, 0x0A SendFlg (0x01 Position),
                      0x0C x, 0x10 z (height), 0x14 y. Ashita GetLocalPositionX / Y are the ground axes, Z height.
       header ....... id:9 size:7 (4-byte words): an 8-byte packet = byte 1 0x04.
-    Packets go out once a second (NM tracking, then the Bitzer request in E-H), only in those zones with the
-    window on; tracking is ended when leaving the zone, turning it off or unloading.
+    Packets go out only in those zones with the window on: the track once per sector (again after 10 s without an
+    update; swapped every 3 s in the zone-in band), the Bitzer request every 5 s while it isn't loaded; tracking is
+    ended when leaving the zone, turning it off or unloading.
 --]]
 
 local imgui    = require('imgui');
@@ -44,32 +46,40 @@ local SECTORS = {
     H = { nm = { 'Haughty Tulittia',     622 }, bitzer = { 'Bitzer H', 840 } },
 };
 
--- Warp arrival spots: x / y ground, z height (Ashita GetLocalPosition*). They are the warp NPCs' own spots (IncessantVoid's
--- NPC table: Devices, Gadgets, Bitzers, boss exits). A 5th field true: an arrival spot only, not used for the nearest
--- sector (186.5, -20, 60 is the exit Gadget after Aminon, not in E: it showed E at the far end of H).
+-- Warp landing spots (SortieRadar 1.2.0, Psyn; the warp NPCs' own spots, as IncessantVoid's NPC table has them):
+-- x / y ground, z height (Ashita GetLocalPosition*). Within WARP_TOL on each axis = landed there.
 local WARPS = {
-    {-836.0,-20.0,-178.0,'A'},{-460.0,96.0,-150.0,'A'},{-460.0,35.5,-140.0,'A'},
+    {-836.0,-20.0,-178.0,'A'},{-460.0,96.0,-150.0,'A'},{-460.0,35.5,-140.0,'A'},   -- zone-in, Device A / Ghatjot exit, from E
     {-344.0,-20.0,-150.0,'B'},{-404.5,-20.0,-140.0,'B'},
     {-460.0,-136.0,-150.0,'C'},{-460.0,-75.5,-140.0,'C'},
     {-576.0,-20.0,-150.0,'D'},{-515.5,-20.0,-140.0,'D'},
-    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{186.5,-20.0,60.0,'E',true},
+    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{186.5,-20.0,60.0,'E'},           -- drop to E, Dhartok exit, Aminon exit
     {631.5,-20.0,100.0,'F'},{876.0,280.0,70.0,'F'},
     {580.0,-71.5,100.0,'G'},{880.0,-316.0,70.0,'G'},
     {528.5,-20.0,100.0,'H'},{284.0,-320.0,70.0,'H'},
-    -- boss arenas: Ghatjot, Leshonn, Skomora, Degei, basement bosses, Aminon
+    -- boss arenas: Ghatjot, Leshonn, Skomora, Degei, the E-H bosses, Aminon
     {-900.0,416.0,-200.0,'Boss'},{-24.0,420.0,-200.0,'Boss'},{-20.0,-456.0,-200.0,'Boss'},
     {-896.0,-460.0,-200.0,'Boss'},{624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},
 };
-local WARP_R2 = 3.5 * 3.5;
-local NEAR_MAX, NEAR_MARGIN = 250, 15;   -- nearest-spot sector: within this, and this much nearer than the current one's
+-- SortieRadar 1.2.0's numbers (measured in game with its //sr pos)
+local WARP_TOL       = 3.0;
+local POLL           = 0.5;
+local TRACK_RETRY    = 10;    -- s without a track update before asking again
+local BITZER_PING    = 5;     -- s between asks while the Bitzer isn't loaded
+local BOSS_EXIT_DIST = 100;   -- yalms (ground) from the arena landing spot: out of the boss room
+local WEST_X, OVERLAP_N, OVERLAP_S = -700, 100, -235;   -- zone-in corridor: A, A + D, D
+local START_EXTRA, DUAL_SWAP = 'D', 3;                  -- zone-in band: D's NM too, the one track swapped every 3 s
 
 local cfg = nil;            -- bar.lua settings table (sortie_* keys live there)
 local sector = 'A';
-local nm, bz = {}, {};      -- { x, y, st = 'wait' | 'ok' | 'lost' }
+local nm, nm2, bz = {}, {}, {};   -- { x, y, st = 'wait' | 'ok' | 'lost' | 'range' }
+local dual = nil;           -- the zone-in band: D's NM shown too
 local tracking = false;     -- a 0x0F5 sent since the last 0x0F6
+local track_idx, track_at, upd_at, ping_at = nil, -math.huge, -math.huge, -math.huge;
+local boss_dest, prev_sector = nil, nil;
 local inzone = false;
 local inzone_id = 0;        -- the Sortie zone this run is in (a new one: a new run, at A)
-local next_poll, phase = 0, 0;
+local next_poll = 0;
 local placed, moved = false, false;
 local p_open = { true };
 
@@ -89,8 +99,10 @@ local PANEL_BG = theme.u32(10, 12, 20, 150);
 local ACCENT   = theme.u32(110, 150, 230);
 
 local function reset_track()
-    nm = { x = 0, y = 0, st = 'wait' };
-    bz = { x = 0, y = 0, st = 'wait' };
+    nm  = { x = 0, y = 0, st = 'wait' };
+    nm2 = { x = 0, y = 0, st = 'wait' };
+    bz  = { x = 0, y = 0, st = 'wait' };
+    upd_at, ping_at = -math.huge, -math.huge;
 end
 reset_track();
 
@@ -104,12 +116,12 @@ end
 local function send(id, bytes) AshitaCore:GetPacketManager():AddOutgoingPacket(id, bytes); end
 local function track_start(idx)
     send(0xF5, struct.pack('BBBBI4', 0xF5, 0x04, 0, 0, idx):totable());
-    tracking = true;
+    tracking, track_idx, track_at = true, idx, os.clock();
 end
 local function track_end()
     if (not tracking) then return; end
     send(0xF6, struct.pack('BBBBI4', 0xF6, 0x04, 0, 0, 0):totable());
-    tracking = false;
+    tracking, track_idx, track_at = false, nil, -math.huge;
 end
 local function char_req(idx) send(0x16, struct.pack('BBBBI2I2', 0x16, 0x04, 0, 0, idx, 0):totable()); end
 
@@ -124,11 +136,49 @@ local function player_pos()
 end
 
 local function set_sector(s)
-    if (s == sector) then return; end
+    if (s == 'Boss') then
+        if (sector ~= 'Boss') then sector = 'Boss'; track_end(); end
+        return;
+    end
+    if (SECTORS[s] == nil or s == sector) then return; end
     track_end();
-    sector, phase = s, 0;
+    sector, boss_dest, dual = s, nil, nil;
     reset_track();
-    next_poll = 0;
+    track_start(index_of(s, 'nm'));
+end
+
+local function find_warp(x, y, z)
+    for _, w in ipairs(WARPS) do
+        if (math.abs(x - w[1]) <= WARP_TOL and math.abs(y - w[2]) <= WARP_TOL and math.abs(z - w[3]) <= WARP_TOL) then
+            return w;
+        end
+    end
+    return nil;
+end
+
+local function land(w)
+    if (w[4] == 'Boss') then
+        if (sector == 'Boss') then return; end
+        prev_sector, boss_dest = sector, w;
+        set_sector('Boss');
+    elseif (w[4] ~= sector) then
+        set_sector(w[4]);
+    end
+end
+
+-- Walking between A-D (their floor: height -100 to -190; never E-H, never a boss room). SortieRadar 1.2.0's regions.
+local function walk_sector(x, y, z)
+    if (z > -100 or z < -190) then return nil; end
+    if (x <= WEST_X) then return (y >= OVERLAP_S) and 'A' or 'D'; end
+    if (x <= -560 and y > 25) then return 'A'; end
+    if (y >= 15 and x >= -560 and x <= -360) then return 'A'; end
+    if (x >= -360 and y >= -65 and y <= 25) then return 'B'; end
+    if (y <= -65 and x >= -560 and x <= -360) then return 'C'; end
+    if (x <= -560 and y >= -65 and y <= 25) then return 'D'; end
+    return nil;
+end
+local function in_start_area(x, y, z)
+    return z <= -100 and z >= -190 and x <= WEST_X and y >= OVERLAP_S and y <= OVERLAP_N;
 end
 
 function M.packet_in(e)
@@ -136,21 +186,32 @@ function M.packet_in(e)
     local sd = SECTORS[sector];
     if (sd == nil) then return; end
     if (e.id == 0x0F5) then
-        if (struct.unpack('I2', e.data, 0x12 + 1) ~= index_of(sector, 'nm')) then return; end
-        local st = struct.unpack('I4', e.data, 0x14 + 1);
-        if (st == 1) then
-            local x, h, y = struct.unpack('fff', e.data, 0x04 + 1);
-            if (x == 0 and h == 0 and y == 0) then nm.st = 'lost'; return; end -- all-zero = dead / despawned
-            nm.x, nm.y, nm.st = x, y, 'ok';
-        elseif (st == 2) then
-            nm.st = 'lost';
+        local idx = struct.unpack('I2', e.data, 0x12 + 1);
+        local t = (idx == index_of(sector, 'nm')) and nm or ((dual and idx == index_of(dual, 'nm')) and nm2 or nil);
+        if (t == nil) then return; end
+        if (struct.unpack('I4', e.data, 0x14 + 1) ~= 1) then
+            -- the server ended the track (a zone, another scan): asked again at the next poll
+            if (not dual) then upd_at, track_at = -math.huge, -math.huge; end
+            return;
         end
-    elseif (e.id == 0x00E and sd.bitzer) then
-        if (struct.unpack('I2', e.data, 0x08 + 1) ~= index_of(sector, 'bitzer')) then return; end
-        if (bit.band(e.data:byte(0x0A + 1) or 0, 0x01) == 0) then return; end -- SendFlg.Position
-        bz.x = struct.unpack('f', e.data, 0x0C + 1);
-        bz.y = struct.unpack('f', e.data, 0x14 + 1);
-        bz.st = 'ok';
+        local x, h, y = struct.unpack('fff', e.data, 0x04 + 1);
+        if (x == 0 and h == 0 and y == 0) then t.st = 'lost'; -- all-zero = dead / despawned
+        else t.x, t.y, t.st = x, y, 'ok'; end
+        upd_at = os.clock();
+    end
+end
+
+-- the Bitzer from the client's own entity list; the server asked (0x016) only while it isn't loaded
+local function update_bitzer(idx, now)
+    local e = AshitaCore:GetMemoryManager():GetEntity();
+    local x, y = e:GetLocalPositionX(idx), e:GetLocalPositionY(idx);
+    if ((e:GetServerId(idx) or 0) ~= 0 and (x ~= 0 or y ~= 0)) then
+        local st = e:GetStatus(idx) or 0;
+        if ((e:GetHPPercent(idx) or 0) == 0 or st == 2 or st == 3) then bz.st = 'lost';
+        else bz.x, bz.y, bz.st = x, y, 'ok'; end
+    else
+        if (bz.st ~= 'ok') then bz.st = 'range'; end
+        if (now - ping_at >= BITZER_PING) then ping_at = now; char_req(idx); end
     end
 end
 
@@ -174,6 +235,8 @@ local function draw_target(name, t, px, py, col_x)
         imgui.TextColored(COL.pos, ('%.0f, %.0f'):format(t.x, t.y));
     elseif (t.st == 'lost') then
         imgui.TextColored(COL.lost, 'despawned');
+    elseif (t.st == 'range') then
+        imgui.TextColored(COL.wait, 'out of range');
     else
         imgui.TextColored(COL.wait, 'searching...');
     end
@@ -194,15 +257,17 @@ local function draw(px, py)
         if (theme.panel_stripe) then dl:AddRectFilled({ wx, wy + 2 }, { wx + theme.px(5), wy + wh - 2 }, ACCENT); end
         imgui.TextColored(COL.title, 'Sortie');
         imgui.SameLine();
-        imgui.TextColored(COL.dir, (sector == 'Boss') and 'boss arena' or ('sector ' .. sector));
+        imgui.TextColored(COL.dir, (sector == 'Boss') and 'boss arena' or ('sector ' .. sector .. (dual and (' + ' .. dual) or '')));
         if (sd == nil) then
             imgui.TextColored(COL.wait, 'not tracking here (/goomui sortie A-H)');
         else
-            local names = { sd.nm[1], sd.bitzer and sd.bitzer[1] or nil };
+            local d2 = dual and SECTORS[dual] or nil;
+            local names = { sd.nm[1], d2 and d2.nm[1] or nil, sd.bitzer and sd.bitzer[1] or nil };
             local col_x = 0;
-            for _, n in ipairs(names) do col_x = math.max(col_x, (imgui.CalcTextSize(n))); end
+            for i = 1, 3 do if (names[i]) then col_x = math.max(col_x, (imgui.CalcTextSize(names[i]))); end end
             col_x = imgui.GetCursorPosX() + col_x + theme.px(12);
             draw_target(sd.nm[1], nm, px, py, col_x);
+            if (d2) then draw_target(d2.nm[1], nm2, px, py, col_x); end
             if (sd.bitzer) then draw_target(sd.bitzer[1], bz, px, py, col_x); end
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
@@ -219,13 +284,13 @@ function M.render()
     local here = (cfg ~= nil and cfg.show_sortie ~= false) and ZONES[z] == true;
     if (here and inzone and z ~= inzone_id) then -- straight into another Sortie zone: a new run
         track_end();
-        inzone, sector, placed = false, 'A', false;
+        inzone, sector, placed, boss_dest, prev_sector, dual = false, 'A', false, nil, nil, nil;
         reset_track();
     end
     if (not here) then
         if (inzone) then -- left Sortie (or turned off): stop tracking; a new run starts at A
             track_end();
-            inzone, sector, placed = false, 'A', false;
+            inzone, sector, placed, boss_dest, prev_sector, dual = false, 'A', false, nil, nil, nil;
             reset_track();
         end
         return;
@@ -235,43 +300,41 @@ function M.render()
     local px, py, pz = player_pos();
     if (px == nil) then return; end
 
-    local t = os.clock();
-    if (t >= next_poll) then
-        next_poll = t + 1.0;
-        local hit = nil;
-        for _, w in ipairs(WARPS) do
-            local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
-            if (dx * dx + dy * dy + dz * dz <= WARP_R2) then hit = w[4]; break; end
+    local now = os.clock();
+    if (now >= next_poll) then
+        next_poll = now + POLL;
+        local w = find_warp(px, py, pz);
+        if (w) then land(w); end
+        -- out of a boss room without a known landing spot: the A-D region there, else the sector before it
+        if (sector == 'Boss' and boss_dest ~= nil) then
+            local dx, dy = px - boss_dest[1], py - boss_dest[2];
+            if (math.sqrt(dx * dx + dy * dy) > BOSS_EXIT_DIST) then
+                local back = walk_sector(px, py, pz) or prev_sector or 'A';
+                boss_dest = nil;
+                set_sector(back);
+            end
         end
-        if (hit) then
-            set_sector(hit);
-        else
-            -- no arrival spot hit: the sector whose spots are nearest, once clearly nearer than this sector's
-            -- (two readings in game: after a warp to Bitzer H, 72 from H's spot and 131+ from the others; in
-            -- Aminon's arena, nearest a boss spot)
-            local best = {};
-            for _, w in ipairs(WARPS) do
-                if (not w[5]) then
-                    local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
-                    local d = math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (best[w[4]] == nil or d < best[w[4]]) then best[w[4]] = d; end
+        if (sector ~= 'Boss') then
+            local ws = walk_sector(px, py, pz);
+            if (ws ~= nil and ws ~= sector) then set_sector(ws); end
+        end
+        local sd = SECTORS[sector];
+        if (sd ~= nil) then
+            local mine = index_of(sector, 'nm');
+            local was = dual;
+            dual = (sector == 'A' and in_start_area(px, py, pz)) and START_EXTRA or nil;
+            if (dual and not was) then nm2 = { x = 0, y = 0, st = 'wait' }; end
+            if (dual) then
+                if (now - track_at >= DUAL_SWAP) then
+                    local other = index_of(dual, 'nm');
+                    track_start((track_idx == mine) and other or mine);
                 end
+            elseif (track_idx ~= mine) then
+                track_start(mine);
+            elseif (nm.st ~= 'lost' and now - upd_at >= TRACK_RETRY and now - track_at >= TRACK_RETRY) then
+                track_start(mine);   -- updates stopped (not when the NM is known dead)
             end
-            local cur, ns, nd = best[sector] or math.huge, nil, math.huge;
-            for k, d in pairs(best) do if (d < nd) then ns, nd = k, d; end end
-            if (ns ~= nil and ns ~= sector and nd < NEAR_MAX and nd + NEAR_MARGIN < cur) then set_sector(ns); end
-        end
-        if (sector == 'Boss') then
-            track_end();
-        else
-            local sd = SECTORS[sector];
-            if (sd.bitzer and phase == 1) then
-                char_req(index_of(sector, 'bitzer'));
-                phase = 0;
-            else
-                track_start(index_of(sector, 'nm'));
-                phase = sd.bitzer and 1 or 0;
-            end
+            if (sd.bitzer) then update_bitzer(index_of(sector, 'bitzer'), now); end
         end
     end
     draw(px, py);
