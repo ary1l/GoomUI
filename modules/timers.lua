@@ -210,11 +210,18 @@ local function read(now)
         local kind = KIND[id] or 'other';
         local it = inst[key];
         if (s >= 0) then
-            if (it == nil or s > it.last + 1) then it = { full = math.max(s, 1) }; inst[key] = it; end  -- new / refreshed
+            if (it == nil or s > it.last + 1) then  -- new / refreshed
+                -- put on again while nearly out, to a short timer: kept up by something in a cycle (as the
+                -- screenshots showed: a few seconds a time). Shown steady, not a bar refilling every few seconds
+                local cycle = (it ~= nil) and (it.last <= 10) and (s <= 15);
+                it = { full = math.max(s, 1), cycle = cycle or nil };
+                inst[key] = it;
+            end
             it.last = s;
         end
         keep[key] = it;
-        local r = { id = id, kind = kind, endt = (s >= 0) and (now + s) or nil, full = it and it.full or 0 };
+        local r = { id = id, kind = kind, endt = (s >= 0) and (now + s) or nil, full = it and it.full or 0,
+            cycle = it and it.cycle };
         if (kind == 'debuff') then
             ndeb = ndeb + 1; debs[ndeb] = r;
         elseif (s >= 0) then
@@ -336,10 +343,10 @@ local function draw_buffs(now, save_fn, preview)
             -- bar under the text: track + drain in the kind colour
             local by = y + isz - theme.px(4);
             rect(dl, bx, by, bx + bw, y + isz, C.track, 2);
-            local frac = (r.full > 0) and math.min(1, left / r.full) or 0;
+            local frac = r.cycle and 1 or ((r.full > 0) and math.min(1, left / r.full) or 0);
             if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + isz, KCOL[r.kind] or KCOL.other, 2); end
-            local tcol = (left <= warn) and C.warn or C.txt;
-            local t = fmt(left);
+            local tcol = ((left <= warn) and not r.cycle) and C.warn or C.txt;
+            local t = r.cycle and 'on' or fmt(left);
             local tw = imgui.CalcTextSize(t) or 0;
             theme.text_outlined(dl, bx, y - 1, C.txt, name_of(r.id));
             theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
