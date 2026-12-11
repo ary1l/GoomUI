@@ -2048,7 +2048,8 @@ local cur = nil;                -- the triangle styles' shapes at size 1, built 
 -- The outline d px inside a rounded convex shape (the skeleton V grown by R), in box px: V grown by R - d, or past
 -- that, V inset (sharp). Returns its points { x, y, outward normal x, y }, its sharp polygon, its edge normal angles
 -- and the skeleton's centre (a triangle's incentre).
-local function cursor_outline(V, R, d)
+-- buf (optional): { N = {}, T = {}, pts = {} } filled in place (the crystal's outline, made each frame)
+local function cursor_outline(V, R, d, buf)
     local n = #V;
     local ox, oy = 0, 0;
     if (n == 3) then
@@ -2061,7 +2062,7 @@ local function cursor_outline(V, R, d)
     else
         for i = 1, n do ox, oy = ox + V[i][1] / n, oy + V[i][2] / n; end
     end
-    local N = { }; -- N[i]: the outward normal angle of edge V[i] -> V[i + 1]
+    local N = buf and buf.N or { }; -- N[i]: the outward normal angle of edge V[i] -> V[i + 1]
     for i = 1, n do
         local a, b = V[i], V[i % n + 1];
         local nx, ny = b[2] - a[2], -(b[1] - a[1]);
@@ -2070,20 +2071,28 @@ local function cursor_outline(V, R, d)
     end
     local rad, inset = R - d, 0;
     if (rad < 0) then rad, inset = 0, d - R; end
-    local T, pts = { }, { };
+    local T, pts = buf and buf.T or { }, buf and buf.pts or { };
+    local np = 0;
     for i = 1, n do
         local a1, a2 = N[(i - 2) % n + 1], N[i]; -- incoming edge, outgoing edge
         local ux, uy, vx, vy = math.cos(a1), math.sin(a1), math.cos(a2), math.sin(a2);
         local m = inset / (1 + ux * vx + uy * vy); -- both edges moved in: the mitre point
-        T[i] = { V[i][1] - (ux + vx) * m, V[i][2] - (uy + vy) * m };
+        local Ti = T[i];
+        if (Ti == nil) then Ti = { }; T[i] = Ti; end
+        Ti[1], Ti[2] = V[i][1] - (ux + vx) * m, V[i][2] - (uy + vy) * m;
         local da = a2 - a1;
         if (da > math.pi) then da = da - 2 * math.pi; elseif (da < -math.pi) then da = da + 2 * math.pi; end
         for st = 0, CUR_SEGS do
             local t = a1 + da * st / CUR_SEGS;
             local nx, ny = math.cos(t), math.sin(t);
-            pts[#pts + 1] = { T[i][1] + rad * nx, T[i][2] + rad * ny, nx, ny };
+            np = np + 1;
+            local q = pts[np];
+            if (q == nil) then q = { }; pts[np] = q; end
+            q[1], q[2], q[3], q[4] = Ti[1] + rad * nx, Ti[2] + rad * ny, nx, ny;
         end
     end
+    for k = #pts, np + 1, -1 do pts[k] = nil; end
+    for k = #T, n + 1, -1 do T[k] = nil; end
     return pts, T, N, ox, oy;
 end
 
@@ -2252,21 +2261,30 @@ local function draw_hollow(bx, by, s, c)
 end
 
 -- Crystal: the faces turned toward you, each lit by how it faces the light, over a dark outline of its silhouette.
+-- (tables reused each frame: the outline turns with the crystal, so it is made again every frame)
+local CRY_BUF = { E = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, sil = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+    out = { N = { }, T = { }, pts = { } }, apex = { { 0, 0, 0 }, { 0, 0, 0 } } };
 local function draw_crystal(bx, by, s, c, ang)
     local ax, ey = CRY_A + CRY_EDGE, CRY_UP + CRY_EDGE; -- the upright axis and the equator, in box px
-    local E, lo, hi = { }, 0, 0;
+    local E, lo, hi = CRY_BUF.E, 0, 0;
     for k = 1, 4 do
         local p = ang + (k - 1) * math.pi / 2;
-        E[k] = { CRY_A * math.sin(p), 0, CRY_A * math.cos(p) }; -- across, down, toward you
-        lo, hi = math.min(lo, E[k][1]), math.max(hi, E[k][1]);
+        local e = E[k];
+        e[1], e[2], e[3] = CRY_A * math.sin(p), 0, CRY_A * math.cos(p); -- across, down, toward you
+        lo, hi = math.min(lo, e[1]), math.max(hi, e[1]);
     end
-    local sil = { { ax, ey - CRY_UP }, { ax + hi, ey }, { ax, ey + CRY_DOWN }, { ax + lo, ey } };
-    local pts, _, _, ox, oy = cursor_outline(sil, CRY_EDGE, 0);
+    local sil = CRY_BUF.sil;
+    sil[1][1], sil[1][2], sil[2][1], sil[2][2] = ax, ey - CRY_UP, ax + hi, ey;
+    sil[3][1], sil[3][2], sil[4][1], sil[4][2] = ax, ey + CRY_DOWN, ax + lo, ey;
+    local pts, _, _, ox, oy = cursor_outline(sil, CRY_EDGE, 0, CRY_BUF.out);
     local dark = cursor_tint(c, -0.85, 0xFF);
     cursor_fan(pts, bx + ox * s, by + oy * s, bx, by, s, dark);
     cursor_fringe(pts, bx, by, s, dark, 1);
     local L = CRY_LIGHT;
-    for _, apex in ipairs({ { 0, -CRY_UP, 0 }, { 0, CRY_DOWN, 0 } }) do
+    local AP = CRY_BUF.apex;
+    AP[1][2], AP[2][2] = -CRY_UP, CRY_DOWN;
+    for ai = 1, 2 do
+        local apex = AP[ai];
         for k = 1, 4 do
             local p, q = E[k], E[k % 4 + 1];
             local ux, uy, uz = p[1] - apex[1], p[2] - apex[2], p[3] - apex[3];
