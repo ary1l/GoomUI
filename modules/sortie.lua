@@ -8,7 +8,8 @@
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
                      /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
       sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (zone-in = A);
-                     boss arenas = Boss (sortieradar).
+                     boss arenas = Boss (sortieradar); out of an arena (60+ from its spot, no warp spot hit):
+                     the nearest sector's warp. Another Sortie zone straight after this one: a new run (A).
       0x0F5 x/y/z 0 = NM dead / despawned (sortieradar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
                      track an entity (wide scan tracking).
@@ -58,12 +59,14 @@ local WARPS = {
     {-896.0,-460.0,-200.0,'Boss'},{624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},
 };
 local WARP_R2 = 3.5 * 3.5;
+local BOSS_R2 = 60 * 60;    -- farther than this from every boss arena spot: out of the arena (not measured: generous)
 
 local cfg = nil;            -- bar.lua settings table (sortie_* keys live there)
 local sector = 'A';
 local nm, bz = {}, {};      -- { x, y, st = 'wait' | 'ok' | 'lost' }
 local tracking = false;     -- a 0x0F5 sent since the last 0x0F6
 local inzone = false;
+local inzone_id = 0;        -- the Sortie zone this run is in (a new one: a new run, at A)
 local next_poll, phase = 0, 0;
 local placed, moved = false, false;
 local p_open = { true };
@@ -202,7 +205,13 @@ local function draw(px, py)
 end
 
 function M.render()
-    local here = (cfg ~= nil and cfg.show_sortie ~= false) and ZONES[zone()] == true;
+    local z = zone();
+    local here = (cfg ~= nil and cfg.show_sortie ~= false) and ZONES[z] == true;
+    if (here and inzone and z ~= inzone_id) then -- straight into another Sortie zone: a new run
+        track_end();
+        inzone, sector, placed = false, 'A', false;
+        reset_track();
+    end
     if (not here) then
         if (inzone) then -- left Sortie (or turned off): stop tracking; a new run starts at A
             track_end();
@@ -211,7 +220,7 @@ function M.render()
         end
         return;
     end
-    inzone = true;
+    inzone, inzone_id = true, z;
 
     local px, py, pz = player_pos();
     if (px == nil) then return; end
@@ -225,6 +234,20 @@ function M.render()
             if (dx * dx + dy * dy + dz * dz <= WARP_R2) then hit = w[4]; break; end
         end
         if (hit) then set_sector(hit); end
+        -- out of a boss arena by a way the warp spots miss (after the fight): the nearest sector's warp
+        if (hit == nil and sector == 'Boss') then
+            local near, nd, inboss = nil, math.huge, false;
+            for _, w in ipairs(WARPS) do
+                local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
+                local d = dx * dx + dy * dy + dz * dz;
+                if (w[4] == 'Boss') then
+                    if (d <= BOSS_R2) then inboss = true; end
+                elseif (d < nd) then
+                    near, nd = w[4], d;
+                end
+            end
+            if (not inboss and near ~= nil) then set_sector(near); end
+        end
         if (sector == 'Boss') then
             track_end();
         else
