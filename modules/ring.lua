@@ -18,6 +18,21 @@ local crumb     = require('modules/crumb'); -- crash marker steps (modules/crumb
 local perf      = require('modules/perf');  -- /goomui perf: the parts of a frame (Rings: ...)
 local dev       = d3d.get_device();
 
+-- Per-frame device calls straight through the vtable with reused out-buffers: the d3d8 library's methods
+-- (libs/d3d8/interfaces/idirect3ddevice8.lua) make a new FFI buffer on every Get and read self.lpVtbl on every call,
+-- each a new Lua object; Rings make dozens a frame. Same calls, same arguments, This first.
+local DV = { };
+do
+    local VT = dev.lpVtbl;
+    DV.GetRS, DV.SetRS, DV.GetTSS, DV.SetTSS = VT.GetRenderState, VT.SetRenderState, VT.GetTextureStageState, VT.SetTextureStageState;
+    DV.GetVS, DV.SetVS, DV.GetTr, DV.GetVP, DV.Draw = VT.GetVertexShader, VT.SetVertexShader, VT.GetTransform, VT.GetViewport, VT.DrawPrimitiveUP;
+    DV.dw = ffi.new('DWORD[1]');
+    DV.matv, DV.matp = ffi.new('D3DMATRIX[1]'), ffi.new('D3DMATRIX[1]');
+    DV.mv, DV.mp = ffi.cast('float *', DV.matv), ffi.cast('float *', DV.matp);   -- m[r][c] = [r * 4 + c]
+    DV.vport = ffi.new('D3DVIEWPORT8[1]');
+    DV.vpu = ffi.cast('uint32_t *', DV.vport);                                   -- X, Y, Width, Height
+end
+
 local M = { };
 
 -- Reload-safe typedef; ffi.sizeof throws on an unknown type.
@@ -303,24 +318,19 @@ local function fade(dist)
 end
 
 local function update_matrices()
-    local r1, view = dev:GetTransform(C.D3DTS_VIEW);
-    if (r1 ~= C.S_OK or view == nil) then return false; end
+    if (DV.GetTr(dev, C.D3DTS_VIEW, DV.matv) ~= C.S_OK) then return false; end
+    if (DV.GetTr(dev, C.D3DTS_PROJECTION, DV.matp) ~= C.S_OK) then return false; end
+    if (DV.GetVP(dev, DV.vport) ~= C.S_OK) then return false; end
 
-    local r2, proj = dev:GetTransform(C.D3DTS_PROJECTION);
-    if (r2 ~= C.S_OK or proj == nil) then return false; end
-
-    local r3, vp = dev:GetViewport();
-    if (r3 ~= C.S_OK or vp == nil) then return false; end
-
-    local m = tr.m;
+    local m, mv, mp = tr.m, DV.mv, DV.mp;
     for r = 0, 3 do
-        local a, b, c, d = view.m[r][0], view.m[r][1], view.m[r][2], view.m[r][3];
+        local a, b, c, d = mv[r * 4], mv[r * 4 + 1], mv[r * 4 + 2], mv[r * 4 + 3];
         for col = 0, 3 do
-            m[r * 4 + col + 1] = a * proj.m[0][col] + b * proj.m[1][col] + c * proj.m[2][col] + d * proj.m[3][col];
+            m[r * 4 + col + 1] = a * mp[col] + b * mp[4 + col] + c * mp[8 + col] + d * mp[12 + col];
         end
     end
 
-    tr.vx, tr.vy, tr.vw, tr.vh = vp.X, vp.Y, vp.Width, vp.Height;
+    tr.vx, tr.vy, tr.vw, tr.vh = DV.vpu[0], DV.vpu[1], DV.vpu[2], DV.vpu[3];
 
     return tr.vw > 0 and tr.vh > 0;
 end
@@ -402,7 +412,7 @@ local VU = ffi.cast('uint32_t *', tr.verts);
 local function flush()
     if (tr.count >= 3) then
         local t0 = perf.on and perf.now();
-        dev:DrawPrimitiveUP(C.D3DPT_TRIANGLELIST, tr.count / 3, tr.verts, STRIDE);
+        DV.Draw(dev, C.D3DPT_TRIANGLELIST, tr.count / 3, tr.verts, STRIDE);
         if (t0) then tr.submit = (tr.submit or 0) + perf.now() - t0; end
     end
     tr.count = 0;
@@ -619,17 +629,14 @@ local function begin_state()
     local s = tr.saved;
 
     for i = 1, #RS_SAVE do
-        local _, v = dev:GetRenderState(RS_SAVE[i]);
-        s.rs[i] = v;
+        s.rs[i] = (DV.GetRS(dev, RS_SAVE[i], DV.dw) == 0) and DV.dw[0] or nil;
     end
 
     for i = 1, #TSS_SAVE do
-        local _, v = dev:GetTextureStageState(0, TSS_SAVE[i]);
-        s.tss[i] = v;
+        s.tss[i] = (DV.GetTSS(dev, 0, TSS_SAVE[i], DV.dw) == 0) and DV.dw[0] or nil;
     end
 
-    local _, shader = dev:GetVertexShader();
-    s.shader = shader;
+    s.shader = (DV.GetVS(dev, DV.dw) == 0) and DV.dw[0] or nil;
 
     local _, tex = dev:GetTexture(0);
     s.tex = tex;
@@ -641,24 +648,24 @@ local function begin_state()
     s.vb, s.stride = vb, stride;
 
     dev:SetTexture(0, nil);
-    dev:SetTextureStageState(0, C.D3DTSS_COLOROP, C.D3DTOP_SELECTARG1);
-    dev:SetTextureStageState(0, C.D3DTSS_COLORARG1, C.D3DTA_DIFFUSE);
-    dev:SetTextureStageState(0, C.D3DTSS_ALPHAOP, C.D3DTOP_SELECTARG1);
-    dev:SetTextureStageState(0, C.D3DTSS_ALPHAARG1, C.D3DTA_DIFFUSE);
+    DV.SetTSS(dev, 0, C.D3DTSS_COLOROP, C.D3DTOP_SELECTARG1);
+    DV.SetTSS(dev, 0, C.D3DTSS_COLORARG1, C.D3DTA_DIFFUSE);
+    DV.SetTSS(dev, 0, C.D3DTSS_ALPHAOP, C.D3DTOP_SELECTARG1);
+    DV.SetTSS(dev, 0, C.D3DTSS_ALPHAARG1, C.D3DTA_DIFFUSE);
 
-    dev:SetRenderState(C.D3DRS_ALPHABLENDENABLE, 1);
-    dev:SetRenderState(C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
-    dev:SetRenderState(C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
+    DV.SetRS(dev, C.D3DRS_ALPHABLENDENABLE, 1);
+    DV.SetRS(dev, C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
+    DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
     -- No depth test: at present time the bound depth buffer (same size as the back buffer, D24S8 under dgVoodoo)
     -- does not hold the world's depth, so a Z-tested ring draws (S_OK) but no pixel passes. Measured in game.
-    dev:SetRenderState(C.D3DRS_ZENABLE, 0);
-    dev:SetRenderState(C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
-    dev:SetRenderState(C.D3DRS_ZWRITEENABLE, 0);
-    dev:SetRenderState(C.D3DRS_ALPHATESTENABLE, 0);
-    dev:SetRenderState(C.D3DRS_LIGHTING, 0);
-    dev:SetRenderState(C.D3DRS_CULLMODE, C.D3DCULL_NONE);
-    dev:SetRenderState(C.D3DRS_FOGENABLE, 0);
-    dev:SetVertexShader(bit.bor(C.D3DFVF_XYZRHW, C.D3DFVF_DIFFUSE));
+    DV.SetRS(dev, C.D3DRS_ZENABLE, 0);
+    DV.SetRS(dev, C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
+    DV.SetRS(dev, C.D3DRS_ZWRITEENABLE, 0);
+    DV.SetRS(dev, C.D3DRS_ALPHATESTENABLE, 0);
+    DV.SetRS(dev, C.D3DRS_LIGHTING, 0);
+    DV.SetRS(dev, C.D3DRS_CULLMODE, C.D3DCULL_NONE);
+    DV.SetRS(dev, C.D3DRS_FOGENABLE, 0);
+    DV.SetVS(dev, bit.bor(C.D3DFVF_XYZRHW, C.D3DFVF_DIFFUSE));
 end
 
 local function end_state()
@@ -680,18 +687,18 @@ local function end_state()
 
     for i = 1, #TSS_SAVE do
         if (s.tss[i] ~= nil) then
-            dev:SetTextureStageState(0, TSS_SAVE[i], s.tss[i]);
+            DV.SetTSS(dev, 0, TSS_SAVE[i], s.tss[i]);
         end
     end
 
     for i = 1, #RS_SAVE do
         if (s.rs[i] ~= nil) then
-            dev:SetRenderState(RS_SAVE[i], s.rs[i]);
+            DV.SetRS(dev, RS_SAVE[i], s.rs[i]);
         end
     end
 
     if (s.shader ~= nil) then
-        dev:SetVertexShader(s.shader);
+        DV.SetVS(dev, s.shader);
     end
 end
 
@@ -2319,7 +2326,7 @@ end
 local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, first, pick)
     -- Fills first, under a normal alpha blend. Additive fill vanished against
     -- bright terrain, which made the in-range wash unreadable outdoors.
-    dev:SetRenderState(C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
+    DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
 
     if (has_geo) then
         draw_geo_rings('fill');
@@ -2333,7 +2340,7 @@ local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, fir
     flush();
 
     -- Bands stay additive so they glow on dark ground.
-    dev:SetRenderState(C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
+    DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
 
     if (has_geo) then
         draw_geo_rings('band');
@@ -2347,8 +2354,8 @@ local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, fir
     flush();
 
     if (has_cursor) then -- over everything: normal blend, no depth test
-        dev:SetRenderState(C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
-        dev:SetRenderState(C.D3DRS_ZENABLE, 0);
+        DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
+        DV.SetRS(dev, C.D3DRS_ZENABLE, 0);
         draw_cursor(index, pick and cfg.cursor_sub or cfg.cursor_color, 0);
         draw_cursor(first, cfg.cursor_color, CUR_RAISE);
         flush();
