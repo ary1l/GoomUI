@@ -1863,7 +1863,7 @@ end
 -- /goomui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
 -- Copy hotbar layout to all characters: this file's bars and look over every other <Name>_<id> folder's hotbar.lua;
 -- each keeps its own binds and macros. Logged-in boxes reload it on their 2 s disk check.
-local hb_confirm_all = false;
+local hb_confirm_all, hb_confirm_load = false, false;
 function M.layout_apply_all()
     save();
     local path = settings.settings_path();
@@ -1889,6 +1889,88 @@ function M.layout_apply_all()
         end
     end
     print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
+end
+
+-- Saved job layouts: one shared file per job (config/addons/goomui/hotbar_jobs/<JOB>.lua, WAR_SAM with per-subjob
+-- storage) with that job's actions on each bar (palettes, pet layers) and the macros they use. Save writes this
+-- character's; Load puts the file's in this character's bars of the same id (else the same name), macros as new ones.
+local function jobs_dir()
+    local root = settings.settings_path():match('^(.*\\)[^\\]+\\$') or settings.settings_path()
+    return root .. 'hotbar_jobs\\'
+end
+local function job_file(ctx) return jobs_dir() .. ctx:gsub('[^%w]', '_') .. '.lua' end
+local function walk_macros(t, fn) -- every macro reference in a job's slots
+    if (type(t) ~= 'table') then return; end
+    if (t.macro ~= nil) then fn(t); end
+    for _, v in pairs(t) do if (type(v) == 'table') then walk_macros(v, fn); end end
+end
+local function say_hb(msg, bad)
+    print(chat.header(addon.name):append(bad and chat.error(msg) or chat.message(msg)))
+end
+function M.job_saved(ctx)
+    local t = parse_text(read_text(job_file(ctx or ctx_key())))
+    return t
+end
+function M.job_save()
+    local ctx = ctx_key()
+    local out = { ctx = ctx, by = (mm:GetParty() and mm:GetParty():GetMemberName(0)) or '?', at = os.time(),
+        bars = {}, names = {}, macros = {} }
+    for _, b in ipairs(S.bars) do
+        local js = S.binds[ctx] and S.binds[ctx][tostring(b.id)]
+        if (js ~= nil) then
+            out.bars[tostring(b.id)] = deep_copy(js)
+            out.names[tostring(b.id)] = b.name
+            walk_macros(js, function (v)
+                local m = S.macros[tostring(v.macro)]
+                if (m ~= nil) then out.macros[tostring(v.macro)] = deep_copy(m) end
+            end)
+        end
+    end
+    if (next(out.bars) == nil) then say_hb('Nothing to save: no actions on ' .. ctx .. ' yet.', true); return end
+    local mk = ashita.fs.create_dir or ashita.fs.create_directory
+    if (mk ~= nil and not ashita.fs.exists(jobs_dir())) then pcall(mk, jobs_dir()) end
+    local body = { '-- goomui saved job layout (written by goomui: /goomui > Hotbars > Job layouts)\nreturn ' }
+    ser(out, '', body)
+    body[#body + 1] = ';\n'
+    local f = io.open(job_file(ctx), 'w')
+    if (f == nil) then say_hb('Could not write ' .. job_file(ctx), true); return end
+    f:write(table.concat(body)); f:close()
+    say_hb(('Saved %s layout: any character loads it from Hotbars > Job layouts.'):fmt(ctx))
+end
+function M.job_load()
+    local ctx = ctx_key()
+    local t = M.job_saved(ctx)
+    if (t == nil or type(t.bars) ~= 'table') then say_hb('No saved ' .. ctx .. ' layout yet.', true); return end
+    -- the file's macros as new ones here
+    local remap = {}
+    for old, m in pairs(t.macros or {}) do
+        local id = S.next_macro or 1
+        S.next_macro = id + 1
+        local nm = deep_copy(m); nm.id = id
+        S.macros[tostring(id)] = nm
+        remap[tostring(old)] = id
+    end
+    S.binds[ctx] = S.binds[ctx] or {}
+    local n, miss = 0, {}
+    for id, js in pairs(t.bars) do
+        local bar = nil
+        for _, b in ipairs(S.bars) do if (tostring(b.id) == id) then bar = b; break; end end
+        if (bar == nil) then
+            for _, b in ipairs(S.bars) do if (b.name == (t.names or {})[id]) then bar = b; break; end end
+        end
+        if (bar ~= nil) then
+            local c = deep_copy(js)
+            walk_macros(c, function (v) v.macro = remap[tostring(v.macro)] or v.macro end)
+            S.binds[ctx][tostring(bar.id)] = c
+            n = n + 1
+        else
+            miss[#miss + 1] = tostring((t.names or {})[id] or id)
+        end
+    end
+    save()
+    if (rebind ~= nil) then pcall(rebind) end
+    say_hb(('Loaded %s layout onto %d bar(s)%s. Undo puts back what was here.'):fmt(ctx, n,
+        (#miss > 0) and (' (no bar here for: ' .. table.concat(miss, ', ') .. ')') or ''))
 end
 
 function M.command(args)
@@ -2075,6 +2157,27 @@ function M.page()
         if (imgui.Button('Yes, copy##hb_all_yes')) then hb_confirm_all = false; M.layout_apply_all(); end
         imgui.SameLine();
         if (imgui.Button('Cancel##hb_all_no')) then hb_confirm_all = false; end
+    end
+    do -- saved job layouts: this job's actions, shared by every character
+        local ctx = ctx_key()
+        local saved = M.job_saved(ctx)
+        imgui.TextDisabled(('Job layouts (%s):'):fmt(ctx))
+        imgui.SameLine()
+        if (imgui.Button(('Save %s layout##hb_jsave'):fmt(ctx))) then M.job_save() end
+        W.tip('This job\'s actions on every bar (palettes, pet layers) and the macros they use, into a file every '
+            .. 'character can load (config/addons/goomui/hotbar_jobs/). Saving again replaces it.')
+        if (saved ~= nil) then
+            imgui.SameLine()
+            if (not hb_confirm_load) then
+                if (imgui.Button(('Load %s layout##hb_jload'):fmt(ctx))) then hb_confirm_load = true; end
+                W.tip(('Saved by %s, %s. Puts its actions on this character\'s bars (Undo puts back these).'):fmt(
+                    tostring(saved.by or '?'), os.date('%Y-%m-%d %H:%M', tonumber(saved.at) or 0)))
+            else
+                if (imgui.Button('Yes, load##hb_jload_yes')) then hb_confirm_load = false; M.job_load(); end
+                imgui.SameLine()
+                if (imgui.Button('Cancel##hb_jload_no')) then hb_confirm_load = false; end
+            end
+        end
     end
 
     W.section('Bars', 'Click a bar to open its settings.');
