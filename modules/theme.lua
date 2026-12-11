@@ -626,6 +626,21 @@ end
 
 local cur_dl = nil; -- the draw list of the imgui bar being drawn (T.bar)
 local CA, CB = { 0, 0 }, { 0, 0 };
+-- One overlay band. Rounded imgui bars (OV.dl set): the bar's rounded fill (OV) clipped to the band, so the band
+-- follows the round ends; else a plain rect.
+local OV = { dl = nil, x1 = 0, y1 = 0, x2 = 0, y2 = 0, r = nil };
+local function band(R, x, y, w, h, c)
+    local dl = OV.dl;
+    if (dl ~= nil) then
+        CA[1], CA[2], CB[1], CB[2] = x, y, x + w, y + h;
+        if (pcall(dl.PushClipRect, dl, CA, CB, true)) then
+            frect(dl, OV.x1, OV.y1, OV.x2, OV.y2, c, OV.r);
+            pcall(dl.PopClipRect, dl);
+            return;
+        end
+    end
+    R(x, y, w, h, c);
+end
 -- One bar in the current look through R(x, y, w, h, colour, rounding).
 -- K = T.U (imgui) or T.A (sprite): the overlay colours for that backend.
 function T.draw(R, K, x, y, w, h, frac, col)
@@ -662,20 +677,21 @@ function T.draw(R, K, x, y, w, h, frac, col)
     end
     R(fx, fy, fw, fh, col, round);
 
-    if (fh >= 3 and fw >= 3) then
+    -- overlays: on a rounded imgui bar each is the whole rounded fill clipped to the band (band()), so they run to
+    -- the round ends; elsewhere plain rects, kept off the rounded ends (e)
+    OV.dl = (round ~= nil and K == T.U) and cur_dl or nil;
+    OV.x1, OV.y1, OV.x2, OV.y2, OV.r = fx, fy, fx + fw, fy + fh, round;
+    local e = (OV.dl ~= nil) and 0 or ins;
+    if (fh >= 3 and fw >= 3 and fw > 2 * e) then
         if (shape == 'glass') then
             local half = floor(fh * 0.5 + 0.5);
-            if (fw > 2 * ins) then
-                R(fx + ins, fy, fw - 2 * ins, half, K.GLASS_HI);
-                R(fx + ins, fy, fw - 2 * ins, 1, K.GLASS_TOP);
-                R(fx + ins, fy + half, fw - 2 * ins, fh - half, K.GLASS_LO);
-            end
+            band(R, fx + e, fy, fw - 2 * e, half, K.GLASS_HI);
+            band(R, fx + e, fy, fw - 2 * e, 1, K.GLASS_TOP);
+            band(R, fx + e, fy + half, fw - 2 * e, fh - half, K.GLASS_LO);
         elseif (shape == 'soft') then
-            if (fw > 2 * ins) then
-                R(fx + ins, fy, fw - 2 * ins, floor(fh * 0.45 + 0.5), K.HI_BAND);
-                R(fx + ins, fy, fw - 2 * ins, 1, K.HI_LINE);
-                R(fx + ins, fy + fh - 1, fw - 2 * ins, 1, K.LO_LINE);
-            end
+            band(R, fx + e, fy, fw - 2 * e, floor(fh * 0.45 + 0.5), K.HI_BAND);
+            band(R, fx + e, fy, fw - 2 * e, 1, K.HI_LINE);
+            band(R, fx + e, fy + fh - 1, fw - 2 * e, 1, K.LO_LINE);
         end
     end
     if (tex == 'segmented' and fwmax >= 40) then
@@ -684,35 +700,22 @@ function T.draw(R, K, x, y, w, h, frac, col)
             if (gx < fx + fw) then R(gx, fy, 1, fh, K.GAP); end
         end
     elseif (tex == 'striped') then
-        for sx = fx + math.max(3, ins), fx + fw - math.max(2, ins), 4 do R(sx, fy, 1, fh, K.STRIPE); end
+        for sx = fx + math.max(3, e), fx + fw - math.max(2, e), 4 do band(R, sx, fy, 1, fh, K.STRIPE); end
     elseif (tex == 'scanline') then
-        local sx0 = (round ~= nil) and ins or 0;
+        local sx0 = (round ~= nil) and e or 0;
         if (fw > 2 * sx0) then
-            for sy = fy + 1, fy + fh - 1, 2 do R(fx + sx0, sy, fw - 2 * sx0, 1, K.SCAN); end
+            for sy = fy + 1, fy + fh - 1, 2 do band(R, fx + sx0, sy, fw - 2 * sx0, 1, K.SCAN); end
         end
     elseif (tex == 'fade') then
         -- dark-to-clear ramp across the track (darkest at the left), clipped to the fill: ~3 px bands (5-16)
         -- so the steps don't show. Black with alpha a is a * 0x1000000 in both imgui U32 and sprite ARGB.
-        -- Rounded shapes: 1 px in from each end so the overlay doesn't square off the round corners.
-        -- Rounded imgui bars: each band is the whole rounded fill clipped to the band, so the ends darken too and
-        -- keep their round corners. Sprite bars (party list) are square: plain bands.
         local n = floor(fwmax / 3);
         n = (n < 5) and 5 or ((n > 16) and 16 or n);
-        local dl = (round ~= nil and K == T.U) and cur_dl or nil;
         local bw = fwmax / n;
         for i = 1, n do
             local bx = fx + floor((i - 1) * bw);
             local bx2 = math.min(fx + fw, fx + floor(i * bw));
-            if (bx2 > bx) then
-                local c = floor(90 * (n - i + 0.5) / n + 0.5) * 0x1000000;
-                CA[1], CA[2], CB[1], CB[2] = bx, fy, bx2, fy + fh;
-                if (dl ~= nil and pcall(dl.PushClipRect, dl, CA, CB, true)) then
-                    frect(dl, fx, fy, fx + fw, fy + fh, c, round);
-                    pcall(dl.PopClipRect, dl);
-                else
-                    R(bx, fy, bx2 - bx, fh, c);
-                end
-            end
+            if (bx2 > bx) then band(R, bx, fy, bx2 - bx, fh, floor(90 * (n - i + 0.5) / n + 0.5) * 0x1000000); end
         end
     end
     if (tex == 'quarters' and fwmax >= 20) then
