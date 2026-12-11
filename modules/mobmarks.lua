@@ -53,6 +53,14 @@ local WS_HIT = { [103] = true, [185] = true, [187] = true, [238] = true };
 -- Chain Affinity (kept 1 s more, as tHotBar). actor server id -> { imm, aff, lore } (os.clock() each runs out)
 local boost = {};
 local BOOST_JA = { [317] = { 'imm', 60 }, [94] = { 'aff', 30 }, [93] = { 'lore', 30 } };
+-- Chainbound: Wild Flourish (ability 209, 10 s) and Konzen-ittai (320, 60 s: Windower job_abilities) ready a mob for a
+-- skillchain. LandSandBoat battleutils.cpp GetSkillChainEffect: a weapon skill from 2 s on chains against
+-- Liquefaction, Induration, Reverberation, Impaction, Compression; Konzen-ittai (power 2) adds Light, Darkness,
+-- Gravitation, Fragmentation, Distortion, Fusion. Only on a mob with neither (job_utils dancer.lua / samurai.lua).
+local CB1 = { 'Liquefaction', 'Induration', 'Reverberation', 'Impaction', 'Compression' };
+local CB2 = { 'Light', 'Darkness', 'Gravitation', 'Fragmentation', 'Distortion', 'Fusion',
+    'Liquefaction', 'Induration', 'Reverberation', 'Impaction', 'Compression' };
+local BIND_JA = { [209] = { CB1, 10 }, [320] = { CB2, 60 } };
 
 function M.clear()
     tag, lvl, procAt, win, reso, boost = {}, {}, {}, {}, {}, {};
@@ -72,8 +80,8 @@ local function resonate(a, tg, r1, now)
         if (r ~= nil and now + 1 > r.open and now - 1 < r.close) then
             local depth = r.depth + 1;
             local props = { name };
-            if (name == 'Light' and has(r.props, 'Light')) then props = { 'Light2' };
-            elseif (name == 'Darkness' and has(r.props, 'Darkness')) then props = { 'Darkness2' }; end
+            if (not r.bound and name == 'Light' and has(r.props, 'Light')) then props = { 'Light2' };
+            elseif (not r.bound and name == 'Darkness' and has(r.props, 'Darkness')) then props = { 'Darkness2' }; end
             reso[tg.id] = { props = props, depth = depth, open = now + 3.5, close = now + 9.8 - depth };
         else
             reso[tg.id] = { props = { name }, depth = 1, open = now + 3.5, close = now + 8.8 };
@@ -105,7 +113,7 @@ function M.chain_props(sid, wp)
     for _, c in ipairs(SCD.chains) do
         if (has(r.props, c[2]) and has(wp, c[3])) then
             local lv = SCD.level[c[1]] or 1;
-            if (c[2] == 'Light' or c[2] == 'Darkness') then lv = 4; end   -- Light on Light / Darkness on Darkness
+            if (not r.bound and (c[2] == 'Light' or c[2] == 'Darkness')) then lv = 4; end   -- Light on Light / Darkness on Darkness
             return c[1], lv, math.max(0, r.open - now), r.close - now;
         end
     end
@@ -137,6 +145,16 @@ function M.packet_in(e, want_th, want_sc)
             local b = boost[a.actor];
             if (b == nil) then b = {}; boost[a.actor] = b; end
             b[j[1]] = now + j[2];
+        end
+        local cb = BIND_JA[a.param];
+        if (cb ~= nil) then
+            for t = 1, #a.targets do
+                local tg = a.targets[t];
+                local r1, r = tg.results[1], reso[tg.id];
+                if (r1 ~= nil and r1.miss == 0 and not NOLAND[r1.message] and (r == nil or now > r.close)) then
+                    reso[tg.id] = { props = cb[1], depth = 0, open = now + 2, close = now + cb[2], bound = true };
+                end
+            end
         end
     end
     for t = 1, #a.targets do

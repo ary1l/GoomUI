@@ -143,7 +143,7 @@ GoomSwap modes: the bind window's *GoomSwap* list (Yours: the modes this job has
 
 GoomSwap's app (GoomSwap.exe, **Hotbars** on its top strip) edits these bars outside the game: drag actions onto slots there. goomui checks `hotbar.lua` every 2 s and loads a changed file again (chat says so); `/goomui hb undo` puts back the slots from before. A file that does not read whole (still being written) is left until it does. A change made in game before goomui saw the app's is merged with it (each side keeps what only it changed; a slot both changed keeps the game's).
 
-Skillchain hints also show on spells while their boost is up: SCH elemental and helix spells with Immanence, blue magic physical spells (and helix II) with Chain Affinity or Azure Lore (tHotBar's lists); such a spell, seen from anyone, opens a chain for the hints too.
+Skillchain hints also show on spells while their boost is up: SCH elemental and helix spells with Immanence, blue magic physical spells (and helix II) with Chain Affinity or Azure Lore (tHotBar's lists); such a spell, seen from anyone, opens a chain for the hints too. Wild Flourish and Konzen-ittai (Chainbound) ready the mob too: weapon skills show the skillchain they would close 2 s on (LandSandBoat's rules).
 
 Out of combat (a keyboard bar's settings): show, dim or hide it while you are not engaged; its keys work either way.
 
