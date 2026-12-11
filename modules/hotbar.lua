@@ -1148,11 +1148,13 @@ local C = {
     dim    = theme.u32(8, 10, 12, 150),
     band   = theme.u32(8, 10, 12, 200),
     drain  = theme.u32(0, 0, 0, 150),
+    cd_shade = theme.u32(0, 0, 0, 90),    -- a slot on recast: all of its art
+    cd_back  = theme.u32(0, 0, 0, 170),   -- behind its time
     txt    = theme.u32(235, 238, 242),
     key    = theme.u32(200, 205, 215),
     mp     = theme.u32(110, 180, 255),
     bad    = theme.u32(255, 110, 100),
-    recast = theme.u32(255, 240, 200),
+    recast = theme.u32(255, 236, 120),
     wslow  = theme.u32(8, 10, 12, 60),
     drop   = theme.u32(120, 220, 210),
     pick   = theme.u32(255, 210, 120),
@@ -1277,6 +1279,7 @@ local function reveal()   -- empty slots drawn (also while nothing is bound at a
 end
 
 local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
+local RECAST = 1.15; -- a slot's recast time
 
 local function draw_slot(dl, b, n, x, y, sz, now)
     local bd = slot_binding(b, n);
@@ -1319,12 +1322,19 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         if (not i.usable) then rect(dl, x1, y1, x2, y2, C.dim, r);
         elseif (ws_low) then rect(dl, x1, y1, x2, y2, C.wslow, r); end
         -- recast: a dark fill draining downward, time left in the middle
+        -- (the whole art shaded too, the time large on a dark backing: readable over any picture)
         if (S.show_recast and i.rem > 0) then
             local frac = (i.full > 0) and math.min(1, i.rem / i.full) or 1;
+            rect(dl, x1, y1, x2, y2, C.cd_shade, r);
             rect(dl, x1, y1 + inner * (1 - frac), x2, y2, C.drain);
             local s = fmt_t(i.rem);
+            local fpr = theme.font_push(RECAST);
+            local fh = imgui.GetFontSize();
             local tw = imgui.CalcTextSize(s) or 0;
-            theme.text_outlined(dl, x + (sz - tw) / 2, y + (sz - imgui.GetFontSize()) / 2, C.recast, s);
+            local tx, ty = x + (sz - tw) / 2, y + (sz - fh) / 2 - (goom and sz * 0.08 or 0);
+            rect(dl, tx - 3, ty, tx + tw + 3, ty + fh, C.cd_back, 3);
+            theme.text_outlined(dl, tx, ty, C.recast, s);
+            theme.font_pop(fpr);
         end
         -- small text: label strip over the bottom of the art (goomui text), or the name centred when there is no icon
         local fp = theme.font_push(SMALL);
