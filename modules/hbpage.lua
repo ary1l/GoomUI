@@ -130,7 +130,7 @@ function P.page()
     imgui.SameLine();
     check('Burst hints##hb_mb', S, 'mb_hints');
     W.tip('After a skillchain on your target: spells of its elements that burst (elemental, dark, divine magic, '
-        .. 'elemental ninjutsu; blue magic with Burst Affinity) and that you can cast now get a pulsing border in the '
+        .. 'elemental ninjutsu; blue magic with Burst Affinity; Cure I-VI on undead) and that you can cast now get a pulsing border in the '
         .. 'element\'s colour, and the 10 s burst window drains along the bottom.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },

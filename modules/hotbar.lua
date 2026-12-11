@@ -805,6 +805,21 @@ local function sub_of(name, res)
     return sub, el;
 end
 
+-- Spells that burst (owner, in game): Elemental, Dark, Divine magic, elemental ninjutsu, Blue Magic with Burst
+-- Affinity (buff 165, Windower buffs), Cure I-VI (spell 1-6) on an undead target (modules/undead.lua).
+-- Kind per spell, fixed: 'y' bursts, 'blu' with Burst Affinity, 'cure' on undead.
+local MB_SKILL = { [32] = true, [36] = true, [37] = true };
+local MB_NIN = { Katon = true, Hyoton = true, Huton = true, Doton = true, Raiton = true, Suiton = true };
+local MB_CURE = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true };
+local UNDEAD = require('modules/undead');
+local function mb_kind(res)
+    if (MB_SKILL[res.Skill]) then return 'y'; end
+    if (res.Skill == 43) then return 'blu'; end
+    if (res.Skill == 39 and MB_NIN[(res.Name and res.Name[1] or ''):match('^(%a+):') or '']) then return 'y'; end
+    if (MB_CURE[res.Index]) then return 'cure'; end
+    return nil;
+end
+
 local function get_info(bd)
     local i = info[bd];
     if (i ~= nil) then return i; end
@@ -825,6 +840,7 @@ local function get_info(bd)
         local idx = res.Index;
         if (SCD.immanence[idx] ~= nil) then i.scp, i.scb = SCD.immanence[idx], 'imm';
         elseif (SCD.affinity[idx] ~= nil) then i.scp, i.scb = SCD.affinity[idx], 'aff'; end
+        i.mbk = mb_kind(res);
     end
     info[bd] = i;
     return i;
@@ -1288,10 +1304,6 @@ for id, n in ipairs(theme.ELEMENT_ORDER) do
     local rgb = theme.ELEMENT_RGB[n];
     MB_COL[id - 1] = theme.u32(rgb[1], rgb[2], rgb[3]);
 end
--- Spells that burst (owner, in game): Elemental, Dark, Divine magic, elemental ninjutsu, Blue Magic with Burst
--- Affinity (buff 165, Windower buffs). Cures burst on undead too: not lit (goomui does not know a mob is undead).
-local MB_SKILL = { [32] = true, [36] = true, [37] = true };
-local MB_NIN = { Katon = true, Hyoton = true, Huton = true, Doton = true, Raiton = true, Suiton = true };
 local sc_col = {};
 local function sc_colour(name)
     local c = sc_col[name];
@@ -1311,6 +1323,7 @@ local function frame_target()
     if (idx == nil or idx == 0 or (idx >= 0x400 and idx < 0x700)) then return 0; end
     local ent = mm:GetEntity();
     if (idx >= 0x700 and ent:GetTrustOwnerTargetIndex(idx) ~= 0) then return 0; end
+    F.tidx = idx;
     return ent:GetServerId(idx) or 0;
 end
 
@@ -1531,9 +1544,9 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         -- burst hint: a skillchain on your target whose elements include this nuke's, and it can be cast now: a
         -- pulsing border in the element's colour, the window draining along the bottom
         local res = i.res;
-        if (F.mb ~= nil and i.kind == 'ma' and res ~= nil and F.mb[res.Element] and i.usable and (i.rem or 0) <= 0
-            and (MB_SKILL[res.Skill] or (res.Skill == 43 and PS.buffs[165])
-                or (res.Skill == 39 and MB_NIN[(res.Name and res.Name[1] or ''):match('^(%a+):') or '']))) then
+        local mk = i.mbk;
+        if (mk ~= nil and F.mb ~= nil and F.mb[res.Element] and i.usable and (i.rem or 0) <= 0
+            and (mk == 'y' or (mk == 'blu' and PS.buffs[165]) or (mk == 'cure' and F.undead))) then
             local col = MB_COL[res.Element];
             frame(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, theme.scale_alpha(col, 0.65 + 0.35 * math.sin(now * 8)), r, 2);
             rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * math.min(1, F.mb_left / mobmarks.WINDOW), y + sz - 1, col);
@@ -1923,6 +1936,10 @@ function M.render(settings_open)
     if (F.sid ~= 0 and S.mb_hints ~= false) then
         local prop, _, left = mobmarks.sc(F.sid);
         if (prop ~= nil) then F.mb, F.mb_left = MB_EL[prop], left; end
+        if (F.mb ~= nil and F.und_sid ~= F.sid) then   -- undead target (cures burst): read once per target
+            local nm = mm:GetEntity():GetName(F.tidx) or '';
+            F.und_sid, F.undead = F.sid, UNDEAD[nm:lower():gsub('[^%a%d]', '')] == true;
+        end
     end
     if (F.sid ~= 0 and S.sc_hints ~= false) then
         local pt = mm:GetParty();

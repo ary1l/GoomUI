@@ -147,7 +147,7 @@ Skillchain hints also show on spells while their boost is up: SCH elemental and 
 
 Out of combat (a keyboard bar's settings): show, dim or hide it while you are not engaged; its keys work either way.
 
-Burst hints (Hotbars page, on by default): after a skillchain on your target, spells of its elements that burst (elemental, dark, divine magic, elemental ninjutsu; blue magic with Burst Affinity) and that you can cast now gets a pulsing border in the element's colour, the 10 s burst window draining along the bottom (the window as the target panel's skillchain chip, modules/mobmarks.lua).
+Burst hints (Hotbars page, on by default): after a skillchain on your target, spells of its elements that burst (elemental, dark, divine magic, elemental ninjutsu; blue magic with Burst Affinity; Cure I-VI on an undead target, from LandSandBoat's undead names in modules/undead.lua) and that you can cast now get a pulsing border in the element's colour, the 10 s burst window draining along the bottom (the window as the target panel's skillchain chip, modules/mobmarks.lua).
 
 Badges: the tier (II, IV, G = Geo-, I = Indi-) bottom right; bottom left what tells same-picture actions apart: a stat or status (STR, ACC, SLP, PSN ...) and a dot in the element's colour (storms, carols, threnodies, helixes, spirits, maneuvers, shots, spikes, Bar- / En- spells, runes). Item pictures are drawn at a whole-number size (sharp). `/ra`, `/range`, `/shoot` lines use `misc/ra.png`.
 
