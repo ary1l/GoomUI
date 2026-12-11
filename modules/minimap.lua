@@ -777,6 +777,7 @@ end
 local NUDGE = 0.9;
 local fan = { stamp = nil, size = 0, r = 0 };
 local FX, FY, FOX, FOY, FR = {}, {}, {}, {}, {}; -- spot (px from you, at the scan), nudge (px), radius (px)
+local NEAR = {}; -- the dots near the view (declutter: reused)
 
 -- Radius of a dot of this kind: other players, mobs and NPCs smaller, the target larger.
 local function dot_r(kind, r)
@@ -787,13 +788,12 @@ end
 
 local function declutter(m, size, r, u, v, reach)
     local n = m.n;
-    local near = {};
+    local near, k = NEAR, 0;
     for i = 1, n do
         FX[i], FY[i] = (m.mu[i] - u) * size, (m.mv[i] - v) * size;
         FOX[i], FOY[i], FR[i] = 0, 0, dot_r(m.mk[i], r);
-        if (abs(FX[i]) < reach and abs(FY[i]) < reach) then near[#near + 1] = i; end
+        if (abs(FX[i]) < reach and abs(FY[i]) < reach) then k = k + 1; near[k] = i; end
     end
-    local k = #near;
     if (k < 2 or k > 160) then return; end
     for _ = 1, 4 do
         for a = 1, k - 1 do
@@ -1112,7 +1112,7 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackgrou
     ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoSavedSettings);
 local p_open = { true };
 local placed, moved = false, false;
-local V2 = { 0, 0 };
+local V2, ZERO = { 0, 0 }, { 0, 0 };
 
 -- Zoom is kept per zone; Sheol's pictures apart from the zone's drawn map (2 yalms a texel against its half yalm).
 local function zoom_key(zone, pic) return pic and (tostring(zone) .. ':sheol') or tostring(zone); end
@@ -1199,7 +1199,9 @@ function M.render()
             st.heading = ent:GetHeading(self_idx);
             if (now >= cur.scan_at) then
                 cur.scan_at = now + 0.2;
+                local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
                 scan(zone, self_idx, px, py, rec, multi and drawn == nil);
+                if (t0) then perf.sub('Minimap: dot scan', perf.now() - t0, perf.kb() - k0); end
             end
         end
     end
@@ -1211,13 +1213,15 @@ function M.render()
     end
     V2[1], V2[2] = w + 2, w + 2;
     imgui.SetNextWindowSize(V2, ImGuiCond_Always);
-    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
     p_open[1] = true;
     local flags = cfg.lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     if (imgui.Begin('##goomui_minimap', p_open, flags)) then
         local wx, wy = imgui.GetWindowPos();
         st.x, st.y = wx + 1, wy + 1;
+        local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
         local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);
+        if (t0) then perf.sub('Minimap: paint', perf.now() - t0, perf.kb() - k0); end
         if (imgui.IsWindowHovered()) then
             local wheel = imgui.GetIO().MouseWheel or 0;
             if (wheel ~= 0) then
