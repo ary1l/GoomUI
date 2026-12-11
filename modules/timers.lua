@@ -386,11 +386,13 @@ local function draw_debuffs(now, save_fn, preview)
 end
 
 local function draw_recasts(now, save_fn, preview)
-    if (cfg.timers_rc == false) then return; end
+    -- the Timers page previews it even while it is off (it starts off), so its place and look can be set first
+    if (cfg.timers_rc == false and not preview) then return; end
     local list = rlist;
-    if (preview and #list == 0) then
+    if (preview and (#list == 0 or cfg.timers_rc == false)) then
         list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Stratagems', endt = now + 50, full = 165, pv = { 3, 5, 17, 33 } },
-            { name = 'Hasso', endt = now + 45, full = 60 } };
+            { name = 'Hasso', endt = now + 45, full = 60 }, { name = 'Berserk', endt = now + 192, full = 300 },
+            { name = 'Mighty Strikes', endt = now + 3480, full = 3600 } };
     end
     if (#list == 0) then return; end
     if (begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn)) then
