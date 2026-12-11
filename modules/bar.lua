@@ -670,11 +670,26 @@ local menu_dbg = { on = false, last = nil }
 function M.menu_debug() menu_dbg.on = not menu_dbg.on; menu_dbg.last = nil; return menu_dbg.on end
 local function menu_debug_line(sid, lo, focus, raw)
     local t = mgr.targ
-    local line = ('menu=%q cost=%s open=%s pick=%s sub=%s sid=%d list=%d'):format(ui.menu(),
+    local line = ('menu=%q cost=%s open=%s pick=%s sub=%s flags=%s sid=%d list=%d'):format(ui.menu(),
         tostring((function() local ok, v = pcall(hidegame.cast_debug or function() return '?' end); return ok and v or 'err' end)()),
         tostring(lo), st_pending and (st_pending.name .. (st_pending.seen and '+' or '')) or '-',
-        tostring(t and t:GetIsSubTargetActive() or '?'), sid, raw)
+        tostring(t and t:GetIsSubTargetActive() or '?'), tostring(t and t:GetSubTargetFlags() or '?'), sid, raw)
     if line ~= menu_dbg.last then menu_dbg.last = line; print('[goomui menudbg] ' .. line) end
+end
+
+-- The game's magic / ability list menus by their name (ui.menu: 'menu    magic   ' read in game; the others by
+-- /goomui menudbg), and whether its target pick is up: the sub-target (a target held) or its flags (none held;
+-- modules/hotbar.lua's ST waits on them).
+local LIST_MENU = { 'menu    magic' }
+local function is_list_menu(name)
+    for _, n in ipairs(LIST_MENU) do if name:sub(1, #n) == n then return true end end
+    return false
+end
+local list_pick = false -- a list's entry chosen and its target pick up (the list's menu lost focus)
+local function picking()
+    local t = mgr.targ
+    if t == nil then return false end
+    return (t:GetIsSubTargetActive() ~= 0) or ((t:GetSubTargetFlags() or 0) ~= 0)
 end
 
 local function rebuild_menu_info()
@@ -685,15 +700,14 @@ local function rebuild_menu_info()
     -- a hotbar <st> pick: only its action (the game's menus keep their last entry after they close: a stale
     -- Barpetrify over the hotbar's Haste II)
     -- the game's lists only while one is open (a closed list's object stays in memory with its last entry:
-    -- Barpetrify long after the menu closed). Magic / abilities: the game's spell cost box is up (else, with no
-    -- signature for it, a menu has focus); mounts: a menu has focus.
-    local focus = (st_pending == nil) and (ui.menu() ~= '')
-    local lo = false
-    if st_pending == nil then -- (an older hidegame.lua, or a fault in its read: as if it can't tell)
-        local ok, v = pcall(hidegame.list_open or function() return nil end)
-        if ok then lo = v else lo = nil end
-    end
-    local open = (lo == true) or ((lo == nil) and focus)
+    -- Barpetrify long after the menu closed): while its menu has focus (LIST_MENU, as read in game with /goomui
+    -- menudbg), and through the target pick it opens (the focus then goes: picking()); mounts: any menu has focus.
+    local name = ui.menu()
+    local focus = (st_pending == nil) and (name ~= '')
+    if (st_pending == nil) and is_list_menu(name) then list_pick = true
+    elseif (name ~= '') or not picking() then list_pick = false end
+    local lo = (st_pending == nil) and list_pick
+    local open = lo
     local sid
     if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
     else sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1 end
@@ -2139,7 +2153,7 @@ function M.render()
         -- hotbar <st> macro: shown while the pick is up (gone when it closes, or 3 s if it never opened; the menu
         -- panel stays 3 s more: MENU_LINGER)
         if st_pending ~= nil then
-            if sub_raw ~= 0 then st_pending.seen = true
+            if (sub_raw ~= 0) or ((targ:GetSubTargetFlags() or 0) ~= 0) then st_pending.seen = true
             elseif st_pending.seen or now - st_pending.t > 3 then
                 st_pending, last_menu_update = nil, 0
             end
