@@ -125,7 +125,7 @@
 | `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
 | `/goomui hb <bar id> <slot>` | press a slot |
 
-Right-click a slot: bind, set key, clear, test (run it), undo. Hover a slot: cost, cast / recast, why it is greyed, its lines, key and layer. Shift-drag a slot onto another: move / swap (Ctrl at the drop: copy); drop it away from every bar: clear. Layers, first found wins: pet out > palette > job > all jobs.
+Right-click a slot: bind, set key, clear, test (run it), undo. Hover a slot: cost, cast / recast, why it is greyed, its lines, key and layer. Shift-drag a slot onto another (a plain drag while /goomui is open): move / swap (Ctrl at the drop: copy); drop it away from every bar: clear. Layers, first found wins: pet out > palette > job > all jobs.
 Controller: bind mode (hold both combo buttons and both palette buttons 1 s, or the checkbox in the bind window); combo + button picks that slot, dpad / confirm / cancel / tab drive the list; a prompt over the crossbar says which button does what.
 
 Crossbar setup (as tCrossBar, Thorny):

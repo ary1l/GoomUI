@@ -1506,8 +1506,10 @@ local function slot_input(dl, b, n, x, y, sz)
             local bd = slot_binding(b, n);
             if (bd ~= nil and os.clock() - tip.t >= 0.4) then ui.slot_tooltip(b, n, bd, get_info(bd)); end
         end
-        -- shift + drag a bound slot: move / swap it (any bar)
-        if (drag == nil and imgui.IsItemActive() and imgui.GetIO().KeyShift and imgui.IsMouseDragging(0)) then
+        -- drag a bound slot: move / swap it (any bar). Shift + drag any time; a plain drag while goomui's settings
+        -- or the library are open (in play a plain click-and-slide is a press, not a move)
+        if (drag == nil and imgui.IsItemActive() and imgui.IsMouseDragging(0)
+            and (imgui.GetIO().KeyShift or editing or ui.library_open())) then
             local raw, scope = slot_raw(b, n);
             if (raw ~= nil) then drag = { from = 'slot', b = b, n = n, bd = resolve(raw), scope = scope }; end
         end
@@ -1534,6 +1536,9 @@ local function slot_menu()
         if (raw ~= nil and imgui.MenuItem(('Clear (%s)'):fmt(ui.layer_name(where)))) then H.clear(b, n); end
         if (raw ~= nil and imgui.MenuItem('Test (run it)')) then run_binding((slot_binding(b, n))); end
         if (#undo.list > 0 and imgui.MenuItem(('Undo last change (%d)'):fmt(#undo.list))) then undo_last(); end
+        imgui.Separator();
+        imgui.TextDisabled('Move: Shift + drag onto another slot');
+        imgui.TextDisabled('(a plain drag while /goomui is open)');
         imgui.EndPopup();
     end
     W.style_pop(nc, nv);
