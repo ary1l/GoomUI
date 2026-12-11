@@ -44,13 +44,15 @@ local SECTORS = {
     H = { nm = { 'Haughty Tulittia',     622 }, bitzer = { 'Bitzer H', 840 } },
 };
 
--- Warp arrival spots: x / y ground, z height (Ashita GetLocalPosition*).
+-- Warp arrival spots: x / y ground, z height (Ashita GetLocalPosition*). They are the warp NPCs' own spots (IncessantVoid's
+-- NPC table: Devices, Gadgets, Bitzers, boss exits). A 5th field true: an arrival spot only, not used for the nearest
+-- sector (186.5, -20, 60 is the exit Gadget after Aminon, not in E: it showed E at the far end of H).
 local WARPS = {
     {-836.0,-20.0,-178.0,'A'},{-460.0,96.0,-150.0,'A'},{-460.0,35.5,-140.0,'A'},
     {-344.0,-20.0,-150.0,'B'},{-404.5,-20.0,-140.0,'B'},
     {-460.0,-136.0,-150.0,'C'},{-460.0,-75.5,-140.0,'C'},
     {-576.0,-20.0,-150.0,'D'},{-515.5,-20.0,-140.0,'D'},
-    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{186.5,-20.0,60.0,'E'},
+    {580.0,31.5,100.0,'E'},{280.0,276.0,70.0,'E'},{186.5,-20.0,60.0,'E',true},
     {631.5,-20.0,100.0,'F'},{876.0,280.0,70.0,'F'},
     {580.0,-71.5,100.0,'G'},{880.0,-316.0,70.0,'G'},
     {528.5,-20.0,100.0,'H'},{284.0,-320.0,70.0,'H'},
@@ -249,9 +251,11 @@ function M.render()
             -- Aminon's arena, nearest a boss spot)
             local best = {};
             for _, w in ipairs(WARPS) do
-                local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
-                local d = math.sqrt(dx * dx + dy * dy + dz * dz);
-                if (best[w[4]] == nil or d < best[w[4]]) then best[w[4]] = d; end
+                if (not w[5]) then
+                    local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
+                    local d = math.sqrt(dx * dx + dy * dy + dz * dz);
+                    if (best[w[4]] == nil or d < best[w[4]]) then best[w[4]] = d; end
+                end
             end
             local cur, ns, nd = best[sector] or math.huge, nil, math.huge;
             for k, d in pairs(best) do if (d < nd) then ns, nd = k, d; end end
