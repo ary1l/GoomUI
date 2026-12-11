@@ -58,7 +58,7 @@ local BUDGET = 0.006;    -- s of work per frame
 local NEAR, FAR = 4, 12; -- height bands (yalms): your level, levels shown faint
 local SLOPE = 0.6;       -- floor: |normal y| above this
 
-local P8, P16, PU16, P32, PF = ffi.typeof('uint8_t*'), ffi.typeof('int16_t*'), ffi.typeof('uint16_t*'),
+local P16, PU16, P32, PF = ffi.typeof('int16_t*'), ffi.typeof('uint16_t*'),
     ffi.typeof('int32_t*'), ffi.typeof('float*');
 
 -- Floor triangles: 6 floats (Ashita x, y of each corner), height, side (+1 / -1).

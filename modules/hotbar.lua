@@ -376,7 +376,7 @@ end
 -- storage key for the current job: 'WAR', or 'WAR/SAM' with per-subjob storage
 local function ctx_key()
     if (F.ctx_f == F.frame and F.ctx_sub == S.subjob) then return F.ctx; end
-    local main, k = main_abbr(), nil;
+    local main, k = main_abbr();
     if (not S.subjob) then k = main;
     else
         local pl = mm:GetPlayer();
@@ -524,7 +524,7 @@ function H.macro_delete(id)
             end
         end
     end
-    for ctx, bars in pairs(S.binds) do
+    for _, bars in pairs(S.binds) do
         for _, js in pairs(bars) do
             if (type(js) == 'table') then
                 if (js.slots) then fix(js.slots); end
@@ -1043,7 +1043,7 @@ local function refresh(bd, i, now)
         if (bar ~= nil) then
             i.rem, i.full = bar.ability_recast(res);
             -- charge abilities (Stratagems, Quick Draw, Ready): usable while a charge is left, the count in the corner
-            local av, mc, nxt, per = bar.ability_charges(res);
+            local av, _, nxt, per = bar.ability_charges(res);   -- (2nd: max charges)
             if (av ~= nil) then
                 i.charges, i.cost, i.cost_ok = av, tostring(av), av > 0;
                 if (av > 0) then i.rem, i.full = 0, 0; else i.rem, i.full = nxt, per; end
