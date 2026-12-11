@@ -123,6 +123,7 @@
 | `/goomui hb stop` | stop running macros (with *Interrupt* on, a new macro stops the one running) |
 | `/goomui hb undo` | put back the slots and macros from before the last change (30 steps; also in the slot menu, the bind window and the Hotbars page) |
 | `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
+| `/goomui hb import thotbar\|tcrossbar` | this character's tHotBar / tCrossBar bindings (Thorny) onto goomui's slots: all jobs, each job, each palette (made when missing); tHotBar keys onto the goomui slot with the same key, tCrossBar onto the first crossbar (same combos and buttons); replaces what was there (one undo step). Also buttons on the Hotbars page |
 | `/goomui hb <bar id> <slot>` | press a slot |
 
 Right-click a slot: bind, set key, clear, test (run it), undo. Hover a slot: cost, cast / recast, why it is greyed, its lines, key and layer. Shift-drag a slot onto another (a plain drag while /goomui is open): move / swap (Ctrl at the drop: copy); drop it away from every bar: clear. Layers, first found wins: pet out > palette > job > all jobs.
