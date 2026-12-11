@@ -38,6 +38,7 @@
 
 require('common');
 local d3d8     = require('d3d8');
+local perf     = require('modules/perf');
 local ffi      = require('ffi');
 local chat     = require('chat');
 local bit      = require('bit');
@@ -355,6 +356,9 @@ end
 ------------------------------------------------------------
 -- BINDINGS: pet > palette > job > all jobs
 ------------------------------------------------------------
+-- per-frame state (frame = render count: the job key is read once a frame)
+local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0, frame = 0 };
+
 local function abbr(j)
     if (j == nil or j == 0) then return nil; end
     return rm:GetString('jobs.names_abbr', j) or ('JOB' .. j);
@@ -367,11 +371,16 @@ end
 
 -- storage key for the current job: 'WAR', or 'WAR/SAM' with per-subjob storage
 local function ctx_key()
-    local main = main_abbr();
-    if (not S.subjob) then return main; end
-    local pl = mm:GetPlayer();
-    local sub = abbr(pl and pl:GetSubJob() or 0);
-    return sub and (main .. '/' .. sub) or main;
+    if (F.ctx_f == F.frame and F.ctx_sub == S.subjob) then return F.ctx; end
+    local main, k = main_abbr(), nil;
+    if (not S.subjob) then k = main;
+    else
+        local pl = mm:GetPlayer();
+        local sub = abbr(pl and pl:GetSubJob() or 0);
+        k = sub and (main .. '/' .. sub) or main;
+    end
+    F.ctx, F.ctx_f, F.ctx_sub = k, F.frame, S.subjob;
+    return k;
 end
 H.ctx_key = ctx_key;
 
@@ -410,7 +419,6 @@ local function all_store(b)
 end
 
 -- the pet that is out (name), read once a frame
-local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0 };
 local function read_pet()
     local pt, ent = mm:GetParty(), mm:GetEntity();
     local me = pt and pt:GetMemberTargetIndex(0) or 0;
@@ -809,19 +817,30 @@ local function get_info(bd)
 end
 H.get_info = get_info;
 
-local function item_count(id)
+-- Item counts: one scan of the bags a second, shared by every slot (inventory + temporary + wardrobes; main bag alone).
+local BAGS = { 0, 3, 8, 10, 11, 12, 13, 14, 15, 16 };
+local IC = { t = -1, all = {}, main = {} };
+local function item_scan(now)
+    if (now - IC.t < 1.0) then return; end
+    IC.t = now;
+    local all, main = IC.all, IC.main;
+    for k in pairs(all) do all[k] = nil; end
+    for k in pairs(main) do main[k] = nil; end
     local inv = mm:GetInventory();
-    if (inv == nil) then return 0; end
-    local n = 0;
-    for _, c in ipairs({ 0, 3, 8, 10, 11, 12, 13, 14, 15, 16 }) do  -- inventory, temporary, wardrobes
-        local max = inv:GetContainerCountMax(c) or 0;
-        for s = 1, max do
+    if (inv == nil) then return; end
+    for bi = 1, #BAGS do
+        local c = BAGS[bi];
+        for s = 1, (inv:GetContainerCountMax(c) or 0) do
             local it = inv:GetContainerItem(c, s);
-            if (it ~= nil and it.Id == id) then n = n + (it.Count or 0); end
+            if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then
+                local id, n = it.Id, it.Count or 0;
+                all[id] = (all[id] or 0) + n;
+                if (c == 0) then main[id] = (main[id] or 0) + n; end
+            end
         end
     end
-    return n;
 end
+local function item_count(id) item_scan(os.clock()); return IC.all[id] or 0; end
 
 ------------------------------------------------------------
 -- PLAYER STATE (once per 0.2 s): buffs, jobs; what the player's status effects block.
@@ -834,7 +853,8 @@ local function pstate(now)
     if (now - PS.t < 0.2) then return PS; end
     PS.t = now;
     local pl, pt = mm:GetPlayer(), mm:GetParty();
-    local b = {};
+    local b = PS.buffs;
+    for k in pairs(b) do b[k] = nil; end
     if (pl ~= nil) then
         local ok, bl = pcall(pl.GetBuffs, pl);
         if (ok and type(bl) == 'table') then
@@ -842,7 +862,6 @@ local function pstate(now)
         end
         PS.main, PS.mainlv, PS.sub, PS.sublv = pl:GetMainJob() or 0, pl:GetMainJobLevel() or 0, pl:GetSubJob() or 0, pl:GetSubJobLevel() or 0;
     end
-    PS.buffs = b;
     local ko = pt ~= nil and pt:GetMemberIsActive(0) == 1 and pt:GetMemberHP(0) == 0;
     PS.no_all = (ko == true) or b[2] or b[19] or b[193] or b[7] or b[10] or b[28] or b[14] or b[17] or false;
     PS.no_ma = PS.no_all or b[6] or b[29] or b[262] or false;
@@ -856,16 +875,16 @@ H.pstate = pstate;
 -- Requirements bit 2 on SCH: Addendum White 401 / Black 402 (Type 1 / 2) or Enlightenment 416; bit 3: Tabula Rasa 377;
 -- bit 4: Elemental Seal 79; Unbridled spells (736-753): Unbridled Learning 485 / Wisdom 505.
 -- Returns on_job (castable at these levels), buffs_ok (its needed buff is up).
+local function addendum(job, req, res, ps)
+    if (job == 20 and bit.band(bit.rshift(req, 2), 1) == 1) then
+        return ps.buffs[416] == true or ps.buffs[(res.Type == 1) and 401 or 402] == true;
+    end
+    return true;
+end
 local function spell_jobs(res, ps)
     local lr = res.LevelRequired;
     if (type(lr) ~= 'table') then return true, true; end
     local req, jpm = res.Requirements or 0, res.JobPointMask or 0;
-    local function addendum(job)
-        if (job == 20 and bit.band(bit.rshift(req, 2), 1) == 1) then
-            return ps.buffs[416] == true or ps.buffs[(res.Type == 1) and 401 or 402] == true;
-        end
-        return true;
-    end
     local main_ok, main_add, sub_ok, sub_add = false, false, false, false;
     local mr = lr[ps.main + 1];
     if (bit.band(bit.rshift(jpm, ps.main), 1) == 1) then
@@ -874,11 +893,11 @@ local function spell_jobs(res, ps)
         main_ok = mr ~= nil and mr >= 0 and ok and (spent or 0) >= mr;
         main_add = true;
     elseif (mr ~= nil and mr >= 0 and ps.mainlv >= mr) then
-        main_ok, main_add = true, addendum(ps.main);
+        main_ok, main_add = true, addendum(ps.main, req, res, ps);
     end
     local sr = lr[ps.sub + 1];
     if (bit.band(bit.rshift(jpm, ps.sub), 1) == 0 and sr ~= nil and sr >= 0 and ps.sublv >= sr) then
-        sub_ok, sub_add = true, addendum(ps.sub);
+        sub_ok, sub_add = true, addendum(ps.sub, req, res, ps);
     end
     if (not main_ok and not sub_ok) then return false, false; end
     local ok = (main_ok and main_add) or (sub_ok and sub_add);
@@ -920,17 +939,10 @@ local NIN_TOOL = {
     [353] = { 1194, 2972 }, [354] = { 1194, 2972 }, [505] = { 8803, 2972 }, [506] = { 8804, 2972 }, [507] = { 2642, 2972 },
     [508] = { 2643, 2973 }, [509] = { 2644, 2972 }, [510] = { 2970, 2972 },
 };
-local function inv_count(ids)
-    local inv = mm:GetInventory();
-    if (inv == nil) then return 0; end
-    local want = {};
-    for _, id in ipairs(ids) do want[id] = true; end
-    local n = 0;
-    for s = 1, (inv:GetContainerCountMax(0) or 0) do
-        local it = inv:GetContainerItem(0, s);
-        if (it ~= nil and want[it.Id]) then n = n + (it.Count or 0); end
-    end
-    return n;
+local function inv_count(tools, nin)   -- nin: the NIN-main universal tool counts too
+    item_scan(os.clock());
+    local m = IC.main;
+    return (m[tools[1]] or 0) + (nin and (m[tools[2]] or 0) or 0);
 end
 
 -- Ability costs, as tHotBar updaters/ability.lua: flourishes need finishing moves (buffs 381-385 = 1-5, 588 = 6),
@@ -978,7 +990,7 @@ local function refresh(bd, i, now)
         if (known) then on_job, buffs_ok = spell_jobs(res, ps); end
         local tools = NIN_TOOL[res.Index];
         if (tools ~= nil) then
-            local n = inv_count((ps.main == 13) and tools or { tools[1] });
+            local n = inv_count(tools, ps.main == 13);
             i.cost, i.cost_ok = tostring(n), n > 0;
         else
             local mp = pt and pt:GetMemberMP(0) or 0;
@@ -1291,7 +1303,9 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         end
     else
         local i = get_info(bd);
+        local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
         refresh(bd, i, now);
+        if (t0) then perf.sub('Hotbars: slot state', perf.now() - t0, perf.kb() - k0); end
         theme.plate(dl, x, y, x + sz, y + sz, C.slot, 'hotbar');
         local ic = i.icon or nil;
         local tint = i.usable and 0xFFFFFFFF or 0xFF7A7A7A;
@@ -1477,11 +1491,11 @@ local function move_slot(d, t)
     save();
 end
 
-local bar_rect = {};   -- bar id -> { x1, y1, x2, y2 } of its window this frame (drag off a bar = clear)
+local bar_rect = {};   -- bar id -> { x1, y1, x2, y2, frame } of its window (this frame's count) (drag off a bar = clear)
 -- dropped away from every bar: the slot is cleared (its layer)
 local function off_bars(mx, my)
     for _, r in pairs(bar_rect) do
-        if (mx >= r[1] and mx < r[3] and my >= r[2] and my < r[4]) then return false; end
+        if (r[5] == F.frame and mx >= r[1] and mx < r[3] and my >= r[2] and my < r[4]) then return false; end
     end
     return true;
 end
@@ -1573,7 +1587,9 @@ local function bar_end(b, open, fp)
     if (open) then
         local rx, ry = imgui.GetWindowPos();
         local rw, rh = imgui.GetWindowSize();
-        bar_rect[b.id] = { rx, ry, rx + rw, ry + rh };
+        local br = bar_rect[b.id];
+        if (br == nil) then br = {}; bar_rect[b.id] = br; end
+        br[1], br[2], br[3], br[4], br[5] = rx, ry, rx + rw, ry + rh, F.frame;
         if (not S.locked) then
             -- moved by dragging the window: keep it, save on release
             local wx, wy = imgui.GetWindowPos();
@@ -1629,7 +1645,8 @@ end
 -- Crossbar: two halves (left L2 side, right R2 side), each a dpad diamond and a face diamond (tCrossBar classic).
 -- Idle: L2 set left, R2 set right. A combo shows its set on its side (1, 3, 5 left; 2, 4, 6 right), the other dims.
 local CROSS_SIDE = { 1, 2, 1, 2, 1, 2 };
-local XY = { { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 } };   -- up, right, down, left in units of o
+local XY = { { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 } };
+local SETS = { 1, 2 };   -- the set shown on each half (reused each frame)   -- up, right, down, left in units of o
 
 local function draw_cross(b, now)
     local mode = pad.mode();
@@ -1666,7 +1683,8 @@ local function draw_cross(b, now)
             frame(fl, tx - 6, ty - 3, tx + tw + 6, ty + fs + 3, C.pick, 4, 1);
             theme.text_outlined(fl, tx, ty, C.pick, t);
         end
-        local sets = { 1, 2 };
+        local sets = SETS;
+        sets[1], sets[2] = 1, 2;
         if (mode ~= 0) then sets[CROSS_SIDE[mode]] = mode; end
         local js = job_store(b);
         for side = 1, 2 do
@@ -1763,11 +1781,13 @@ local PAD_CB = {
 
 function M.render(settings_open)
     editing = settings_open == true;
+    F.frame = F.frame + 1;
     local pl = mm:GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     if (loaded_path ~= file_path()) then M.reload(); end
     local now = os.clock();
     if (now >= disk.t) then
+        local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
         disk.t = now + 2;
         local txt = read_text(file_path());
         local fn = (txt ~= nil and txt ~= '' and txt ~= disk.text) and loadstring(txt) or nil;
@@ -1785,6 +1805,7 @@ function M.render(settings_open)
             undo.list = list;
             print(chat.header(addon.name):append(chat.message('Hotbars changed outside the game: loaded again.')));
         end
+        if (t0) then perf.sub('Hotbars: file check', perf.now() - t0, perf.kb() - k0); end
     end
     -- hidden in events (cutscenes, NPC dialogue) and while the game's interface is hidden; the controller and the
     -- bind window keep working off the bars only where they need the bars
@@ -1825,7 +1846,6 @@ function M.render(settings_open)
     if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, PAD_CB); end
     pad.tick();
     drop = nil;
-    bar_rect = {};
     -- nothing bound on any bar: empty slots shown, a hint over the first bar for 20 s after load
     if (now >= (F.none_t or 0)) then
         F.none_t = now + 1;
