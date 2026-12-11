@@ -61,6 +61,18 @@ local CB1 = { 'Liquefaction', 'Induration', 'Reverberation', 'Impaction', 'Compr
 local CB2 = { 'Light', 'Darkness', 'Gravitation', 'Fragmentation', 'Distortion', 'Fusion',
     'Liquefaction', 'Induration', 'Reverberation', 'Impaction', 'Compression' };
 local BIND_JA = { [209] = { CB1, 10 }, [320] = { CB2, 60 } };
+-- Weapon Bash (77) with DRK's Ignominy Gauntlets +2 / +3 / Ignominy Finger Gauntlets +4 (Windower item descriptions:
+-- 'Augments "Weapon Bash"' / '"Weapon Bash": "Chain Bind"'): Chainbound too. Only yours (others' gear is not known);
+-- the hands read as the result comes in (before the swap back lands). Its properties and time: taken as Wild
+-- Flourish's (not found written anywhere).
+local WBASH, BASH_HANDS = 77, { [23181] = true, [23516] = true, [23992] = true };
+local function bash_hands()
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    local eq = inv and inv:GetEquippedItem(6);   -- 6: hands
+    if (eq == nil or (eq.Index or 0) == 0) then return false; end
+    local it = inv:GetContainerItem(bit.rshift(bit.band(eq.Index, 0xFF00), 8), bit.band(eq.Index, 0xFF));
+    return it ~= nil and BASH_HANDS[it.Id] == true;
+end
 
 function M.clear()
     tag, lvl, procAt, win, reso, boost = {}, {}, {}, {}, {}, {};
@@ -147,6 +159,8 @@ function M.packet_in(e, want_th, want_sc)
             b[j[1]] = now + j[2];
         end
         local cb = BIND_JA[a.param];
+        if (cb == nil and a.param == WBASH and a.actor == AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)
+            and bash_hands()) then cb = BIND_JA[209]; end
         if (cb ~= nil) then
             for t = 1, #a.targets do
                 local tg = a.targets[t];
