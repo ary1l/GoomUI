@@ -361,7 +361,18 @@ local function packet_handler(list, kind)
     local function trace(err) return debug.traceback(tostring(err), 1); end
     local sub = {};   -- /goomui perf rows, one per handler: 'Packets in: Rings' ...
     for i = 1, #list do sub[i] = ('Packets %s: %s'):fmt(kind == 'packet' and 'in' or 'out', list[i][1]); end
-    return function (e)
+    -- The handlers get one stand-in for the event per packet: Ashita makes a new copy of the bytes on every read of
+    -- e.data / e.data_modified, so a field is read from the event once and kept for the next handlers. Reused table
+    -- (cleared each packet); writes go through to the event. No handler keeps the event past its call.
+    local cur = nil;
+    local P = setmetatable({}, {
+        __index = function (t, k) local v = cur[k]; rawset(t, k, v); return v; end,
+        __newindex = function (_, k, v) cur[k] = v; end,
+    });
+    return function (e0)
+        for k in pairs(P) do rawset(P, k, nil); end
+        cur = e0;
+        local e = P;
         local t0 = perf.on and perf.now() or nil;
         for i = 1, #list do
             if (not off[i]) then
