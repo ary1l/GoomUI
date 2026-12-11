@@ -493,6 +493,7 @@ local CHIP_FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_Alway
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove);
 local chipW, chipH = 150, 16; -- its size last frame (placement uses it)
 local CHIP_PAD = { 6, 1 };     -- one text line high: fits the low-fi gap under an alliance (one empty 12 px row + 6)
+local CHIP_V = { 0, 0 };   -- the chip's place / size, reused each frame
 local CHIP_GAP = 10;           -- px between its pieces
 local chip_open = { true };
 local chip_t, chip_c, chip_n = {}, {}, 0;
@@ -535,7 +536,8 @@ local function draw_chip(n)
             y = math.floor(stack - chipH - 4);
         end
     end
-    imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
+    CHIP_V[1], CHIP_V[2] = x, y;
+    imgui.SetNextWindowPos(CHIP_V, ImGuiCond_Always);
     chip_open[1] = true;
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, CHIP_PAD);
     if (imgui.Begin('##goomui_pool_chip', chip_open, CHIP_FLAGS)) then
@@ -566,7 +568,8 @@ local function draw_chip(n)
         for i = 1, chip_n do tw = tw + imgui.CalcTextSize(chip_t[i]) + ((i > 1) and CHIP_GAP or 0); end
         local _, th = imgui.CalcTextSize('Hg');
         local tx, ty = imgui.GetCursorScreenPos();
-        imgui.Dummy({ tw + 2, th });
+        CHIP_V[1], CHIP_V[2] = tw + 2, th;
+        imgui.Dummy(CHIP_V);
         tx = tx + 1;
         for i = 1, chip_n do
             theme.text_outlined(dl, tx, ty, chip_c[i], chip_t[i]);

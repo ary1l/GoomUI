@@ -86,6 +86,7 @@ local BAND = 16 / 512;   -- the grid border of the 512 frame
 local CELL = 32 / 512;   -- a grid square
 local EDGE_MAX = 10;     -- Map edge's thickness at least (when the map's own border is that thick), px (UI scale applies)
 local WARM = { 1.0, 0.95, 0.85 }; -- map image tint per channel (R, G, B) at brightness 1: the game's map is warmer
+local TINT = { br = nil, u = 0xFFFFFFFF };   -- last brightness tint
 local CAP, MID = 0.15, 0.5; -- of a label square: each end, and the middle with the label, kept in proportion
 
 ------------------------------------------------------------
@@ -900,8 +901,11 @@ function M.paint(dl, st)
     local dx1, dy1, dx2, dy2 = max(c1x, ax1), max(c1y, ay1), min(c2x, ax2), min(c2y, ay2);
     local br = max(0.1, min(1, st.bright or 1));
     local tint = 0xFFFFFFFF;
-    if (br < 1) then
-        tint = theme.u32(floor(255 * br * WARM[1] + 0.5), floor(255 * br * WARM[2] + 0.5), floor(255 * br * WARM[3] + 0.5));
+    if (br < 1) then   -- (made again only when the brightness changes: theme.u32 builds a table)
+        if (TINT.br ~= br) then
+            TINT.br, TINT.u = br, theme.u32(floor(255 * br * WARM[1] + 0.5), floor(255 * br * WARM[2] + 0.5), floor(255 * br * WARM[3] + 0.5));
+        end
+        tint = TINT.u;
     end
     tint = alpha(tint, st.opacity or 1);
     img(dl, st.tex, dx1, dy1, dx2, dy2, (dx1 - mx) / size, (dy1 - my) / size, (dx2 - mx) / size, (dy2 - my) / size, tint);
