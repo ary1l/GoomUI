@@ -420,6 +420,28 @@ ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window',
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
 ashita.events.register('d3d_present', 'thud_perf', function () if (perf.on or perf.pending()) then perf.tick(); end end);
 
+-- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the
+-- files): config\addons\goomui\running\<Name>.txt, written once per character logged in (checked every 2 s).
+local running = { t = 0, name = nil, loaded = os.time() };
+ashita.events.register('d3d_present', 'thud_running', function ()
+    local now = os.clock();
+    if (now < running.t) then return; end
+    running.t = now + 2;
+    local mm = AshitaCore:GetMemoryManager();
+    local pl, pt = mm:GetPlayer(), mm:GetParty();
+    if (pl == nil or pt == nil or pl:GetLoginStatus() ~= 2) then return; end
+    local name = pt:GetMemberName(0);
+    if (name == nil or name == '' or name == running.name or not name:match('^%w+$')) then return; end
+    local dir = AshitaCore:GetInstallPath() .. 'config\\addons\\goomui\\running\\';
+    local mk = ashita.fs.create_dir or ashita.fs.create_directory;
+    if (mk ~= nil and not ashita.fs.exists(dir)) then pcall(mk, dir); end
+    local f = io.open(dir .. name .. '.txt', 'w');
+    if (f == nil) then return; end
+    f:write(('version %s\nloaded %d\n'):fmt(addon.version, running.loaded));
+    f:close();
+    running.name = name;
+end);
+
 -- /goomui look ...: preset by name or next / prev; shape / texture / frame.
 local function look_command(a, b, args)
     if (cfg.bar == nil) then return; end
