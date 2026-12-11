@@ -8,8 +8,8 @@
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
                      /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
       sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (zone-in = A);
-                     boss arenas = Boss (sortieradar); out of an arena (60+ from its spot, no warp spot hit):
-                     the nearest sector's warp. Another Sortie zone straight after this one: a new run (A).
+                     boss arenas = Boss (sortieradar): the window stays, untracked, till a warp spot is hit
+                     (/goomui sortie <A-H> sets it by hand). Another Sortie zone straight after: a new run (A).
       0x0F5 x/y/z 0 = NM dead / despawned (sortieradar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
                      track an entity (wide scan tracking).
@@ -59,7 +59,6 @@ local WARPS = {
     {-896.0,-460.0,-200.0,'Boss'},{624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},
 };
 local WARP_R2 = 3.5 * 3.5;
-local BOSS_R2 = 60 * 60;    -- farther than this from every boss arena spot: out of the arena (not measured: generous)
 
 local cfg = nil;            -- bar.lua settings table (sortie_* keys live there)
 local sector = 'A';
@@ -159,22 +158,21 @@ local function cardinal(dx, dy)
     return DIRS[math.floor((a + 22.5) / 45) % 8 + 1];
 end
 
-local function draw_target(label, name, t, px, py)
-    imgui.TextColored(COL.label, label);
-    imgui.SameLine(theme.px(58));
+-- one target a row: its name, then (at the same x for both rows) distance, direction, position
+local function draw_target(name, t, px, py, col_x)
     imgui.TextColored(COL.name, name);
-    imgui.SetCursorPosX(theme.px(58));
+    imgui.SameLine(col_x);
     if (t.st == 'ok') then
         local dx, dy = t.x - px, t.y - py;
-        imgui.TextColored(COL.dist, ('%.1fy'):format(math.sqrt(dx * dx + dy * dy)));
+        imgui.TextColored(COL.dist, ('%5.0fy'):format(math.sqrt(dx * dx + dy * dy)));
         imgui.SameLine();
-        imgui.TextColored(COL.dir, cardinal(dx, dy));
+        imgui.TextColored(COL.dir, ('%-2s'):format(cardinal(dx, dy)));
         imgui.SameLine();
-        imgui.TextColored(COL.pos, ('(%.1f, %.1f)'):format(t.x, t.y));
+        imgui.TextColored(COL.pos, ('%.0f, %.0f'):format(t.x, t.y));
     elseif (t.st == 'lost') then
-        imgui.TextColored(COL.lost, 'Lost / despawned');
+        imgui.TextColored(COL.lost, 'despawned');
     else
-        imgui.TextColored(COL.wait, 'Searching...');
+        imgui.TextColored(COL.wait, 'searching...');
     end
 end
 
@@ -191,10 +189,19 @@ local function draw(px, py)
         local dl = imgui.GetWindowDrawList();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'sortie');
         if (theme.panel_stripe) then dl:AddRectFilled({ wx, wy + 2 }, { wx + theme.px(5), wy + wh - 2 }, ACCENT); end
-        imgui.Dummy({ theme.px(230), 0 }); -- fixed minimum width
-        imgui.TextColored(COL.title, ('Sortie  [%s]'):format(sector));
-        draw_target('NM', sd.nm[1], nm, px, py);
-        if (sd.bitzer) then draw_target('Portal', sd.bitzer[1], bz, px, py); end
+        imgui.TextColored(COL.title, 'Sortie');
+        imgui.SameLine();
+        imgui.TextColored(COL.dir, (sector == 'Boss') and 'boss arena' or ('sector ' .. sector));
+        if (sd == nil) then
+            imgui.TextColored(COL.wait, 'not tracking here (/goomui sortie A-H)');
+        else
+            local names = { sd.nm[1], sd.bitzer and sd.bitzer[1] or nil };
+            local col_x = 0;
+            for _, n in ipairs(names) do col_x = math.max(col_x, (imgui.CalcTextSize(n))); end
+            col_x = imgui.GetCursorPosX() + col_x + theme.px(12);
+            draw_target(sd.nm[1], nm, px, py, col_x);
+            if (sd.bitzer) then draw_target(sd.bitzer[1], bz, px, py, col_x); end
+        end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg.sortie_x or ny ~= cfg.sortie_y) then
             cfg.sortie_x, cfg.sortie_y, moved = nx, ny, true;
@@ -234,20 +241,6 @@ function M.render()
             if (dx * dx + dy * dy + dz * dz <= WARP_R2) then hit = w[4]; break; end
         end
         if (hit) then set_sector(hit); end
-        -- out of a boss arena by a way the warp spots miss (after the fight): the nearest sector's warp
-        if (hit == nil and sector == 'Boss') then
-            local near, nd, inboss = nil, math.huge, false;
-            for _, w in ipairs(WARPS) do
-                local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
-                local d = dx * dx + dy * dy + dz * dz;
-                if (w[4] == 'Boss') then
-                    if (d <= BOSS_R2) then inboss = true; end
-                elseif (d < nd) then
-                    near, nd = w[4], d;
-                end
-            end
-            if (not inboss and near ~= nil) then set_sector(near); end
-        end
         if (sector == 'Boss') then
             track_end();
         else
@@ -261,7 +254,6 @@ function M.render()
             end
         end
     end
-    if (sector == 'Boss') then placed = false; return; end
     draw(px, py);
 end
 
