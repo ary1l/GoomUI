@@ -1112,7 +1112,7 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackgrou
     ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoSavedSettings);
 local p_open = { true };
 local placed, moved = false, false;
-local V2, ZERO = { 0, 0 }, { 0, 0 };
+local V2, V3, ZERO = { 0, 0 }, { 0, 0 }, { 0, 0 };
 
 -- Zoom is kept per zone; Sheol's pictures apart from the zone's drawn map (2 yalms a texel against its half yalm).
 local function zoom_key(zone, pic) return pic and (tostring(zone) .. ':sheol') or tostring(zone); end
@@ -1222,6 +1222,12 @@ function M.render()
         local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
         local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);
         if (t0) then perf.sub('Minimap: paint', perf.now() - t0, perf.kb() - k0); end
+        -- Look > Panels > Apply to > Minimap: the panels' border round the map (square: the map is)
+        if (theme.panel_fx.minimap and theme.panel_border ~= nil) then
+            local h = theme.panel_border_w / 2;
+            V2[1], V2[2], V3[1], V3[2] = wx + h, wy + h, wx + w + 2 - h, wy + w + 2 - h;
+            imgui.GetWindowDrawList():AddRect(V2, V3, theme.panel_border, 0, 0, theme.panel_border_w);
+        end
         if (imgui.IsWindowHovered()) then
             local wheel = imgui.GetIO().MouseWheel or 0;
             if (wheel ~= 0) then

@@ -477,8 +477,10 @@ end
 T.panel_bg, T.panel_border = nil, nil;   -- U32, nil = style colour / no border
 T.panel_border_w, T.panel_round, T.panel_stripe = 1, 4, true;
 -- Which windows take the own colour / border / rounding (bar.lua panel_fx_<mod>); off = the plain plate.
-T.PANEL_MODS = { 'bar', 'hotbar', 'timers', 'party', 'aaev', 'pool', 'sortie' };
-T.panel_fx = { bar = true, hotbar = true, timers = true, party = false, aaev = true, pool = true, sortie = true };
+T.PANEL_MODS = { 'bar', 'hotbar', 'timers', 'party', 'aaev', 'pool', 'sortie', 'minimap', 'gui' };
+-- off by default: party (its own look), minimap and gui (settings / bind windows; added later: no change unless ticked)
+T.panel_fx = { bar = true, hotbar = true, timers = true, party = false, aaev = true, pool = true, sortie = true,
+    minimap = false, gui = false };
 local function clamp(v, lo, hi, def)
     v = tonumber(v) or def;
     return (v < lo) and lo or ((v > hi) and hi or v);
@@ -512,7 +514,7 @@ function T.set_panel_extra(s)
     T.panel_stripe = (s.panel_stripe ~= false);
     for _, m in ipairs(T.PANEL_MODS) do
         local v = s['panel_fx_' .. m];
-        if (v == nil) then v = (m ~= 'party'); end
+        if (v == nil) then v = (m ~= 'party' and m ~= 'minimap' and m ~= 'gui'); end
         T.panel_fx[m] = (v == true);
     end
 end

@@ -113,6 +113,7 @@ local default_cfg = T{
     panel_stripe  = true,    -- the kind colour stripe on a panel's left edge
     -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
     panel_fx_bar = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
+    panel_fx_minimap = false, panel_fx_gui = false,
     ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }

@@ -100,11 +100,12 @@ end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
 local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
-    { 'sortie', 'Sortie' } };
+    { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
-    panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true };
+    panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
+    panel_fx_minimap = true, panel_fx_gui = true };
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar

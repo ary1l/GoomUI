@@ -68,6 +68,7 @@ local function colours()
     return C;
 end
 
+local WBG, WBD = { 0, 0, 0, 0.94 }, { 0, 0, 0, 1 };   -- Settings windows' own colour / border (reused)
 local VARS = { { 'ImGuiStyleVar_WindowRounding', 5.0 }, { 'ImGuiStyleVar_FrameRounding', 3.0 },
     { 'ImGuiStyleVar_GrabRounding', 3.0 } };
 
@@ -81,6 +82,21 @@ function W.style_push()
     for _, e in ipairs(VARS) do
         local idx = rawget(_G, e[1]);
         if (idx ~= nil) then imgui.PushStyleVar(idx, e[2]); nv = nv + 1; end
+    end
+    -- Look > Panels > Apply to > Settings windows: the panels' own colour, border and rounding on these windows too
+    -- (the colour nearly solid, as ImGui's own window: text stays readable)
+    if (theme.panel_fx.gui) then
+        local bg, bd = theme.panel_bg_f, theme.panel_border_f;
+        if (bg ~= nil) then
+            WBG[1], WBG[2], WBG[3] = bg[1], bg[2], bg[3];
+            imgui.PushStyleColor(ImGuiCol_WindowBg, WBG); imgui.PushStyleColor(ImGuiCol_PopupBg, WBG); nc = nc + 2;
+        end
+        if (bd ~= nil) then
+            WBD[1], WBD[2], WBD[3] = bd[1], bd[2], bd[3];
+            imgui.PushStyleColor(ImGuiCol_Border, WBD); nc = nc + 1;
+            imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, theme.panel_border_w); nv = nv + 1;
+        end
+        imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, theme.panel_round); nv = nv + 1;
     end
     return nc, nv;
 end
