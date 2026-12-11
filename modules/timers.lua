@@ -302,6 +302,22 @@ local function end_win()
     imgui.PopStyleVar(1);
 end
 
+-- a name cut to max px (ending '..') so it never runs into the time at the row's right; cached per name and width
+local fitc = {};
+local function fit(name, max)
+    local key = name .. '\0' .. math.floor(max) .. '\0' .. imgui.GetFontSize();
+    local v = fitc[key];
+    if (v ~= nil) then return v; end
+    v = name;
+    if ((imgui.CalcTextSize(v) or 0) > max) then
+        local n = #name;
+        while (n > 1 and (imgui.CalcTextSize(name:sub(1, n) .. '..') or 0) > max) do n = n - 1; end
+        v = name:sub(1, n):gsub('%s+$', '') .. '..';
+    end
+    fitc[key] = v;
+    return v;
+end
+
 local function draw_buffs(now, save_fn, preview)
     local list = rows;
     if (preview and #list == 0) then
@@ -348,7 +364,7 @@ local function draw_buffs(now, save_fn, preview)
             local tcol = ((left <= warn) and not r.cycle) and C.warn or C.txt;
             local t = r.cycle and 'on' or fmt(left);
             local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, bx, y - 1, C.txt, name_of(r.id));
+            theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
             theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
         end
     end
@@ -447,7 +463,7 @@ local function draw_recasts(now, save_fn, preview)
                 end
             end
             local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, r.name);
+            theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, fit(r.name, w - tw - theme.px(6)));
             theme.text_outlined(dl, x0 + w - tw, y - 1, tcol, t);
         end
     end
