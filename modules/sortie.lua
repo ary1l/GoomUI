@@ -8,8 +8,8 @@
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
                      /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
       sector ....... from the player's position: within 3.5 of a warp's arrival spot = that sector (zone-in = A);
-                     boss arenas = Boss (sortieradar): the window stays, untracked, till a warp spot is hit
-                     (/goomui sortie <A-H> sets it by hand). Another Sortie zone straight after: a new run (A).
+                     boss arenas = Boss (sortieradar); else the sector whose spots are clearly nearest (goomui,
+                     from /goomui sortie where readings). /goomui sortie <A-H> sets it by hand. Another Sortie zone straight after: a new run (A).
       0x0F5 x/y/z 0 = NM dead / despawned (sortieradar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
                      track an entity (wide scan tracking).
@@ -59,6 +59,7 @@ local WARPS = {
     {-896.0,-460.0,-200.0,'Boss'},{624.0,-620.0,100.0,'Boss'},{184.0,-660.0,100.0,'Boss'},
 };
 local WARP_R2 = 3.5 * 3.5;
+local NEAR_MAX, NEAR_MARGIN = 250, 15;   -- nearest-spot sector: within this, and this much nearer than the current one's
 
 local cfg = nil;            -- bar.lua settings table (sortie_* keys live there)
 local sector = 'A';
@@ -240,7 +241,22 @@ function M.render()
             local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
             if (dx * dx + dy * dy + dz * dz <= WARP_R2) then hit = w[4]; break; end
         end
-        if (hit) then set_sector(hit); end
+        if (hit) then
+            set_sector(hit);
+        else
+            -- no arrival spot hit: the sector whose spots are nearest, once clearly nearer than this sector's
+            -- (two readings in game: after a warp to Bitzer H, 72 from H's spot and 131+ from the others; in
+            -- Aminon's arena, nearest a boss spot)
+            local best = {};
+            for _, w in ipairs(WARPS) do
+                local dx, dy, dz = px - w[1], py - w[2], pz - w[3];
+                local d = math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (best[w[4]] == nil or d < best[w[4]]) then best[w[4]] = d; end
+            end
+            local cur, ns, nd = best[sector] or math.huge, nil, math.huge;
+            for k, d in pairs(best) do if (d < nd) then ns, nd = k, d; end end
+            if (ns ~= nil and ns ~= sector and nd < NEAR_MAX and nd + NEAR_MARGIN < cur) then set_sector(ns); end
+        end
         if (sector == 'Boss') then
             track_end();
         else
