@@ -35,6 +35,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
   them to every character (MultiSend reloads logged-in boxes). A shipped `starter.lua` (one player's settings,
   `/goomui starter save`) is what new characters start with, scaled to each screen ([details](docs/settings.md#starter-settings)).
+- **Hotbars:** icon set shipped in `assets/icons` (a set of your own in `config/addons/goomui/icons` comes first).
 - **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
   shared; hovering a box's party row shows its GoomSwap weapon and modes; GoomSwap's `/th` shows your TH tag.
 
@@ -50,7 +51,7 @@ and an auto-attack chart, in one look, saved per character.
 Updates: GoomSwap's app (GoomSwap.exe) updates goomui from its [releases](https://github.com/ary1l/goomui/releases)
 (**Update** on its strip; the old files kept in `config/addons/goomui/backup/`) and reloads it in game. Without the
 app: download the newest release and copy it over `addons/goomui/`. Maintainers: a release is made when `goomui.lua`'s
-`addon.version` changes on main (`.github/workflows/release.yml`).
+`addon.version` changes on main (`.github/workflows/release.yml`). goomui and GoomSwap share one version: bump both together (`check.yml` warns when they differ).
 
 Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, again to save. Target bar: uncheck
 *Lock position*, drag, lock again; a docked AAEV chart follows it.
