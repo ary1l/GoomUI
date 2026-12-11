@@ -11,6 +11,7 @@ local settings = require('settings')
 local theme    = require('modules/theme')
 local dupes    = require('modules/dupes') -- resent 0x028 (modules/dupes.lua)
 local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.lua)
+local perf     = require('modules/perf')  -- /goomui perf: the parts of a frame (Target bar: ...)
 local mobdebuff = require('modules/mobdebuff')
 local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
 local absorb   = require('modules/absorb')   -- Absorb-TP row: the last Absorb-TP that landed
@@ -2192,6 +2193,7 @@ function M.render(preview, odyssey)
             last_logic_update = now
             last_main_idx     = main_idx
             last_sub_idx      = sub_idx
+            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb()
             refresh_party_cache(now)
 
             crumb.sub('target bar: menu help read')
@@ -2223,6 +2225,7 @@ function M.render(preview, odyssey)
                 and (entity:GetPetTargetIndex(self_idx) or 0) or 0
             pet.data = (pet_idx ~= 0) and pet.parse(pet_idx, pet.cache, entity) or nil
             pet.idx  = pet_idx
+            if t0 then perf.sub('Target bar: target read', perf.now() - t0, perf.kb() - k0) end
         end
 
         if cfg.show_distance or cfg.show_height then

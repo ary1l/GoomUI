@@ -15,6 +15,7 @@ local parse_action = require('modules/action');
 local dupes     = require('modules/dupes'); -- resent 0x028 (modules/dupes.lua)
 local ui        = require('modules/ui');
 local crumb     = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
+local perf      = require('modules/perf');  -- /goomui perf: the parts of a frame (Rings: ...)
 local dev       = d3d.get_device();
 
 local M = { };
@@ -2392,14 +2393,20 @@ function M.render()
         local snow = os.clock();
         if (snow >= (dur.next_at or 0)) then
             dur.next_at = snow + 0.05;
+            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
             pcall(dur.sample);
+            if (t0) then perf.sub('Rings: gear sample', perf.now() - t0, perf.kb() - k0); end
         end
     end
 
+    local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     local ok, blocked = pcall(ui_blocks_rings);
+    if (t0) then perf.sub('Rings: menu check', perf.now() - t0, perf.kb() - k0); end
     if (ok and blocked) then return; end
 
+    t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     update_geo();
+    if (t0) then perf.sub('Rings: GEO update', perf.now() - t0, perf.kb() - k0); end
 
     local index = 0;
     local index_sub = nil;
@@ -2435,10 +2442,12 @@ function M.render()
     crumb.step('rings: draw (D3D)');
     tr.count = 0;
     tr.pulse = ring_pulse();
+    local t1, k1 = perf.on and perf.now(), perf.on and perf.kb();
     begin_state();
     local ok, err = xpcall(draw_frame, debug.traceback, has_geo, has_target, has_cursor, index, index_sub, first, pick);
     tr.count = 0; -- a batch cut short by an error is dropped
     end_state();  -- always: the device states go back even when a draw errors
+    if (t1) then perf.sub('Rings: draw', perf.now() - t1, perf.kb() - k1); end
     if (ok) then
         frame.fails = 0;
         return;
