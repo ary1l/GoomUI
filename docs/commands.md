@@ -118,7 +118,7 @@
 
 | Command | Does |
 |---|---|
-| `/goomui hb lib` | bind window: actions on the left (hover for details), the picked slot on the right (lines, target, label, icon, key, layer); click a slot, then an action, or drag an action onto any slot; shared macros |
+| `/goomui hb lib` | bind window: actions on the left (hover for details), the picked slot on the right (lines, target, label, icon, key, layer); click a slot, then an action, or drag an action onto any slot; Spells has a Type filter (trusts hidden by default); shared macros |
 | `/goomui hb keys` | keybinds of a bar: set (press the keys), none, default; red = two goomui slots on one key, amber = bound in Ashita by something else |
 | `/goomui hb stop` | stop running macros (with *Interrupt* on, a new macro stops the one running) |
 | `/goomui hb undo` | put back the slots and macros from before the last change (30 steps; also in the slot menu, the bind window and the Hotbars page) |

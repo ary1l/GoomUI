@@ -457,7 +457,7 @@ end
 ------------------------------------------------------------
 local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
     { 'gs', 'GoomSwap' } };
-local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' },
+local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
 local PRI = { pet = 4, pal = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
@@ -514,6 +514,21 @@ function U.put(b, n, entry, scope)
     return true;
 end
 
+-- Spell types: ISpell Skill (magic skill ids, Windower resources skills.lua). Trusts as tHotBar's bind window
+-- (Thorny): castable by WAR at level 1 (LevelRequired[2] == 1); no other spell is.
+local MA_TYPES = { { 'notrust', 'All but trusts' }, { 'all', 'All' }, { 33, 'Healing' }, { 34, 'Enhancing' },
+    { 35, 'Enfeebling' }, { 36, 'Elemental' }, { 37, 'Dark' }, { 32, 'Divine' }, { 38, 'Summoning' }, { 39, 'Ninjutsu' },
+    { 40, 'Songs' }, { 43, 'Blue magic' }, { 44, 'Geomancy' }, { 'trust', 'Trusts' } };
+local function ma_type_ok(res)
+    local t = lib.matype;
+    if (t == 'all') then return true; end
+    local lr = res and res.LevelRequired;
+    local trust = type(lr) == 'table' and lr[2] == 1;
+    if (t == 'notrust') then return not trust; end
+    if (t == 'trust') then return trust; end
+    return not trust and res ~= nil and res.Skill == t;
+end
+
 local function cat_entry(e)
     if (lib.cat == 'macro') then return { macro = e.id }; end
     return action_entry(lib.cat, e);
@@ -530,7 +545,7 @@ end
 
 local function compute_view()
     local q = (lib.search[1] or ''):lower();
-    local key = table.concat({ lib.cat, tostring(lib.mine), q }, '\0');
+    local key = table.concat({ lib.cat, tostring(lib.mine), q, tostring(lib.matype) }, '\0');
     local now = os.clock();
     if (lib.cat ~= 'macro' and key == lib.key and now - lib.vt < 1 and not (lib.cat == 'item' and not lib.mine and not all_items.done)) then
         return lib.view;
@@ -547,7 +562,8 @@ local function compute_view()
     else src = build_list(lib.cat); end
     local out = {};
     for _, e in ipairs(src) do
-        if ((q == '' or e.low:find(q, 1, true)) and (not lib.mine or lib.cat == 'item' or lib.cat == 'macro' or knows(lib.cat, e))) then
+        if ((q == '' or e.low:find(q, 1, true)) and (not lib.mine or lib.cat == 'item' or lib.cat == 'macro' or knows(lib.cat, e))
+            and (lib.cat ~= 'ma' or ma_type_ok(e.res))) then
             out[#out + 1] = e;
         end
     end
@@ -903,6 +919,19 @@ local function draw_bind_window()
             local m = W.choice_row('From', { { 'mine', (lib.cat == 'item') and 'Carried' or 'Yours' }, { 'all', 'All' } },
                 lib.mine and 'mine' or 'all', 'hbl_mine', lw);
             if (m ~= nil) then lib.mine, lib.sel = (m == 'mine'), 1; end
+        end
+        if (lib.cat == 'ma') then
+            W.row_label('Type', lw);
+            local cur = 'All';
+            for _, t in ipairs(MA_TYPES) do if (t[1] == lib.matype) then cur = t[2]; end end
+            imgui.PushItemWidth(-1);
+            if (imgui.BeginCombo('##hbl_type', cur)) then
+                for _, t in ipairs(MA_TYPES) do
+                    if (imgui.Selectable(t[2] .. '##hbl_t' .. tostring(t[1]), t[1] == lib.matype)) then lib.matype, lib.sel = t[1], 1; end
+                end
+                imgui.EndCombo();
+            end
+            imgui.PopItemWidth();
         end
         W.row_label('Search', lw);
         imgui.PushItemWidth(-1);
