@@ -14,7 +14,7 @@
 *   binding scope palette > job > global ...................... tHotBar / tCrossBar readme
 *   id ranges: WS 1-0x1FF, JA 0x200-0x600, spells 1-0x400 ...... tHotBar bindinggui.lua
 *   default target: <t> when Targets & 0xFC, else <me> ......... tHotBar bindinggui.lua
-*   icon names: abilities/<Id - 0x200>.png (1hr.png for recast timer 0 / 254), spells/<Index>.png,
+*   icon names: abilities/<Id - 0x200>.png (SP abilities without one: 1hr.png), spells/<Index>.png,
 *   weaponskills/<Id>.png ...................................... tHotBar bindinggui.lua + the user's pack wsmap.lua
 *   default keys 1-0, ^, !, +, @ rows ......................... tHotBar layouts/10x5.lua
 *   known: IPlayer:HasSpell(index) / HasAbility(id) ........... tHotBar state/player.lua
@@ -690,8 +690,10 @@ local function action_icon(kind, res)
     if (kind == 'ma') then return tex_from_file(('spells/%d.png'):fmt(res.Index)); end
     if (kind == 'ws') then return tex_from_file(('weaponskills/%d.png'):fmt(res.Id)); end
     if (kind == 'ja') then
-        if (res.RecastTimerId == 0 or res.RecastTimerId == 254) then return tex_from_file('abilities/1hr.png'); end
-        return tex_from_file(('abilities/%d.png'):fmt(res.Id - 0x200));
+        -- SP abilities (recast timer 0 / 254) their own picture too; 1hr.png only where the pack has none
+        local t = tex_from_file(('abilities/%d.png'):fmt(res.Id - 0x200));
+        if (t == nil and (res.RecastTimerId == 0 or res.RecastTimerId == 254)) then t = tex_from_file('abilities/1hr.png'); end
+        return t;
     end
     if (kind == 'item') then return tex_item(res.Id); end
     return nil;
