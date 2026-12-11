@@ -342,6 +342,9 @@ end
 
 function M.unload() track_end(); end
 
+-- for /goomui's page: the sector now ('A'-'H', 'Boss'; nil outside Sortie)
+function M.sector() return inzone and sector or nil; end
+
 function M.set_cfg(t) cfg = t; placed = false; end
 
 -- /goomui sortie [on|off|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]; args = the whole command line, split

@@ -12,6 +12,7 @@ local theme    = require('modules/theme');
 local hidegame = require('modules/hidegame');
 local W        = require('modules/widgets');
 local timers   = require('modules/timers');   -- recast filter list (names seen this session)
+local chat     = require('chat');
 
 local G = { open = { false }, page = 'look', aaev_page = 1 };
 
@@ -162,6 +163,22 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Sortie radar', 'show_sortie');
     W.tip('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
         .. 'Drag to move. Wrong index: /goomui sortie index <A-H> <nm|bitzer> <n>');
+    do
+        local sortie = require('modules/sortie');
+        local now = sortie.sector();
+        imgui.TextDisabled(now and ('Sector now: ' .. now) or 'Sector: (not in Sortie)');
+        imgui.SameLine();
+        if (imgui.SmallButton('Where am I##sortie_where')) then
+            print(chat.header(addon.name):append(chat.message(sortie.command({ nil, nil, 'where' }) or '')));
+        end
+        W.tip('Prints your position and the nearest warp spot: send it if the radar shows the wrong sector.');
+        imgui.TextDisabled('Set by hand:');
+        for _, k in ipairs({ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Boss' }) do
+            imgui.SameLine();
+            if (imgui.SmallButton(k .. '##sortie_set')) then sortie.command({ nil, nil, k }); end
+        end
+        W.tip('Only when it shows the wrong sector: it moves on by itself at the next warp.');
+    end
 
     W.section('Treasure pool');
     check(c, 'bar', 'Treasure pool window', 'show_pool');
