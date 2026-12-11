@@ -900,7 +900,8 @@ local function rect(x, y, w, h, c)
 end
 
 -- Part of a texture at 1:1 (u, v: its top-left in the texture), queued with the rects so it keeps their order
-local function trect(tex, u, v, w, h, x, y, c)
+local RB = {}; -- rounded bars' helpers (one local: the file is near Lua's 200-local limit)
+function RB.trect(tex, u, v, w, h, x, y, c)
     local n = F.nR + 1;
     F.nR = n;
     F.RX[n], F.RY[n], F.RW[n], F.RH[n], F.RC[n] = x, y, w, h, c;
@@ -909,21 +910,20 @@ end
 
 -- Rounded bars (Look page > Bar look > Rounding): an anti-aliased white disc of radius r (r <= 12) in the top-left
 -- of a 32 px texture, one per radius, tinted when drawn. Straight alpha: white, a = coverage (4x4 samples).
-local DISC_PX = 32;
-local function discTex(r)
+function RB.discTex(r)
     local d = F.discs[r];
     if (d ~= nil) then return d or nil; end
     F.discs[r] = false;
-    local res, tex = F.dev:CreateTexture(DISC_PX, DISC_PX, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    local res, tex = F.dev:CreateTexture(32, 32, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
     if (res ~= ffi.C.S_OK or tex == nil) then return nil; end
     local hr, lr = tex:LockRect(0, nil, 0);
     if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); return nil; end
     local okP, pitch = pcall(function () return tonumber(lr.Pitch); end);
-    local stride = (okP and pitch ~= nil and pitch > 0) and floor(pitch / 4) or DISC_PX;
+    local stride = (okP and pitch ~= nil and pitch > 0) and floor(pitch / 4) or 32;
     local px = ffi.cast('uint32_t*', lr.pBits);
     local r2 = r * r;
-    for y = 0, DISC_PX - 1 do
-        for x = 0, DISC_PX - 1 do
+    for y = 0, 32 - 1 do
+        for x = 0, 32 - 1 do
             local k = 0;
             if (x < 2 * r and y < 2 * r) then
                 for sy = 0, 3 do
@@ -941,30 +941,73 @@ local function discTex(r)
     return tex;
 end
 
+-- Cheaper still: both ends of a rounded rect of height h (h <= 64), radius r, as one 32 x 64 texture: the left end
+-- in columns 0 .. r-1, the right end in r .. 2r-1. A rounded rect is then 3 draws: left end, middle, right end.
+function RB.capTex(r, h)
+    local key = r * 128 + h;
+    local d = F.caps[key];
+    if (d ~= nil) then return d or nil; end
+    F.caps[key] = false;
+    local res, tex = F.dev:CreateTexture(32, 64, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil; end
+    local hr, lr = tex:LockRect(0, nil, 0);
+    if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); return nil; end
+    local okP, pitch = pcall(function () return tonumber(lr.Pitch); end);
+    local stride = (okP and pitch ~= nil and pitch > 0) and floor(pitch / 4) or 32;
+    local px = ffi.cast('uint32_t*', lr.pBits);
+    local r2 = r * r;
+    for y = 0, 63 do
+        for x = 0, 31 do
+            local k = 0;
+            if (x < 2 * r and y < h) then
+                for sy = 0, 3 do
+                    for sx = 0, 3 do
+                        local qx, qy = x + (sx + 0.5) / 4, y + (sy + 0.5) / 4;
+                        local dy = (qy < r) and (r - qy) or ((qy > h - r) and (qy - (h - r)) or 0);
+                        local dx = qx - r; -- both ends' corner circles are centred on column r
+                        if (dx * dx + dy * dy <= r2 or dy == 0) then k = k + 1; end
+                    end
+                end
+            end
+            px[y * stride + x] = floor(k * 255 / 16 + 0.5) * 0x1000000 + 0xFFFFFF;
+        end
+    end
+    tex:UnlockRect(0);
+    F.caps[key] = tex;
+    return tex;
+end
+
 -- The rect's part inside rect a1,b1 - a2,b2 (screen px)
-local function clipRect(x1, y1, x2, y2, a1, b1, a2, b2, c)
+function RB.clipRect(x1, y1, x2, y2, a1, b1, a2, b2, c)
     local l, t, r, b = math.max(x1, a1), math.max(y1, b1), math.min(x2, a2), math.min(y2, b2);
     if (r > l and b > t) then rect(l, t, r - l, b - t, c); end
 end
--- The rect's part inside one corner square (cx, cy, size r): that part of the disc's quarter (u, v)
-local function clipCorner(tex, x1, y1, x2, y2, cx, cy, u, v, r, c)
-    local l, t, rr, b = math.max(x1, cx), math.max(y1, cy), math.min(x2, cx + r), math.min(y2, cy + r);
-    if (rr > l and b > t) then trect(tex, u + l - cx, v + t - cy, rr - l, b - t, l, t, c); end
+-- The rect's part inside one corner square (cx, cy, r wide, rh tall (default r)): that part of the texture at u, v
+function RB.clipCorner(tex, x1, y1, x2, y2, cx, cy, u, v, r, c, rh)
+    local l, t, rr, b = math.max(x1, cx), math.max(y1, cy), math.min(x2, cx + r), math.min(y2, cy + (rh or r));
+    if (rr > l and b > t) then RB.trect(tex, u + l - cx, v + t - cy, rr - l, b - t, l, t, c); end
 end
 -- theme.draw's RR: the rect x, y, w, h inside the rounded rect sx, sy, sw, sh (radius r, at most half its sides):
 -- 3 rects (the middle column, the side columns between the corners) and 4 disc quarters
 local function rrect(x, y, w, h, c, sx, sy, sw, sh, r)
     r = math.min(floor(r + 0.5), floor(sw / 2), floor(sh / 2), 12);
-    local tex = (r >= 1) and discTex(r) or nil;
-    if (tex == nil) then rect(x, y, w, h, c); return; end
     local x2, y2, sx2, sy2 = x + w, y + h, sx + sw, sy + sh;
-    clipRect(x, y, x2, y2, sx + r, sy, sx2 - r, sy2, c);
-    clipRect(x, y, x2, y2, sx, sy + r, sx + r, sy2 - r, c);
-    clipRect(x, y, x2, y2, sx2 - r, sy + r, sx2, sy2 - r, c);
-    clipCorner(tex, x, y, x2, y2, sx, sy, 0, 0, r, c);
-    clipCorner(tex, x, y, x2, y2, sx2 - r, sy, r, 0, r, c);
-    clipCorner(tex, x, y, x2, y2, sx, sy2 - r, 0, r, r, c);
-    clipCorner(tex, x, y, x2, y2, sx2 - r, sy2 - r, r, r, r, c);
+    local cap = (r >= 1 and sh <= 64) and RB.capTex(r, sh) or nil;
+    if (cap ~= nil) then -- 3 draws: the ends (the cap texture's two halves) and the middle
+        RB.clipRect(x, y, x2, y2, sx + r, sy, sx2 - r, sy2, c);
+        RB.clipCorner(cap, x, y, x2, y2, sx, sy, 0, 0, r, c, sh);
+        RB.clipCorner(cap, x, y, x2, y2, sx2 - r, sy, r, 0, r, c, sh);
+        return;
+    end
+    local tex = (r >= 1) and RB.discTex(r) or nil;
+    if (tex == nil) then rect(x, y, w, h, c); return; end
+    RB.clipRect(x, y, x2, y2, sx + r, sy, sx2 - r, sy2, c);
+    RB.clipRect(x, y, x2, y2, sx, sy + r, sx + r, sy2 - r, c);
+    RB.clipRect(x, y, x2, y2, sx2 - r, sy + r, sx2, sy2 - r, c);
+    RB.clipCorner(tex, x, y, x2, y2, sx, sy, 0, 0, r, c);
+    RB.clipCorner(tex, x, y, x2, y2, sx2 - r, sy, r, 0, r, c);
+    RB.clipCorner(tex, x, y, x2, y2, sx, sy2 - r, 0, r, r, c);
+    RB.clipCorner(tex, x, y, x2, y2, sx2 - r, sy2 - r, r, r, r, c);
 end
 
 local function box(x, y, w, h, c) -- 1px outline
@@ -1263,7 +1306,7 @@ local function initRenderer()
     end
     F = { rows = {}, texts = {}, icons = {}, iconCount = 0, selfNext = 0, budget = K.fontBudget, iconBudget = K.iconBudget,
           ticketNext = 1, spriteRetry = 0, pass = 0,
-          RX = {}, RY = {}, RW = {}, RH = {}, RC = {}, nR = 0, RT = {}, RU = {}, RV = {}, discs = {}, parts = {},
+          RX = {}, RY = {}, RW = {}, RH = {}, RC = {}, nR = 0, RT = {}, RU = {}, RV = {}, discs = {}, caps = {}, parts = {},
           OX = {}, OY = {}, OW = {}, OH = {}, OC = {}, nO = 0,
           IE = {}, IX = {}, IY = {}, IS = {}, IC = {}, nI = 0,
           HX = {}, HY = {}, HW = {}, HH = {}, HN = {}, nHit = 0,
@@ -1296,6 +1339,7 @@ local function destroyRenderer()
     if (F.white ~= nil) then F.white:Release(); end
     if (F.star ~= nil) then F.star.tex:Release(); end
     for _, t in pairs(F.discs) do if (t) then t:Release(); end end
+    for _, t in pairs(F.caps) do if (t) then t:Release(); end end
     if (F.sprite ~= nil) then F.sprite:Release(); end
     F = nil;
 end
@@ -1726,7 +1770,7 @@ local function drawBody(sp)
             local t = RT[i];
             if (t) then -- part of a texture at 1:1 (a rounded bar's corner)
                 local u, v, w, h = RU[i], RV[i], RW[i], RH[i];
-                local key = u + v * 32 + w * 1024 + h * 32768; -- all under 32 (the disc texture)
+                local key = u + 32 * (v + 64 * (w + 32 * h)); -- u, w < 32; v, h <= 64 (the cap texture)
                 local part = parts[key];
                 if (part == nil) then
                     part = ffi.new('RECT', { u, v, u + w, v + h });
