@@ -731,7 +731,8 @@ local function rebuild_menu_info()
     menu_cache.last_sid = -2
 
     -- Abilities menu ----------------------------------------------------------
-    local aid = open and menu_selected_id(msig.ability, msig.fn_ability) or -1
+    -- (its menu's name not read yet: any menu with focus but the main Commands one, 'menu    playermo' in game)
+    local aid = (focus and (name:sub(1, 16) ~= 'menu    playermo')) and menu_selected_id(msig.ability, msig.fn_ability) or -1
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
