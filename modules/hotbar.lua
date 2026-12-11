@@ -1906,12 +1906,14 @@ local PAD_CB = {
 };
 
 -- Palette follows weapon (a bar's b.wpal): when the main weapon's type changes (or the job), the bar takes the
--- palette named after it: Sword, Great Katana (or GK / GKT), Hand-to-Hand (H2H; also with nothing in the main hand)...
--- No palette of that name: the bar stays as it is. Skill ids: Windower resources skills.lua; IItem.Skill: Ashita SDK.
+-- palette given that type (palette.weapons = { skill ids }, any name: Hotbars page), else the one named after it:
+-- Sword, Great Katana (or GK / GKT), Hand-to-Hand (H2H; also with nothing in the main hand)... Neither: it stays. Skill ids: Windower resources skills.lua; IItem.Skill: Ashita SDK.
 local WPN_NAMES = { [1] = { 'hand-to-hand', 'h2h', 'hand to hand' }, [2] = { 'dagger' }, [3] = { 'sword' },
     [4] = { 'great sword', 'gs' }, [5] = { 'axe' }, [6] = { 'great axe', 'ga' }, [7] = { 'scythe' },
     [8] = { 'polearm', 'pole' }, [9] = { 'katana' }, [10] = { 'great katana', 'gk', 'gkt' }, [11] = { 'club' },
     [12] = { 'staff' } };
+H.WPN = { { 1, 'H2H' }, { 2, 'Dagger' }, { 3, 'Sword' }, { 4, 'GS' }, { 5, 'Axe' }, { 6, 'GA' }, { 7, 'Scythe' },
+    { 8, 'Polearm' }, { 9, 'Katana' }, { 10, 'GK' }, { 11, 'Club' }, { 12, 'Staff' } };   -- the page's ticks
 local WSK = {};   -- item id -> its skill (read once)
 local WF = { t = 0, sk = nil, ctx = nil };
 local function main_skill()   -- the main hand's weapon skill (equipment slot 0); empty: hand-to-hand
@@ -1944,15 +1946,21 @@ local function weapon_follow(now)
     for _, b in ipairs(S.bars) do
         if (b.wpal) then
             local js = job_store(b);
-            for i, p in ipairs(js.pals) do
-                local n = p.name:lower();
-                local hit = false;
-                for _, w in ipairs(names) do if (n == w) then hit = true; break; end end
-                if (hit) then
-                    if (js.pal ~= i) then js.last, js.pal, changed = js.pal, i, true; end
-                    break;
+            local to = nil;
+            for i, p in ipairs(js.pals) do   -- given this type
+                if (type(p.weapons) == 'table') then
+                    for _, w in ipairs(p.weapons) do if (w == sk) then to = i; break; end end
+                end
+                if (to ~= nil) then break; end
+            end
+            if (to == nil) then   -- named after it
+                for i, p in ipairs(js.pals) do
+                    local n = p.name:lower();
+                    for _, w in ipairs(names) do if (n == w) then to = i; break; end end
+                    if (to ~= nil) then break; end
                 end
             end
+            if (to ~= nil and js.pal ~= to) then js.last, js.pal, changed = js.pal, to, true; end
         end
     end
     if (changed) then save(); end

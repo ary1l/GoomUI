@@ -292,14 +292,33 @@ function P.page()
         W.tip(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
             :fmt(b.id, b.id));
         check(('Palette follows weapon##hb_wpal%d'):fmt(b.id), b, 'wpal');
-        W.tip('When your main weapon changes type, this bar takes the palette named after it: Sword, Dagger, Great '
-            .. 'Katana (or GK), Great Sword (GS), Great Axe (GA), Polearm, Scythe, Katana, Axe, Club, Staff, '
-            .. 'Hand-to-Hand (H2H; also with no weapon). No palette of that name: it stays as it is.');
+        W.tip('When your main weapon changes type, this bar takes the palette given that type (the ticks under the '
+            .. 'palette name), else the one named after it: Sword, Dagger, Great Katana (or GK), Great Sword (GS), '
+            .. 'Great Axe (GA), Polearm, Scythe, Katana, Axe, Club, Staff, Hand-to-Hand (H2H; also with no weapon). '
+            .. 'Neither: it stays as it is.');
         local pn = { js.pals[js.pal].name };
         imgui.PushItemWidth(imgui.GetFontSize() * 10);
         if (imgui.InputText('Palette name', pn, 32) and pn[1] ~= '') then js.pals[js.pal].name = pn[1]; end
         if (imgui.IsItemDeactivatedAfterEdit()) then save(); end
         imgui.PopItemWidth();
+        if (b.wpal) then   -- weapon types this palette is for (any name)
+            local p = js.pals[js.pal];
+            imgui.TextDisabled('For:');
+            for n, w in ipairs(H.WPN) do
+                if (n == 1 or n % 6 ~= 1) then imgui.SameLine(); end
+                local on = false;
+                for _, x in ipairs(p.weapons or {}) do if (x == w[1]) then on = true; break; end end
+                local v = { on };
+                if (imgui.Checkbox(w[2] .. '##hb_wpn' .. w[1], v)) then
+                    local out = {};
+                    for _, x in ipairs(p.weapons or {}) do if (x ~= w[1]) then out[#out + 1] = x; end end
+                    if (v[1]) then out[#out + 1] = w[1]; end
+                    p.weapons = (#out > 0) and out or nil;
+                    save();
+                end
+            end
+            W.tip('The weapon types this palette is for (ticks beat names). A type ticked on two palettes: the first.');
+        end
         if (#js.pals > 1) then
             imgui.SameLine();
             if (imgui.SmallButton('Delete palette')) then table.remove(js.pals, js.pal); js.pal, js.last = 1, nil; save(); end

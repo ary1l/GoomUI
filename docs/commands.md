@@ -147,7 +147,7 @@ Skillchain hints also show on spells while their boost is up: SCH elemental and 
 
 Out of combat (a keyboard bar's settings): show, dim or hide it while you are not engaged; its keys work either way.
 
-Palette follows weapon (a bar's setting, Hotbars page): when your main weapon changes type, that bar takes the palette named after it (Sword, Dagger, Great Katana or GK, Great Sword or GS, Great Axe or GA, Polearm, Scythe, Katana, Axe, Club, Staff, Hand-to-Hand or H2H, also with no weapon); with no palette of that name it stays as it is.
+Palette follows weapon (a bar's setting, Hotbars page): when your main weapon changes type, that bar takes the palette you ticked that weapon type on (the For: row under the palette name, any palette name), else the one named after it (Sword, Dagger, Great Katana or GK, Great Sword or GS, Great Axe or GA, Polearm, Scythe, Katana, Axe, Club, Staff, Hand-to-Hand or H2H, also with no weapon); with neither it stays as it is.
 
 Burst hints (Hotbars page, on by default): after a skillchain on your target, spells of its elements that burst (elemental, dark, divine magic, elemental ninjutsu; blue magic with Burst Affinity; Cure I-VI on an undead target, from LandSandBoat's undead names in modules/undead.lua) and that you can cast now get a pulsing border in the element's colour, the 10 s burst window draining along the bottom (the window as the target panel's skillchain chip, modules/mobmarks.lua).
 
