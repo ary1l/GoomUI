@@ -2,7 +2,7 @@
 * goomui: a character's GoomSwap modes, when GoomSwap runs there. Nothing here is needed: without GoomSwap (no file,
 * or a stale one) read() returns nil and goomui works as it does alone.
 *
-* GoomSwap's HUD file, config/addons/luashitacast/hud/<Name>.txt (gchud.lua write_state), is rewritten by every box
+* GoomSwap's HUD file, config/addons/luashitacast/goomswap/hud/<Name>.txt (older GoomSwap: luashitacast/hud/) (gchud.lua write_state), is rewritten by every box
 * running it when a mode changes and at least every 3 s. Tab-separated: name, job, toggles, cycles, os.time() stamp;
 * 'Key=value' pairs, comma-separated; a value starting with '~' is still at its load default. Older than 15 s
 * (GoomSwap's own STALE) counts as gone.
@@ -30,7 +30,8 @@ function M.read(name)
     c = c or {};
     cache[name] = c;
     c.at, c.v = now + 1, false;
-    local f = io.open(('%sconfig\\addons\\luashitacast\\hud\\%s.txt'):format(AshitaCore:GetInstallPath(), name), 'r');
+    local lac = AshitaCore:GetInstallPath() .. 'config\\addons\\luashitacast\\';
+    local f = io.open(('%sgoomswap\\hud\\%s.txt'):format(lac, name), 'r') or io.open(('%shud\\%s.txt'):format(lac, name), 'r');
     if (f == nil) then return nil; end
     local line = f:read('*l') or '';
     f:close();
