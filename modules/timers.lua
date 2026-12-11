@@ -21,6 +21,7 @@ local imgui = require('imgui');
 local theme = require('modules/theme');
 local BT    = require('modules/bufftimers');
 local DATA  = require('modules/timerdata');
+local perf  = require('modules/perf');
 
 local M = {};
 local rm = AshitaCore:GetResourceManager();
@@ -158,31 +159,42 @@ local function ab_name(id, slot)
     return n;
 end
 
+-- (read twice a second: these reused, not made each read)
+local LIVE = {};      -- keys read this time
+local AKEY = setmetatable({}, { __index = function (t, id) local k = 'a' .. id; t[id] = k; return k; end });
+local SKEY = setmetatable({}, { __index = function (t, id) local k = 's' .. id; t[id] = k; return k; end });
+local function put(now, k, name, cat, t, tid, c1, c2)
+    local s = t / 60;
+    seen_rc[name] = cat;
+    local r = rcs[k];
+    if (r == nil or r.back ~= nil or s > (r.endt - now) + 1) then r = { name = name, cat = cat, full = s }; rcs[k] = r; end
+    r.tid, r.c1, r.c2 = tid, c1, c2;
+    if (s > r.full) then r.full = s; end
+    r.endt = now + s;
+    LIVE[k] = true;
+end
+local function rc_order(a, b)
+    if ((a.back ~= nil) ~= (b.back ~= nil)) then return a.back ~= nil; end   -- READY first
+    if (a.endt ~= b.endt) then return a.endt < b.endt; end
+    return a.name < b.name;
+end
+
 local function read_recasts(now)
     local rc = AshitaCore:GetMemoryManager():GetRecast();
     if (rc == nil) then return; end
-    local live = {};
-    local function put(k, name, cat, t, tid, c1, c2)
-        local s = t / 60;
-        seen_rc[name] = cat;
-        local r = rcs[k];
-        if (r == nil or r.back ~= nil or s > (r.endt - now) + 1) then r = { name = name, cat = cat, full = s }; rcs[k] = r; end
-        r.tid, r.c1, r.c2 = tid, c1, c2;
-        if (s > r.full) then r.full = s; end
-        r.endt = now + s;
-        live[k] = true;
-    end
+    local live = LIVE;
+    for k in pairs(live) do live[k] = nil; end
     for slot = 0, 31 do
         local id, t = rc:GetAbilityTimerId(slot), rc:GetAbilityTimer(slot);
         if ((id ~= 0 or slot == 0) and t ~= nil and t > 0 and t < 0xFFFF0000) then
             local cat = (slot == 0 or id == 254) and 'sp' or (PET_TIMER[id] and 'pet' or 'ja');
-            put('a' .. id, ab_name(id, slot), cat, t, id, rc:GetAbilityCalc1(slot) or 0, rc:GetAbilityCalc2(slot) or 0);
+            put(now, AKEY[id], ab_name(id, slot), cat, t, id, rc:GetAbilityCalc1(slot) or 0, rc:GetAbilityCalc2(slot) or 0);
         end
     end
     if (cfg.timers_rc_spells == true) then
         for _, e in ipairs(picked_spell_ids()) do
             local t = rc:GetSpellTimer(e.index);   -- by the spell's Index, as modules/bar.lua spell_recast
-            if (t ~= nil and t > 0) then put('s' .. e.index, e.name, 'spells', t); end
+            if (t ~= nil and t > 0) then put(now, SKEY[e.index], e.name, 'spells', t); end
         end
     end
     local hold = tonumber(cfg.timers_rc_ready) or 5;
@@ -193,20 +205,38 @@ local function read_recasts(now)
         elseif (rc_shown(r)) then n = n + 1; rlist[n] = r; end
     end
     for i = #rlist, n + 1, -1 do rlist[i] = nil; end
-    table.sort(rlist, function (a, b)
-        if ((a.back ~= nil) ~= (b.back ~= nil)) then return a.back ~= nil; end   -- READY first
-        if (a.endt ~= b.endt) then return a.endt < b.endt; end
-        return a.name < b.name;
-    end);
+    table.sort(rlist, rc_order);
+end
+
+local SEEN, KEEP = {}, {};   -- reused each read (KEEP and inst swap)
+local IKEY = {};             -- id -> { [n] = 'id:n' }
+local function ikey(id, n)
+    local t = IKEY[id];
+    if (t == nil) then t = {}; IKEY[id] = t; end
+    local k = t[n];
+    if (k == nil) then k = id .. ':' .. n; t[n] = k; end
+    return k;
+end
+local function row_at(list, n)   -- the list's n-th row table, reused
+    local r = list[n];
+    if (r == nil) then r = {}; list[n] = r; end
+    return r;
+end
+local function buff_order(a, b)
+    local oa, ob = ORDER[a.kind] or 9, ORDER[b.kind] or 9;
+    if (oa ~= ob) then return oa < ob; end
+    return a.endt < b.endt;
 end
 
 local function read(now)
     local n = BT.readSelf(ids, secs);
-    local seen, nrow, ndeb, keep = {}, 0, 0, {};
+    local seen, nrow, ndeb, keep = SEEN, 0, 0, KEEP;
+    for k in pairs(seen) do seen[k] = nil; end
+    for k in pairs(keep) do keep[k] = nil; end
     for i = 1, n do
         local id, s = ids[i], secs[i];
         seen[id] = (seen[id] or 0) + 1;
-        local key = id .. ':' .. seen[id];
+        local key = ikey(id, seen[id]);
         local kind = KIND[id] or 'other';
         local it = inst[key];
         if (s >= 0) then
@@ -220,22 +250,17 @@ local function read(now)
             it.last = s;
         end
         keep[key] = it;
-        local r = { id = id, kind = kind, endt = (s >= 0) and (now + s) or nil, full = it and it.full or 0,
-            cycle = it and it.cycle };
-        if (kind == 'debuff') then
-            ndeb = ndeb + 1; debs[ndeb] = r;
-        elseif (s >= 0) then
-            nrow = nrow + 1; rows[nrow] = r;
+        local r = nil;
+        if (kind == 'debuff') then ndeb = ndeb + 1; r = row_at(debs, ndeb);
+        elseif (s >= 0) then nrow = nrow + 1; r = row_at(rows, nrow); end
+        if (r ~= nil) then
+            r.id, r.kind, r.endt, r.full, r.cycle = id, kind, (s >= 0) and (now + s) or nil, it and it.full or 0, it and it.cycle;
         end
     end
-    inst = keep;
+    KEEP, inst = inst, keep;
     for i = #rows, nrow + 1, -1 do rows[i] = nil; end
     for i = #debs, ndeb + 1, -1 do debs[i] = nil; end
-    table.sort(rows, function (a, b)
-        local oa, ob = ORDER[a.kind] or 9, ORDER[b.kind] or 9;
-        if (oa ~= ob) then return oa < ob; end
-        return a.endt < b.endt;
-    end);
+    table.sort(rows, buff_order);
 end
 
 ------------------------------------------------------------
@@ -303,7 +328,7 @@ local function end_win()
 end
 
 -- a name cut to max px (ending '..') so it never runs into the time at the row's right; cached per name and width
-local fitc = {};
+local fitc, fitn = {}, 0;
 local function fit(name, max)
     local key = name .. '\0' .. math.floor(max) .. '\0' .. imgui.GetFontSize();
     local v = fitc[key];
@@ -314,6 +339,8 @@ local function fit(name, max)
         while (n > 1 and (imgui.CalcTextSize(name:sub(1, n) .. '..') or 0) > max) do n = n - 1; end
         v = name:sub(1, n):gsub('%s+$', '') .. '..';
     end
+    fitn = fitn + 1;
+    if (fitn > 2000) then fitc, fitn = {}, 0; end   -- (the width moves with the time's text: keys pile up)
     fitc[key] = v;
     return v;
 end
@@ -480,14 +507,20 @@ function M.render(save_fn, preview)
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     local now = os.clock();
+    local pon = perf.on;
+    local t0, k0 = pon and perf.now(), pon and perf.kb();
     if (now >= next_read) then
         next_read = now + 0.5;
         read(now);
         if (cfg.timers_rc ~= false) then read_recasts(now); end
+        if (t0) then perf.sub('Timers: read', perf.now() - t0, perf.kb() - k0); t0, k0 = perf.now(), perf.kb(); end
     end
     draw_buffs(now, save_fn, preview);
+    if (t0) then perf.sub('Timers: buffs', perf.now() - t0, perf.kb() - k0); t0, k0 = perf.now(), perf.kb(); end
     draw_debuffs(now, save_fn, preview);
+    if (t0) then perf.sub('Timers: debuffs', perf.now() - t0, perf.kb() - k0); t0, k0 = perf.now(), perf.kb(); end
     draw_recasts(now, save_fn, preview);
+    if (t0) then perf.sub('Timers: recasts', perf.now() - t0, perf.kb() - k0); end
 end
 
 return M;
