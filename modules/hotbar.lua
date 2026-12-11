@@ -418,11 +418,14 @@ local function all_store(b)
     return S.binds.ALL[id];
 end
 
--- the pet that is out (name), read once a frame
+-- the pet that is out (name), read once a frame; F.fight with it (engaged: entity status 1, LuAshitacast
+-- constants.lua EntityStatus, read as status + 1)
 local function read_pet()
     local pt, ent = mm:GetParty(), mm:GetEntity();
     local me = pt and pt:GetMemberTargetIndex(0) or 0;
+    F.fight = false;
     if (me == 0 or ent == nil) then return nil; end
+    F.fight = (ent:GetStatus(me) == 1);
     local pi = ent:GetPetTargetIndex(me) or 0;
     if (pi == 0) then return nil; end
     local n = ent:GetName(pi);
@@ -1318,7 +1321,8 @@ local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
 local RECAST = 1.15; -- a slot's recast time
 
 local function draw_slot(dl, b, n, x, y, sz, now)
-    local pt, pk = perf.on and perf.now(), perf.on and perf.kb();
+    local pon = perf.on;   -- /goomui perf running (read once: the slot is timed in parts)
+    local pt, pk = pon and perf.now(), pon and perf.kb();
     local bd = slot_binding(b, n);
     local r = theme.panel_round and math.min(theme.panel_round, sz / 4) or 4;
     if (bd == nil) then
@@ -1329,10 +1333,10 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         if (pt) then perf.sub('Hotbars: empty slots', perf.now() - pt, perf.kb() - pk); end
     else
         local i = get_info(bd);
-        local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
+        local t0, k0 = pon and perf.now(), pon and perf.kb();
         refresh(bd, i, now);
         if (t0) then perf.sub('Hotbars: slot state', perf.now() - t0, perf.kb() - k0); end
-        local ta, ka = perf.on and perf.now(), perf.on and perf.kb();
+        local ta, ka = pon and perf.now(), pon and perf.kb();
         theme.plate(dl, x, y, x + sz, y + sz, C.slot, 'hotbar');
         local ic = i.icon or nil;
         local tint = i.usable and 0xFFFFFFFF or 0xFF7A7A7A;
@@ -1489,7 +1493,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         end
         if (ta) then perf.sub('Hotbars: slot art', perf.now() - ta, perf.kb() - ka); end
     end
-    local tk, kk = perf.on and perf.now(), perf.on and perf.kb();
+    local tk, kk = pon and perf.now(), pon and perf.kb();
     if (S.show_keys) then
         local k = key_label(slot_key(b, n));
         if (k ~= '') then
@@ -1867,11 +1871,6 @@ function M.render(settings_open)
     end
     pad.suspend(false);
     F.pet = read_pet();
-    do -- engaged: entity status 1 (LuAshitacast constants.lua EntityStatus, read as status + 1)
-        local pt, ent = mm:GetParty(), mm:GetEntity();
-        local me = pt and pt:GetMemberTargetIndex(0) or 0;
-        F.fight = (me ~= 0 and ent ~= nil and ent:GetStatus(me) == 1);
-    end
     F.sid, F.best = (S.sc_hints ~= false or S.mb_hints ~= false) and frame_target() or 0, 0;
     F.mb, F.mb_left = nil, 0;
     if (F.sid ~= 0 and S.mb_hints ~= false) then
