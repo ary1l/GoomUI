@@ -1861,6 +1861,36 @@ function M.render(settings_open)
 end
 
 -- /goomui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
+-- Copy hotbar layout to all characters: this file's bars and look over every other <Name>_<id> folder's hotbar.lua;
+-- each keeps its own binds and macros. Logged-in boxes reload it on their 2 s disk check.
+local hb_confirm_all = false;
+function M.layout_apply_all()
+    save();
+    local path = settings.settings_path();
+    local root, src = path:match('^(.*\\)([^\\]+)\\$');
+    if (root == nil or not src:match('^%a+_%d+$')) then
+        print(chat.header(addon.name):append(chat.error('Log in first: nothing to copy from.')));
+        return;
+    end
+    local n = 0;
+    for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
+        if (dir ~= src and dir:match('^%a+_%d+$')) then
+            local fp = ('%s%s\\hotbar.lua'):fmt(root, dir);
+            local theirs = parse_text(read_text(fp)) or { };
+            local t = parse_text(ser_text(S));
+            t.binds, t.macros = theirs.binds or { }, theirs.macros or { };
+            t.next_macro = theirs.next_macro or 1;
+            t.next_id = math.max(S.next_id or 2, theirs.next_id or 2);
+            local out = { '-- goomui hotbars (written by goomui; edit in game: /goomui > Hotbars)\nreturn ' };
+            ser(t, '', out);
+            out[#out + 1] = ';\n';
+            local f = io.open(fp, 'w');
+            if (f ~= nil) then f:write(table.concat(out)); f:close(); n = n + 1; end
+        end
+    end
+    print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
+end
+
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     if (a == 'nop') then return nil; end
@@ -2033,6 +2063,19 @@ function M.page()
     W.tip('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
         .. 'macros (keys no slot uses do nothing).');
     if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
+
+    W.section('All characters');
+    if (not hb_confirm_all) then
+        if (imgui.Button('Copy hotbar layout to all characters##hb_all')) then hb_confirm_all = true; end
+        W.tip('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to every other '
+            .. 'character folder in config/addons/goomui/. Their actions and macros stay their own. Logged-in boxes '
+            .. 'pick it up within 2 s.');
+    else
+        imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, 'Replace every other character\'s bars with these?');
+        if (imgui.Button('Yes, copy##hb_all_yes')) then hb_confirm_all = false; M.layout_apply_all(); end
+        imgui.SameLine();
+        if (imgui.Button('Cancel##hb_all_no')) then hb_confirm_all = false; end
+    end
 
     W.section('Bars', 'Click a bar to open its settings.');
     for idx, b in ipairs(S.bars) do
