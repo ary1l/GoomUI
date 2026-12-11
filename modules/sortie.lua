@@ -186,15 +186,16 @@ function M.packet_in(e)
     local sd = SECTORS[sector];
     if (sd == nil) then return; end
     if (e.id == 0x0F5) then
-        local idx = struct.unpack('I2', e.data, 0x12 + 1);
+        local d = e.data;   -- each e.data read copies the packet: once
+        local idx = struct.unpack('I2', d, 0x12 + 1);
         local t = (idx == index_of(sector, 'nm')) and nm or ((dual and idx == index_of(dual, 'nm')) and nm2 or nil);
         if (t == nil) then return; end
-        if (struct.unpack('I4', e.data, 0x14 + 1) ~= 1) then
+        if (struct.unpack('I4', d, 0x14 + 1) ~= 1) then
             -- the server ended the track (a zone, another scan): asked again at the next poll
             if (not dual) then upd_at, track_at = -math.huge, -math.huge; end
             return;
         end
-        local x, h, y = struct.unpack('fff', e.data, 0x04 + 1);
+        local x, h, y = struct.unpack('fff', d, 0x04 + 1);
         if (x == 0 and h == 0 and y == 0) then t.st = 'lost'; -- all-zero = dead / despawned
         else t.x, t.y, t.st = x, y, 'ok'; end
         upd_at = os.clock();

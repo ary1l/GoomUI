@@ -220,21 +220,23 @@ function M.packet_in(e)
         zoned_at = now();
         want, outq, outAt = {}, {}, nil; -- a new zone, a new pool
     elseif (e.id == 0x00D2) then
-        local item = struct.unpack('H', e.data, 0x10 + 1);
-        local slot = struct.unpack('B', e.data, 0x14 + 1);
+        local d = e.data;   -- each e.data read copies the packet: once
+        local item = struct.unpack('H', d, 0x10 + 1);
+        local slot = struct.unpack('B', d, 0x14 + 1);
         if (item ~= 0 and slot < 10 and now() - zoned_at > ZONE_GRACE) then
             fresh[slot] = { item = item, t = now() };
         end
     elseif (e.id == 0x00D3) then
-        local slot = struct.unpack('B', e.data, 0x14 + 1);
+        local d = e.data;
+        local slot = struct.unpack('B', d, 0x14 + 1);
         if (slot >= 10) then return; end
-        if (struct.unpack('B', e.data, 0x15 + 1) >= 1) then -- judged: won, lost or cleared
+        if (struct.unpack('B', d, 0x15 + 1) >= 1) then -- judged: won, lost or cleared
             hist[slot], fresh[slot], want[slot], outq[slot] = nil, nil, nil, nil;
             return;
         end
-        local sid  = struct.unpack('I4', e.data, 0x08 + 1);
-        local pt   = struct.unpack('h', e.data, 0x12 + 1);
-        local name = cstr(e.data, 0x26, 16);
+        local sid  = struct.unpack('I4', d, 0x08 + 1);
+        local pt   = struct.unpack('h', d, 0x12 + 1);
+        local name = cstr(d, 0x26, 16);
         if (sid == 0 or name == '') then return; end
         if (pt >= 0 and sid == AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)) then -- our lot landed
             local w = want[slot];
