@@ -457,7 +457,7 @@ end
 ------------------------------------------------------------
 local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
     { 'gs', 'GoomSwap' } };
-local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust',
+local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust', wstype = 'all',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
 local PRI = { pet = 4, pal = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
@@ -529,6 +529,20 @@ local function ma_type_ok(res)
     return not trust and res ~= nil and res.Skill == t;
 end
 
+-- Weapon skills by weapon: id -> its weapon's skill (Windower resources weapon_skills.lua `skill`; 158 Tachi:
+-- Suikawari has none there: Great Katana)
+local WS_TYPES = { { 'all', 'All' }, { 1, 'Hand-to-Hand' }, { 2, 'Dagger' }, { 3, 'Sword' }, { 4, 'Great Sword' },
+    { 5, 'Axe' }, { 6, 'Great Axe' }, { 7, 'Scythe' }, { 8, 'Polearm' }, { 9, 'Katana' }, { 10, 'Great Katana' },
+    { 11, 'Club' }, { 12, 'Staff' }, { 25, 'Archery' }, { 26, 'Marksmanship' } };
+local WS_SKILL = {};
+for sk, spans in pairs({ [1] = '1-15,228,230-231', [2] = '16-31,224,232', [3] = '32-47,225-227,229,233,238-239',
+    [4] = '48-62', [5] = '64-78', [6] = '80-94', [7] = '96-110', [8] = '112-126', [9] = '128-142', [10] = '144-159',
+    [11] = '160-175,234', [12] = '176-191,235,240', [25] = '192-194,196-204', [26] = '208-210,212-222' }) do
+    for a, b in (spans .. ','):gmatch('(%d+)%-?(%d*),') do
+        for id = tonumber(a), tonumber(b ~= '' and b or a) do WS_SKILL[id] = sk; end
+    end
+end
+
 local function cat_entry(e)
     if (lib.cat == 'macro') then return { macro = e.id }; end
     return action_entry(lib.cat, e);
@@ -545,7 +559,7 @@ end
 
 local function compute_view()
     local q = (lib.search[1] or ''):lower();
-    local key = table.concat({ lib.cat, tostring(lib.mine), q, tostring(lib.matype) }, '\0');
+    local key = table.concat({ lib.cat, tostring(lib.mine), q, tostring(lib.matype), tostring(lib.wstype) }, '\0');
     local now = os.clock();
     if (lib.cat ~= 'macro' and key == lib.key and now - lib.vt < 1 and not (lib.cat == 'item' and not lib.mine and not all_items.done)) then
         return lib.view;
@@ -563,7 +577,8 @@ local function compute_view()
     local out = {};
     for _, e in ipairs(src) do
         if ((q == '' or e.low:find(q, 1, true)) and (not lib.mine or lib.cat == 'item' or lib.cat == 'macro' or knows(lib.cat, e))
-            and (lib.cat ~= 'ma' or ma_type_ok(e.res))) then
+            and (lib.cat ~= 'ma' or ma_type_ok(e.res))
+            and (lib.cat ~= 'ws' or lib.wstype == 'all' or WS_SKILL[e.id] == lib.wstype)) then
             out[#out + 1] = e;
         end
     end
@@ -920,14 +935,16 @@ local function draw_bind_window()
                 lib.mine and 'mine' or 'all', 'hbl_mine', lw);
             if (m ~= nil) then lib.mine, lib.sel = (m == 'mine'), 1; end
         end
-        if (lib.cat == 'ma') then
-            W.row_label('Type', lw);
+        if (lib.cat == 'ma' or lib.cat == 'ws') then   -- spells by type, weapon skills by weapon
+            local ma = lib.cat == 'ma';
+            local T, field = ma and MA_TYPES or WS_TYPES, ma and 'matype' or 'wstype';
+            W.row_label(ma and 'Type' or 'Weapon', lw);
             local cur = 'All';
-            for _, t in ipairs(MA_TYPES) do if (t[1] == lib.matype) then cur = t[2]; end end
+            for _, t in ipairs(T) do if (t[1] == lib[field]) then cur = t[2]; end end
             imgui.PushItemWidth(-1);
             if (imgui.BeginCombo('##hbl_type', cur)) then
-                for _, t in ipairs(MA_TYPES) do
-                    if (imgui.Selectable(t[2] .. '##hbl_t' .. tostring(t[1]), t[1] == lib.matype)) then lib.matype, lib.sel = t[1], 1; end
+                for _, t in ipairs(T) do
+                    if (imgui.Selectable(t[2] .. '##hbl_t' .. tostring(t[1]), t[1] == lib[field])) then lib[field], lib.sel = t[1], 1; end
                 end
                 imgui.EndCombo();
             end
