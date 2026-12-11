@@ -15,7 +15,7 @@ local mobdebuff = require('modules/mobdebuff')
 local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
 local absorb   = require('modules/absorb')   -- Absorb-TP row: the last Absorb-TP that landed
 local goomswap = require('modules/goomswap') -- GoomSwap's /th, when it runs here (optional)
-local hidegame = require('modules/hidegame') -- the game's spell cost box: a magic / ability list is open
+local hidegame = require('modules/hidegame') -- /goomui menudbg: the game's spell cost box
 local ui       = require('modules/ui')       -- mouse position (the panels take no mouse input)
 
 local M = {}
@@ -493,7 +493,6 @@ do
 end
 
 local MENU_UPDATE = 0.10
-local MENU_LINGER = 3 -- s the menu panel stays after its list or pick closes
 
 -- Pet commands and Blood Pacts by name -> recast timer id (Windower resources ability_recasts.lua).
 local ABILITY_TIMER = {
@@ -678,18 +677,11 @@ local function menu_debug_line(sid, lo, focus, raw)
 end
 
 -- The game's magic / ability list menus by their name (ui.menu: 'menu    magic   ' read in game; the others by
--- /goomui menudbg), and whether its target pick is up: the sub-target (a target held) or its flags (none held;
--- modules/hotbar.lua's ST waits on them).
+-- /goomui menudbg).
 local LIST_MENU = { 'menu    magic' }
 local function is_list_menu(name)
     for _, n in ipairs(LIST_MENU) do if name:sub(1, #n) == n then return true end end
     return false
-end
-local list_pick = false -- a list's entry chosen and its target pick up (the list's menu lost focus)
-local function picking()
-    local t = mgr.targ
-    if t == nil then return false end
-    return (t:GetIsSubTargetActive() ~= 0) or ((t:GetSubTargetFlags() or 0) ~= 0)
 end
 
 local function rebuild_menu_info()
@@ -697,20 +689,14 @@ local function rebuild_menu_info()
     menu_cache.is_charge = false
 
     -- Magic menu --------------------------------------------------------------
-    -- a hotbar <st> pick: only its action (the game's menus keep their last entry after they close: a stale
-    -- Barpetrify over the hotbar's Haste II)
-    -- the game's lists only while one is open (a closed list's object stays in memory with its last entry:
-    -- Barpetrify long after the menu closed): while its menu has focus (LIST_MENU, as read in game with /goomui
-    -- menudbg), and through the target pick it opens (the focus then goes: picking()); mounts: any menu has focus.
+    -- the game's lists only while one has focus (LIST_MENU, as read in game with /goomui menudbg): a closed list's
+    -- object stays in memory with its last entry (Barpetrify long after the menu closed). Not during a target pick,
+    -- the menu's or a hotbar macro's: the target line shows '(action) name' then. Mounts: any menu has focus.
     local name = ui.menu()
     local focus = (st_pending == nil) and (name ~= '')
-    if (st_pending == nil) and is_list_menu(name) then list_pick = true
-    elseif (name ~= '') or not picking() then list_pick = false end
-    local lo = (st_pending == nil) and list_pick
+    local lo = (st_pending == nil) and is_list_menu(name)
     local open = lo
-    local sid
-    if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
-    else sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1 end
+    local sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1
     if menu_dbg.on then menu_debug_line(sid, lo, focus, menu_selected_id(msig.magic, msig.fn_spell)) end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
@@ -745,9 +731,7 @@ local function rebuild_menu_info()
     menu_cache.last_sid = -2
 
     -- Abilities menu ----------------------------------------------------------
-    local aid
-    if st_pending ~= nil then aid = (st_pending.kind ~= 'ma') and st_pending.id or -1
-    else aid = open and menu_selected_id(msig.ability, msig.fn_ability) or -1 end
+    local aid = open and menu_selected_id(msig.ability, msig.fn_ability) or -1
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
@@ -2150,8 +2134,8 @@ function M.render()
         local sub_raw         = targ:GetIsSubTargetActive()
         local main_idx        = (sub_raw ~= 0) and targ:GetTargetIndex(1) or targ:GetTargetIndex(0)
         local current_sub_idx = (sub_raw ~= 0) and targ:GetTargetIndex(0) or 0
-        -- hotbar <st> macro: shown while the pick is up (gone when it closes, or 3 s if it never opened; the menu
-        -- panel stays 3 s more: MENU_LINGER)
+        -- hotbar <st> macro: '(action)' on the target line while the pick is up (its sub-target, or with no target
+        -- held only its flags: modules/hotbar.lua's ST); gone when it closes, or 3 s if it never opened
         if st_pending ~= nil then
             if (sub_raw ~= 0) or ((targ:GetSubTargetFlags() or 0) ~= 0) then st_pending.seen = true
             elseif st_pending.seen or now - st_pending.t > 3 then
@@ -2402,9 +2386,7 @@ function M.render()
             last_menu_update = now
             rebuild_menu_info()
         end
-        -- shown while a list entry is hovered or a pick is up, and MENU_LINGER s after (what was picked)
-        if menu_cache.active then menu_cache.seen_at = now end
-        if menu_cache.active or ((menu_cache.seen_at ~= nil) and (now - menu_cache.seen_at < MENU_LINGER)) then
+        if menu_cache.active then -- (while a list entry is hovered)
             if split_on('menu') then
                 local sx, sy = split_pos('menu')
                 push_w('menu')

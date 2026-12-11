@@ -176,17 +176,6 @@ function M.castinfo_mismatch() return cast.seen; end
 -- False when the status icon signatures were not found (statustimers loaded, or this client build).
 function M.icons_found() return icons.on ~= false; end
 
--- A magic or ability list is open: the game's spell cost box is up (the game draws it only then; the target bar's
--- menu panel reads the lists only then, as a closed list keeps its last entry). nil: can't tell (no signature).
-function M.list_open()
-    if (ptrs == nil) then ptrs = resolve(); end
-    if (not ptrs) then return nil; end
-    local prim = cast_prim();
-    if (prim == nil) then return false; end
-    if (hidden.castinfo) then return true; end -- hidden by goomui (its flags held at 0): there is what counts
-    return ashita.memory.read_uint8(prim + 0x69) ~= 0 or ashita.memory.read_uint8(prim + 0x6A) ~= 0;
-end
-
 -- /goomui menudbg: the spell cost box as read now ('none', 'other <name>', or its two flags).
 function M.cast_debug()
     if (ptrs == nil) then ptrs = resolve(); end
