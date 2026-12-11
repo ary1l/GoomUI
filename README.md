@@ -51,7 +51,7 @@ and an auto-attack chart, in one look, saved per character.
 Updates: GoomSwap's app (GoomSwap.exe) updates goomui from its [releases](https://github.com/ary1l/goomui/releases)
 (**Update** on its strip; the old files kept in `config/addons/goomui/backup/`) and reloads it in game. Without the
 app: download the newest release and copy it over `addons/goomui/`. Maintainers: a release is made when `goomui.lua`'s
-`addon.version` changes on main (`.github/workflows/release.yml`).
+`addon.version` changes on main (`.github/workflows/release.yml`). goomui and GoomSwap share one version: bump both together (`check.yml` warns when they differ).
 
 Party lists: *Move lists* on the Party list page (or `/goomui setup`), drag, again to save. Target bar: uncheck
 *Lock position*, drag, lock again; a docked AAEV chart follows it.
