@@ -470,7 +470,7 @@ local function page_look()
         ImGuiSliderFlags_AlwaysClamp);
     if (br_changed and G.on_bar_round ~= nil) then G.on_bar_round(math.floor(br[1] + 0.5), false); end
     if (W.released(br_changed) and G.on_bar_round ~= nil) then G.on_bar_round(theme.bar_round or -1, true); end
-    local brn = W.slider_menu('gui_bar_round', theme.bar_round or -1, -1, 12, -1, true);
+    local brn = W.slider_menu('gui_bar_round', theme.bar_round or -1, -1, 12, nil, true); -- (Shape: the button beside it)
     if (brn ~= nil and G.on_bar_round ~= nil) then G.on_bar_round(brn, true); end
     imgui.SameLine();
     if (imgui.Button('Shape##gui_bar_round_reset') and G.on_bar_round ~= nil) then G.on_bar_round(-1, true); end
