@@ -21,7 +21,7 @@ customtarget addon does: unload that one. The game's own target arrow still show
 Ashita's *hideparty* addon). Unload hideparty if you use this.
 
 - **Styles:** *Gem* (light border, dark ring, lit facets; default), *Flat* (smooth centre), *Hollow* (outline only)
-  and *Crystal* (an eight-faced crystal that turns; *Spin* off holds it still).
+  and *Crystal* (a twelve-faced crystal seen a little from above, a glint on top; it turns; *Spin* off holds it still).
 - **Colours:** a palette colour, listed by its colour and role (*Sky blue (MP)* under Vivid), so it follows the
   colour preset; White; or *Target kind*, the ring colours (mobs, players, NPCs). Default MP.
 - **Sub-target colour:** the target you are picking (`<st>`), and item, `<stnpc>` and `<stpc>` picks. While you

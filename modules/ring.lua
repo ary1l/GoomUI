@@ -2037,19 +2037,12 @@ local CUR_FACETS = {
 -- Hollow: a colour band with dark edges, see-through inside (insets from the outer edge, px at size 1).
 local HOL_OUT, HOL_IN, HOL_END = 0.9, 3.6, 4.5;
 -- Crystal: an eight-faced crystal (a square bipyramid) seen side on, turning about its upright axis (Spin).
-local CRY_A, CRY_UP, CRY_DOWN = 9.0, 8.0, 17.0;    -- equator radius, apex above / below it (px at size 1)
-local CRY_EDGE  = 1.4;                             -- dark outline
-local CRY_TURN  = 8.0;                             -- seconds per turn
-local CRY_ANGLE = 0.35;                            -- radians, when still
-local CRY_LIGHT = { -0.45, -0.65, 0.61 };          -- toward the light: left, up, toward you
-local CRY_W, CRY_H = 2 * (CRY_A + CRY_EDGE), CRY_UP + CRY_DOWN + 2 * CRY_EDGE; -- its box
 local cur = nil;                -- the triangle styles' shapes at size 1, built once (cursor_shapes)
 
 -- The outline d px inside a rounded convex shape (the skeleton V grown by R), in box px: V grown by R - d, or past
 -- that, V inset (sharp). Returns its points { x, y, outward normal x, y }, its sharp polygon, its edge normal angles
 -- and the skeleton's centre (a triangle's incentre).
--- buf (optional): { N = {}, T = {}, pts = {} } filled in place (the crystal's outline, made each frame)
-local function cursor_outline(V, R, d, buf)
+local function cursor_outline(V, R, d)
     local n = #V;
     local ox, oy = 0, 0;
     if (n == 3) then
@@ -2062,7 +2055,7 @@ local function cursor_outline(V, R, d, buf)
     else
         for i = 1, n do ox, oy = ox + V[i][1] / n, oy + V[i][2] / n; end
     end
-    local N = buf and buf.N or { }; -- N[i]: the outward normal angle of edge V[i] -> V[i + 1]
+    local N = { }; -- N[i]: the outward normal angle of edge V[i] -> V[i + 1]
     for i = 1, n do
         local a, b = V[i], V[i % n + 1];
         local nx, ny = b[2] - a[2], -(b[1] - a[1]);
@@ -2071,28 +2064,20 @@ local function cursor_outline(V, R, d, buf)
     end
     local rad, inset = R - d, 0;
     if (rad < 0) then rad, inset = 0, d - R; end
-    local T, pts = buf and buf.T or { }, buf and buf.pts or { };
-    local np = 0;
+    local T, pts = { }, { };
     for i = 1, n do
         local a1, a2 = N[(i - 2) % n + 1], N[i]; -- incoming edge, outgoing edge
         local ux, uy, vx, vy = math.cos(a1), math.sin(a1), math.cos(a2), math.sin(a2);
         local m = inset / (1 + ux * vx + uy * vy); -- both edges moved in: the mitre point
-        local Ti = T[i];
-        if (Ti == nil) then Ti = { }; T[i] = Ti; end
-        Ti[1], Ti[2] = V[i][1] - (ux + vx) * m, V[i][2] - (uy + vy) * m;
+        T[i] = { V[i][1] - (ux + vx) * m, V[i][2] - (uy + vy) * m };
         local da = a2 - a1;
         if (da > math.pi) then da = da - 2 * math.pi; elseif (da < -math.pi) then da = da + 2 * math.pi; end
         for st = 0, CUR_SEGS do
             local t = a1 + da * st / CUR_SEGS;
             local nx, ny = math.cos(t), math.sin(t);
-            np = np + 1;
-            local q = pts[np];
-            if (q == nil) then q = { }; pts[np] = q; end
-            q[1], q[2], q[3], q[4] = Ti[1] + rad * nx, Ti[2] + rad * ny, nx, ny;
+            pts[#pts + 1] = { T[i][1] + rad * nx, T[i][2] + rad * ny, nx, ny };
         end
     end
-    for k = #pts, np + 1, -1 do pts[k] = nil; end
-    for k = #T, n + 1, -1 do T[k] = nil; end
     return pts, T, N, ox, oy;
 end
 
@@ -2260,48 +2245,131 @@ local function draw_hollow(bx, by, s, c)
     cursor_fringe(L[4], bx, by, s, dark, -1);
 end
 
--- Crystal: the faces turned toward you, each lit by how it faces the light, over a dark outline of its silhouette.
--- (tables reused each frame: the outline turns with the crystal, so it is made again every frame)
-local CRY_BUF = { E = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }, sil = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-    out = { N = { }, T = { }, pts = { } }, apex = { { 0, 0, 0 }, { 0, 0, 0 } } };
-local function draw_crystal(bx, by, s, c, ang)
-    local ax, ey = CRY_A + CRY_EDGE, CRY_UP + CRY_EDGE; -- the upright axis and the equator, in box px
-    local E, lo, hi = CRY_BUF.E, 0, 0;
-    for k = 1, 4 do
-        local p = ang + (k - 1) * math.pi / 2;
-        local e = E[k];
-        e[1], e[2], e[3] = CRY_A * math.sin(p), 0, CRY_A * math.cos(p); -- across, down, toward you
-        lo, hi = math.min(lo, e[1]), math.max(hi, e[1]);
+-- Crystal: a six-sided bipyramid turning on its upright axis, seen a little from above. The faces turned toward you
+-- are lit from the top left, a light line round its equator, a glint where the light catches the top, over a dark
+-- outline of its silhouette with soft edges. (One table: the main chunk is near Lua's 200 locals.)
+local CRY = {
+    N = 6, A = 9.0, UP = 9.0, DOWN = 17.0,      -- sides, equator radius, apexes above / below (px at size 1)
+    TILT = 0.32,                                -- radians looked down onto it
+    EDGE = 1.4,                                 -- dark outline
+    GIRDLE = 0.35,                              -- half the equator line's width
+    GLINT = 2.6,                                -- the glint's reach
+    TURN = 8.0,                                 -- seconds per turn
+    ANGLE = 0.35,                               -- radians, when still
+    LIGHT = { -0.45, -0.65, 0.61 },             -- toward the light: left, up, toward you (unit)
+    -- reused each frame: P[i] = { x, y, depth } in box px (1 the top apex, 2..N+1 the equator, N+2 the bottom
+    -- apex); H the outline (CRY.hull); ord, T the hull's work lists
+    P = { }, H = { }, ord = { }, T = { },
+};
+CRY.CT, CRY.ST = math.cos(CRY.TILT), math.sin(CRY.TILT);
+CRY.W = 2 * (CRY.A + CRY.EDGE);
+CRY.H_ = (CRY.UP + CRY.DOWN) * CRY.CT + 2 * CRY.EDGE;
+CRY.O = { CRY.A + CRY.EDGE, CRY.EDGE + CRY.UP * CRY.CT };   -- its centre in the box
+for i = 1, CRY.N + 2 do CRY.P[i] = { 0, 0, 0 }; end
+
+function CRY.point(i, x, y, z) -- turned already; tilted here, placed in the box
+    local p = CRY.P[i];
+    p[1], p[2], p[3] = CRY.A + CRY.EDGE + x, CRY.EDGE + CRY.UP * CRY.CT + y * CRY.CT + z * CRY.ST, z * CRY.CT - y * CRY.ST;
+end
+
+function CRY.cross(o, a, b) return (a[1] - o[1]) * (b[2] - o[2]) - (a[2] - o[2]) * (b[1] - o[1]); end
+function CRY.less(a, b) return (a[1] < b[1]) or (a[1] == b[1] and a[2] < b[2]); end
+
+-- The outline: the convex hull of P (monotone chain) grown by the outline, each corner with its outward normal
+-- (corners mitred, a sharp one capped). Returns the corner count and the hull's centre.
+function CRY.hull()
+    local P, ord, T, H, n = CRY.P, CRY.ord, CRY.T, CRY.H, CRY.N + 2;
+    for i = 1, n do ord[i] = P[i]; end
+    table.sort(ord, CRY.less);
+    local k = 0;
+    for i = 1, n do
+        while (k >= 2 and CRY.cross(T[k - 1], T[k], ord[i]) <= 0) do k = k - 1; end
+        k = k + 1; T[k] = ord[i];
     end
-    local sil = CRY_BUF.sil;
-    sil[1][1], sil[1][2], sil[2][1], sil[2][2] = ax, ey - CRY_UP, ax + hi, ey;
-    sil[3][1], sil[3][2], sil[4][1], sil[4][2] = ax, ey + CRY_DOWN, ax + lo, ey;
-    local pts, _, _, ox, oy = cursor_outline(sil, CRY_EDGE, 0, CRY_BUF.out);
+    local lo = k + 1;
+    for i = n - 1, 1, -1 do
+        while (k >= lo and CRY.cross(T[k - 1], T[k], ord[i]) <= 0) do k = k - 1; end
+        k = k + 1; T[k] = ord[i];
+    end
+    k = k - 1; -- (the last is the first again)
+    local cx, cy = 0, 0;
+    for i = 1, k do cx, cy = cx + T[i][1] / k, cy + T[i][2] / k; end
+    for i = 1, k do
+        local a, b, c = T[(i - 2) % k + 1], T[i], T[i % k + 1];
+        local e1x, e1y, e2x, e2y = b[1] - a[1], b[2] - a[2], c[1] - b[1], c[2] - b[2];
+        local l1, l2 = math.sqrt(e1x * e1x + e1y * e1y), math.sqrt(e2x * e2x + e2y * e2y);
+        local n1x, n1y, n2x, n2y = e1y / l1, -e1x / l1, e2y / l2, -e2x / l2;
+        if (n1x * (b[1] - cx) + n1y * (b[2] - cy) < 0) then n1x, n1y, n2x, n2y = -n1x, -n1y, -n2x, -n2y; end
+        local mx, my = n1x + n2x, n1y + n2y;
+        local ml = math.sqrt(mx * mx + my * my);
+        local d = math.min(2.5, 2 / ml) * CRY.EDGE; -- mitre length (EDGE / cos of half the turn), capped
+        local h = H[i];
+        if (h == nil) then h = { }; H[i] = h; end
+        h[1], h[2], h[3], h[4] = b[1] + mx / ml * d, b[2] + my / ml * d, mx / ml, my / ml;
+    end
+    for i = k + 1, #H do H[i] = nil; end
+    return k, cx, cy;
+end
+
+local function draw_crystal(bx, by, s, c, ang)
+    local P = CRY.P;
+    CRY.point(1, 0, -CRY.UP, 0);
+    for k = 1, CRY.N do
+        local p = ang + (k - 1) * 2 * math.pi / CRY.N;
+        CRY.point(k + 1, CRY.A * math.sin(p), 0, CRY.A * math.cos(p)); -- across, down, toward you
+    end
+    CRY.point(CRY.N + 2, 0, CRY.DOWN, 0);
+    local _, cx, cy = CRY.hull();
     local dark = cursor_tint(c, -0.85, 0xFF);
-    cursor_fan(pts, bx + ox * s, by + oy * s, bx, by, s, dark);
-    cursor_fringe(pts, bx, by, s, dark, 1);
-    local L = CRY_LIGHT;
-    local AP = CRY_BUF.apex;
-    AP[1][2], AP[2][2] = -CRY_UP, CRY_DOWN;
-    for ai = 1, 2 do
-        local apex = AP[ai];
-        for k = 1, 4 do
-            local p, q = E[k], E[k % 4 + 1];
-            local ux, uy, uz = p[1] - apex[1], p[2] - apex[2], p[3] - apex[3];
-            local vx, vy, vz = q[1] - apex[1], q[2] - apex[2], q[3] - apex[3];
+    cursor_fan(CRY.H, bx + cx * s, by + cy * s, bx, by, s, dark);
+    cursor_fringe(CRY.H, bx, by, s, dark, 1);
+    -- faces: the top ring (apex 1) and the bottom ring (apex N + 2)
+    local L = CRY.LIGHT;
+    for half = 0, 1 do
+        local ap = P[(half == 0) and 1 or (CRY.N + 2)];
+        for k = 1, CRY.N do
+            local p, q = P[k + 1], P[k % CRY.N + 2];
+            local ux, uy, uz = p[1] - ap[1], p[2] - ap[2], p[3] - ap[3];
+            local vx, vy, vz = q[1] - ap[1], q[2] - ap[2], q[3] - ap[3];
             local nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx;
-            local mx, my, mz = apex[1] + p[1] + q[1], apex[2] + p[2] + q[2], apex[3] + p[3] + q[3]; -- 3x its centre
-            if (nx * mx + ny * my + nz * mz < 0) then nx, ny, nz = -nx, -ny, -nz; end
+            local o = CRY.O; -- outward: away from the centre
+            if (nx * (ap[1] + p[1] + q[1] - 3 * o[1]) + ny * (ap[2] + p[2] + q[2] - 3 * o[2]) + nz * (ap[3] + p[3] + q[3]) < 0) then
+                nx, ny, nz = -nx, -ny, -nz;
+            end
             if (nz > 0) then -- facing you
-                local len = math.sqrt(nx * nx + ny * ny + nz * nz);
-                local lit = (nx * L[1] + ny * L[2] + nz * L[3]) / len;
-                local col = cursor_tint(c, math.max(-0.6, math.min(0.6, 0.7 * lit - 0.1)), 0xFF);
+                local lit = (nx * L[1] + ny * L[2] + nz * L[3]) / math.sqrt(nx * nx + ny * ny + nz * nz);
+                local t = math.max(-0.6, math.min(0.65, 0.75 * lit - 0.05 + ((half == 0) and 0.08 or 0)));
+                local col = cursor_tint(c, t, 0xFF);
                 room();
-                vert(bx + (ax + apex[1]) * s, by + (ey + apex[2]) * s, 0.0, 1.0, col);
-                vert(bx + (ax + p[1]) * s, by + ey * s, 0.0, 1.0, col);
-                vert(bx + (ax + q[1]) * s, by + ey * s, 0.0, 1.0, col);
+                vert(bx + ap[1] * s, by + ap[2] * s, 0.0, 1.0, col);
+                vert(bx + p[1] * s, by + p[2] * s, 0.0, 1.0, col);
+                vert(bx + q[1] * s, by + q[2] * s, 0.0, 1.0, col);
+                if (half == 0) then
+                    -- the girdle: a light line on the equator's front edges
+                    local gc = cursor_tint(c, 0.6, 0xC0);
+                    local w = CRY.GIRDLE * s;
+                    local ax, ay, qx, qy = bx + p[1] * s, by + p[2] * s, bx + q[1] * s, by + q[2] * s;
+                    room();
+                    vert(ax, ay - w, 0.0, 1.0, gc);
+                    vert(qx, qy - w, 0.0, 1.0, gc);
+                    vert(qx, qy + w, 0.0, 1.0, gc);
+                    vert(ax, ay - w, 0.0, 1.0, gc);
+                    vert(qx, qy + w, 0.0, 1.0, gc);
+                    vert(ax, ay + w, 0.0, 1.0, gc);
+                end
             end
         end
+    end
+    -- a glint where the light catches the top (it stays put while the crystal turns): a small four-point star
+    do
+        local x, y, r = bx + (CRY.O[1] - CRY.A * 0.38) * s, by + (CRY.EDGE + CRY.UP * CRY.CT * 0.5) * s, CRY.GLINT * s;
+        local w, clear = 0xF0FFFFFF, 0x00FFFFFF;
+        local k = r * 0.28;
+        room();
+        vert(x, y - r, 0.0, 1.0, clear); vert(x + k, y, 0.0, 1.0, w); vert(x - k, y, 0.0, 1.0, w);
+        vert(x, y + r, 0.0, 1.0, clear); vert(x - k, y, 0.0, 1.0, w); vert(x + k, y, 0.0, 1.0, w);
+        vert(x - r, y, 0.0, 1.0, clear); vert(x, y - k, 0.0, 1.0, w); vert(x, y + k, 0.0, 1.0, w);
+        vert(x + r, y, 0.0, 1.0, clear); vert(x, y + k, 0.0, 1.0, w); vert(x, y - k, 0.0, 1.0, w);
     end
 end
 
@@ -2322,14 +2390,14 @@ local function draw_cursor(index, key, raise)
     local s = cfg.cursor_size or 1.0;
     local style = cfg.cursor_style;
     local w, hh = CUR_W, CUR_H;
-    if (style == 'crystal') then w, hh = CRY_W, CRY_H; end
+    if (style == 'crystal') then w, hh = CRY.W, CRY.H_; end
     local lift = gap + raise;
     if (cfg.cursor_float) then lift = lift + CUR_FLOAT * 0.5 * (1 - math.cos(os.clock() * TWO_PI / CUR_FLOAT_SECS)); end
     local over = 0; -- players: clear their master level stars
     if (bit.band(tr.ent:GetSpawnFlags(index), 0x01) ~= 0) then over = cfg.cursor_lift or 0; end
     local bx, by = sx - w / 2 * s, sy - (hh + lift) * s - over; -- centred over the head point, bottom on it
     if (style == 'crystal') then
-        draw_crystal(bx, by, s, c, cfg.cursor_spin and (os.clock() * TWO_PI / CRY_TURN) or CRY_ANGLE);
+        draw_crystal(bx, by, s, c, cfg.cursor_spin and (os.clock() * TWO_PI / CRY.TURN) or CRY.ANGLE);
     elseif (style == 'hollow') then
         draw_hollow(bx, by, s, c);
     else
