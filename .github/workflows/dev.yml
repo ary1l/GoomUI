@@ -1,0 +1,32 @@
+# goomui's dev builds: each push to the dev branch replaces the pre-release 'dev-build' and its goomui-dev.zip (the addon in
+# a goomui-dev folder). Version: the last release's (goomui.lua addon.version) with the build number added,
+# <version>.<run>: newer than that release, older than the next. GoomSwap's app takes it with Home's "Dev builds".
+name: Dev build
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dev
+  cancel-in-progress: true
+jobs:
+  dev:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Release dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
+          if [ -z "$base" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
+          v="$base.$GITHUB_RUN_NUMBER"
+          sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
+          mkdir -p /tmp/z/goomui-dev
+          git ls-files -z | grep -zv '^\.github/' | xargs -0 cp --parents -t /tmp/z/goomui-dev
+          (cd /tmp/z && zip -X -q -r goomui-dev.zip goomui-dev)
+          gh release delete dev-build --cleanup-tag --yes || true
+          gh release create dev-build /tmp/z/goomui-dev.zip --target "$GITHUB_SHA" --prerelease --title "$v" \
+            --notes "Dev build $v: $(git log -1 --format=%s)"
