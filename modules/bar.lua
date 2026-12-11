@@ -1884,6 +1884,16 @@ function M.packet_out(e)
 
     local entity_mgr = mgr.entity
 
+    -- the hotbar <st> action leaves the game's queue: XiPackets GP_CLI_ACTION ActionID 3 magic (spell id),
+    -- 7 weapon skill (its ability id), 9 job ability (its ability id - 0x200)
+    if st_pending ~= nil and st_pending.seen and e.id == 0x1A then
+        local k, id = st_pending.kind, st_pending.id
+        if (k == 'ma' and category == 3 and action_id == id) or (k == 'ws' and category == 7 and action_id == id)
+            or (k == 'ja' and category == 9 and action_id + 0x200 == id) then
+            st_pending, last_menu_update = nil, 0
+        end
+    end
+
     if e.id == 0x1A and category == 9 then
         local r  = rm:GetAbilityById(action_id + 512)
         local nm = r and r.Name[1]
@@ -2115,10 +2125,14 @@ function M.render()
         local sub_raw         = targ:GetIsSubTargetActive()
         local main_idx        = (sub_raw ~= 0) and targ:GetTargetIndex(1) or targ:GetTargetIndex(0)
         local current_sub_idx = (sub_raw ~= 0) and targ:GetTargetIndex(0) or 0
-        -- hotbar <st> macro: shown while the pick is up (gone when it closes, or 3 s if it never opened)
+        -- hotbar <st> macro: shown while the pick is up, then while the action waits in the game's queue (until it
+        -- is sent: packet_out; 10 s at most, as a cancelled pick sends nothing), or 3 s if the pick never opened
         if st_pending ~= nil then
             if sub_raw ~= 0 then st_pending.seen = true
-            elseif st_pending.seen or now - st_pending.t > 3 then
+            elseif st_pending.seen then
+                st_pending.queued = st_pending.queued or now
+                if now - st_pending.queued > 10 then st_pending, last_menu_update = nil, 0 end
+            elseif now - st_pending.t > 3 then
                 st_pending, last_menu_update = nil, 0
             end
         end
