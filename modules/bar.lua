@@ -665,6 +665,18 @@ function M.set_st_pending(kind, id, name)
     st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false }
 end
 
+-- /goomui menudbg: a chat line each time what the menu panel reads changes (to find why it shows or not)
+local menu_dbg = { on = false, last = nil }
+function M.menu_debug() menu_dbg.on = not menu_dbg.on; menu_dbg.last = nil; return menu_dbg.on end
+local function menu_debug_line(sid, lo, focus, raw)
+    local t = mgr.targ
+    local line = ('menu=%q cost=%s open=%s pick=%s sub=%s sid=%d list=%d'):format(ui.menu(),
+        tostring((function() local ok, v = pcall(hidegame.cast_debug or function() return '?' end); return ok and v or 'err' end)()),
+        tostring(lo), st_pending and (st_pending.name .. (st_pending.seen and '+' or '')) or '-',
+        tostring(t and t:GetIsSubTargetActive() or '?'), sid, raw)
+    if line ~= menu_dbg.last then menu_dbg.last = line; print('[goomui menudbg] ' .. line) end
+end
+
 local function rebuild_menu_info()
     menu_cache.active    = false
     menu_cache.is_charge = false
@@ -685,6 +697,7 @@ local function rebuild_menu_info()
     local sid
     if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
     else sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1 end
+    if menu_dbg.on then menu_debug_line(sid, lo, focus, menu_selected_id(msig.magic, msig.fn_spell)) end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then

@@ -187,6 +187,15 @@ function M.list_open()
     return ashita.memory.read_uint8(prim + 0x69) ~= 0 or ashita.memory.read_uint8(prim + 0x6A) ~= 0;
 end
 
+-- /goomui menudbg: the spell cost box as read now ('none', 'other <name>', or its two flags).
+function M.cast_debug()
+    if (ptrs == nil) then ptrs = resolve(); end
+    if (not ptrs) then return 'no signature'; end
+    local prim = cast_prim();
+    if (prim == nil) then return cast.seen and ('other ' .. cast.seen) or 'none'; end
+    return ('box %d/%d'):format(ashita.memory.read_uint8(prim + 0x69), ashita.memory.read_uint8(prim + 0x6A));
+end
+
 -- Unload: show what goomui hid.
 function M.restore()
     if (icons.on) then icons_show(); end

@@ -523,6 +523,8 @@ ashita.events.register('command', 'thud_command', function (e)
     elseif (sub == 'hb') then
         local m = hotbar.command(args);
         if (m ~= nil) then say(m); end
+    elseif (sub == 'menudbg') then
+        say(bar.menu_debug() and 'Menu panel debug on: a chat line each time it changes. /goomui menudbg: off.' or 'Menu panel debug off.');
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then
