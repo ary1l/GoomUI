@@ -82,7 +82,7 @@ end
 
 local function defaults()
     return {
-        locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false, sc_hints = true,
+        locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false, sc_hints = true, mb_hints = true,
         labels = 'goomui',   -- goomui: art + text strip; hover: art, name over the slot under the mouse; none: art only; pack: the icon's own label strip
         subjob = false,      -- layouts per main/sub job
         interrupt = false,   -- a new macro stops the ones still running
@@ -357,7 +357,7 @@ end
 -- BINDINGS: pet > palette > job > all jobs
 ------------------------------------------------------------
 -- per-frame state (frame = render count: the job key is read once a frame)
-local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0, frame = 0 };
+local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0, frame = 0, mb = nil, mb_left = 0 };
 
 local function abbr(j)
     if (j == nil or j == 0) then return nil; end
@@ -1207,6 +1207,7 @@ local function key_label(k)
     return out;
 end
 H.key_label = key_label;
+function M.burst_hints() return S.mb_hints ~= false; end   -- goomui.lua: keep skillchains for the burst hints
 
 -- text cut to fit w px (cached per text, width and font size)
 local fit_cache, fit_n = {}, 0;
@@ -1233,6 +1234,20 @@ local editing = false;   -- settings window open: empty slots shown, clicks edit
 local SC_ABBR = { Liquefaction = 'LIQ', Induration = 'IND', Detonation = 'DET', Scission = 'SCI', Impaction = 'IMP',
     Reverberation = 'REV', Transfixion = 'TRA', Compression = 'COM', Fusion = 'FUS', Fragmentation = 'FRAG',
     Gravitation = 'GRAV', Distortion = 'DIST', Light = 'LIGHT', Darkness = 'DARK' };
+-- Burst hints: skillchain -> the element ids (the game's 0-7 order) a spell bursts with, and each element's colour
+local MB_EL, MB_COL = {}, {};
+for name, els in pairs(mobmarks.ELEMENTS) do
+    local set = {};
+    for _, e in ipairs(els) do
+        for id, n in ipairs(theme.ELEMENT_ORDER) do if (n == e) then set[id - 1] = true; end end
+    end
+    MB_EL[name] = set;
+end
+for id, n in ipairs(theme.ELEMENT_ORDER) do
+    local rgb = theme.ELEMENT_RGB[n];
+    MB_COL[id - 1] = theme.u32(rgb[1], rgb[2], rgb[3]);
+end
+local MB_SKILL = 36;   -- Elemental Magic (nukes, helixes): the only spells lit
 local sc_col = {};
 local function sc_colour(name)
     local c = sc_col[name];
@@ -1458,6 +1473,15 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * frac, y + sz - 1, theme.scale_alpha(col, a));
                 if (wait <= 0 and i.ready and lv >= F.best) then ant_trail(dl, x, y, x + sz, y + sz, col, now); end
             end
+        end
+        -- burst hint: a skillchain on your target whose elements include this nuke's, and it can be cast now: a
+        -- pulsing border in the element's colour, the window draining along the bottom
+        local res = i.res;
+        if (F.mb ~= nil and i.kind == 'ma' and res ~= nil and res.Skill == MB_SKILL and F.mb[res.Element]
+            and i.usable and (i.rem or 0) <= 0) then
+            local col = MB_COL[res.Element];
+            frame(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, theme.scale_alpha(col, 0.65 + 0.35 * math.sin(now * 8)), r, 2);
+            rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * math.min(1, F.mb_left / mobmarks.WINDOW), y + sz - 1, col);
         end
         if (ta) then perf.sub('Hotbars: slot art', perf.now() - ta, perf.kb() - ka); end
     end
@@ -1835,8 +1859,13 @@ function M.render(settings_open)
     end
     pad.suspend(false);
     F.pet = read_pet();
-    F.sid, F.best = (S.sc_hints ~= false) and frame_target() or 0, 0;
-    if (F.sid ~= 0) then
+    F.sid, F.best = (S.sc_hints ~= false or S.mb_hints ~= false) and frame_target() or 0, 0;
+    F.mb, F.mb_left = nil, 0;
+    if (F.sid ~= 0 and S.mb_hints ~= false) then
+        local prop, _, left = mobmarks.sc(F.sid);
+        if (prop ~= nil) then F.mb, F.mb_left = MB_EL[prop], left; end
+    end
+    if (F.sid ~= 0 and S.sc_hints ~= false) then
         local pt = mm:GetParty();
         if ((pt and pt:GetMemberTP(0) or 0) >= 1000) then
             for _, b in ipairs(S.bars) do
@@ -2172,6 +2201,10 @@ function M.page()
     W.tip('On weapon skills, for your target: the skillchain it would make (chip, dim until the window opens), the '
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
+    imgui.SameLine();
+    check('Burst hints##hb_mb', S, 'mb_hints');
+    W.tip('After a skillchain on your target: elemental magic of its elements (that you can cast now) gets a pulsing '
+        .. 'border in the element\'s colour, and the 10 s burst window drains along the bottom.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
