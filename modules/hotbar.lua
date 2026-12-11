@@ -153,6 +153,7 @@ end
 -- last read or wrote it, ours = S, theirs = the file now. A field only one side changed takes that side's value;
 -- one both changed keeps goomui's. Tables both sides hold are merged in place (bars and stores keep their identity).
 local function ser_text(v) local out = {}; ser(v, '', out); return table.concat(out); end
+H.read_text, H.ser, H.ser_text = read_text, ser, ser_text;
 local function merge3(base, ours, theirs)
     local tb = ser_text(base);
     if (ser_text(theirs) == tb) then return ours; end
@@ -176,6 +177,7 @@ local function parse_text(txt)
     local ok, t = pcall(fn);
     return (ok and type(t) == 'table') and t or nil;
 end
+H.parse_text = parse_text;
 
 local function save()
     -- changed outside goomui since goomui read it (the app wrote it, not yet seen by the 2 s check): merged, so
@@ -392,6 +394,7 @@ local function deep_copy(t)
     for k, v in pairs(t) do o[k] = deep_copy(v); end
     return o;
 end
+H.deep_copy = deep_copy;
 
 local function job_store(b, ctx)
     ctx = ctx or ctx_key();
@@ -2019,118 +2022,9 @@ end
 
 -- Import Thorny's tHotBar / tCrossBar bindings: modules/hbimport.lua
 
+-- Copy hotbar layout to all characters, saved job layouts: modules/hblayout.lua
+
 -- /goomui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
--- Copy hotbar layout to all characters: this file's bars and look over every other <Name>_<id> folder's hotbar.lua;
--- each keeps its own binds and macros. Logged-in boxes reload it on their 2 s disk check.
-function M.layout_apply_all()
-    save();
-    local path = settings.settings_path();
-    local root, src = path:match('^(.*\\)([^\\]+)\\$');
-    if (root == nil or not src:match('^%a+_%d+$')) then
-        print(chat.header(addon.name):append(chat.error('Log in first: nothing to copy from.')));
-        return;
-    end
-    local n = 0;
-    for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
-        if (dir ~= src and dir:match('^%a+_%d+$')) then
-            local fp = ('%s%s\\hotbar.lua'):fmt(root, dir);
-            local theirs = parse_text(read_text(fp)) or { };
-            local t = parse_text(ser_text(S));
-            t.binds, t.macros = theirs.binds or { }, theirs.macros or { };
-            t.next_macro = theirs.next_macro or 1;
-            t.next_id = math.max(S.next_id or 2, theirs.next_id or 2);
-            local out = { '-- goomui hotbars (written by goomui; edit in game: /goomui > Hotbars)\nreturn ' };
-            ser(t, '', out);
-            out[#out + 1] = ';\n';
-            local f = io.open(fp, 'w');
-            if (f ~= nil) then f:write(table.concat(out)); f:close(); n = n + 1; end
-        end
-    end
-    print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
-end
-
--- Saved job layouts: one shared file per job (config/addons/goomui/hotbar_jobs/<JOB>.lua, WAR_SAM with per-subjob
--- storage) with that job's actions on each bar (palettes, pet layers) and the macros they use. Save writes this
--- character's; Load puts the file's in this character's bars of the same id (else the same name), macros as new ones.
-local function jobs_dir()
-    local root = settings.settings_path():match('^(.*\\)[^\\]+\\$') or settings.settings_path()
-    return root .. 'hotbar_jobs\\'
-end
-local function job_file(ctx) return jobs_dir() .. ctx:gsub('[^%w]', '_') .. '.lua' end
-local function walk_macros(t, fn) -- every macro reference in a job's slots
-    if (type(t) ~= 'table') then return; end
-    if (t.macro ~= nil) then fn(t); end
-    for _, v in pairs(t) do if (type(v) == 'table') then walk_macros(v, fn); end end
-end
-local function say_hb(msg, bad)
-    print(chat.header(addon.name):append(bad and chat.error(msg) or chat.message(msg)))
-end
-function M.job_saved(ctx)
-    local t = parse_text(read_text(job_file(ctx or ctx_key())))
-    return t
-end
-function M.job_save()
-    local ctx = ctx_key()
-    local out = { ctx = ctx, by = (mm:GetParty() and mm:GetParty():GetMemberName(0)) or '?', at = os.time(),
-        bars = {}, names = {}, macros = {} }
-    for _, b in ipairs(S.bars) do
-        local js = S.binds[ctx] and S.binds[ctx][tostring(b.id)]
-        if (js ~= nil) then
-            out.bars[tostring(b.id)] = deep_copy(js)
-            out.names[tostring(b.id)] = b.name
-            walk_macros(js, function (v)
-                local m = S.macros[tostring(v.macro)]
-                if (m ~= nil) then out.macros[tostring(v.macro)] = deep_copy(m) end
-            end)
-        end
-    end
-    if (next(out.bars) == nil) then say_hb('Nothing to save: no actions on ' .. ctx .. ' yet.', true); return end
-    local mk = ashita.fs.create_dir or ashita.fs.create_directory
-    if (mk ~= nil and not ashita.fs.exists(jobs_dir())) then pcall(mk, jobs_dir()) end
-    local body = { '-- goomui saved job layout (written by goomui: /goomui > Hotbars > Job layouts)\nreturn ' }
-    ser(out, '', body)
-    body[#body + 1] = ';\n'
-    local f = io.open(job_file(ctx), 'w')
-    if (f == nil) then say_hb('Could not write ' .. job_file(ctx), true); return end
-    f:write(table.concat(body)); f:close()
-    say_hb(('Saved %s layout: any character loads it from Hotbars > Job layouts.'):fmt(ctx))
-end
-function M.job_load()
-    local ctx = ctx_key()
-    local t = M.job_saved(ctx)
-    if (t == nil or type(t.bars) ~= 'table') then say_hb('No saved ' .. ctx .. ' layout yet.', true); return end
-    -- the file's macros as new ones here
-    local remap = {}
-    for old, m in pairs(t.macros or {}) do
-        local id = S.next_macro or 1
-        S.next_macro = id + 1
-        local nm = deep_copy(m); nm.id = id
-        S.macros[tostring(id)] = nm
-        remap[tostring(old)] = id
-    end
-    S.binds[ctx] = S.binds[ctx] or {}
-    local n, miss = 0, {}
-    for id, js in pairs(t.bars) do
-        local bar = nil
-        for _, b in ipairs(S.bars) do if (tostring(b.id) == id) then bar = b; break; end end
-        if (bar == nil) then
-            for _, b in ipairs(S.bars) do if (b.name == (t.names or {})[id]) then bar = b; break; end end
-        end
-        if (bar ~= nil) then
-            local c = deep_copy(js)
-            walk_macros(c, function (v) v.macro = remap[tostring(v.macro)] or v.macro end)
-            S.binds[ctx][tostring(bar.id)] = c
-            n = n + 1
-        else
-            miss[#miss + 1] = tostring((t.names or {})[id] or id)
-        end
-    end
-    save()
-    if (rebind ~= nil) then pcall(rebind) end
-    say_hb(('Loaded %s layout onto %d bar(s)%s. Undo puts back what was here.'):fmt(ctx, n,
-        (#miss > 0) and (' (no bar here for: ' .. table.concat(miss, ', ') .. ')') or ''))
-end
-
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     if (a == 'nop') then return nil; end
@@ -2182,5 +2076,6 @@ local page = require('modules/hbpage');
 page.init(H, M);
 M.page = page.page;
 M.import_thorny = require('modules/hbimport').init(H);
+require('modules/hblayout').init(H, M);
 
 return M;
