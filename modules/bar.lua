@@ -677,7 +677,10 @@ local function rebuild_menu_info()
     -- signature for it, a menu has focus); mounts: a menu has focus.
     local focus = (st_pending == nil) and (ui.menu() ~= '')
     local lo = false
-    if st_pending == nil then lo = hidegame.list_open() end
+    if st_pending == nil then -- (an older hidegame.lua, or a fault in its read: as if it can't tell)
+        local ok, v = pcall(hidegame.list_open or function() return nil end)
+        if ok then lo = v else lo = nil end
+    end
     local open = (lo == true) or ((lo == nil) and focus)
     local sid
     if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
