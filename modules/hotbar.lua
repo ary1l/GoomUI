@@ -357,7 +357,7 @@ end
 -- BINDINGS: pet > palette > job > all jobs
 ------------------------------------------------------------
 -- per-frame state (frame = render count: the job key is read once a frame)
-local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0, frame = 0, mb = nil, mb_left = 0 };
+local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0, frame = 0, mb = nil, mb_left = 0, fight = false };
 
 local function abbr(j)
     if (j == nil or j == 0) then return nil; end
@@ -1647,6 +1647,9 @@ local function first_bar()
     return nil;
 end
 local function draw_bar(b, now)
+    -- out of combat (b.calm): shown, dimmed or hidden; shown while editing, unlocked, dragging or binding
+    local calm = (not F.fight) and b.calm or nil;
+    if (calm == 'hide' and S.locked and not editing and drag == nil and not ui.library_open()) then return; end
     local sc = tonumber(b.scale) or 1.0;
     local sz, gap = theme.px((b.size or 44) * sc), theme.px((b.gap or 4) * sc);
     local nr, nc = b.rows, b.cols;
@@ -1667,6 +1670,7 @@ local function draw_bar(b, now)
             slot_input(dl, b, n, x, y, sz);
             if (t0) then perf.sub('Hotbars: slot input', perf.now() - t0, perf.kb() - k0); end
         end
+        if (calm == 'faint') then rect(dl, x0 - 1, y0 - 1, x0 + w + 1, y0 + h + 1, 0x99000000, 4); end
         F.hint_until = F.hint_until or (now + 20);
         if (F.none and now < F.hint_until and b == first_bar()) then
             local fl = imgui.GetForegroundDrawList();
@@ -1859,6 +1863,11 @@ function M.render(settings_open)
     end
     pad.suspend(false);
     F.pet = read_pet();
+    do -- engaged: entity status 1 (LuAshitacast constants.lua EntityStatus, read as status + 1)
+        local pt, ent = mm:GetParty(), mm:GetEntity();
+        local me = pt and pt:GetMemberTargetIndex(0) or 0;
+        F.fight = (me ~= 0 and ent ~= nil and ent:GetStatus(me) == 1);
+    end
     F.sid, F.best = (S.sc_hints ~= false or S.mb_hints ~= false) and frame_target() or 0, 0;
     F.mb, F.mb_left = nil, 0;
     if (F.sid ~= 0 and S.mb_hints ~= false) then
@@ -2456,6 +2465,12 @@ function M.page()
             W.tip('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (keybinds) wins.');
             int_slider('Rows', b, 'rows', 1, 12);
             int_slider('Columns', b, 'cols', 1, 12);
+            local lx = imgui.CalcTextSize('Out of combat') + imgui.GetFontSize() * 2;
+            local p2 = W.choice_row('Out of combat', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } },
+                b.calm or 'show', 'hb_calm' .. b.id, lx);
+            if (p2 ~= nil) then b.calm = (p2 ~= 'show') and p2 or nil; save(); end
+            W.tip('While you are not engaged. Its keys work either way; hidden, it shows while /goomui or the bind '
+                .. 'window is open or the bars are unlocked.');
         end
         float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
         W.tip('Slots, gaps and text together. 1.00 = 44 px slots.');

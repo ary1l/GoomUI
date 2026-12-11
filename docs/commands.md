@@ -143,6 +143,8 @@ GoomSwap modes: the bind window's *GoomSwap* list (Yours: the modes this job has
 
 GoomSwap's app (GoomSwap.exe, **Hotbars** on its top strip) edits these bars outside the game: drag actions onto slots there. goomui checks `hotbar.lua` every 2 s and loads a changed file again (chat says so); `/goomui hb undo` puts back the slots from before. A file that does not read whole (still being written) is left until it does. A change made in game before goomui saw the app's is merged with it (each side keeps what only it changed; a slot both changed keeps the game's).
 
+Out of combat (a keyboard bar's settings): show, dim or hide it while you are not engaged; its keys work either way.
+
 Burst hints (Hotbars page, on by default): after a skillchain on your target, elemental magic of its elements that you can cast now gets a pulsing border in the element's colour, the 10 s burst window draining along the bottom (the window as the target panel's skillchain chip, modules/mobmarks.lua).
 
 Badges: the tier (II, IV, G = Geo-, I = Indi-) bottom right; bottom left what tells same-picture actions apart: a stat or status (STR, ACC, SLP, PSN ...) and a dot in the element's colour (storms, carols, threnodies, helixes, spirits, maneuvers, shots, spikes, Bar- / En- spells, runes). Item pictures are drawn at a whole-number size (sharp). `/ra`, `/range`, `/shoot` lines use `misc/ra.png`.
