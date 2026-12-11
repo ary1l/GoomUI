@@ -30,7 +30,7 @@
                      one map: that map, unless the lookup names another floor (pick below).
       grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
                      A-O / 1-15 labels in that border. Edge 'labels' (default): goomui's own letters and numbers
-                     in strips at the view's sides, readable at any zoom. Edge 'map': that border pinned to the
+                     over the map at the view's sides (it darkens toward them), readable at any zoom. Edge 'map': that border pinned to the
                      view's sides (XIUI+), no thicker than EDGE_MAX px: past that, each label square keeps its own
                      proportions and the plain parts of the square stretch to the zoomed square's width.
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
@@ -730,8 +730,9 @@ end
 ------------------------------------------------------------
 local COL = {
     plate   = theme.u32(12, 14, 22, 215),
-    rim     = theme.u32(0, 0, 0, 235),
+    rim     = theme.u32(0, 0, 0, 140),     -- a soft 1 px line round the view
     strip   = theme.u32(10, 12, 18, 225),
+    fade    = theme.u32(8, 10, 16, 0),      -- Letters: the map darkens toward its edges (alpha set per band)
     label   = theme.u32(222, 226, 234),
     here    = theme.u32(255, 214, 102),   -- the square you are in
     tick    = theme.u32(255, 255, 255, 60),
@@ -756,6 +757,7 @@ M.COL = COL;
 -- st: x, y, w (view, px); tex (imgui texture id or nil); u, v (you on the map, 0-1); heading; zoom;
 -- edges; dot; opacity; msg (shown instead of a map); markers: n, mu[], mv[], mc[], mk[] ('target' = ring)
 local P1, P2, P3, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+local FADE = { 120, 80, 50, 25, 10 }; -- Letters' edge: each band's alpha (of 255), the view's edge first, inward
 
 local function rect(dl, x1, y1, x2, y2, col, r)
     P1[1], P1[2], P2[1], P2[2] = x1, y1, x2, y2;
@@ -949,8 +951,10 @@ function M.paint(dl, st)
     local e = 0; -- edge thickness, px
     if (mode == 'map') then e = floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5);
     elseif (mode == 'labels') then e = floor(min(imgui.GetFontSize() + theme.px(3), w / 6) + 0.5); end
-    -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it)
+    -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it); Letters:
+    -- the map to the view's edges, its letters over it
     local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
+    if (mode == 'labels') then c1x, c1y, c2x, c2y = x, y, x2, y2; end
     local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
     if (on) then
         local b = size * BAND;
@@ -1003,9 +1007,22 @@ function M.paint(dl, st)
     dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
 
     -- the grid edge at the view's sides: goomui's labels, or the map's own border (its corner squares in the corners)
+    if (mode == 'labels') then
+        -- no strip: the map darkens toward each edge (FADE bands, the darkest outside), the letters over it
+        local n = #FADE;
+        local fw = e / n;
+        for i = 1, n do
+            local c = bit.bor(band(COL.fade, 0x00FFFFFF), bit.lshift(FADE[i], 24));
+            local d0, d1 = (i - 1) * fw, i * fw;
+            rect(dl, x, y + d0, x2, y + d1, c); rect(dl, x, y2 - d1, x2, y2 - d0, c);
+            rect(dl, x + d0, y + e, x + d1, y2 - e, c); rect(dl, x2 - d1, y + e, x2 - d0, y2 - e, c);
+        end
+    end
     if (on) then
-        rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
-        rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+        if (mode == 'map') then
+            rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
+            rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
+        end
         if (mode == 'labels') then
             local col, row = floor((st.u - BAND) / CELL), floor((st.v - BAND) / CELL);
             col = (col >= 0 and col <= 14) and col or -1;
