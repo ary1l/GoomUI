@@ -1627,7 +1627,9 @@ local function draw_bar(b, now)
             if (b.vertical) then r, c = c, r; end
             local x, y = x0 + c * (sz + gap), y0 + r * (sz + gap);
             draw_slot(dl, b, n, x, y, sz, now);
+            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
             slot_input(dl, b, n, x, y, sz);
+            if (t0) then perf.sub('Hotbars: slot input', perf.now() - t0, perf.kb() - k0); end
         end
         F.hint_until = F.hint_until or (now + 20);
         if (F.none and now < F.hint_until and b == first_bar()) then
@@ -1844,7 +1846,9 @@ function M.render(settings_open)
     local cb = nil;
     for _, b in ipairs(S.bars) do if (b.on and b.cross) then cb = b; break; end end
     if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, PAD_CB); end
+    local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     pad.tick();
+    if (t0) then perf.sub('Hotbars: controller', perf.now() - t0, perf.kb() - k0); end
     drop = nil;
     -- nothing bound on any bar: empty slots shown, a hint over the first bar for 20 s after load
     if (now >= (F.none_t or 0)) then
@@ -1858,9 +1862,11 @@ function M.render(settings_open)
         F.none = none;
     end
     tip.seen = false;
+    t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     for _, b in ipairs(S.bars) do
         if (b.on) then if (b.cross) then draw_cross(b, now); else draw_bar(b, now); end end
     end
+    if (t0) then perf.sub('Hotbars: bars', perf.now() - t0, perf.kb() - k0); end
     if (not tip.seen) then tip.key = nil; end
     if (drag ~= nil) then
         if (drag.from == 'slot' and not S.locked) then
@@ -1889,7 +1895,9 @@ function M.render(settings_open)
             end
         end
     end
+    t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     ui.draw();
+    if (t0) then perf.sub('Hotbars: bind window', perf.now() - t0, perf.kb() - k0); end
 end
 
 -- /goomui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
