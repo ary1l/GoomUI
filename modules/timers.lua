@@ -318,6 +318,9 @@ local function fit(name, max)
     return v;
 end
 
+local SHOWN = {};
+local KEY = { song = 'timers_song', roll = 'timers_roll', sp = 'timers_sp', ja = 'timers_ja', magic = 'timers_magic',
+    other = 'timers_other', debuff = 'timers_debuff' };
 local function draw_buffs(now, save_fn, preview)
     local list = rows;
     if (preview and #list == 0) then
@@ -328,11 +331,12 @@ local function draw_buffs(now, save_fn, preview)
             { id = 311, kind = 'roll', endt = now + 210, full = 300 }, { id = 56, kind = 'ja', endt = now + 120, full = 180 },
             { id = 44, kind = 'sp', endt = now + 30, full = 45 } };
     end
-    local shown = {};
+    local shown, ns = SHOWN, 0;   -- reused each frame
     for _, r in ipairs(list) do
-        if (cfg['timers_' .. r.kind] ~= false and r.endt ~= nil) then shown[#shown + 1] = r; end
+        if (cfg[KEY[r.kind] or ('timers_' .. r.kind)] ~= false and r.endt ~= nil) then ns = ns + 1; shown[ns] = r; end
     end
-    if (#shown == 0) then return; end
+    for i = #shown, ns + 1, -1 do shown[i] = nil; end
+    if (ns == 0) then return; end
     if (begin_win('##goomui_timers', 'timers_x', 'timers_y', save_fn)) then
         local dl = imgui.GetWindowDrawList();
         local w = theme.px(tonumber(cfg.timers_w) or 200);

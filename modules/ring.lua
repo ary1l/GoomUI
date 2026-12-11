@@ -396,20 +396,23 @@ end
 --------------------------------------------------------------------------------
 -- Batch
 ----------------------------------------------------------------------------------------------------
+assert(STRIDE == 20, 'tr_vertex_t layout');
+local VF = ffi.cast('float *', tr.verts);      -- tr.verts keeps the memory alive
+local VU = ffi.cast('uint32_t *', tr.verts);
 local function flush()
     if (tr.count >= 3) then
+        local t0 = perf.on and perf.now();
         dev:DrawPrimitiveUP(C.D3DPT_TRIANGLELIST, tr.count / 3, tr.verts, STRIDE);
+        if (t0) then tr.submit = (tr.submit or 0) + perf.now() - t0; end
     end
     tr.count = 0;
 end
 
 local function vert(x, y, z, rhw, color)
-    local v = tr.verts[tr.count];
-    v.x = x;
-    v.y = y;
-    v.z = z;
-    v.rhw = rhw;
-    v.color = color;
+    -- plain float / uint32 writes (tr_vertex_t: 4 floats then a uint32, 20 bytes): no cdata reference made per vertex
+    local i = tr.count * 5;
+    VF[i], VF[i + 1], VF[i + 2], VF[i + 3] = x, y, z, rhw;
+    VU[i + 4] = color;
     tr.count = tr.count + 1;
 end
 
@@ -2443,11 +2446,15 @@ function M.render()
     tr.count = 0;
     tr.pulse = ring_pulse();
     local t1, k1 = perf.on and perf.now(), perf.on and perf.kb();
+    tr.submit = 0;
     begin_state();
     local ok, err = xpcall(draw_frame, debug.traceback, has_geo, has_target, has_cursor, index, index_sub, first, pick);
     tr.count = 0; -- a batch cut short by an error is dropped
     end_state();  -- always: the device states go back even when a draw errors
-    if (t1) then perf.sub('Rings: draw', perf.now() - t1, perf.kb() - k1); end
+    if (t1) then
+        perf.sub('Rings: draw', perf.now() - t1, perf.kb() - k1);
+        perf.sub('Rings: draw, D3D submit', tr.submit or 0);   -- the driver's part of the draw
+    end
     if (ok) then
         frame.fails = 0;
         return;
