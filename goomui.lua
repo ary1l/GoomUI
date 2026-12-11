@@ -355,11 +355,15 @@ local PACKET_OUT = {
 local function packet_handler(list, kind)
     local off = {};
     local function trace(err) return debug.traceback(tostring(err), 1); end
+    local sub = {};   -- /goomui perf rows, one per handler: 'Packets in: Rings' ...
+    for i = 1, #list do sub[i] = ('Packets %s: %s'):fmt(kind == 'packet' and 'in' or 'out', list[i][1]); end
     return function (e)
         local t0 = perf.on and perf.now() or nil;
         for i = 1, #list do
             if (not off[i]) then
+                local ts, ks = t0 and perf.now(), t0 and perf.kb();
                 local ok, err = xpcall(list[i][2], trace, e);
+                if (ts) then perf.sub(sub[i], perf.now() - ts, perf.kb() - ks); end
                 if (not ok) then
                     off[i] = true;
                     print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (please report this):')
