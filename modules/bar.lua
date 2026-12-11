@@ -98,7 +98,7 @@ local default_cfg = T{
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
     bar_texture   = 'none',  -- none / segmented / striped
-    bar_frame     = false,   -- hollow frame in the fill colour
+    bar_frame     = false,   -- a light frame in the fill colour
     bar_round     = -1,      -- bar corner rounding, px 0 - 12; -1 = the shape's own
     cast_linger   = 2.5,     -- seconds a finished / interrupted cast and a JA stay on screen
     panel_style   = 'tinted',-- panel backgrounds: tinted / dark / clear / framed

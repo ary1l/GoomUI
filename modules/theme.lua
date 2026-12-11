@@ -447,7 +447,7 @@ T.frect = frect;
 --   texture  none | segmented (10 blocks) | striped (thin dark ribs every 4px)
 --            quarters (marks at 25/50/75% across the track) | scanline (dark line every 2px)
 --            fade (fill darkens toward the empty end)
---   frame    hollow 1px frame in the fill colour, fill inset by 2px
+--   frame    1px frame in the fill colour lifted toward white, fill inset by 2px
 T.SHAPE_ORDER   = { 'soft', 'flat', 'glass' };
 T.TEXTURE_ORDER = { 'none', 'segmented', 'striped', 'quarters', 'scanline', 'fade' };
 T.STYLE_LABEL = { soft = 'Soft', flat = 'Flat', glass = 'Glass',
@@ -614,8 +614,7 @@ for _, K in ipairs({ { T.U, u32 }, { T.A, argb } }) do
     t.MARK      = mk(255, 255, 255, 70);
 end
 
--- Same alpha byte position in imgui U32 (AABBGGRR) and sprite ARGB (AARRGGBB).
-local function with_alpha(c, a) return (c % 0x1000000) + a * 0x1000000; end
+local LIFT_M = { 1, 0x100, 0x10000 }; -- the three colour bytes (same places in imgui U32 and sprite ARGB)
 
 -- Bar corner rounding (Look page > Bar look > Rounding; bar.lua bar_round): nil = the shape's own (2 px, flat and
 -- framed square), else px. imgui bars only: the party list's sprite bars stay square.
@@ -641,7 +640,12 @@ function T.draw(R, K, x, y, w, h, frac, col)
     -- Frame: hollow outline over the whole track; the fill sits inside it.
     local fx, fy, fwmax, fh = x, y, w, h;
     if (frame) then
-        local bc = with_alpha(col, 170);
+        -- the fill colour lifted 45% toward white, solid: it stands apart from a full fill of the same colour
+        local bc = 0xFF000000;
+        for _, m in ipairs(LIFT_M) do
+            local ch = floor(col / m) % 256;
+            bc = bc + floor(ch + (255 - ch) * 0.45 + 0.5) * m;
+        end
         R(x, y, w, 1, bc); R(x, y + h - 1, w, 1, bc);
         R(x, y, 1, h, bc); R(x + w - 1, y, 1, h, bc);
         if (h < 5 or w < 5) then return; end
