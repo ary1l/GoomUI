@@ -26,7 +26,7 @@ jobs:
           if [ -z "$base" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
           v="$base.$GITHUB_RUN_NUMBER"
           # notes: every change since that release (its tag), newest first
-          { echo "Changes since $base:"; git log --no-merges --format='- %s' "$base..HEAD" 2>/dev/null | head -40; } > /tmp/notes.md
+          { echo "Changes since $base:"; git log --no-merges --format='- %s' "$base..HEAD" 2>/dev/null | sed 's/ Co-Authored-By:.*//' | head -40; } > /tmp/notes.md
           # the tag points at a commit (on no branch) with this version in goomui.lua: its source zip is the build
           sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
           git config user.name github-actions
