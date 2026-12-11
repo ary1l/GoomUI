@@ -1247,7 +1247,10 @@ for id, n in ipairs(theme.ELEMENT_ORDER) do
     local rgb = theme.ELEMENT_RGB[n];
     MB_COL[id - 1] = theme.u32(rgb[1], rgb[2], rgb[3]);
 end
-local MB_SKILL = 36;   -- Elemental Magic (nukes, helixes): the only spells lit
+-- Spells that burst (owner, in game): Elemental, Dark, Divine magic, elemental ninjutsu, Blue Magic with Burst
+-- Affinity (buff 165, Windower buffs). Cures burst on undead too: not lit (goomui does not know a mob is undead).
+local MB_SKILL = { [32] = true, [36] = true, [37] = true };
+local MB_NIN = { Katon = true, Hyoton = true, Huton = true, Doton = true, Raiton = true, Suiton = true };
 local sc_col = {};
 local function sc_colour(name)
     local c = sc_col[name];
@@ -1477,8 +1480,9 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         -- burst hint: a skillchain on your target whose elements include this nuke's, and it can be cast now: a
         -- pulsing border in the element's colour, the window draining along the bottom
         local res = i.res;
-        if (F.mb ~= nil and i.kind == 'ma' and res ~= nil and res.Skill == MB_SKILL and F.mb[res.Element]
-            and i.usable and (i.rem or 0) <= 0) then
+        if (F.mb ~= nil and i.kind == 'ma' and res ~= nil and F.mb[res.Element] and i.usable and (i.rem or 0) <= 0
+            and (MB_SKILL[res.Skill] or (res.Skill == 43 and PS.buffs[165])
+                or (res.Skill == 39 and MB_NIN[(res.Name and res.Name[1] or ''):match('^(%a+):') or '']))) then
             local col = MB_COL[res.Element];
             frame(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, theme.scale_alpha(col, 0.65 + 0.35 * math.sin(now * 8)), r, 2);
             rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * math.min(1, F.mb_left / mobmarks.WINDOW), y + sz - 1, col);
@@ -2339,8 +2343,9 @@ function M.page()
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
     imgui.SameLine();
     check('Burst hints##hb_mb', S, 'mb_hints');
-    W.tip('After a skillchain on your target: elemental magic of its elements (that you can cast now) gets a pulsing '
-        .. 'border in the element\'s colour, and the 10 s burst window drains along the bottom.');
+    W.tip('After a skillchain on your target: spells of its elements that burst (elemental, dark, divine magic, '
+        .. 'elemental ninjutsu; blue magic with Burst Affinity) and that you can cast now get a pulsing border in the '
+        .. 'element\'s colour, and the 10 s burst window drains along the bottom.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
