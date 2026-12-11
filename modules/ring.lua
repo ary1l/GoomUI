@@ -1890,9 +1890,10 @@ end
 function M.packet_in(e)
     if (e.id == 0x08D) then
         -- jobpoint_t: u16 index:5 job_no:11, u16 next:10 level:6 (XiPackets).
+        local d = e.data;   -- once
         for k = 0, 63 do
             local o = 5 + k * 4;
-            local a1, a2, b1, b2 = e.data:byte(o, o + 3);
+            local a1, a2, b1, b2 = d:byte(o, o + 3);
             if (b2 == nil) then break; end
             local a = a1 + a2 * 256;
             if (bit.band(a, 0x1F) == GEO_JP_INDI and bit.rshift(a, 5) == GEO_JOB) then
@@ -1917,24 +1918,26 @@ function M.packet_in(e)
         end
     elseif (e.id == 0x00E) then
         -- HP and status bytes are only meaningful when mask bit 0x04 is set.
-        local mask = e.data:byte(11) or 0;
+        local d = e.data;   -- each e.data read copies the packet: once
+        local mask = d:byte(11) or 0;
         if (bit.band(mask, 0x04) ~= 0) then
-            local hpp = e.data:byte(31) or 0;
-            local status = e.data:byte(32) or 0;
+            local hpp = d:byte(31) or 0;
+            local status = d:byte(32) or 0;
             if (hpp == 0 or status == 2 or status == 3) then
-                untag_mob(u32_le(e.data, 5));
+                untag_mob(u32_le(d, 5));
             end
         end
     elseif (e.id == 0x076) then
         geo.widened = { };
         geo.colure = { };
+        local d = e.data;   -- once (was read 65 times a member)
         for k = 0, 4 do
-            local pid = u32_le(e.data, k * 48 + 5);
+            local pid = u32_le(d, k * 48 + 5);
             if (pid ~= 0) then
                 local widened, colure = false, false;
                 for n = 1, 32 do
-                    local low = e.data:byte(k * 48 + 5 + 16 + n - 1) or 0;
-                    local high = e.data:byte(k * 48 + 5 + 8 + math.floor((n - 1) / 4)) or 0;
+                    local low = d:byte(k * 48 + 5 + 16 + n - 1) or 0;
+                    local high = d:byte(k * 48 + 5 + 8 + math.floor((n - 1) / 4)) or 0;
                     local id = low + 256 * (math.floor(high / 4 ^ ((n - 1) % 4)) % 4);
                     if (id == BUFF_WIDENED) then widened = true; end
                     if (id == BUFF_COLURE) then colure = true; end
@@ -1973,10 +1976,11 @@ function M.packet_out(e)
         dur.equip(e.data:byte(5, 7));
         dur.sample();
     elseif (e.id == 0x051) then
-        local n = math.min(e.data:byte(5) or 0, 16);
+        local d = e.data;   -- once
+        local n = math.min(d:byte(5) or 0, 16);
         for i = 0, n - 1 do
             local o = 9 + i * 4;
-            dur.equip(e.data:byte(o, o + 2));
+            dur.equip(d:byte(o, o + 2));
         end
         dur.sample();
     end

@@ -1808,16 +1808,17 @@ function M.packet_in(e)
             local pt = mgr.party
             me = pt and pt:GetMemberServerId(0) or 0
         end
-        if me == 0 or struct.unpack('I', e.data_modified, 0x06) ~= me then return end
+        local dm = e.data_modified   -- each read copies the packet: once
+        if me == 0 or struct.unpack('I', dm, 0x06) ~= me then return end
 
-        local b10 = struct.unpack('B', e.data_modified, 0x0B)
+        local b10 = struct.unpack('B', dm, 0x0B)
         local cat = math.floor(b10 / 4) % 16          -- category: bits 82-85
 
         if cat == 8 or cat == 9 then
             -- Magic (8) / item (9) start-or-interrupt. Param: bits 86-101.
             local param = math.floor(b10 / 64)
-                        + struct.unpack('B', e.data_modified, 0x0C) * 4
-                        + (struct.unpack('B', e.data_modified, 0x0D) % 64) * 1024
+                        + struct.unpack('B', dm, 0x0C) * 4
+                        + (struct.unpack('B', dm, 0x0D) % 64) * 1024
             -- XiPackets 0x0028: cmd_no 8 result value = spell id, cmd_no 9 = item id
             -- (0 when interrupted). First result's value: bits 213-229.
             -- Only an echo of the same kind (and id, when known) may confirm or cancel a pending
@@ -1846,8 +1847,8 @@ function M.packet_in(e)
             -- A pending action of another id is left alone (chain casting: the
             -- finish for A can arrive after B was sent).
             local id = math.floor(b10 / 64)
-                     + struct.unpack('B', e.data_modified, 0x0C) * 4
-                     + (struct.unpack('B', e.data_modified, 0x0D) % 64) * 1024
+                     + struct.unpack('B', dm, 0x0C) * 4
+                     + (struct.unpack('B', dm, 0x0D) % 64) * 1024
             local is_item_pkt = (cat == 5)
             if cast_state.name ~= '' and cast_state.done_at == 0 and cast_state.is_item == is_item_pkt
             and (cast_state.action_id == nil or cast_state.action_id == id) then
