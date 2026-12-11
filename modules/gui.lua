@@ -13,6 +13,17 @@ local hidegame = require('modules/hidegame');
 local W        = require('modules/widgets');
 local timers   = require('modules/timers');   -- recast filter list (names seen this session)
 local chat     = require('chat');
+local boxpick  = require('modules/boxpick');   -- which characters a copy goes to
+
+-- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
+local COPY_PARTS = {
+    { 'bar', 'Look & target bar##cp_bar', { true }, 'bar.lua: look, panels, target bar, timers, recasts, treasure pool, '
+        .. 'Sortie radar, game UI hiding, UI scale.' },
+    { 'settings', 'Party list##cp_party', { true }, 'settings.lua: the party list.' },
+    { 'ring', 'Rings##cp_ring', { true }, 'ring.lua: rings, cursor, GEO.' },
+    { 'minimap', 'Minimap##cp_map', { true }, 'minimap.lua.' },
+    { 'aaev', 'AAEV##cp_aaev', { true }, 'aaev.lua.' },
+};
 
 local G = { open = { false }, page = 'look', aaev_page = 1 };
 
@@ -574,15 +585,28 @@ local function page_look()
     W.tip('Sends preset, bar look and panel style to every character with /mss (MultiSend). '
         .. 'Each saves it in its own bar.lua.');
 
+    -- copy this character's settings files to the ticked characters (main and alts can differ: tick only some)
+    imgui.TextDisabled('Copy settings to:');
+    local nbox = boxpick.draw('gui');
+    imgui.TextDisabled('Parts:');
+    for k, p in ipairs(COPY_PARTS) do
+        if (k > 1) then imgui.SameLine(); end
+        imgui.Checkbox(p[2], p[3]);
+        if (imgui.IsItemHovered()) then imgui.SetTooltip(p[4]); end
+    end
+    local parts, npart = {}, 0;
+    for _, p in ipairs(COPY_PARTS) do if (p[3][1]) then parts[p[1]] = true; npart = npart + 1; end end
     if (not G.confirm_all) then
-        if (imgui.Button('Apply ALL settings to all characters##gui_all')) then G.confirm_all = true; end
-        W.tip('Every page (look, party list, target bar, rings, cursor, GEO, AAEV, positions) '
-            .. 'copied over every character folder in config/addons/goomui/. Logged-in boxes reload via /mss.');
+        if (nbox > 0 and npart > 0) then
+            if (imgui.Button(('Copy to %d character(s)##gui_all'):fmt(nbox))) then G.confirm_all = true; end
+            W.tip('The ticked parts of this character\'s settings over the ticked characters\' (their files in '
+                .. 'config/addons/goomui/). Logged-in boxes reload via /mss. Hotbars: Hotbars page.');
+        end
     else
-        imgui.TextColored(WARN, 'Overwrite every other character\'s goomui settings?');
+        imgui.TextColored(WARN, ('Overwrite those parts on %d character(s)?'):fmt(nbox));
         if (imgui.Button('Yes, overwrite##gui_all_yes')) then
             G.confirm_all = false;
-            if (G.on_apply_all ~= nil) then G.on_apply_all(); end
+            if (G.on_apply_all ~= nil) then G.on_apply_all((boxpick.targets()), parts); end
         end
         imgui.SameLine();
         if (imgui.Button('Cancel##gui_all_no')) then G.confirm_all = false; end

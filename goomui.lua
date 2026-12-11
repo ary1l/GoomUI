@@ -188,23 +188,27 @@ end
 -- Every settings file this addon writes per character (settings = party list).
 local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap' };
 
--- Copies this character's files over every other <Name>_<id> folder, then asks logged-in
--- boxes (/mss, MultiSend) to reload from disk so their open tables do not save the old values back.
-local function apply_all()
+-- Copies this character's files over the other <Name>_<id> folders (targets: folder -> true, nil = all; parts: alias
+-- -> true, nil = all), then asks logged-in boxes (/mss, MultiSend) to reload from disk so their open tables do not save
+-- the old values back (a box not copied to reloads its own files: no change).
+local function apply_all(targets, parts)
     local src = char_folder();
     if (src == 'defaults') then say('Log in first: nothing to copy from.'); return; end
     for _, a in ipairs(ALIASES) do settings.save(a); end
 
     local data = { };
     for _, a in ipairs(ALIASES) do
+        if (parts ~= nil and not parts[a]) then goto skip; end
         local f = io.open(('%s%s.lua'):fmt(settings.settings_path(), a), 'rb');
         if (f ~= nil) then data[a] = f:read('*a'); f:close(); end
+        ::skip::
     end
+    if (next(data) == nil) then say('Nothing picked to copy.'); return; end
 
     local root = ('%s\\config\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), addon.name);
     local n = 0;
     for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
-        if (dir ~= src and dir:match('^%a+_%d+$')) then
+        if (dir ~= src and dir:match('^%a+_%d+$') and (targets == nil or targets[dir])) then
             for a, body in pairs(data) do
                 local f = io.open(('%s%s\\%s.lua'):fmt(root, dir, a), 'wb');
                 if (f ~= nil) then f:write(body); f:close(); end

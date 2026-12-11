@@ -8,6 +8,7 @@ local W       = require('modules/widgets');
 local pad     = require('modules/pad');
 local nomacro = require('modules/nomacro');
 local ui      = require('modules/hbui');
+local boxpick = require('modules/boxpick');   -- which characters the layout copy goes to
 
 local P = {};
 local H, M = nil, nil;
@@ -169,14 +170,16 @@ function P.page()
     if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
 
     W.section('All characters');
+    imgui.TextDisabled('Copy hotbar layout to:');
+    local nbox = boxpick.draw('hb');
     if (not hb_confirm_all) then
-        if (imgui.Button('Copy hotbar layout to all characters##hb_all')) then hb_confirm_all = true; end
-        W.tip('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to every other '
-            .. 'character folder in config/addons/goomui/. Their actions and macros stay their own. Logged-in boxes '
-            .. 'pick it up within 2 s.');
+        if (nbox > 0 and imgui.Button(('Copy hotbar layout to %d character(s)##hb_all'):fmt(nbox))) then hb_confirm_all = true; end
+        W.tip('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to the ticked '
+            .. 'characters\' folders in config/addons/goomui/. Their actions and macros stay their own. Logged-in boxes '
+            .. 'pick it up within 2 s. The ticks are shared with Settings > All characters.');
     else
-        imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, 'Replace every other character\'s bars with these?');
-        if (imgui.Button('Yes, copy##hb_all_yes')) then hb_confirm_all = false; M.layout_apply_all(); end
+        imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, ('Replace the bars of %d character(s) with these?'):fmt(nbox));
+        if (imgui.Button('Yes, copy##hb_all_yes')) then hb_confirm_all = false; M.layout_apply_all((boxpick.targets())); end
         imgui.SameLine();
         if (imgui.Button('Cancel##hb_all_no')) then hb_confirm_all = false; end
     end

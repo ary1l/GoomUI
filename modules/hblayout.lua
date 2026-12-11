@@ -12,7 +12,7 @@ local L = {};   -- put on hotbar's M by init
 
 -- Copy hotbar layout to all characters: this file's bars and look over every other <Name>_<id> folder's hotbar.lua;
 -- each keeps its own binds and macros. Logged-in boxes reload it on their 2 s disk check.
-function L.layout_apply_all()
+function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpick.lua), nil = all
     H.save();
     local S = H.store();
     local path = settings.settings_path();
@@ -23,7 +23,7 @@ function L.layout_apply_all()
     end
     local n = 0;
     for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
-        if (dir ~= src and dir:match('^%a+_%d+$')) then
+        if (dir ~= src and dir:match('^%a+_%d+$') and (targets == nil or targets[dir])) then
             local fp = ('%s%s\\hotbar.lua'):fmt(root, dir);
             local theirs = H.parse_text(H.read_text(fp)) or { };
             local t = H.deep_copy(S);   -- (was parse_text(ser_text(S)): no "return", so it read nil and the copy failed)
