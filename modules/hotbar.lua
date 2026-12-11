@@ -83,7 +83,7 @@ end
 
 local function defaults()
     return {
-        locked = true, show_keys = true, show_cost = true, show_recast = true, show_empty = false, sc_hints = true, mb_hints = true,
+        locked = true, show_keys = true, show_cost = true, show_recast = true, recast_look = 'drain', recast_flash = true, show_empty = false, sc_hints = true, mb_hints = true,
         labels = 'goomui',   -- goomui: art + text strip; hover: art, name over the slot under the mouse; none: art only; pack: the icon's own label strip
         subjob = false,      -- layouts per main/sub job
         interrupt = false,   -- a new macro stops the ones still running
@@ -1199,6 +1199,33 @@ local function frame(dl, x1, y1, x2, y2, col, r, th)
     dl:AddRect(V1, V2, col, r or 0, 0, th or 1);
 end
 
+-- Clock recast: the part of the art still to wait (frac of a turn) shaded, from 12 o'clock less the time gone round
+-- to 12 again, to the square's edge and corners. Two fills at most (each half a turn or less: convex, clockwise as
+-- ImGui's PathFillConvex wants). PathArcTo / PathFillConvex: Ashita 4.3 (XIUI checks dl.PathClear the same way).
+local PI2, CORNER = math.pi * 2, { math.pi / 4, math.pi * 3 / 4, math.pi * 5 / 4, math.pi * 7 / 4 };
+local function sw_edge(cx, cy, h, a)
+    local dx, dy = math.sin(a), -math.cos(a);
+    local m = math.max(math.abs(dx), math.abs(dy));
+    V1[1], V1[2] = cx + h * dx / m, cy + h * dy / m;
+end
+local function sw_fill(dl, cx, cy, h, a0, a1, col)
+    dl:PathClear();
+    V1[1], V1[2] = cx, cy; dl:PathLineTo(V1);
+    sw_edge(cx, cy, h, a0); dl:PathLineTo(V1);
+    for k = 1, 4 do
+        local c = CORNER[k];
+        if (c > a0 and c < a1) then sw_edge(cx, cy, h, c); dl:PathLineTo(V1); end
+    end
+    sw_edge(cx, cy, h, a1); dl:PathLineTo(V1);
+    dl:PathFillConvex(col);
+end
+local function sweep(dl, x1, y1, x2, y2, frac, col)
+    local cx, cy, h = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2;
+    local a0 = (1 - frac) * PI2;
+    if (a0 < math.pi) then sw_fill(dl, cx, cy, h, a0, math.pi, col); a0 = math.pi; end
+    sw_fill(dl, cx, cy, h, a0, PI2, col);
+end
+
 local function fmt_t(s)
     if (s >= 60) then
         local m = math.floor(s / 60 + 0.5);
@@ -1382,14 +1409,19 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         if (S.show_recast and i.rem > 0) then
             local frac = (i.full > 0) and math.min(1, i.rem / i.full) or 1;
             rect(dl, x1, y1, x2, y2, C.cd_shade, r);
-            rect(dl, x1, y1 + inner * (1 - frac), x2, y2, C.drain);
+            if (S.recast_look == 'clock' and dl.PathClear ~= nil) then sweep(dl, x1, y1, x2, y2, frac, C.drain);
+            else rect(dl, x1, y1 + inner * (1 - frac), x2, y2, C.drain); end
             local s = fmt_t(i.rem);
             local fpr = theme.font_push(RECAST);
             local fh = imgui.GetFontSize();
             local tw = imgui.CalcTextSize(s) or 0;
             local tx, ty = x + (sz - tw) / 2, y + (sz - fh) / 2 - (goom and sz * 0.08 or 0);
             rect(dl, tx - 3, ty, tx + tw + 3, ty + fh, C.cd_back, 3);
-            theme.text_outlined(dl, tx, ty, C.recast, s);
+            local tc = C.recast;
+            if (i.rem < 5 and S.recast_flash ~= false) then   -- last 5 s: the time pulses (XIUI's flashCooldownUnder5)
+                tc = C.recast % 0x1000000 + math.floor(255 * (0.6 + 0.4 * math.sin(now * 8))) * 0x1000000;   -- ABGR: alpha on top
+            end
+            theme.text_outlined(dl, tx, ty, tc, s);
             theme.font_pop(fpr);
         end
         -- small text: label strip over the bottom of the art (goomui text), or the name centred when there is no icon

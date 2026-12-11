@@ -139,6 +139,12 @@ function P.page()
         .. 'name and badges show on the slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
         .. '(the refined set from scripts/refine_icons.py has none).');
     if (pick ~= nil) then S.labels = pick; save(); end
+    local rpick = W.choice_row('Recast', { { 'drain', 'Drain' }, { 'clock', 'Clock' } }, S.recast_look or 'drain', 'hb_rlook', x);
+    W.tip('Drain: a dark fill sinking from the top. Clock: the dark part sweeps round clockwise from 12 o\'clock.');
+    if (rpick ~= nil) then S.recast_look = rpick; save(); end
+    imgui.SameLine();
+    check('Pulse under 5 s##hb_rflash', S, 'recast_flash');
+    W.tip('The recast time pulses in its last 5 seconds.');
     check('Stat / status / element badges##hb_sub', S, 'sub_badges');
     W.tip('Bottom left of actions that share one picture: STR, ACC, HAS ... (Boost-, Gain-, Absorb-, Indi-, Geo-, etudes), '
         .. 'SLP, PSN ... (Bar- and -na spells), and a dot in the element\'s colour (storms, carols, threnodies, helixes, '
