@@ -681,7 +681,7 @@ local function page_timers(c)
     W.section('Recasts');
     check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
     W.tip('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
-        .. 'Starts off: tick it to keep it (the sample shows on this page either way).');
+        .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
     check(c, 'bar', 'Spells (picked)##tm_rcs', 'timers_rc_spells');
     W.tip('Only the spells ticked below are tracked.');

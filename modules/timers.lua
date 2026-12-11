@@ -386,7 +386,7 @@ local function draw_debuffs(now, save_fn, preview)
 end
 
 local function draw_recasts(now, save_fn, preview)
-    -- the Timers page previews it even while it is off (it starts off), so its place and look can be set first
+    -- the Timers page previews it even while it is off, so its place and look can be set first
     if (cfg.timers_rc == false and not preview) then return; end
     local list = rlist;
     if (preview and (#list == 0 or cfg.timers_rc == false)) then
