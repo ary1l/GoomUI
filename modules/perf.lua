@@ -16,6 +16,7 @@ local ffi = require('ffi');
 local M = { on = false };
 
 local cnt, inv = nil, nil;
+local lohi = nil;   -- the counter read as two uint32 halves: numbers, where reading the int64 boxes one each call
 pcall(ffi.cdef, 'int __stdcall QueryPerformanceCounter(int64_t* count);');
 pcall(ffi.cdef, 'int __stdcall QueryPerformanceFrequency(int64_t* freq);');
 pcall(function ()
@@ -24,6 +25,7 @@ pcall(function ()
         local c = ffi.new('int64_t[1]');
         ffi.C.QueryPerformanceCounter(c);
         inv, cnt = 1 / tonumber(f[0]), c;
+        lohi = ffi.cast('uint32_t *', c);   -- (x86: little end first)
     end
 end);
 local C, clock = ffi.C, os.clock;
@@ -31,7 +33,7 @@ local C, clock = ffi.C, os.clock;
 function M.now()
     if (cnt == nil) then return clock(); end
     C.QueryPerformanceCounter(cnt);
-    return tonumber(cnt[0]) * inv;
+    return (lohi[1] * 4294967296 + lohi[0]) * inv;
 end
 M.precise = (cnt ~= nil);
 
