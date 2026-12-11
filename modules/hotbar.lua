@@ -1270,7 +1270,7 @@ local drag, drop = nil, nil;
 function H.lib_drag(entry, label) if (drag == nil) then drag = { from = 'lib', entry = entry, label = label }; end end
 function H.dragging() return drag ~= nil; end
 
-local function reveal()   -- empty slots drawn (also while nothing is bound at all: a first run shows its bars)
+local function reveal()   -- empty slots drawn (also while nothing is bound at all: right-click one to bind it)
     return S.show_empty or editing or not S.locked or drag ~= nil or F.none or (ui ~= nil and ui.library_open());
 end
 
@@ -1589,7 +1589,8 @@ local function draw_bar(b, now)
             draw_slot(dl, b, n, x, y, sz, now);
             slot_input(dl, b, n, x, y, sz);
         end
-        if (F.none and b == first_bar()) then
+        F.hint_until = F.hint_until or (now + 20);
+        if (F.none and now < F.hint_until and b == first_bar()) then
             local fl = imgui.GetForegroundDrawList();
             local t = 'goomui hotbar: right-click a slot to bind it (or /goomui hb lib). Unlock in /goomui > Hotbars to move it.';
             local fs = imgui.GetFontSize();
@@ -1801,7 +1802,7 @@ function M.render(settings_open)
     pad.tick();
     drop = nil;
     bar_rect = {};
-    -- nothing bound on any bar (first run): empty slots shown, a hint over the first bar
+    -- nothing bound on any bar: empty slots shown, a hint over the first bar for 20 s after load
     if (now >= (F.none_t or 0)) then
         F.none_t = now + 1;
         local none = true;
