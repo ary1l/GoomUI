@@ -1,6 +1,6 @@
 addon.name    = 'goomui';
 addon.author  = 'aryl';
-addon.version = '0.98.0.6';
+addon.version = '0.98.0.7';
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
 addon.link    = 'https://github.com/ary1l/goomui';
 
