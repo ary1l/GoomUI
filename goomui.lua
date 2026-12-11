@@ -1,6 +1,6 @@
 addon.name    = 'goomui';
 addon.author  = 'aryl';
-addon.version = '0.98.0.4';
+addon.version = '0.98.0.5';
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
 addon.link    = 'https://github.com/ary1l/goomui';
 
@@ -523,6 +523,8 @@ ashita.events.register('command', 'thud_command', function (e)
     elseif (sub == 'hb') then
         local m = hotbar.command(args);
         if (m ~= nil) then say(m); end
+    elseif (sub == 'menudbg') then
+        say(bar.menu_debug() and 'Menu panel debug on: a chat line each time it changes. /goomui menudbg: off.' or 'Menu panel debug off.');
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then

@@ -15,6 +15,7 @@ local mobdebuff = require('modules/mobdebuff')
 local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
 local absorb   = require('modules/absorb')   -- Absorb-TP row: the last Absorb-TP that landed
 local goomswap = require('modules/goomswap') -- GoomSwap's /th, when it runs here (optional)
+local hidegame = require('modules/hidegame') -- /goomui menudbg: the game's spell cost box
 local ui       = require('modules/ui')       -- mouse position (the panels take no mouse input)
 
 local M = {}
@@ -663,20 +664,40 @@ function M.set_st_pending(kind, id, name)
     st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false }
 end
 
+-- /goomui menudbg: a chat line each time what the menu panel reads changes (to find why it shows or not)
+local menu_dbg = { on = false, last = nil }
+function M.menu_debug() menu_dbg.on = not menu_dbg.on; menu_dbg.last = nil; return menu_dbg.on end
+local function menu_debug_line(sid, lo, focus, raw)
+    local t = mgr.targ
+    local line = ('menu=%q cost=%s open=%s pick=%s sub=%s flags=%s sid=%d list=%d'):format(ui.menu(),
+        tostring((function() local ok, v = pcall(hidegame.cast_debug or function() return '?' end); return ok and v or 'err' end)()),
+        tostring(lo), st_pending and (st_pending.name .. (st_pending.seen and '+' or '')) or '-',
+        tostring(t and t:GetIsSubTargetActive() or '?'), tostring(t and t:GetSubTargetFlags() or '?'), sid, raw)
+    if line ~= menu_dbg.last then menu_dbg.last = line; print('[goomui menudbg] ' .. line) end
+end
+
+-- The game's magic / ability list menus by their name (ui.menu: 'menu    magic   ' read in game; the others by
+-- /goomui menudbg).
+local LIST_MENU = { 'menu    magic' }
+local function is_list_menu(name)
+    for _, n in ipairs(LIST_MENU) do if name:sub(1, #n) == n then return true end end
+    return false
+end
+
 local function rebuild_menu_info()
     menu_cache.active    = false
     menu_cache.is_charge = false
 
     -- Magic menu --------------------------------------------------------------
-    -- a hotbar <st> pick: only its action (the game's menus keep their last entry after they close: a stale
-    -- Barpetrify over the hotbar's Haste II)
-    -- the game's lists only while a menu has focus or a target pick is up (a closed list's object stays in memory
-    -- with its last entry: Barpetrify long after the menu closed)
-    local t = mgr.targ
-    local open = (st_pending == nil) and ((ui.menu() ~= '') or ((t ~= nil) and (t:GetIsSubTargetActive() ~= 0)))
-    local sid
-    if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
-    else sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1 end
+    -- the game's lists only while one has focus (LIST_MENU, as read in game with /goomui menudbg): a closed list's
+    -- object stays in memory with its last entry (Barpetrify long after the menu closed). Not during a target pick,
+    -- the menu's or a hotbar macro's: the target line shows '(action) name' then. Mounts: any menu has focus.
+    local name = ui.menu()
+    local focus = (st_pending == nil) and (name ~= '')
+    local lo = (st_pending == nil) and is_list_menu(name)
+    local open = lo
+    local sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1
+    if menu_dbg.on then menu_debug_line(sid, lo, focus, menu_selected_id(msig.magic, msig.fn_spell)) end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then
@@ -710,9 +731,8 @@ local function rebuild_menu_info()
     menu_cache.last_sid = -2
 
     -- Abilities menu ----------------------------------------------------------
-    local aid
-    if st_pending ~= nil then aid = (st_pending.kind ~= 'ma') and st_pending.id or -1
-    else aid = open and menu_selected_id(msig.ability, msig.fn_ability) or -1 end
+    -- (its menu's name not read yet: any menu with focus but the main Commands one, 'menu    playermo' in game)
+    local aid = (focus and (name:sub(1, 16) ~= 'menu    playermo')) and menu_selected_id(msig.ability, msig.fn_ability) or -1
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
@@ -767,7 +787,7 @@ local function rebuild_menu_info()
     menu_cache.last_aid = -2
 
     -- Mount menu --------------------------------------------------------------
-    local mid = open and menu_selected_id(msig.mount, msig.fn_mount) or -1
+    local mid = focus and menu_selected_id(msig.mount, msig.fn_mount) or -1
     if mid >= 0 then
         menu_cache.active = true
         -- The recast is read every rebuild; only the name waits for a new mount id.
@@ -1884,16 +1904,6 @@ function M.packet_out(e)
 
     local entity_mgr = mgr.entity
 
-    -- the hotbar <st> action leaves the game's queue: XiPackets GP_CLI_ACTION ActionID 3 magic (spell id),
-    -- 7 weapon skill (its ability id), 9 job ability (its ability id - 0x200)
-    if st_pending ~= nil and st_pending.seen and e.id == 0x1A then
-        local k, id = st_pending.kind, st_pending.id
-        if (k == 'ma' and category == 3 and action_id == id) or (k == 'ws' and category == 7 and action_id == id)
-            or (k == 'ja' and category == 9 and action_id + 0x200 == id) then
-            st_pending, last_menu_update = nil, 0
-        end
-    end
-
     if e.id == 0x1A and category == 9 then
         local r  = rm:GetAbilityById(action_id + 512)
         local nm = r and r.Name[1]
@@ -2125,14 +2135,11 @@ function M.render()
         local sub_raw         = targ:GetIsSubTargetActive()
         local main_idx        = (sub_raw ~= 0) and targ:GetTargetIndex(1) or targ:GetTargetIndex(0)
         local current_sub_idx = (sub_raw ~= 0) and targ:GetTargetIndex(0) or 0
-        -- hotbar <st> macro: shown while the pick is up, then while the action waits in the game's queue (until it
-        -- is sent: packet_out; 10 s at most, as a cancelled pick sends nothing), or 3 s if the pick never opened
+        -- hotbar <st> macro: '(action)' on the target line while the pick is up (its sub-target, or with no target
+        -- held only its flags: modules/hotbar.lua's ST); gone when it closes, or 3 s if it never opened
         if st_pending ~= nil then
-            if sub_raw ~= 0 then st_pending.seen = true
-            elseif st_pending.seen then
-                st_pending.queued = st_pending.queued or now
-                if now - st_pending.queued > 10 then st_pending, last_menu_update = nil, 0 end
-            elseif now - st_pending.t > 3 then
+            if (sub_raw ~= 0) or ((targ:GetSubTargetFlags() or 0) ~= 0) then st_pending.seen = true
+            elseif st_pending.seen or now - st_pending.t > 3 then
                 st_pending, last_menu_update = nil, 0
             end
         end
@@ -2380,7 +2387,7 @@ function M.render()
             last_menu_update = now
             rebuild_menu_info()
         end
-        if menu_cache.active then
+        if menu_cache.active then -- (while a list entry is hovered)
             if split_on('menu') then
                 local sx, sy = split_pos('menu')
                 push_w('menu')
