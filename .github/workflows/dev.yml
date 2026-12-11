@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Release dev
         env:
           GH_TOKEN: ${{ github.token }}
@@ -23,6 +25,8 @@ jobs:
           base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
           if [ -z "$base" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
           v="$base.$GITHUB_RUN_NUMBER"
+          # notes: every change since that release (its tag), newest first
+          { echo "Changes since $base:"; git log --no-merges --format='- %s' "$base..HEAD" 2>/dev/null | head -40; } > /tmp/notes.md
           # the tag points at a commit (on no branch) with this version in goomui.lua: its source zip is the build
           sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
           git config user.name github-actions
@@ -30,5 +34,4 @@ jobs:
           git commit -q -am "Dev build $v"
           gh release delete dev-build --cleanup-tag --yes || true
           git push -f origin HEAD:refs/tags/dev-build
-          gh release create dev-build --verify-tag --prerelease --title "$v" \
-            --notes "Dev build $v: $(git log -1 --format=%s HEAD~1)"
+          gh release create dev-build --verify-tag --prerelease --title "$v" --notes-file /tmp/notes.md
