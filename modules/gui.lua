@@ -444,7 +444,7 @@ local function page_look()
         swatch_strip(theme.PRESETS[name], sw, fh);
     end
 
-    local x = label_col('Texture', 'Opacity', 'Scale');
+    local x = label_col('Texture', 'Opacity', 'Scale', 'Rounding', 'Border px', 'Apply to');
 
     W.section('Bar look', 'Shape, texture and frame combine freely.');
     local pick = W.choice_row('Shape', look_items.shape, theme.shape, 'gui_shape', x);
@@ -456,7 +456,7 @@ local function page_look()
     if (imgui.Checkbox('Frame##gui_frame', fr) and G.on_look ~= nil) then
         G.on_look(theme.shape, theme.texture, fr[1]);
     end
-    W.tip('Hollow outline in the fill colour, fill inset.');
+    W.tip('An outline in a lighter shade of the fill colour, the fill inset.');
     W.row_label('Rounding', x);
     local br = { theme.bar_round or -1 };
     local br_changed = imgui.SliderFloat('##gui_bar_round', br, -1, 12, (br[1] < 0) and 'shape' or '%.0f px',
@@ -513,8 +513,22 @@ local function page_look()
         if (imgui.Checkbox('Kind stripe##gui_panel_stripe', st)) then pc.panel_stripe = st[1]; extra(true); end
         W.tip('The coloured bar on a panel\'s left edge.');
         W.row_label('Apply to', x);
+        -- wraps under the first box when the row is full (as W.choice_row)
+        local avail = imgui.GetContentRegionAvail();
+        local fs = imgui.GetFontSize();
+        local used = 0;
         for i, m in ipairs(PANEL_FX) do
-            if (i > 1) then imgui.SameLine(); end
+            local w = (imgui.CalcTextSize(m[2]) or 0) + imgui.GetFrameHeight() + fs * 0.35;
+            if (i > 1) then
+                if (used + fs * 0.6 + w > avail) then
+                    imgui.SetCursorPosX(x);
+                    used = 0;
+                else
+                    imgui.SameLine(0, fs * 0.6);
+                    used = used + fs * 0.6;
+                end
+            end
+            used = used + w;
             local key = 'panel_fx_' .. m[1];
             local v = { theme.panel_fx[m[1]] == true };
             if (imgui.Checkbox(m[2] .. '##gui_' .. key, v)) then pc[key] = v[1]; extra(true); end

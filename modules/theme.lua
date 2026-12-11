@@ -624,6 +624,8 @@ function T.set_bar_round(v)
     T.bar_round = (v ~= nil and v >= 0) and ((v > 12) and 12 or floor(v + 0.5)) or nil;
 end
 
+local cur_dl = nil; -- the draw list of the imgui bar being drawn (T.bar)
+local CA, CB = { 0, 0 }, { 0, 0 };
 -- One bar in the current look through R(x, y, w, h, colour, rounding).
 -- K = T.U (imgui) or T.A (sprite): the overlay colours for that backend.
 function T.draw(R, K, x, y, w, h, frac, col)
@@ -692,15 +694,25 @@ function T.draw(R, K, x, y, w, h, frac, col)
         -- dark-to-clear ramp across the track (darkest at the left), clipped to the fill: ~3 px bands (5-16)
         -- so the steps don't show. Black with alpha a is a * 0x1000000 in both imgui U32 and sprite ARGB.
         -- Rounded shapes: 1 px in from each end so the overlay doesn't square off the round corners.
+        -- Rounded imgui bars: each band is the whole rounded fill clipped to the band, so the ends darken too and
+        -- keep their round corners. Sprite bars (party list) are square: plain bands.
         local n = floor(fwmax / 3);
         n = (n < 5) and 5 or ((n > 16) and 16 or n);
-        local x0, x1 = fx, fx + fw;
-        if (round ~= nil) then x0, x1 = x0 + ins, x1 - ins; end
+        local dl = (round ~= nil and K == T.U) and cur_dl or nil;
         local bw = fwmax / n;
         for i = 1, n do
-            local bx = math.max(x0, fx + floor((i - 1) * bw));
-            local bx2 = math.min(x1, fx + floor(i * bw));
-            if (bx2 > bx) then R(bx, fy, bx2 - bx, fh, floor(90 * (n - i + 0.5) / n + 0.5) * 0x1000000); end
+            local bx = fx + floor((i - 1) * bw);
+            local bx2 = math.min(fx + fw, fx + floor(i * bw));
+            if (bx2 > bx) then
+                local c = floor(90 * (n - i + 0.5) / n + 0.5) * 0x1000000;
+                CA[1], CA[2], CB[1], CB[2] = bx, fy, bx2, fy + fh;
+                if (dl ~= nil and pcall(dl.PushClipRect, dl, CA, CB, true)) then
+                    frect(dl, fx, fy, fx + fw, fy + fh, c, round);
+                    pcall(dl.PopClipRect, dl);
+                else
+                    R(bx, fy, bx2 - bx, fh, c);
+                end
+            end
         end
     end
     if (tex == 'quarters' and fwmax >= 20) then
@@ -708,7 +720,6 @@ function T.draw(R, K, x, y, w, h, frac, col)
     end
 end
 
-local cur_dl = nil;
 local function dl_rect(x, y, w, h, c, r) frect(cur_dl, x, y, x + w, y + h, c, r); end
 
 function T.bar(dl, x, y, w, h, frac, col)
