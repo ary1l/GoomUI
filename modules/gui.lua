@@ -624,7 +624,7 @@ local function page_map(c)
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
     W.tip('Letters: the grid\'s letters and numbers in goomui\'s font at the view\'s sides, readable at any zoom; '
         .. 'the square you are in is gold. Map edge: the map\'s own lettered border pinned to the sides (XIUI+ '
-        .. 'style), kept thin when you zoom in.');
+        .. 'style), about as thick as the text so its letters read.');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.tip('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');

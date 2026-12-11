@@ -36,7 +36,7 @@ The game's own map of the zone you are in, with dots, in a small goomui window. 
 - **Grid edge**: *Letters* (default): the grid's letters (columns, top and bottom) and numbers (rows, left and right)
   in goomui's font, over the map at the view's sides (the map darkens softly toward them, no black strip), each on the visible part of its square. The square you are in is
   gold, so `F-8` reads at a glance. Zoomed out, labels thin to every 2nd or 3rd square. *Map edge*: the map's own
-  lettered border pinned to the view's sides (XIUI+ style), at most 10 px thick. *None*: map only.
+  lettered border pinned to the view's sides (XIUI+ style), about as thick as the font's height (never thicker than the map's own border at that zoom). *None*: map only.
 - **Map brightness**: 0.40 (default) is about as dark and warm as the game's own map window draws the map (fitted on
   in-game screenshots of Port and Lower Jeuno with Remapster). 1 shows the image as it is.
 - **Cleaning**: Remapster's 8-bit maps are dithered, and its 2048 wide ones also carry dark specks from their

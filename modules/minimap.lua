@@ -31,7 +31,7 @@
       grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
                      A-O / 1-15 labels in that border. Edge 'labels' (default): goomui's own letters and numbers
                      over the map at the view's sides (it darkens toward them), readable at any zoom. Edge 'map': that border pinned to the
-                     view's sides (XIUI+), no thicker than EDGE_MAX px: past that, each label square keeps its own
+                     view's sides (XIUI+), as thick as the font's height (EDGE_MAX px at least): past that, each label square keeps its own
                      proportions and the plain parts of the square stretch to the zoomed square's width.
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
                      flags 0x200 set, 0x4000 clear; mobs above 0 HP; within 120 of you. Claim: low 16 bits of the
@@ -86,7 +86,7 @@ local cfg = M.defaults;
 
 local BAND = 16 / 512;   -- the grid border of the 512 frame
 local CELL = 32 / 512;   -- a grid square
-local EDGE_MAX = 10;     -- edge thickness cap, px (UI scale applies)
+local EDGE_MAX = 10;     -- Map edge's thickness at least (when the map's own border is that thick), px (UI scale applies)
 local WARM = { 1.0, 0.95, 0.85 }; -- map image tint per channel (R, G, B) at brightness 1: the game's map is warmer
 local CAP, MID = 0.15, 0.5; -- of a label square: each end, and the middle with the label, kept in proportion
 
@@ -949,7 +949,9 @@ function M.paint(dl, st)
     local mode = st.edges or 'off';
     local on = (mode == 'map' or mode == 'labels');
     local e = 0; -- edge thickness, px
-    if (mode == 'map') then e = floor(min(size * BAND, theme.px(EDGE_MAX)) + 0.5);
+    if (mode == 'map') then -- as thick as Letters' edge (the font's height), so the map's own labels read; never
+        -- thicker than the map's own border at this zoom, nor a 6th of the view
+        e = floor(min(size * BAND, max(theme.px(EDGE_MAX), imgui.GetFontSize() + theme.px(3)), w / 6) + 0.5);
     elseif (mode == 'labels') then e = floor(min(imgui.GetFontSize() + theme.px(3), w / 6) + 0.5); end
     -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it); Letters:
     -- the map to the view's edges, its letters over it
