@@ -670,9 +670,13 @@ local function rebuild_menu_info()
     -- Magic menu --------------------------------------------------------------
     -- a hotbar <st> pick: only its action (the game's menus keep their last entry after they close: a stale
     -- Barpetrify over the hotbar's Haste II)
+    -- the game's lists only while a menu has focus or a target pick is up (a closed list's object stays in memory
+    -- with its last entry: Barpetrify long after the menu closed)
+    local t = mgr.targ
+    local open = (st_pending == nil) and ((ui.menu() ~= '') or ((t ~= nil) and (t:GetIsSubTargetActive() ~= 0)))
     local sid
     if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
-    else sid = menu_selected_id(msig.magic, msig.fn_spell) end
+    else sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1 end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then
@@ -708,7 +712,7 @@ local function rebuild_menu_info()
     -- Abilities menu ----------------------------------------------------------
     local aid
     if st_pending ~= nil then aid = (st_pending.kind ~= 'ma') and st_pending.id or -1
-    else aid = menu_selected_id(msig.ability, msig.fn_ability) end
+    else aid = open and menu_selected_id(msig.ability, msig.fn_ability) or -1 end
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
@@ -763,7 +767,7 @@ local function rebuild_menu_info()
     menu_cache.last_aid = -2
 
     -- Mount menu --------------------------------------------------------------
-    local mid = (st_pending == nil) and menu_selected_id(msig.mount, msig.fn_mount) or -1
+    local mid = open and menu_selected_id(msig.mount, msig.fn_mount) or -1
     if mid >= 0 then
         menu_cache.active = true
         -- The recast is read every rebuild; only the name waits for a new mount id.
