@@ -653,9 +653,13 @@ local function page_map(c)
     W.tip('Calls one of the game\'s own functions (XIUI+ method). Picks the map in zones with several maps, and '
         .. 'tells spots a zone\'s one map leaves out (Reisenjima\'s Domain Invasion area). If goomui ever reports a '
         .. 'crash during "minimap: floor lookup", switch this off: zones with several maps then show no map.');
-    if (imgui.Button('Map info to chat##gui_map_info')) then map_cmd('info'); end
+    if (imgui.Button('Map details (only you see them)##gui_map_info')) then map_cmd('info'); end
+    W.tip('Writes the minimap\'s details to your own chat log: map table, floor lookup, zone, maps, your position. '
+        .. 'Only on your screen: nothing is sent to party, linkshell or anyone. For a bug report. '
+        .. 'Also: /goomui map info.');
     imgui.SameLine();
     if (imgui.Button('Reload map images##gui_map_reload')) then map_cmd('reload'); end
+    W.tip('Reads the map pictures again (after adding or changing an XIPivot map pack). Also: /goomui map reload.');
 end
 
 ----------------------------------------------------------------------------------------------------
