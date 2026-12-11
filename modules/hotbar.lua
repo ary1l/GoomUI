@@ -1340,10 +1340,16 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         local fp = theme.font_push(SMALL);
         local fs = imgui.GetFontSize();
         local hover_mode = (S.labels == 'hover');
+        -- On hover: no text on the art at all (name, tier and status badges) but on the slot under the mouse
+        local hovered = false;
+        if (hover_mode) then
+            local mx, my = imgui.GetMousePos();
+            hovered = (mx >= x and mx < x + sz and my >= y and my < y + sz);
+        end
+        local badges = (not hover_mode) or hovered;
         if (ic ~= nil and hover_mode) then
             -- the full name above the slot under the mouse (foreground: not cut by the bar's window)
-            local mx, my = imgui.GetMousePos();
-            if (mx >= x and mx < x + sz and my >= y and my < y + sz) then
+            if (hovered) then
                 local fl = imgui.GetForegroundDrawList();
                 local tw = imgui.CalcTextSize(i.label) or 0;
                 local tx, ty = x + (sz - tw) / 2, y - fs - 4;
@@ -1372,7 +1378,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             end
         end
         -- tier badge (II, IV, I = Indi-, G = Geo-): bottom right, over the label strip when there is one
-        if (i.tier ~= nil and ic ~= nil and S.labels ~= 'pack') then
+        if (i.tier ~= nil and ic ~= nil and S.labels ~= 'pack' and badges) then
             local tw = imgui.CalcTextSize(i.tier) or 0;
             local by2 = (goom and S.labels ~= 'none' and S.labels ~= 'hover') and (y2 - fs - 3) or (y2 - 1);
             local bx2 = x2 - 1;
@@ -1381,7 +1387,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             theme.text_outlined(dl, bx2 - tw - 3, by2 - fs - 1, C.txt, i.tier);
         end
         -- sub badge (STR, SLP, ...) and element dot: bottom left, level with the tier badge
-        if (ic ~= nil and S.sub_badges ~= false and S.labels ~= 'pack' and (i.sub ~= nil or i.el ~= nil)) then
+        if (ic ~= nil and S.sub_badges ~= false and S.labels ~= 'pack' and badges and (i.sub ~= nil or i.el ~= nil)) then
             local by2 = (goom and S.labels ~= 'none' and S.labels ~= 'hover') and (y2 - fs - 3) or (y2 - 1);
             local bx1 = x1 + 1;
             if (i.sub ~= nil) then
@@ -2124,8 +2130,8 @@ function M.page()
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
-    W.tip('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, the name shows over the '
-        .. 'slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
+    W.tip('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, no badges either; the '
+        .. 'name and badges show on the slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
         .. '(the refined set from scripts/refine_icons.py has none).');
     if (pick ~= nil) then S.labels = pick; save(); end
     check('Stat / status / element badges##hb_sub', S, 'sub_badges');
