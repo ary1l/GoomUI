@@ -617,7 +617,7 @@ end
 local LIFT_M = { 1, 0x100, 0x10000 }; -- the three colour bytes (same places in imgui U32 and sprite ARGB)
 
 -- Bar corner rounding (Look page > Bar look > Rounding; bar.lua bar_round): nil = the shape's own (2 px, flat and
--- framed square), else px. imgui bars only: the party list's sprite bars stay square.
+-- framed square), else px; the party list's sprite bars too when set (else they stay square).
 T.bar_round = nil;
 function T.set_bar_round(v)
     v = tonumber(v);
@@ -628,8 +628,12 @@ local cur_dl = nil; -- the draw list of the imgui bar being drawn (T.bar)
 local CA, CB = { 0, 0 }, { 0, 0 };
 -- One overlay band. Rounded imgui bars (OV.dl set): the bar's rounded fill (OV) clipped to the band, so the band
 -- follows the round ends; else a plain rect.
-local OV = { dl = nil, x1 = 0, y1 = 0, x2 = 0, y2 = 0, r = nil };
+local OV = { dl = nil, x1 = 0, y1 = 0, x2 = 0, y2 = 0, r = nil, RR = nil, rr = nil };
 local function band(R, x, y, w, h, c)
+    if (OV.rr ~= nil) then -- a rounded sprite bar: its own clip (RR)
+        OV.RR(x, y, w, h, c, OV.x1, OV.y1, OV.x2 - OV.x1, OV.y2 - OV.y1, OV.rr);
+        return;
+    end
     local dl = OV.dl;
     if (dl ~= nil) then
         CA[1], CA[2], CB[1], CB[2] = x, y, x + w, y + h;
@@ -643,12 +647,19 @@ local function band(R, x, y, w, h, c)
 end
 -- One bar in the current look through R(x, y, w, h, colour, rounding).
 -- K = T.U (imgui) or T.A (sprite): the overlay colours for that backend.
-function T.draw(R, K, x, y, w, h, frac, col)
+-- RR (sprite bars, optional): RR(x, y, w, h, colour, sx, sy, sw, sh, r) draws the rect's part inside the rounded
+-- rect (sx, sy, sw, sh, radius r). Given, a custom Rounding rounds sprite bars too (party list); else they are square.
+function T.draw(R, K, x, y, w, h, frac, col, RR)
     local shape, tex, frame = T.shape, T.texture, T.frame;
     local round = (not frame and shape ~= 'flat') and 2.0 or nil;
-    -- custom rounding: imgui only (K == T.U); sprite rects (party list) are square, so their overlays stay as they were
+    -- custom rounding: imgui (K == T.U), and sprite bars that can draw it (RR); other sprite rects stay square, so
+    -- their overlays stay as they were
     if (T.bar_round ~= nil and not frame and K == T.U) then round = (T.bar_round > 0) and T.bar_round or nil; end
-    R(x, y, w, h, K.TRACK, round);
+    local rr = nil;
+    if (RR ~= nil and K ~= T.U and T.bar_round ~= nil and T.bar_round > 0 and not frame) then
+        rr, round = T.bar_round, T.bar_round;
+    end
+    if (rr ~= nil) then RR(x, y, w, h, K.TRACK, x, y, w, h, rr); else R(x, y, w, h, K.TRACK, round); end
     -- overlays stay inside the straight part of a rounded fill (1 px in, or the rounding radius)
     local ins = (round ~= nil and round > 1) and math.ceil(round) or 1;
     if (frac == nil or frac <= 0) then frac = 0; end
@@ -675,13 +686,14 @@ function T.draw(R, K, x, y, w, h, frac, col)
         end
         return;
     end
-    R(fx, fy, fw, fh, col, round);
+    if (rr ~= nil) then RR(fx, fy, fw, fh, col, fx, fy, fw, fh, rr); else R(fx, fy, fw, fh, col, round); end
 
     -- overlays: on a rounded imgui bar each is the whole rounded fill clipped to the band (band()), so they run to
     -- the round ends; elsewhere plain rects, kept off the rounded ends (e)
     OV.dl = (round ~= nil and K == T.U) and cur_dl or nil;
+    OV.RR, OV.rr = RR, rr;
     OV.x1, OV.y1, OV.x2, OV.y2, OV.r = fx, fy, fx + fw, fy + fh, round;
-    local e = (OV.dl ~= nil) and 0 or ins;
+    local e = (OV.dl ~= nil or rr ~= nil) and 0 or ins;
     if (fh >= 3 and fw >= 3 and fw > 2 * e) then
         if (shape == 'glass') then
             local half = floor(fh * 0.5 + 0.5);

@@ -896,6 +896,75 @@ local function rect(x, y, w, h, c)
     local n = F.nR + 1;
     F.nR = n;
     F.RX[n], F.RY[n], F.RW[n], F.RH[n], F.RC[n] = floor(x), floor(y), floor(w + 0.5), floor(h + 0.5), c;
+    F.RT[n] = false;
+end
+
+-- Part of a texture at 1:1 (u, v: its top-left in the texture), queued with the rects so it keeps their order
+local function trect(tex, u, v, w, h, x, y, c)
+    local n = F.nR + 1;
+    F.nR = n;
+    F.RX[n], F.RY[n], F.RW[n], F.RH[n], F.RC[n] = x, y, w, h, c;
+    F.RT[n], F.RU[n], F.RV[n] = tex, u, v;
+end
+
+-- Rounded bars (Look page > Bar look > Rounding): an anti-aliased white disc of radius r (r <= 12) in the top-left
+-- of a 32 px texture, one per radius, tinted when drawn. Straight alpha: white, a = coverage (4x4 samples).
+local DISC_PX = 32;
+local function discTex(r)
+    local d = F.discs[r];
+    if (d ~= nil) then return d or nil; end
+    F.discs[r] = false;
+    local res, tex = F.dev:CreateTexture(DISC_PX, DISC_PX, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil; end
+    local hr, lr = tex:LockRect(0, nil, 0);
+    if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); return nil; end
+    local okP, pitch = pcall(function () return tonumber(lr.Pitch); end);
+    local stride = (okP and pitch ~= nil and pitch > 0) and floor(pitch / 4) or DISC_PX;
+    local px = ffi.cast('uint32_t*', lr.pBits);
+    local r2 = r * r;
+    for y = 0, DISC_PX - 1 do
+        for x = 0, DISC_PX - 1 do
+            local k = 0;
+            if (x < 2 * r and y < 2 * r) then
+                for sy = 0, 3 do
+                    for sx = 0, 3 do
+                        local qx, qy = x + (sx + 0.5) / 4 - r, y + (sy + 0.5) / 4 - r;
+                        if (qx * qx + qy * qy <= r2) then k = k + 1; end
+                    end
+                end
+            end
+            px[y * stride + x] = floor(k * 255 / 16 + 0.5) * 0x1000000 + 0xFFFFFF;
+        end
+    end
+    tex:UnlockRect(0);
+    F.discs[r] = tex;
+    return tex;
+end
+
+-- The rect's part inside rect a1,b1 - a2,b2 (screen px)
+local function clipRect(x1, y1, x2, y2, a1, b1, a2, b2, c)
+    local l, t, r, b = math.max(x1, a1), math.max(y1, b1), math.min(x2, a2), math.min(y2, b2);
+    if (r > l and b > t) then rect(l, t, r - l, b - t, c); end
+end
+-- The rect's part inside one corner square (cx, cy, size r): that part of the disc's quarter (u, v)
+local function clipCorner(tex, x1, y1, x2, y2, cx, cy, u, v, r, c)
+    local l, t, rr, b = math.max(x1, cx), math.max(y1, cy), math.min(x2, cx + r), math.min(y2, cy + r);
+    if (rr > l and b > t) then trect(tex, u + l - cx, v + t - cy, rr - l, b - t, l, t, c); end
+end
+-- theme.draw's RR: the rect x, y, w, h inside the rounded rect sx, sy, sw, sh (radius r, at most half its sides):
+-- 3 rects (the middle column, the side columns between the corners) and 4 disc quarters
+local function rrect(x, y, w, h, c, sx, sy, sw, sh, r)
+    r = math.min(floor(r + 0.5), floor(sw / 2), floor(sh / 2), 12);
+    local tex = (r >= 1) and discTex(r) or nil;
+    if (tex == nil) then rect(x, y, w, h, c); return; end
+    local x2, y2, sx2, sy2 = x + w, y + h, sx + sw, sy + sh;
+    clipRect(x, y, x2, y2, sx + r, sy, sx2 - r, sy2, c);
+    clipRect(x, y, x2, y2, sx, sy + r, sx + r, sy2 - r, c);
+    clipRect(x, y, x2, y2, sx2 - r, sy + r, sx2, sy2 - r, c);
+    clipCorner(tex, x, y, x2, y2, sx, sy, 0, 0, r, c);
+    clipCorner(tex, x, y, x2, y2, sx2 - r, sy, r, 0, r, c);
+    clipCorner(tex, x, y, x2, y2, sx, sy2 - r, 0, r, r, c);
+    clipCorner(tex, x, y, x2, y2, sx2 - r, sy2 - r, r, r, r, c);
 end
 
 local function box(x, y, w, h, c) -- 1px outline
@@ -931,9 +1000,10 @@ end
 -- 1px dark bottom edge. m = range fade multiplier (alpha).
 local tbar_m = 1;
 local function tbar_rect(x, y, w, h, c) rect(x, y, w, h, fade(c, tbar_m)); end
+local function tbar_rr(x, y, w, h, c, sx, sy, sw, sh, r) rrect(x, y, w, h, fade(c, tbar_m), sx, sy, sw, sh, r); end
 local function tbar(x, y, w, h, frac, col, m)
     tbar_m = m;
-    theme.draw(tbar_rect, theme.A, floor(x), floor(y), floor(w + 0.5), floor(h + 0.5), frac, col); -- Look page style
+    theme.draw(tbar_rect, theme.A, floor(x), floor(y), floor(w + 0.5), floor(h + 0.5), frac, col, tbar_rr); -- Look page style
 end
 
 local function icon(e, x, y, size, c)
@@ -1193,7 +1263,7 @@ local function initRenderer()
     end
     F = { rows = {}, texts = {}, icons = {}, iconCount = 0, selfNext = 0, budget = K.fontBudget, iconBudget = K.iconBudget,
           ticketNext = 1, spriteRetry = 0, pass = 0,
-          RX = {}, RY = {}, RW = {}, RH = {}, RC = {}, nR = 0,
+          RX = {}, RY = {}, RW = {}, RH = {}, RC = {}, nR = 0, RT = {}, RU = {}, RV = {}, discs = {}, parts = {},
           OX = {}, OY = {}, OW = {}, OH = {}, OC = {}, nO = 0,
           IE = {}, IX = {}, IY = {}, IS = {}, IC = {}, nI = 0,
           HX = {}, HY = {}, HW = {}, HH = {}, HN = {}, nHit = 0,
@@ -1225,6 +1295,7 @@ local function destroyRenderer()
     iconsClear();
     if (F.white ~= nil) then F.white:Release(); end
     if (F.star ~= nil) then F.star.tex:Release(); end
+    for _, t in pairs(F.discs) do if (t) then t:Release(); end end
     if (F.sprite ~= nil) then F.sprite:Release(); end
     F = nil;
 end
@@ -1561,7 +1632,7 @@ end
 -- (rects draw in insertion order), filled once the row count is known. 5 slots: plate + 4 border edges.
 local function plateReserve()
     local i = F.nR;
-    for j = i + 1, i + 5 do F.RX[j], F.RY[j], F.RW[j], F.RH[j], F.RC[j] = 0, 0, 0, 0, 0; end
+    for j = i + 1, i + 5 do F.RX[j], F.RY[j], F.RW[j], F.RH[j], F.RC[j], F.RT[j] = 0, 0, 0, 0, 0, false; end
     F.nR = i + 5;
     return i;
 end
@@ -1649,10 +1720,23 @@ local function drawBody(sp)
     local vpos, vscl = F.vpos, F.vscl;
     if (F.white ~= nil) then
         local RX, RY, RW, RH, RC, white, unit = F.RX, F.RY, F.RW, F.RH, F.RC, F.white, F.unit;
+        local RT, RU, RV, parts, one = F.RT, F.RU, F.RV, F.parts, F.one;
         for i = 1, F.nR do
             vpos.x, vpos.y = RX[i], RY[i];
-            vscl.x, vscl.y = RW[i], RH[i];
-            sp:Draw(white, unit, vscl, nil, 0.0, vpos, RC[i]);
+            local t = RT[i];
+            if (t) then -- part of a texture at 1:1 (a rounded bar's corner)
+                local u, v, w, h = RU[i], RV[i], RW[i], RH[i];
+                local key = u + v * 32 + w * 1024 + h * 32768; -- all under 32 (the disc texture)
+                local part = parts[key];
+                if (part == nil) then
+                    part = ffi.new('RECT', { u, v, u + w, v + h });
+                    parts[key] = part;
+                end
+                sp:Draw(t, part, one, nil, 0.0, vpos, RC[i]);
+            else
+                vscl.x, vscl.y = RW[i], RH[i];
+                sp:Draw(white, unit, vscl, nil, 0.0, vpos, RC[i]);
+            end
         end
     end
     local IE, IX, IY, IS, IC = F.IE, F.IX, F.IY, F.IS, F.IC;

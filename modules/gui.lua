@@ -466,7 +466,7 @@ local function page_look()
     imgui.SameLine();
     if (imgui.Button('Shape##gui_bar_round_reset') and G.on_bar_round ~= nil) then G.on_bar_round(-1, true); end
     W.tip('Bar corner radius. Shape (far left): the shape\'s own (Soft / Glass 2 px, Flat square). '
-        .. 'Not with Frame. Target bar panels (HP, cast, menu, skillchain); party list bars stay square.');
+        .. 'Not with Frame. Target bar panels (HP, cast, menu, skillchain) and the party list (Shape: its bars stay square).');
 
     W.section('Panels', 'Target / cast / JA / menu panels and the AAEV plate.');
     pick = W.choice_row('Style', look_items.panel, theme.panel_style, 'gui_panel', x);
