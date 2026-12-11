@@ -47,6 +47,7 @@ local settings = require('settings');
 local theme    = require('modules/theme');
 local W        = require('modules/widgets');
 local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
+local SCD      = require('modules/scdata');     -- skillchain properties: weapon skills, boosted spells
 local pad      = require('modules/pad');        -- controller input (crossbar)
 local nomacro  = require('modules/nomacro');    -- hide the game's macro bars
 
@@ -815,6 +816,14 @@ local function get_info(bd)
     i = { kind = kind, res = res, icon = ic or false, tier = tier, sub = sub, el = el,
         label = own and bd.label or ((tier ~= nil and base) or bd.name or '?'),
         t = 0, usable = true, rem = 0, full = 0, cost = '', cost_ok = true, ready = false };
+    -- skillchain properties (fixed per action): weapon skills; spells with Immanence ('imm') or Chain Affinity /
+    -- Azure Lore ('aff') up
+    if (res ~= nil and kind == 'ws') then i.scp = SCD.ws[res.Id];
+    elseif (res ~= nil and kind == 'ma') then
+        local idx = res.Index;
+        if (SCD.immanence[idx] ~= nil) then i.scp, i.scb = SCD.immanence[idx], 'imm';
+        elseif (SCD.affinity[idx] ~= nil) then i.scp, i.scb = SCD.affinity[idx], 'aff'; end
+    end
     info[bd] = i;
     return i;
 end
@@ -1463,10 +1472,13 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 else i.ready_at = nil; end
             end
             if (i.tp3k) then rect(dl, x + 3, y + 1, x + sz - 3, y + 3, theme.U.TP_MAX, 1); end
-            -- skillchain hint: result chip (top right), window drain (bottom), ant trail on the best one
-            local res = i.res;
-            local scn, lv, wait, left = nil, nil, nil, nil;
-            if (F.sid ~= 0 and res ~= nil and S.sc_hints ~= false) then scn, lv, wait, left = mobmarks.chain(F.sid, res.Id); end
+        end
+        -- skillchain hint (weapon skills; spells while their Immanence 470 / Chain Affinity 164 / Azure Lore 163 is
+        -- up): result chip (top right), window drain (bottom), ant trail on the best one
+        local scb = i.scb;
+        if (i.scp ~= nil and F.sid ~= 0 and S.sc_hints ~= false and (scb == nil
+            or (scb == 'imm' and PS.buffs[470]) or (scb == 'aff' and (PS.buffs[164] or PS.buffs[163])))) then
+            local scn, lv, wait, left = mobmarks.chain_props(F.sid, i.scp);
             if (scn ~= nil) then
                 local col = sc_colour(scn);
                 local a = (wait > 0) and 0.45 or 1;
@@ -1478,7 +1490,8 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 dl:AddText(V1, theme.scale_alpha(0xFF101010, a), t);
                 local frac = (wait > 0) and 1 or math.min(1, left / 6.3);
                 rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * frac, y + sz - 1, theme.scale_alpha(col, a));
-                if (wait <= 0 and i.ready and lv >= F.best) then ant_trail(dl, x, y, x + sz, y + sz, col, now); end
+                local go = (scb == nil) and i.ready or (scb ~= nil and i.usable and i.rem <= 0);
+                if (wait <= 0 and go and lv >= F.best) then ant_trail(dl, x, y, x + sz, y + sz, col, now); end
             end
         end
         -- burst hint: a skillchain on your target whose elements include this nuke's, and it can be cast now: a
@@ -1887,7 +1900,7 @@ function M.render(settings_open)
                         if (bd ~= nil) then
                             local i = get_info(bd);
                             if (i.kind == 'ws' and i.res ~= nil) then
-                                local _, lv, wait = mobmarks.chain(F.sid, i.res.Id);
+                                local _, lv, wait = mobmarks.chain_props(F.sid, i.scp);
                                 if (lv ~= nil and wait <= 0 and lv > F.best) then F.best = lv; end
                             end
                         end
@@ -2337,7 +2350,7 @@ function M.page()
         .. 'or nothing is bound yet.');
     check('Cost (MP, TP, tools, items; charges always)##hb_cost', S, 'show_cost');
     check('Skillchain hints##hb_sc', S, 'sc_hints');
-    W.tip('On weapon skills, for your target: the skillchain it would make (chip, dim until the window opens), the '
+    W.tip('On weapon skills (and spells while Immanence, Chain Affinity or Azure Lore is up), for your target: the skillchain it would make (chip, dim until the window opens), the '
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
     imgui.SameLine();
