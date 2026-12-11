@@ -99,7 +99,8 @@ local function build_list(kind)
         -- GoomSwap modes (modules/hotbar.lua GS): kept in GoomSwap's bar order, not sorted
         for _, g in ipairs(H.GS) do
             local m = H.gs_mode(g[1]);
-            out[#out + 1] = { name = ('%s  /%s'):fmt(g[3], g[1]), low = (g[3] .. ' /' .. g[1]):lower(), id = g[1], gs = m };
+            out[#out + 1] = { name = ('%s  /%s'):fmt(g[3], g[1]), low = (g[3] .. ' /' .. g[1]):lower(), id = g[1], gs = m,
+                head = g[3], tail = '  /' .. g[1] };
         end
         lists[kind] = out;
         return out;
@@ -678,6 +679,19 @@ local function entry_tooltip(e)
     imgui.EndTooltip();
 end
 
+-- an entry's name cut with '..' to the room beside its icon (a GoomSwap mode keeps its /command); kept per width
+local function fit_name(e, room, fs)
+    if (e.fit ~= nil and e.fit_room == room and e.fit_fs == fs) then return e.fit; end
+    local t = e.name;
+    if ((imgui.CalcTextSize(t) or 0) > room) then
+        local head, tail = e.head or e.name, e.tail or '';
+        while (#head > 1 and (imgui.CalcTextSize(head .. '..' .. tail) or 0) > room) do head = head:sub(1, -2); end
+        t = head .. '..' .. tail;
+    end
+    e.fit, e.fit_room, e.fit_fs = t, room, fs;
+    return t;
+end
+
 local function draw_list(view, foot)
     imgui.BeginChild('##hbl_list', { 0, -foot }, BORDER);
     local dl = imgui.GetWindowDrawList();
@@ -718,7 +732,7 @@ local function draw_list(view, foot)
                 end
                 draw_icon(dl, entry_icon(e), x + 2, y + 1, isz, true);
                 P1[1], P1[2] = x + isz + 8, y + (rh - 2 - fs) / 2;
-                dl:AddText(P1, H.C.txt, e.name);
+                dl:AddText(P1, H.C.txt, fit_name(e, cw - isz - 14, fs));
             end
         end
     end
