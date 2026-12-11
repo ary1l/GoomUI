@@ -668,8 +668,11 @@ local function rebuild_menu_info()
     menu_cache.is_charge = false
 
     -- Magic menu --------------------------------------------------------------
-    local sid = menu_selected_id(msig.magic, msig.fn_spell)
-    if sid < 0 and st_pending ~= nil and st_pending.kind == 'ma' then sid = st_pending.id end
+    -- a hotbar <st> pick: only its action (the game's menus keep their last entry after they close: a stale
+    -- Barpetrify over the hotbar's Haste II)
+    local sid
+    if st_pending ~= nil then sid = (st_pending.kind == 'ma') and st_pending.id or -1
+    else sid = menu_selected_id(msig.magic, msig.fn_spell) end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then
@@ -703,8 +706,9 @@ local function rebuild_menu_info()
     menu_cache.last_sid = -2
 
     -- Abilities menu ----------------------------------------------------------
-    local aid = menu_selected_id(msig.ability, msig.fn_ability)
-    if aid < 0 and st_pending ~= nil and st_pending.kind ~= 'ma' then aid = st_pending.id end
+    local aid
+    if st_pending ~= nil then aid = (st_pending.kind ~= 'ma') and st_pending.id or -1
+    else aid = menu_selected_id(msig.ability, msig.fn_ability) end
     if aid >= 0 then
         local ab = rm:GetAbilityById(aid)
         if ab then
@@ -759,7 +763,7 @@ local function rebuild_menu_info()
     menu_cache.last_aid = -2
 
     -- Mount menu --------------------------------------------------------------
-    local mid = menu_selected_id(msig.mount, msig.fn_mount)
+    local mid = (st_pending == nil) and menu_selected_id(msig.mount, msig.fn_mount) or -1
     if mid >= 0 then
         menu_cache.active = true
         -- The recast is read every rebuild; only the name waits for a new mount id.
