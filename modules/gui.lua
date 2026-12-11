@@ -241,6 +241,10 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Content: Odyssey, Sortie and the treasure pool, in one place (settings of the target bar and minimap)
 local function page_content(c, m)
+    imgui.PushTextWrapPos(0);
+    imgui.TextDisabled('While this page is open: a sample Nostos mob on the target bar (nothing targeted), the Sortie '
+        .. 'radar (outside Sortie) and a sample treasure pool (pool empty; its buttons send nothing).');
+    imgui.PopTextWrapPos();
     W.section('Odyssey (Sheol)');
     check(c, 'bar', 'Odyssey resistances', 'show_sheol');
     W.tip('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '

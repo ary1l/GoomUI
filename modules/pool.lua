@@ -56,6 +56,8 @@ local gone = {};           -- slot -> empty reads in a row
 local zoned_at = -100;
 local idle_next = 0;       -- empty pool: next memory read
 local demo = false;
+local sample_on = false; -- goomui's settings page shows sample rows (nothing is sent)
+local function fake() return demo or sample_on; end
 local placed = false;      -- window position applied since it last appeared (then it is dragged freely)
 local moved = false;
 local passAllAt = -100;    -- 'Pass all' asks for a second click within 3 s
@@ -120,8 +122,8 @@ end
 local function send(id, slot)
     AshitaCore:GetPacketManager():AddOutgoingPacket(id, { id, 0x04, 0x00, 0x00, slot, 0x00, 0x00, 0x00 });
 end
-local function lot(slot)  if (not demo) then send(0x41, slot); end end
-local function pass(slot) if (not demo) then send(0x42, slot); end end
+local function lot(slot)  if (not fake()) then send(0x41, slot); end end
+local function pass(slot) if (not fake()) then send(0x42, slot); end end
 
 ------------------------------------------------------------
 -- mine: lot here, the other characters pass (header: trigger / send / receive)
@@ -395,7 +397,7 @@ local function draw_row(r, party, myName, myZone)
         table.sort(ps);
         inline(COL.pass, 'pass: ' .. table.concat(ps, ', '), first); first = false;
     end
-    if (party ~= nil and not demo) then
+    if (party ~= nil and not fake()) then
         -- members in this zone still to act; trusts (entity index 1792+, XiPackets 0x00E: spawnables) never lot.
         -- Of those, your boxes that can't lot it: a full inventory, or a Rare item they already hold.
         local w, cant = {}, {};
@@ -430,7 +432,7 @@ end
 
 -- Free inventory slots of your boxes in this zone, when two or more report them (goomui crew data).
 local function draw_free(party, myZone)
-    if (party == nil or demo) then return; end
+    if (party == nil or fake()) then return; end
     local names, free = {}, {};
     for i = 0, 17 do
         if (party:GetMemberIsActive(i) ~= 0 and party:GetMemberZone(i) == myZone) then
@@ -447,7 +449,7 @@ end
 
 -- Your boxes in this zone with a full inventory, for the summary: their name (one) or how many.
 local function full_boxes(party, myZone)
-    if (party == nil or demo) then return nil; end
+    if (party == nil or fake()) then return nil; end
     local first, n = nil, 0;
     for i = 0, 17 do
         if (party:GetMemberIsActive(i) ~= 0 and party:GetMemberZone(i) == myZone) then
@@ -462,7 +464,7 @@ end
 -- title row: Lot all (items you have not acted on) / Pass all (needs a second click within 3 s)
 local function draw_title(n)
     local mineOn = (cfg.pool_mine == true);
-    imgui.TextColored(COL.title, demo and 'Treasure pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool'));
+    imgui.TextColored(COL.title, fake() and 'Treasure pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool'));
     if (mineOn and imgui.IsItemHovered()) then
         imgui.SetTooltip('A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off');
     end
@@ -547,7 +549,7 @@ local function draw_chip(n)
         end
         -- Pool  5 items  4 to lot  0:50 left  [+]   (outlined like the party list text)
         chip_n = 0;
-        piece(demo and 'Pool (demo)' or 'Pool', CHIP_COL.title);
+        piece(fake() and 'Pool (demo)' or 'Pool', CHIP_COL.title);
         piece((n == 1) and '1 item' or (n .. ' items'), CHIP_COL.item);
         if (act > 0) then piece(act .. ' to lot', CHIP_COL.me); end
         if (soon ~= nil) then
@@ -581,7 +583,8 @@ local function draw_chip(n)
     imgui.PopStyleVar();
 end
 
-function M.render()
+function M.render(preview)
+    sample_on = (preview == true) and (cfg ~= nil) and (cfg.show_pool ~= false);
     -- Pixel sizes follow the global UI scale (theme.ui_scale).
     WIDTH, ROW_W, CHIP_GAP = theme.px(300), theme.px(276), theme.px(10);
     CHIP_PAD[1], CHIP_PAD[2] = theme.px(6), theme.px(1);
@@ -590,18 +593,22 @@ function M.render()
     local n = 0;
     if (demo) then
         n = demo_rows();
-    elseif (now() >= idle_next) then
-        n = read_pool();
-        if (n == 0) then idle_next = now() + IDLE_READ; end
+    else
+        if (sample_on or now() >= idle_next) then
+            n = read_pool();
+            if (n == 0) then idle_next = now() + IDLE_READ; end
+        end
+        -- the settings page's sample: only while the real pool is empty
+        if (n == 0 and sample_on) then n = demo_rows(); else sample_on = false; end
     end
     if (n == 0) then placed = false; return; end
     if (cfg.pool_dock ~= false) then
         draw_chip(n);
-        if (not cfg.pool_open) then placed = false; return; end
+        if (not cfg.pool_open and not sample_on) then placed = false; return; end
     end
 
     local party = AshitaCore:GetMemoryManager():GetParty();
-    local myName = demo and 'Member1' or (party:GetMemberName(0) or '');
+    local myName = fake() and 'Member1' or (party:GetMemberName(0) or '');
     local myZone = party:GetMemberZone(0);
 
     if (not placed) then -- saved spot once when it appears; dragged freely after that

@@ -279,7 +279,17 @@ local function draw(px, py)
     imgui.End();
 end
 
-function M.render()
+-- goomui's settings page, outside Sortie: the radar as it looks in sector F (NM and Bitzer), sample numbers
+local function draw_sample()
+    local keep = { sector, nm, bz, dual };
+    sector, dual = 'F', nil;
+    nm = { x = 120, y = 85, st = 'ok' };
+    bz = { st = 'range' };
+    draw(0, 0);
+    sector, nm, bz, dual = keep[1], keep[2], keep[3], keep[4];
+end
+
+function M.render(preview)
     local z = zone();
     local here = (cfg ~= nil and cfg.show_sortie ~= false) and ZONES[z] == true;
     if (here and inzone and z ~= inzone_id) then -- straight into another Sortie zone: a new run
@@ -293,6 +303,7 @@ function M.render()
             inzone, sector, placed, boss_dest, prev_sector, dual = false, 'A', false, nil, nil, nil;
             reset_track();
         end
+        if (preview and cfg ~= nil and cfg.show_sortie ~= false) then draw_sample(); end
         return;
     end
     inzone, inzone_id = true, z;

@@ -2092,9 +2092,12 @@ end
 local PREVIEW_SID = 0x7FFFFFF0
 local PREVIEW_DEBUFFS = { { 4, 95 }, { 13, 170 }, { 5, 60 }, { 6, 25 }, { 134, 9 } }
 local preview_cache = nil
-local function preview_mob()
+local function preview_mob(odyssey)
+    -- (the Odyssey, Sortie, Pool page: a Nostos mob, so its resistance row shows)
+    local name = odyssey and 'Nostos Ahriman' or 'Sample Mob'
+    if preview_cache ~= nil and preview_cache.raw_name ~= name then preview_cache = nil end
     if preview_cache == nil then
-        preview_cache = { raw_name = 'Sample Mob', display_name = 'Sample Mob', is_mob = true, is_pc = false,
+        preview_cache = { raw_name = name, display_name = name, is_mob = true, is_pc = false,
             is_npc = false, is_real_npc = false, is_self = false, sid = PREVIEW_SID, name_color = C.CLAIM,
             dist_str = '12.3', dist_color = C.DIST_NEAR }
         apply_hp(preview_cache, 64)
@@ -2115,7 +2118,7 @@ local function preview_mob()
     return preview_cache
 end
 
-function M.render(preview)
+function M.render(preview, odyssey)
     if not is_game_active() then return end
     pop_w() -- a detached panel's width left swapped in by an error last frame
 
@@ -2233,7 +2236,7 @@ function M.render(preview)
         pet.data  = nil
     end
     -- settings open on Target bar with nothing targeted: a sample mob with debuffs, to see the look
-    if preview and main_data == nil then main_data = preview_mob() end
+    if preview and main_data == nil then main_data = preview_mob(odyssey) end
 
     -- Panels stack from pos_y: the target panel at pos_y, the extra panels (pet, sub-target, cast, JA, menu) above it
     -- ('up') or under it ('down'). 'auto' stacks down when the tallest stack would not fit above the bar, so a bar near

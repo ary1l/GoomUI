@@ -404,9 +404,10 @@ local function guard(label, fn, noscale)
 end
 
 ashita.events.register('d3d_present', 'thud_ring_draw', guard('Rings', function () ring.render(); end, true)); -- world-space, no ImGui text
-ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', function () bar.render(gui.open[1] and gui.page == 'bar'); end));
-ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(); end));
-ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(); end));
+ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', function () bar.render(gui.open[1] and (gui.page == 'bar' or gui.page == 'content'),
+    gui.page == 'content'); end));
+ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(gui.open[1] and gui.page == 'content'); end));
+ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
     timers.render(function () settings.save('bar'); end, gui.open[1] and gui.page == 'timers');
