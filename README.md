@@ -35,7 +35,8 @@ and an auto-attack chart, in one look, saved per character.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
   them to every character (MultiSend reloads logged-in boxes). A shipped `starter.lua` (one player's settings,
   `/goomui starter save`) is what new characters start with, scaled to each screen ([details](docs/settings.md#starter-settings)).
-- **Hotbars:** icon set shipped in `assets/icons` (a set of your own in `config/addons/goomui/icons` comes first).
+- **Hotbars:** icon set in `assets/icons` (a set of your own in `config/addons/goomui/icons` comes first).
+- **Pictures (`assets/`):** the minimap art, Sheol floors and icons are kept apart from the code, on this repository's `assets` branch, so an update is a small download. GoomSwap's app puts them in `addons/goomui/assets/` (only when they change); without the app, download the [assets branch zip](https://github.com/ary1l/goomui/archive/refs/heads/assets.zip) and put its `assets` folder in `addons/goomui/`.
 - **GoomSwap** (optional, each works without the other): its bar follows goomui's colour preset; job colours are
   shared; hovering a box's party row shows its GoomSwap weapon and modes; GoomSwap's `/th` shows your TH tag.
 

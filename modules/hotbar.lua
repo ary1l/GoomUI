@@ -1962,7 +1962,7 @@ local function icon_status()
     tex['spells/1.png'] = nil;   -- read again: icons may have been put in since
     local probe = tex_from_file('spells/1.png');   -- Cure
     if (n == 0) then
-        icon_state.txt, icon_state.bad = 'No icons found: goomui\'s assets\\icons is missing (download goomui again), or put a set in Ashita\\config\\addons\\goomui\\icons.', true;
+        icon_state.txt, icon_state.bad = 'No icons found: goomui\'s assets\\icons is missing (GoomSwap\'s app puts it in; or the assets branch zip, see goomui\'s README), or put a set in Ashita\\config\\addons\\goomui\\icons.', true;
     elseif (probe ~= nil and probe.pack) then
         icon_state.txt, icon_state.bad = ('%d icons: the original pack (labels baked in). The refined set (scripts/refine_icons.py) reads better.'):fmt(n), true;
     else
