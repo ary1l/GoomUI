@@ -291,6 +291,10 @@ function P.page()
         end
         W.tip(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
             :fmt(b.id, b.id));
+        check(('Palette follows weapon##hb_wpal%d'):fmt(b.id), b, 'wpal');
+        W.tip('When your main weapon changes type, this bar takes the palette named after it: Sword, Dagger, Great '
+            .. 'Katana (or GK), Great Sword (GS), Great Axe (GA), Polearm, Scythe, Katana, Axe, Club, Staff, '
+            .. 'Hand-to-Hand (H2H; also with no weapon). No palette of that name: it stays as it is.');
         local pn = { js.pals[js.pal].name };
         imgui.PushItemWidth(imgui.GetFontSize() * 10);
         if (imgui.InputText('Palette name', pn, 32) and pn[1] ~= '') then js.pals[js.pal].name = pn[1]; end

@@ -1905,6 +1905,59 @@ local PAD_CB = {
     nav_on = function () return ui.library_open(); end,
 };
 
+-- Palette follows weapon (a bar's b.wpal): when the main weapon's type changes (or the job), the bar takes the
+-- palette named after it: Sword, Great Katana (or GK / GKT), Hand-to-Hand (H2H; also with nothing in the main hand)...
+-- No palette of that name: the bar stays as it is. Skill ids: Windower resources skills.lua; IItem.Skill: Ashita SDK.
+local WPN_NAMES = { [1] = { 'hand-to-hand', 'h2h', 'hand to hand' }, [2] = { 'dagger' }, [3] = { 'sword' },
+    [4] = { 'great sword', 'gs' }, [5] = { 'axe' }, [6] = { 'great axe', 'ga' }, [7] = { 'scythe' },
+    [8] = { 'polearm', 'pole' }, [9] = { 'katana' }, [10] = { 'great katana', 'gk', 'gkt' }, [11] = { 'club' },
+    [12] = { 'staff' } };
+local WSK = {};   -- item id -> its skill (read once)
+local WF = { t = 0, sk = nil, ctx = nil };
+local function main_skill()   -- the main hand's weapon skill (equipment slot 0); empty: hand-to-hand
+    local inv = mm:GetInventory();
+    local eq = inv and inv:GetEquippedItem(0);
+    if (eq == nil or (eq.Index or 0) == 0) then return 1; end
+    local it = inv:GetContainerItem(bit.rshift(bit.band(eq.Index, 0xFF00), 8), bit.band(eq.Index, 0xFF));
+    local id = it and it.Id or 0;
+    if (id == 0) then return 1; end
+    local sk = WSK[id];
+    if (sk == nil) then
+        local r = rm:GetItemById(id);
+        sk = r and r.Skill or 0;
+        WSK[id] = sk;
+    end
+    return sk;
+end
+local function weapon_follow(now)
+    if (now - WF.t < 0.25) then return; end
+    WF.t = now;
+    local any = false;
+    for _, b in ipairs(S.bars) do if (b.wpal) then any = true; break; end end
+    if (not any) then WF.sk = nil; return; end
+    local sk, ctx = main_skill(), ctx_key();
+    if (sk == WF.sk and ctx == WF.ctx) then return; end
+    WF.sk, WF.ctx = sk, ctx;
+    local names = WPN_NAMES[sk];
+    if (names == nil) then return; end
+    local changed = false;
+    for _, b in ipairs(S.bars) do
+        if (b.wpal) then
+            local js = job_store(b);
+            for i, p in ipairs(js.pals) do
+                local n = p.name:lower();
+                local hit = false;
+                for _, w in ipairs(names) do if (n == w) then hit = true; break; end end
+                if (hit) then
+                    if (js.pal ~= i) then js.last, js.pal, changed = js.pal, i, true; end
+                    break;
+                end
+            end
+        end
+    end
+    if (changed) then save(); end
+end
+
 function M.render(settings_open)
     editing = settings_open == true;
     F.frame = F.frame + 1;
@@ -1947,6 +2000,7 @@ function M.render(settings_open)
     end
     pad.suspend(false);
     F.pet = read_pet();
+    weapon_follow(os.clock());
     F.sid, F.best = (S.sc_hints ~= false or S.mb_hints ~= false) and frame_target() or 0, 0;
     F.mb, F.mb_left = nil, 0;
     if (F.sid ~= 0 and S.mb_hints ~= false) then
