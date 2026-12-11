@@ -46,6 +46,13 @@ local function slider(c, alias, label, key, lo, hi, fmt, is_int, hook)
         if (hook) then hook(key); end
     end
     if (W.released(changed)) then settings.save(alias); end
+    local d = G.DEF and G.DEF[alias] and G.DEF[alias][key];
+    local n = W.slider_menu(label, c[key], lo, hi, (type(d) == 'number') and d or nil, is_int);
+    if (n ~= nil) then
+        c[key] = n;
+        if (hook) then hook(key); end
+        settings.save(alias);
+    end
 end
 
 -- InputInt typed into cfg live; clamp + save once on release.
@@ -463,6 +470,8 @@ local function page_look()
         ImGuiSliderFlags_AlwaysClamp);
     if (br_changed and G.on_bar_round ~= nil) then G.on_bar_round(math.floor(br[1] + 0.5), false); end
     if (W.released(br_changed) and G.on_bar_round ~= nil) then G.on_bar_round(theme.bar_round or -1, true); end
+    local brn = W.slider_menu('gui_bar_round', theme.bar_round or -1, -1, 12, -1, true);
+    if (brn ~= nil and G.on_bar_round ~= nil) then G.on_bar_round(brn, true); end
     imgui.SameLine();
     if (imgui.Button('Shape##gui_bar_round_reset') and G.on_bar_round ~= nil) then G.on_bar_round(-1, true); end
     W.tip('Bar corner radius. Shape (far left): the shape\'s own (Soft / Glass 2 px, Flat square). '
@@ -476,6 +485,8 @@ local function page_look()
     if (imgui.SliderFloat('##gui_panel_alpha', op, 0.25, 2.0, '%.2f') and G.on_panel ~= nil) then
         G.on_panel(theme.panel_style, op[1]);
     end
+    local opn = W.slider_menu('gui_panel_alpha', theme.panel_alpha, 0.25, 2.0, nil, false);
+    if (opn ~= nil and G.on_panel ~= nil) then G.on_panel(theme.panel_style, opn); end
     local pc = (G.panel_cfg ~= nil) and G.panel_cfg() or nil;
     if (pc ~= nil) then
         local function extra(save) if (G.on_panel_extra ~= nil) then G.on_panel_extra(save); end end
@@ -505,6 +516,8 @@ local function page_look()
             local changed = imgui.SliderFloat('##gui_' .. key, v, lo, hi, '%.0f', ImGuiSliderFlags_AlwaysClamp);
             if (changed) then pc[key] = math.floor(v[1] + 0.5); extra(false); end
             if (W.released(changed)) then extra(true); end
+            local n = W.slider_menu('gui_' .. key, pc[key], lo, hi, def, true);
+            if (n ~= nil) then pc[key] = n; extra(true); end
         end
         if (pc.panel_border) then num('Border px', 'panel_border_w', 1, 4, 1); end
         num('Rounding', 'panel_round', 0, 12, 4);
@@ -547,6 +560,8 @@ local function page_look()
     local sc_active = (imgui.IsItemActive ~= nil) and imgui.IsItemActive() or false;
     if (not sc_active) and (not sc_done) then G.scale_edit[1] = theme.ui_scale; end
     if (sc_done and G.on_scale ~= nil) then G.on_scale(G.scale_edit[1]); end
+    local scn = W.slider_menu('gui_ui_scale', theme.ui_scale, 0.5, 3.0, 1.0, false);
+    if (scn ~= nil and G.on_scale ~= nil) then G.on_scale(scn); end
     imgui.SameLine();
     if (imgui.Button('1x##gui_ui_scale_reset') and G.on_scale ~= nil) then G.on_scale(1.0); end
 
@@ -607,7 +622,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Minimap (test)
 ----------------------------------------------------------------------------------------------------
-local EDGES = { { 'labels', 'Letters' }, { 'map', 'Map edge' }, { 'off', 'None' } };
+local EDGES = { { 'map', 'Map edge' }, { 'off', 'None' } };
 
 local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/goomui map ' .. s); end
 
@@ -622,9 +637,8 @@ local function page_map(c)
     W.tip('Zones you zoomed in keep their own zoom.');
     local pick = W.choice_row('Grid edge', EDGES, c.edges, 'gui_map_edges', fs * 7);
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
-    W.tip('Letters: the grid\'s letters and numbers in goomui\'s font at the view\'s sides, readable at any zoom; '
-        .. 'the square you are in is gold. Map edge: the map\'s own lettered border pinned to the sides (XIUI+ '
-        .. 'style), about as thick as the text so its letters read.');
+    W.tip('Map edge: the map\'s own lettered border pinned to the sides (XIUI+ style), about as thick as the text '
+        .. 'so its letters read. None: the map only.');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.tip('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');

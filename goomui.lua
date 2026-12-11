@@ -32,7 +32,8 @@ local crumb    = require('modules/crumb');  -- crash marker: names the step a na
 local perf     = require('modules/perf');   -- /goomui perf: timing of every draw callback and packet handler
 local hotbar   = require('modules/hotbar');
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
-local starter  = require('modules/starter'); -- starter settings: new characters start from them (party: in party.lua)
+local starter  = require('modules/starter');
+gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
 
 --[[

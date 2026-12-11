@@ -1839,6 +1839,9 @@ local function cfg_slider(label, key, lo, hi)
         set_setting(key, clamp(math.floor(v[1]), lo, hi));
         return true;
     end
+    local d = default_settings[key];
+    local n = W.slider_menu(label, settings[key], lo, hi, (type(d) == 'number') and d or nil, true);
+    if (n ~= nil) then set_setting(key, n); return true; end
     return false;
 end
 
@@ -1848,6 +1851,9 @@ local function cfg_float(label, key, lo, hi)
         set_setting(key, clamp(v[1], lo, hi));
         return true;
     end
+    local d = default_settings[key];
+    local n = W.slider_menu(label, settings[key], lo, hi, (type(d) == 'number') and d or nil, false);
+    if (n ~= nil) then set_setting(key, n); return true; end
     return false;
 end
 

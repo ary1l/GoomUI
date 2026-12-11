@@ -29,8 +29,7 @@
                      the map of that floor; off, they show no map (XIUI+ never guesses a floor either). A zone with
                      one map: that map, unless the lookup names another floor (pick below).
       grid ......... 15 x 15 squares of 32 inside a 16 border of the 512 frame (XIUI+); the map images print their
-                     A-O / 1-15 labels in that border. Edge 'labels' (default): goomui's own letters and numbers
-                     over the map at the view's sides (it darkens toward them), readable at any zoom. Edge 'map': that border pinned to the
+                     A-O / 1-15 labels in that border. Edge 'map' (default): that border pinned to the
                      view's sides (XIUI+), as thick as the font's height (EDGE_MAX px at least): past that, each label square keeps its own
                      proportions and the plain parts of the square stretch to the zoomed square's width.
       dots ......... XIUI+ IsMinimapNpc / IsMinimapEnemy: spawn flags 0x102 NPC, 0x10 mob, 0x1800 none; render
@@ -67,8 +66,7 @@ M.defaults = T{
     size     = 220,      -- view width and height, px (UI scale applies)
     zoom     = 4,        -- zoom in zones with none saved yet
     zooms    = T{},      -- zone id (string) -> zoom
-    edges    = 'labels', -- grid edge: 'labels' (letters and numbers in goomui's font), 'map' (the map's own border
-                         -- pinned to the view, XIUI+ style), 'off'
+    edges    = 'map',    -- grid edge: 'map' (the map's own border pinned to the view, XIUI+ style), 'off'
     bright   = 0.40,     -- map image brightness, times WARM per channel: 0.40 is about how dark and warm the game's own
                          -- map window draws it (fitted on in-game screenshots of Port and Lower Jeuno with Remapster,
                          -- 2026-12: the minimap at 0.58 grey showed 161,136,81 where the game's map showed 109,90,47)
@@ -732,10 +730,6 @@ local COL = {
     plate   = theme.u32(12, 14, 22, 215),
     rim     = theme.u32(0, 0, 0, 140),     -- a soft 1 px line round the view
     strip   = theme.u32(10, 12, 18, 225),
-    fade    = theme.u32(8, 10, 16, 0),      -- Letters: the map darkens toward its edges (alpha set per band)
-    label   = theme.u32(222, 226, 234),
-    here    = theme.u32(255, 214, 102),   -- the square you are in
-    tick    = theme.u32(255, 255, 255, 60),
     dim     = theme.u32(160, 166, 178),
     outline = theme.u32(0, 0, 0, 230),
     me      = theme.u32(255, 255, 255),
@@ -757,7 +751,6 @@ M.COL = COL;
 -- st: x, y, w (view, px); tex (imgui texture id or nil); u, v (you on the map, 0-1); heading; zoom;
 -- edges; dot; opacity; msg (shown instead of a map); markers: n, mu[], mv[], mc[], mk[] ('target' = ring)
 local P1, P2, P3, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
-local FADE = { 120, 80, 50, 25, 10 }; -- Letters' edge: each band's alpha (of 255), the view's edge first, inward
 
 local function rect(dl, x1, y1, x2, y2, col, r)
     P1[1], P1[2], P2[1], P2[2] = x1, y1, x2, y2;
@@ -874,62 +867,6 @@ local function edge(dl, id, horiz, m0, size, e, b0, b1, s0, s1, lo, hi, col)
     end
 end
 
--- Grid labels in goomui's font: letters (columns, top and bottom) and numbers (rows, left and right), each centred on
--- the visible part of its square, a faint tick where squares meet; the square you are in, gold. Squares too narrow
--- for a label get one every 2nd / 3rd ... square.
-local NAMES = { cols = {}, rows = {} };
-for i = 0, 14 do NAMES.cols[i] = string.char(65 + i); NAMES.rows[i] = tostring(i + 1); end -- A-O, 1-15
-local LBL = { fs = 0, w = {}, cols = 0, rows = 0 };
-
-local function lbl_w(s)
-    local fs = imgui.GetFontSize();
-    if (fs ~= LBL.fs) then
-        LBL.fs, LBL.w, LBL.cols, LBL.rows = fs, {}, 0, 0;
-        for i = 0, 14 do
-            LBL.cols = max(LBL.cols, text_w(NAMES.cols[i]));
-            LBL.rows = max(LBL.rows, text_w(NAMES.rows[i]));
-        end
-    end
-    local v = LBL.w[s];
-    if (v == nil) then v = text_w(s); LBL.w[s] = v; end
-    return v;
-end
-
--- One side: along x (horiz) from the frame's start m0 at map size `size`, the strip across [b0, b0 + e], visible along
--- [lo, hi]; here: the square you are in (0-14) or -1.
-local function labels(dl, horiz, m0, size, e, b0, lo, hi, here)
-    local names = horiz and NAMES.cols or NAMES.rows;
-    lbl_w('A');
-    local wide = (horiz and LBL.cols or LBL.rows) + theme.px(4);
-    local sq = CELL * size;
-    local step = 1;
-    while (sq * step < wide and step < 15) do step = step + 1; end
-    local fs = LBL.fs;
-    for i = 0, 15 do
-        local a0 = m0 + (BAND + i * CELL) * size;
-        if (a0 > lo and a0 < hi) then
-            if (horiz) then P1[1], P1[2], P2[1], P2[2] = a0, b0 + 2, a0, b0 + e - 2;
-            else P1[1], P1[2], P2[1], P2[2] = b0 + 2, a0, b0 + e - 2, a0; end
-            dl:AddLine(P1, P2, COL.tick, 1);
-        end
-        local a1 = a0 + sq;
-        if (i < 15 and a1 > lo and a0 < hi
-            and (i == here or (i % step == 0 and (here < 0 or abs(i - here) * sq >= wide)))) then
-            local s = names[i];
-            local tw = lbl_w(s);
-            local v0, v1 = max(a0, lo), min(a1, hi);
-            local c = (v0 + v1) / 2;
-            -- one per square: inside its square; sparser: may run over the skipped neighbours, not past the view
-            if ((step == 1 and v1 - v0 >= tw + 2)
-                or (step > 1 and v1 - v0 >= sq * 0.5 and c - tw / 2 >= lo and c + tw / 2 <= hi)) then
-                local col = (i == here) and COL.here or COL.label;
-                if (horiz) then theme.text_outlined(dl, floor(c - tw / 2 + 0.5), floor(b0 + (e - fs) / 2 + 0.5), col, s);
-                else theme.text_outlined(dl, floor(b0 + (e - tw) / 2 + 0.5), floor(c - fs / 2 + 0.5), col, s); end
-            end
-        end
-    end
-end
-
 function M.paint(dl, st)
     local x, y, w = st.x, st.y, st.w;
     local x2, y2 = x + w, y + w;
@@ -947,16 +884,14 @@ function M.paint(dl, st)
     local size = w * st.zoom;
     local mx, my = cx - st.u * size, cy - st.v * size;   -- the 512 frame's top-left on screen
     local mode = st.edges or 'off';
-    local on = (mode == 'map' or mode == 'labels');
+    local on = (mode == 'map');
     local e = 0; -- edge thickness, px
-    if (mode == 'map') then -- as thick as Letters' edge (the font's height), so the map's own labels read; never
+    if (mode == 'map') then -- about as thick as the font's height, so the map's own labels read; never
         -- thicker than the map's own border at this zoom, nor a 6th of the view
         e = floor(min(size * BAND, max(theme.px(EDGE_MAX), imgui.GetFontSize() + theme.px(3)), w / 6) + 0.5);
-    elseif (mode == 'labels') then e = floor(min(imgui.GetFontSize() + theme.px(3), w / 6) + 0.5); end
-    -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it); Letters:
-    -- the map to the view's edges, its letters over it
+    end
+    -- content (inside the edges) and the artwork (the frame less its own border when the edges replace it)
     local c1x, c1y, c2x, c2y = x + e, y + e, x2 - e, y2 - e;
-    if (mode == 'labels') then c1x, c1y, c2x, c2y = x, y, x2, y2; end
     local ax1, ay1, ax2, ay2 = mx, my, mx + size, my + size;
     if (on) then
         local b = size * BAND;
@@ -1008,33 +943,10 @@ function M.paint(dl, st)
     dl:AddTriangleFilled(P1, P2, P3, COL.me);
     dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
 
-    -- the grid edge at the view's sides: goomui's labels, or the map's own border (its corner squares in the corners)
-    if (mode == 'labels') then
-        -- no strip: the map darkens toward each edge (FADE bands, the darkest outside), the letters over it
-        local n = #FADE;
-        local fw = e / n;
-        for i = 1, n do
-            local c = bit.bor(band(COL.fade, 0x00FFFFFF), bit.lshift(FADE[i], 24));
-            local d0, d1 = (i - 1) * fw, i * fw;
-            rect(dl, x, y + d0, x2, y + d1, c); rect(dl, x, y2 - d1, x2, y2 - d0, c);
-            rect(dl, x + d0, y + e, x + d1, y2 - e, c); rect(dl, x2 - d1, y + e, x2 - d0, y2 - e, c);
-        end
-    end
+    -- the grid edge at the view's sides: the map's own border (its corner squares in the corners)
     if (on) then
-        if (mode == 'map') then
-            rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
-            rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
-        end
-        if (mode == 'labels') then
-            local col, row = floor((st.u - BAND) / CELL), floor((st.v - BAND) / CELL);
-            col = (col >= 0 and col <= 14) and col or -1;
-            row = (row >= 0 and row <= 14) and row or -1;
-            labels(dl, true, mx, size, e, y, c1x, c2x, col);
-            labels(dl, true, mx, size, e, y2 - e, c1x, c2x, col);
-            labels(dl, false, my, size, e, x, c1y, c2y, row);
-            labels(dl, false, my, size, e, x2 - e, c1y, c2y, row);
-            return;
-        end
+        rect(dl, x, y, x2, y + e, COL.strip); rect(dl, x, y2 - e, x2, y2, COL.strip);
+        rect(dl, x, y + e, x + e, y2 - e, COL.strip); rect(dl, x2 - e, y + e, x2, y2 - e, COL.strip);
         edge(dl, st.tex, true, mx, size, e, y, y + e, 0, BAND, c1x, c2x, tint);
         edge(dl, st.tex, true, mx, size, e, y2 - e, y2, 1 - BAND, 1, c1x, c2x, tint);
         edge(dl, st.tex, false, my, size, e, x, x + e, 0, BAND, c1y, c2y, tint);
@@ -1324,12 +1236,8 @@ end
 function M.set_cfg(t)
     cfg = t;
     if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end
-    -- 'map' was the default edge before the labels: moved once to today's default (edges_v marks it done). The
-    -- defaults can hold a starter's values (modules/starter.lua): a file made from them keeps them.
-    if (cfg.edges_v == nil) then
-        if (cfg.edges == 'map') then cfg.edges = M.defaults.edges; end
-        cfg.edges_v = 1;
-    end
+    -- Letters ('labels', goomui's own grid letters) is gone: Map edge in its place
+    if (cfg.edges ~= 'map' and cfg.edges ~= 'off') then cfg.edges = 'map'; end
     -- 0.58 grey was the first brightness default: moved once to today's default (the fitted warm 0.40)
     if (cfg.bright_v == nil) then
         if (cfg.bright == 0.58) then cfg.bright = M.defaults.bright; end
@@ -1420,7 +1328,7 @@ function M.info()
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges labels|map|off|floors on|off|drawn on|off|art on|off|sheol on|off|lock|
+-- /goomui map [on|off|zoom <1-8>|size <px>|edges map|off|floors on|off|drawn on|off|art on|off|sheol on|off|lock|
 -- reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
@@ -1441,7 +1349,7 @@ function M.command(args)
         cfg.size = max(120, min(600, floor(tonumber(b))));
         save();
         return { ('Minimap size %d px.'):fmt(cfg.size) };
-    elseif (a == 'edges' and (b == 'labels' or b == 'map' or b == 'off')) then
+    elseif (a == 'edges' and (b == 'map' or b == 'off')) then
         cfg.edges = b;
         save();
         return { 'Minimap grid edge: ' .. b .. '.' };
@@ -1478,7 +1386,7 @@ function M.command(args)
         sheolmap.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges labels|map|off | floors on|off | drawn on|off | art on|off | sheol on|off | lock | reload | info' };
+    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | drawn on|off | art on|off | sheol on|off | lock | reload | info' };
 end
 
 return M;

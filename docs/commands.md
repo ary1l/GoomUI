@@ -53,7 +53,7 @@
 | `/goomui map on\|off` | the same, explicit |
 | `/goomui map zoom <1-8>` | zoom for this zone (the mouse wheel over the map does the same) |
 | `/goomui map size <120-600>` | view size, px |
-| `/goomui map edges labels\|map\|off` | grid edge: letters and numbers at the sides / the map's own border / none |
+| `/goomui map edges map\|off` | grid edge: the map's own border / none |
 | `/goomui map floors on\|off` | ask the game which floor you are on (zones with several maps) |
 | `/goomui map drawn on\|off` | draw the floor from the zone's mesh where the client has no map |
 | `/goomui map art on\|off` | Remapster's full colour art for the older 8-bit maps |

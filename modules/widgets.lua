@@ -120,6 +120,57 @@ function W.released(changed)
     return changed;
 end
 
+-- After a slider (call it right after): right-click it for a box to type the exact value (Enter or Set) and, when
+-- def is given, Default. Ctrl+click types in place (imgui's own). A short hover says so. Returns the value to set
+-- (clamped, whole when is_int), or nil.
+local SM = { open = nil, focus = false, buf = { '' }, hov = nil, hov_t = 0 };
+local function num_s(n, is_int)
+    if (is_int) then return tostring(math.floor(n + 0.5)); end
+    return (('%.2f'):format(n):gsub('0+$', ''):gsub('%.$', ''));
+end
+function W.slider_menu(id, cur, lo, hi, def, is_int)
+    local pid = '##slm_' .. id;
+    if (imgui.IsItemHovered()) then
+        if (imgui.IsMouseClicked(1)) then
+            SM.open, SM.focus, SM.buf[1] = id, true, num_s(tonumber(cur) or lo, is_int);
+            imgui.OpenPopup(pid);
+        elseif (not imgui.IsItemActive()) then
+            if (SM.hov ~= id) then SM.hov, SM.hov_t = id, os.clock(); end
+            if (os.clock() - SM.hov_t >= 0.8) then
+                imgui.SetTooltip('Right-click: type a value' .. ((def ~= nil) and ' or go back to the default' or '')
+                    .. '. Ctrl+click: type it here.');
+            end
+        end
+    elseif (SM.hov == id) then
+        SM.hov = nil;
+    end
+    if (SM.open ~= id) then return nil; end
+    local out = nil;
+    if (imgui.BeginPopup(pid)) then
+        imgui.TextDisabled(('%s to %s'):format(num_s(lo, is_int), num_s(hi, is_int)));
+        if (SM.focus and imgui.SetKeyboardFocusHere ~= nil) then imgui.SetKeyboardFocusHere(); end
+        SM.focus = false;
+        imgui.PushItemWidth(imgui.GetFontSize() * 6);
+        local enter = imgui.InputText('##slm_v', SM.buf, 16, ImGuiInputTextFlags_EnterReturnsTrue or 0);
+        imgui.PopItemWidth();
+        imgui.SameLine();
+        local set = imgui.Button('Set##slm_set');
+        local n = tonumber(SM.buf[1]);
+        if ((set or (enter and ImGuiInputTextFlags_EnterReturnsTrue ~= nil)) and n ~= nil) then out = n; end
+        if (def ~= nil and imgui.Button(('Default (%s)##slm_def'):format(num_s(def, is_int)))) then out = def; end
+        if (out ~= nil) then
+            if (is_int) then out = math.floor(out + 0.5); end
+            out = (out < lo) and lo or ((out > hi) and hi or out);
+            if (imgui.CloseCurrentPopup ~= nil) then imgui.CloseCurrentPopup(); end
+            SM.open = nil;
+        end
+        imgui.EndPopup();
+    else
+        SM.open = nil;
+    end
+    return out;
+end
+
 -- Width of a button that fits text (plus its frame padding).
 function W.button_w(text)
     return (imgui.CalcTextSize(text) or 0) + imgui.GetFontSize();

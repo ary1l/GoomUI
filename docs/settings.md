@@ -6,6 +6,9 @@ Use the settings window (`/goomui`); changes save per character as you make them
 (AAEV's pages appear under it once AAEV is on); hover (?) for what an option does. The window is resizable and
 scrolls; its accent colour follows the colour preset.
 
+Sliders: right-click one to type an exact value (Enter or *Set*) or go back to its *Default*; Ctrl+click types
+the value in the slider itself.
+
 ## Files
 
 Per character, `Ashita/config/addons/goomui/<Name>_<id>/` (before login: `.../goomui/defaults/`):

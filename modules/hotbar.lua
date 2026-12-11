@@ -2033,6 +2033,8 @@ local function int_slider(label, t, key, lo, hi, after)
     local changed = imgui.SliderFloat(label, v, lo, hi, '%.0f', ImGuiSliderFlags_AlwaysClamp);
     if (changed) then t[key] = math.floor(v[1] + 0.5); if (after) then after(); end end
     if (W.released(changed)) then save(); rebind(); end
+    local n = W.slider_menu(label, t[key], lo, hi, nil, true);
+    if (n ~= nil) then t[key] = n; if (after) then after(); end save(); rebind(); end
 end
 
 local function check(label, t, key, after)
@@ -2044,6 +2046,8 @@ local function float_slider(label, t, key, lo, hi, fmt, def)
     local v = { tonumber(t[key]) or def };
     if (imgui.SliderFloat(label, v, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp)) then t[key] = v[1]; end
     if (W.released(false)) then save(); end
+    local n = W.slider_menu(label, tonumber(t[key]) or def, lo, hi, def, false);
+    if (n ~= nil) then t[key] = n; save(); end
 end
 
 -- controller remap: one row per control, a combo of the device's buttons

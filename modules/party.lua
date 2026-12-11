@@ -2010,11 +2010,24 @@ local function check(label, key, after)
     end
 end
 
+-- a slider's default: from defaults, or its sub-table for a sub-table of S (S.party ...)
+local function defOf(t, key)
+    local d = defaults;
+    if (t ~= S) then
+        d = nil;
+        for k, v in pairs(S) do if (v == t) then d = defaults[k]; break; end end
+    end
+    local n = (type(d) == 'table') and d[key] or nil;
+    return (type(n) == 'number') and n or nil;
+end
+
 local function sliderI(label, t, key, lo, hi)
     local v = { t[key] };
     local changed = imgui.SliderInt(label, v, lo, hi);
     if (changed) then t[key] = math.max(lo, math.min(hi, v[1])); end
     if (W.released(changed)) then settings.save(); end
+    local n = W.slider_menu(label, t[key], lo, hi, defOf(t, key), true);
+    if (n ~= nil) then t[key] = n; settings.save(); end
 end
 
 local function sliderF(label, t, key, lo, hi, after, fmt)
@@ -2025,6 +2038,8 @@ local function sliderF(label, t, key, lo, hi, after, fmt)
         if (after) then after(); end
     end
     if (W.released(changed)) then settings.save(); end
+    local n = W.slider_menu(label, t[key], lo, hi, defOf(t, key), false);
+    if (n ~= nil) then t[key] = n; if (after) then after(); end settings.save(); end
 end
 
 local function drawSetup()
