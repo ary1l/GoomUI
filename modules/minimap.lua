@@ -224,6 +224,8 @@ local function to_uv(r, x, y)
     return (x * s - r.ox) / 512, (-y * s - r.oy) / 512;
 end
 M.to_uv = to_uv;
+-- the client's floor number at a position (nil: not known); modules/sortie.lua reads the sector's from it
+function M.floor_at(x, h, y) local f, raw = floor_at(x, h, y); return f, raw; end
 
 ------------------------------------------------------------
 -- Map images (decoded a few rows per frame, then one texture)

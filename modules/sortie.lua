@@ -295,8 +295,10 @@ function M.command(args)
             local d = math.sqrt(dx * dx + dy * dy + dz * dz);
             if (d < nd) then near, nd = w, d; end
         end
-        return ('Sortie: zone %d, at %.1f, %.1f, %.1f (x, y, height); sector %s; nearest warp spot %s at %.1f, %.1f, %.1f: %.1f away.')
-            :format(zone(), px, py, pz, sector, near[4], near[1], near[2], near[3], nd);
+        local okf, fl, raw = pcall(require('modules/minimap').floor_at, px, pz, py);
+        return ('Sortie: zone %d, at %.1f, %.1f, %.1f (x, y, height); map floor %s (%s); sector %s; nearest warp spot %s at %.1f, %.1f, %.1f: %.1f away.')
+            :format(zone(), px, py, pz, okf and tostring(fl) or '?', okf and tostring(raw) or tostring(fl), sector,
+                near[4], near[1], near[2], near[3], nd);
     end
     if (a == 'index') then
         local s, kind, n = (args[4] or ''):upper(), (args[5] or ''):lower(), args[6] and args[6]:lower() or nil;
