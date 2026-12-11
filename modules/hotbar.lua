@@ -1154,6 +1154,15 @@ end
 function M.stop() run_gen = run_gen + 1; end
 
 local flash = {};   -- 'bar:n' -> os.clock() of the last press
+-- per-slot strings the draw asks for every frame, made once: 'bar:n' (flash, tip) and the slot button's ImGui id
+local SKEY, SBTN, BWIN = {}, {}, {};   -- BWIN: each bar's window id
+local function slot_strs(id, n)
+    local t = SKEY[id];
+    if (t == nil) then t = {}; SKEY[id] = t; SBTN[id] = {}; end
+    local k = t[n];
+    if (k == nil) then k = id .. ':' .. n; t[n] = k; SBTN[id][n] = ('##hbs%s_%d'):fmt(tostring(id), n); end
+    return k, SBTN[id][n];
+end
 
 local function run_binding(bd)
     if (bd == nil or type(bd.lines) ~= 'table' or #bd.lines == 0) then return; end
@@ -1565,11 +1574,12 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             theme.font_pop(fp);
         end
     end
-    local ft = flash[b.id .. ':' .. n];
+    local sk = slot_strs(b.id, n);
+    local ft = flash[sk];
     if (ft ~= nil) then
         local a = 1 - (now - ft) / 0.25;
         if (a > 0) then rect(dl, x, y, x + sz, y + sz, theme.scale_alpha(0xFFFFFFFF, a * 0.45), r);
-        else flash[b.id .. ':' .. n] = nil; end
+        else flash[sk] = nil; end
     end
     -- the action library's target slot
     if (ui ~= nil) then
@@ -1615,7 +1625,8 @@ local function slot_input(dl, b, n, x, y, sz)
         VP[1], VP[2] = x, y;
         imgui.SetCursorScreenPos(VP);
         VS[1], VS[2] = sz, sz;
-        if (imgui.InvisibleButton(('##hbs%d_%d'):fmt(b.id, n), VS)) then
+        local sk, sid = slot_strs(b.id, n);
+        if (imgui.InvisibleButton(sid, VS)) then
             if (drag ~= nil) then
                 -- released on its own slot: a cancelled move, not a click
             elseif (ui.library_open()) then ui.set_target(b, n);
@@ -1628,7 +1639,7 @@ local function slot_input(dl, b, n, x, y, sz)
         end
         -- details after a short hover (Slot details on)
         if (S.slot_tips ~= false and drag == nil and imgui.IsItemHovered() and not imgui.IsMouseDown(0)) then
-            local key = b.id .. ':' .. n;
+            local key = sk;
             if (tip.key ~= key) then tip.key, tip.t = key, os.clock(); end
             tip.seen = true;
             local bd = slot_binding(b, n);
@@ -1683,7 +1694,9 @@ local function bar_begin(b)
     end
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
-    local open = imgui.Begin('##goomui_hb_' .. b.id, p_open, flags);
+    local wid = BWIN[b.id];
+    if (wid == nil) then wid = '##goomui_hb_' .. b.id; BWIN[b.id] = wid; end
+    local open = imgui.Begin(wid, p_open, flags);
     local fp = false;
     if (open) then fp = theme.font_push(tonumber(b.scale) or 1.0); end
     return open, fp;
