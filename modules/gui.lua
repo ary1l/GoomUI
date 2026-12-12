@@ -82,10 +82,19 @@ local function edit_int(c, defaults, label, key, lo, hi)
     return true;
 end
 
+-- defaults into c, but not the keys keep names (a table, or a function: true = keep); tables copied, so later edits
+-- never change the defaults themselves
+local function copy(v)
+    if (type(v) ~= 'table') then return v; end
+    local t = {};
+    for k, x in pairs(v) do t[k] = copy(x); end
+    return setmetatable(t, getmetatable(v));
+end
 local function reset(c, defaults, keep)
+    local f = (type(keep) == 'function') and keep or nil;
     for k, v in pairs(defaults) do
-        if (k ~= 'migrated' and not (keep and keep[k])) then
-            c[k] = v;
+        if (k ~= 'migrated' and not (f and f(k) or (not f and keep and keep[k]))) then
+            c[k] = copy(v);
         end
     end
 end
@@ -108,6 +117,12 @@ local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_textur
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     panel_fx_minimap = true, panel_fx_gui = true };
+-- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Party list > Game UI, Look): the target bar's
+-- reset leaves them alone
+local function not_bar_page(k)
+    return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil
+        or k:find('^hide_game_') ~= nil or k == 'show_pool' or k == 'show_sortie' or k == 'show_sheol';
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Target bar
@@ -190,12 +205,12 @@ local function page_bar(c, bar)
     if (w_done or h_done) then settings.save('bar'); end
 
     W.section('Reset');
-    if (imgui.Button('Reset target bar defaults##thud_bar_reset')) then
-        reset(c, bar.defaults, LOOK_KEYS);
+    if (W.confirm('Reset target bar defaults', 'thud_bar_reset')) then
+        reset(c, bar.defaults, not_bar_page);
         bar.set_cfg(c);
         settings.save('bar');
     end
-    W.tip('Look page settings (preset, bar look, panels, UI scale) are kept.');
+    W.tip('This page only: Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -331,7 +346,7 @@ local function page_ring(c, ring)
     slider(c, 'ring', 'Fill strength##thud_rfill', 'range_fill', 0.02, 0.60, '%.2f', false, hook);
 
     W.section('Reset');
-    if (imgui.Button('Reset ring defaults##thud_ring_reset')) then
+    if (W.confirm('Reset ring defaults', 'thud_ring_reset')) then
         reset(c, ring.defaults, { geo = true, geo_slices = true, geo_radius = true, geo_cap = true, geo_scan = true,
             geo_cure = true, geo_buffs = true, geo_bubble = true, geo_indi_jp = true, cursor = true, cursor_color = true,
             cursor_sub = true, cursor_size = true, cursor_style = true, cursor_float = true, cursor_spin = true,
@@ -392,7 +407,7 @@ local function page_geo(c, ring)
     W.section('Reset');
     if (imgui.Button('Clear tags##thud_gclear')) then ring.clear_tags(); end
     imgui.SameLine();
-    if (imgui.Button('Reset GEO defaults##thud_geo_reset')) then
+    if (W.confirm('Reset GEO defaults', 'thud_geo_reset')) then
         local keep = { };
         for k in pairs(ring.defaults) do
             if (k:sub(1, 4) ~= 'geo_' and k ~= 'geo') then keep[k] = true; end
@@ -734,7 +749,7 @@ local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abil
 
 local rc_spell_q, rc_spell_known = { '' }, true;
 
-local function page_timers(c)
+local function page_timers(c, bar)
     W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
         .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
     check(c, 'bar', 'On##tm_on', 'timers_on');
@@ -826,6 +841,14 @@ local function page_timers(c)
             col = (col + 1) % 3;
         end
     end
+
+    W.section('Reset');
+    if (W.confirm('Reset timer defaults', 'tm_reset')) then
+        reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
+        bar.set_cfg(c);
+        settings.save('bar');
+    end
+    W.tip('This page only (positions too). Other pages are kept.');
 end
 
 local PAGES = {
@@ -949,7 +972,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
         elseif (p == 'content') then page_content(bar_cfg, cfg.map);
         elseif (p == 'hotbar' and G.hotbar ~= nil) then G.hotbar.page();
-        elseif (p == 'timers') then page_timers(bar_cfg);
+        elseif (p == 'timers') then page_timers(bar_cfg, bar);
         elseif (p == 'ring') then page_ring(ring_cfg, ring);
         elseif (p == 'cursor') then page_cursor(ring_cfg, ring);
         elseif (p == 'geo') then page_geo(ring_cfg, ring);

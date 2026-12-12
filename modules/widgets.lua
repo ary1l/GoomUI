@@ -217,6 +217,23 @@ function W.row_label(text, x)
     imgui.SameLine(x);
 end
 
+-- A button that asks twice (resets): the first click arms it for 3 s ('Click again to ...'), the second returns true.
+local armed = {};
+function W.confirm(label, id)
+    local live = armed[id] ~= nil and os.clock() < armed[id];
+    if (live) then
+        local c = colours();
+        imgui.PushStyleColor(ImGuiCol_Button, c.choice);
+        imgui.PushStyleColor(ImGuiCol_ButtonHovered, c.choice_hov);
+    end
+    local hit = imgui.Button((live and ('Click again to ' .. label:lower()) or label) .. '##' .. id);
+    if (live) then imgui.PopStyleColor(2); end
+    if (not hit) then return false; end
+    if (live) then armed[id] = nil; return true; end
+    armed[id] = os.clock() + 3;
+    return false;
+end
+
 -- "Label  [a] [b] [c]": one choice per item ({ key, text }); wraps under the first button when the row is full.
 -- Returns the picked key or nil.
 function W.choice_row(label, items, cur, id, x)
