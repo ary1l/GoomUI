@@ -312,7 +312,7 @@ local function fade(dist)
     end
 
     local t = (dist - tr.hub) / tr.span;
-    if (t < 0.0) then t = 0.0; elseif (t > 1.0) then t = 1.0; end
+    t = math.min(math.max(t, 0.0), 1.0);    -- min/max: no branch, so no side trace (see ground_ring)
 
     return 1.0 - (1.0 - REAR_FADE) * math.sqrt(t);
 end
@@ -347,7 +347,7 @@ local function project(x, h, z)
     if (nx < -4.0 or nx > 4.0 or ny < -4.0 or ny > 4.0) then return nil; end
 
     local nz = (x * m[3] + h * m[7] + z * m[11] + m[15]) * rhw;
-    if (nz < 0.0) then nz = 0.0; elseif (nz > 1.0) then nz = 1.0; end
+    nz = math.min(math.max(nz, 0.0), 1.0);
 
     return tr.vx + (nx + 1.0) * tr.vw * 0.5, tr.vy + (1.0 - ny) * tr.vh * 0.5, nz, rhw;
 end
@@ -365,7 +365,7 @@ local function project_flat(x, z, kx, ky, kz, kw)
     if (nx < -4.0 or nx > 4.0 or ny < -4.0 or ny > 4.0) then return nil; end
 
     local nz = (x * m[3] + z * m[11] + kz) * rhw;
-    if (nz < 0.0) then nz = 0.0; elseif (nz > 1.0) then nz = 1.0; end
+    nz = math.min(math.max(nz, 0.0), 1.0);
 
     return tr.vx + (nx + 1.0) * tr.vw * 0.5, tr.vy + (1.0 - ny) * tr.vh * 0.5, nz, rhw;
 end
@@ -459,48 +459,70 @@ local function quad(ax, az, bx, bz, cx, cz, dx, dz, h, color)
     vert(x4, y4, z4, w4, c4);
 end
 
-local function ground_ring(cx, cz, height, radius, band, color, cosv, sinv, slices)
-    if (radius <= 0.0) then return; end
+-- Two passes: project every slice into a scratch strip, then emit the quads. Carrying the previous
+-- slice's 10 values in locals (and project_flat's nil exits) made side traces LuaJIT x86 could not
+-- assemble: "NYI: register coalescing too complex" (abort error 34), ~1,000 per 20 s in /goomui perf.
+-- Pass 1 has no branches; pass 2 skips a quad when a corner fails project_flat's tests.
+local ground_ring;   -- in a do block: ring.lua's main chunk is at Lua's 200-local limit
+do
+    local GR_MAX = 129;                                         -- slices 8..128 (build_slices), points 0..slices
+    local GR_V  = ffi.new('tr_vertex_t[?]', GR_MAX * 2);        -- [2i] inner, [2i+1] outer
+    local GR_F  = ffi.cast('float *', GR_V);
+    local GR_U  = ffi.cast('uint32_t *', GR_V);
+    local GR_QW = ffi.new('double[?]', GR_MAX);                 -- min(cw - 0.0001): > 0 in front of the camera
+    local GR_QN = ffi.new('double[?]', GR_MAX);                 -- min(4 - |nx|, 4 - |ny|): >= 0 near the screen
 
-    local ri = math.max(radius - band * 0.5, 0.01);
-    local ro = radius + band * 0.5;
-    local h = height - CLEARANCE;
-    local m = tr.m;
+    -- project_flat + fade + scale_alpha into scratch slot k, without branches. Returns its two test values.
+    local function gr_point(k, x, z, kx, ky, kz, kw, color)
+        local m = tr.m;
+        local cw = x * m[4] + z * m[12] + kw;
+        local rhw = 1.0 / math.max(cw, 0.0001);
+        local nx = (x * m[1] + z * m[9] + kx) * rhw;
+        local ny = (x * m[2] + z * m[10] + ky) * rhw;
+        local nz = math.min(math.max((x * m[3] + z * m[11] + kz) * rhw, 0.0), 1.0);
+        local j = k * 5;
+        GR_F[j]     = tr.vx + (nx + 1.0) * tr.vw * 0.5;
+        GR_F[j + 1] = tr.vy + (1.0 - ny) * tr.vh * 0.5;
+        GR_F[j + 2], GR_F[j + 3] = nz, rhw;
+        GR_U[j + 4] = scale_alpha(color, fade(1.0 / rhw));
+        return cw - 0.0001, math.min(4.0 - math.abs(nx), 4.0 - math.abs(ny));
+    end
 
-    local kx = h * m[5] + m[13];
-    local ky = h * m[6] + m[14];
-    local kz = h * m[7] + m[15];
-    local kw = h * m[8] + m[16];
+    local function gr_vert(k)
+        local j, i = k * 5, tr.count * 5;
+        VF[i], VF[i + 1], VF[i + 2], VF[i + 3] = GR_F[j], GR_F[j + 1], GR_F[j + 2], GR_F[j + 3];
+        VU[i + 4] = GR_U[j + 4];
+        tr.count = tr.count + 1;
+    end
 
-    local pix, piy, piz, piw, pic;
-    local pox, poy, poz, pow, poc;
-    local have_prev = false;
+    ground_ring = function(cx, cz, height, radius, band, color, cosv, sinv, slices)
+        if (radius <= 0.0) then return; end
+        if (slices >= GR_MAX) then slices = GR_MAX - 1; end
 
-    for i = 0, slices do
-        local ca, sa = cosv[i], sinv[i];
+        local ri = math.max(radius - band * 0.5, 0.01);
+        local ro = radius + band * 0.5;
+        local h = height - CLEARANCE;
+        local m = tr.m;
 
-        local ix, iy, iz, iw = project_flat(cx + ri * ca, cz + ri * sa, kx, ky, kz, kw);
-        local ox, oy, oz, ow = project_flat(cx + ro * ca, cz + ro * sa, kx, ky, kz, kw);
+        local kx = h * m[5] + m[13];
+        local ky = h * m[6] + m[14];
+        local kz = h * m[7] + m[15];
+        local kw = h * m[8] + m[16];
 
-        if (ix == nil or ox == nil) then
-            have_prev = false;
-        else
-            local ic = scale_alpha(color, fade(1.0 / iw));
-            local oc = scale_alpha(color, fade(1.0 / ow));
+        for i = 0, slices do
+            local ca, sa = cosv[i], sinv[i];
+            local wi, ni = gr_point(i * 2,     cx + ri * ca, cz + ri * sa, kx, ky, kz, kw, color);
+            local wo, no = gr_point(i * 2 + 1, cx + ro * ca, cz + ro * sa, kx, ky, kz, kw, color);
+            GR_QW[i], GR_QN[i] = math.min(wi, wo), math.min(ni, no);
+        end
 
-            if (have_prev) then
+        for i = 1, slices do
+            if (math.min(GR_QW[i - 1], GR_QW[i]) > 0.0 and math.min(GR_QN[i - 1], GR_QN[i]) >= 0.0) then
+                local p, c = (i - 1) * 2, i * 2;
                 room();
-                vert(pix, piy, piz, piw, pic);
-                vert(pox, poy, poz, pow, poc);
-                vert(ix, iy, iz, iw, ic);
-                vert(ix, iy, iz, iw, ic);
-                vert(pox, poy, poz, pow, poc);
-                vert(ox, oy, oz, ow, oc);
+                gr_vert(p); gr_vert(p + 1); gr_vert(c);
+                gr_vert(c); gr_vert(p + 1); gr_vert(c + 1);
             end
-
-            pix, piy, piz, piw, pic = ix, iy, iz, iw, ic;
-            pox, poy, poz, pow, poc = ox, oy, oz, ow, oc;
-            have_prev = true;
         end
     end
 end

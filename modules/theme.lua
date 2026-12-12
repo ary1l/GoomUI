@@ -610,7 +610,7 @@ function T.font_pop(pushed) if (pushed) then imgui.PopFont(); end end
 -- Alpha byte times m (imgui U32 and sprite ARGB both keep alpha in the top byte).
 function T.scale_alpha(c, m)
     local a = floor(floor(c / 0x1000000) * m + 0.5);
-    if (a > 255) then a = 255; elseif (a < 0) then a = 0; end
+    a = math.min(math.max(a, 0), 255);   -- min/max: no branch, so callers' loops get no side trace
     return (c % 0x1000000) + a * 0x1000000;
 end
 T.shape, T.texture, T.frame = 'soft', 'none', false;
