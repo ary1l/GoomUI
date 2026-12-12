@@ -10,6 +10,7 @@ local slib    = require('settings');
 local scaling = require('scaling');
 local data    = require('modules/aaev_data');
 local theme   = require('modules/theme');
+local DL = theme.DL;
 local W       = require('modules/widgets');
 local parse_action = require('modules/action');
 local dupes   = require('modules/dupes'); -- resent 0x028
@@ -721,7 +722,7 @@ end
 local V1, V2, VD, VS = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 local function rect(dl, x1, y1, x2, y2, col)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
-    dl:AddRectFilled(V1, V2, col);
+    DL.AddRectFilled(dl, V1, V2, col);
 end
 
 local COLOR_SHADOW = { 192, 192, 192 };

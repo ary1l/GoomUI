@@ -9,6 +9,7 @@ local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local DL = theme.DL;
 local hidegame = require('modules/hidegame');
 local W        = require('modules/widgets');
 local timers   = require('modules/timers');   -- recast filter list (names seen this session)
@@ -415,7 +416,7 @@ local function swatch_strip(p, sw, fh)
         local y1, y2 = cy + fh * 0.28, cy + fh * 0.72;
         for j, k in ipairs(SWATCH_KEYS) do
             local c, x = p[k], cx + (j - 1) * (sw + 2);
-            dl:AddRectFilled({ x, y1 }, { x + sw, y2 }, theme.u32(c[1], c[2], c[3]), 2.0);
+            DL.AddRectFilled(dl, { x, y1 }, { x + sw, y2 }, theme.u32(c[1], c[2], c[3]), 2.0);
         end
     end
     imgui.Dummy({ #SWATCH_KEYS * (sw + 2) - 2, fh });

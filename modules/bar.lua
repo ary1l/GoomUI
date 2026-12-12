@@ -9,6 +9,7 @@ local ffi      = require('ffi')
 local imgui    = require('imgui')
 local settings = require('settings')
 local theme    = require('modules/theme')
+local DL = theme.DL
 local dupes    = require('modules/dupes') -- resent 0x028 (modules/dupes.lua)
 local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.lua)
 local perf     = require('modules/perf')  -- /goomui perf: the parts of a frame (Target bar: ...)
@@ -940,7 +941,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
         if accent and theme.panel_stripe then
             v_p1[1], v_p1[2] = wx, wy + 2
             v_p2[1], v_p2[2] = wx + theme.px(5), wy + wh - 2
-            dl:AddRectFilled(v_p1, v_p2, accent)
+            DL.AddRectFilled(dl, v_p1, v_p2, accent)
         end
         if clipped then pcall(dl.PopClipRect, dl) end
     end
@@ -1050,7 +1051,7 @@ local function draw_drag_handle(key, kx, ky, h, label)
         if dl then
             v_p1[1], v_p1[2] = wx, wy
             v_p2[1], v_p2[2] = wx + ww, wy + wh
-            dl:AddRectFilled(v_p1, v_p2, C.HANDLE_BG, 4.0)
+            DL.AddRectFilled(dl, v_p1, v_p2, C.HANDLE_BG, 4.0)
         end
         imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
@@ -1480,7 +1481,7 @@ local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left)
         local hi = (SC_LEVEL[prop] or 1) >= 3
         if dl then
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x, y, x + text_w(lv) + 2 * pad, y + fs
-            dl:AddRect(v_p1, v_p2, hi and theme.U.TP_MAX or mark.dim_u32, 3, 0, 1.0)
+            DL.AddRect(dl, v_p1, v_p2, hi and theme.U.TP_MAX or mark.dim_u32, 3, 0, 1.0)
         end
         imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
         imgui.TextColored(hi and mark.gold or mark.dim, lv)
@@ -1565,7 +1566,7 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
                     theme.frect(dl, x1, ty, x2, y2, theme.U.TP_MAX, 3)
                 else
                     v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x1, ty, x2, y2
-                    dl:AddRect(v_p1, v_p2, theme.U.TP_MAX, 3, 0, 1.5)
+                    DL.AddRect(dl, v_p1, v_p2, theme.U.TP_MAX, 3, 0, 1.5)
                 end
             end
             imgui.TextColored(filled and mark.dark or mark.gold, pill)
@@ -1683,7 +1684,7 @@ function ab.sheol_draw(px, py, s, data, force_blue)
                 theme.frect(dl, x1, ty, x2, y2, ab.cj_on, 3)
             else
                 v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x1, ty, x2, y2
-                dl:AddRect(v_p1, v_p2, ab.cj_off, 3, 0, 1.5)
+                DL.AddRect(dl, v_p1, v_p2, ab.cj_off, 3, 0, 1.5)
             end
         end
         imgui.TextColored(s.joke and mark.dark or ab.cj_off_f4, 'CJ')

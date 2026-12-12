@@ -23,6 +23,7 @@ require('common');
 local bit   = require('bit');
 local imgui = require('imgui');
 local theme = require('modules/theme');
+local DL = theme.DL;
 local W     = require('modules/widgets');
 local pad   = require('modules/pad');
 
@@ -187,12 +188,12 @@ local P1, P2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 -- crop: a pack icon shows the square centre of its art (above the pack's label strip), filling sz x sz
 local function draw_icon(dl, ic, x, y, sz, crop)
     P1[1], P1[2], P2[1], P2[2] = x, y, x + sz, y + sz;
-    if (ic == nil or ic == false) then dl:AddRectFilled(P1, P2, H.C.empty, 3); return; end
+    if (ic == nil or ic == false) then DL.AddRectFilled(dl, P1, P2, H.C.empty, 3); return; end
     if (crop and ic.pack) then
         local a = ic.art;
         UV0[1], UV0[2], UV1[1], UV1[2] = (1 - a) / 2, 0, (1 + a) / 2, a;
     end
-    dl:AddImage(ic.ptr, P1, P2, UV0, UV1, 0xFFFFFFFF);
+    DL.AddImage(dl, ic.ptr, P1, P2, UV0, UV1, 0xFFFFFFFF);
     UV0[1], UV0[2], UV1[1], UV1[2] = 0, 0, 1, 1;
 end
 
@@ -362,7 +363,7 @@ local function draw_picker()
                 if (pick ~= nil) then pick.shown[e.file] = true; end
                 if (hov) then
                     P1[1], P1[2], P2[1], P2[2] = x - 1, y - 1, x + cell + 1, y + cell + 1;
-                    dl:AddRectFilled(P1, P2, H.C.drop, 3);
+                    DL.AddRectFilled(dl, P1, P2, H.C.drop, 3);
                     imgui.BeginTooltip(); imgui.Text(e.name); imgui.TextDisabled(e.file); imgui.EndTooltip();
                 end
                 draw_icon(dl, H.tex_from_file(e.file), x + 2, y + 2, cell - 4, false);
@@ -759,11 +760,11 @@ local function draw_list(view, foot)
                 if (hov and not H.dragging()) then entry_tooltip(e); end
                 if (i == lib.sel or hov) then
                     P1[1], P1[2], P2[1], P2[2] = x, y, x + cw, y + rh - 2;
-                    dl:AddRectFilled(P1, P2, (i == lib.sel) and theme.scale_alpha(H.C.drop, 0.35) or H.C.empty, 3);
+                    DL.AddRectFilled(dl, P1, P2, (i == lib.sel) and theme.scale_alpha(H.C.drop, 0.35) or H.C.empty, 3);
                 end
                 draw_icon(dl, entry_icon(e), x + 2, y + 1, isz, true);
                 P1[1], P1[2] = x + isz + 8, y + (rh - 2 - fs) / 2;
-                dl:AddText(P1, H.C.txt, fit_name(e, cw - isz - 14, fs));
+                DL.AddText(dl, P1, H.C.txt, fit_name(e, cw - isz - 14, fs));
             end
         end
     end

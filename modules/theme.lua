@@ -15,6 +15,19 @@ local imgui = require('imgui');
 local crumb = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
 
 local T = { };
+
+-- Draw-list methods, each looked up once and kept: T.DL.AddRectFilled(dl, ...) for DL.AddRectFilled(dl, ...).
+-- /goomui perf bench (in game): each dl:Method lookup hands back a new 40-byte function (garbage on every draw
+-- call); a kept one costs nothing, and acts on the list it is given (the same method from the foreground and
+-- the background list, carrying no list; one taken from one list read the other's clip rect). A method this
+-- Ashita lacks reads false (PathClear before 4.3).
+T.DL = setmetatable({}, { __index = function (t, k)
+    local ok, f = pcall(function () return imgui.GetForegroundDrawList()[k]; end);
+    f = (ok and f) or false;
+    rawset(t, k, f);
+    return f;
+end });
+local DL = T.DL;
 local floor = math.floor;
 
 -- rgb 0-255 -> imgui float table / U32 / argb
@@ -435,7 +448,7 @@ end
 local V1, V2 = { 0, 0 }, { 0, 0 };
 local function frect(dl, x1, y1, x2, y2, col, r)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
-    if (r) then dl:AddRectFilled(V1, V2, col, r); else dl:AddRectFilled(V1, V2, col); end
+    if (r) then DL.AddRectFilled(dl, V1, V2, col, r); else DL.AddRectFilled(dl, V1, V2, col); end
 end
 T.frect = frect;
 
@@ -532,11 +545,11 @@ function T.plate(dl, x1, y1, x2, y2, col, mod)
         c = (T.panel_style == 'clear') and T.scale_alpha(bg, 0.45) or bg;
     end
     PV1[1], PV1[2], PV2[1], PV2[2] = x1, y1, x2, y2;
-    dl:AddRectFilled(PV1, PV2, T.scale_alpha(c, T.panel_alpha), round);
+    DL.AddRectFilled(dl, PV1, PV2, T.scale_alpha(c, T.panel_alpha), round);
     if (on and T.panel_border ~= nil) then
         local h = T.panel_border_w / 2;
         PV1[1], PV1[2], PV2[1], PV2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
-        dl:AddRect(PV1, PV2, T.panel_border, round, 0, T.panel_border_w);
+        DL.AddRect(dl, PV1, PV2, T.panel_border, round, 0, T.panel_border_w);
     end
 end
 
@@ -780,10 +793,10 @@ local OUTLINE, TP, BLACK = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }, { 0, 0 
 function T.text_outlined(dl, x, y, col, s)
     for k = 1, 4 do
         TP[1], TP[2] = x + OUTLINE[k][1], y + OUTLINE[k][2];
-        dl:AddText(TP, BLACK, s);
+        DL.AddText(dl, TP, BLACK, s);
     end
     TP[1], TP[2] = x, y;
-    dl:AddText(TP, col, s);
+    DL.AddText(dl, TP, col, s);
 end
 
 return T;

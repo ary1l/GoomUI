@@ -47,6 +47,7 @@ local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local DL = theme.DL;
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb');
 local perf     = require('modules/perf');  -- now(): the load budget's clock (os.clock counts whole ms in the game)
@@ -755,14 +756,14 @@ local P1, P2, P3, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 
 local function rect(dl, x1, y1, x2, y2, col, r)
     P1[1], P1[2], P2[1], P2[2] = x1, y1, x2, y2;
-    dl:AddRectFilled(P1, P2, col, r or 0);
+    DL.AddRectFilled(dl, P1, P2, col, r or 0);
 end
 
 local function img(dl, id, x1, y1, x2, y2, u0, v0, u1, v1, col)
     if (x2 <= x1 or y2 <= y1) then return; end
     P1[1], P1[2], P2[1], P2[2] = x1, y1, x2, y2;
     UV0[1], UV0[2], UV1[1], UV1[2] = u0, v0, u1, v1;
-    dl:AddImage(id, P1, P2, UV0, UV1, col);
+    DL.AddImage(dl, id, P1, P2, UV0, UV1, col);
 end
 
 local function text_w(s) return (imgui.CalcTextSize(s)) or 0; end
@@ -929,9 +930,9 @@ function M.paint(dl, st)
                 local rr = FR[i] or r;
                 if (px - rr >= c1x and px + rr <= c2x and py - rr >= c1y and py + rr <= c2y) then
                     P1[1], P1[2] = px, py;
-                    dl:AddCircleFilled(P1, rr, COL.outline, 12);
-                    dl:AddCircleFilled(P1, rr - 1, m.mc[i], 12);
-                    if (pass == 4) then dl:AddCircle(P1, rr + 2.5, COL.ring, 16, 1.5); end
+                    DL.AddCircleFilled(dl, P1, rr, COL.outline, 12);
+                    DL.AddCircleFilled(dl, P1, rr - 1, m.mc[i], 12);
+                    if (pass == 4) then DL.AddCircle(dl, P1, rr + 2.5, COL.ring, 16, 1.5); end
                 end
             end
         end
@@ -944,8 +945,8 @@ function M.paint(dl, st)
     P1[1], P1[2] = cx + hx * ar, cy + hy * ar;
     P2[1], P2[2] = cx - (hx + hy) * k, cy - (hy - hx) * k;
     P3[1], P3[2] = cx - (hx - hy) * k, cy - (hy + hx) * k;
-    dl:AddTriangleFilled(P1, P2, P3, COL.me);
-    dl:AddTriangle(P1, P2, P3, COL.outline, 1.5);
+    DL.AddTriangleFilled(dl, P1, P2, P3, COL.me);
+    DL.AddTriangle(dl, P1, P2, P3, COL.outline, 1.5);
 
     -- the grid edge at the view's sides: the map's own border (its corner squares in the corners)
     if (on) then
@@ -1230,7 +1231,7 @@ function M.render()
         if (theme.panel_fx.minimap and theme.panel_border ~= nil) then
             local h = theme.panel_border_w / 2;
             V2[1], V2[2], V3[1], V3[2] = wx + h, wy + h, wx + w + 2 - h, wy + w + 2 - h;
-            imgui.GetWindowDrawList():AddRect(V2, V3, theme.panel_border, 0, 0, theme.panel_border_w);
+            DL.AddRect(imgui.GetWindowDrawList(), V2, V3, theme.panel_border, 0, 0, theme.panel_border_w);
         end
         if (imgui.IsWindowHovered()) then
             local wheel = imgui.GetIO().MouseWheel or 0;

@@ -45,6 +45,7 @@ local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local DL = theme.DL;
 local W        = require('modules/widgets');
 local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
 local SCD      = require('modules/scdata');     -- skillchain properties: weapon skills, boosted spells
@@ -1220,11 +1221,11 @@ H.C = C;
 
 local function rect(dl, x1, y1, x2, y2, col, r)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
-    if (r) then dl:AddRectFilled(V1, V2, col, r); else dl:AddRectFilled(V1, V2, col); end
+    if (r) then DL.AddRectFilled(dl, V1, V2, col, r); else DL.AddRectFilled(dl, V1, V2, col); end
 end
 local function frame(dl, x1, y1, x2, y2, col, r, th)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
-    dl:AddRect(V1, V2, col, r or 0, 0, th or 1);
+    DL.AddRect(dl, V1, V2, col, r or 0, 0, th or 1);
 end
 
 -- Clock recast: the part of the art still to wait (frac of a turn) shaded, from 12 o'clock less the time gone round
@@ -1237,15 +1238,15 @@ local function sw_edge(cx, cy, h, a)
     V1[1], V1[2] = cx + h * dx / m, cy + h * dy / m;
 end
 local function sw_fill(dl, cx, cy, h, a0, a1, col)
-    dl:PathClear();
-    V1[1], V1[2] = cx, cy; dl:PathLineTo(V1);
-    sw_edge(cx, cy, h, a0); dl:PathLineTo(V1);
+    DL.PathClear(dl);
+    V1[1], V1[2] = cx, cy; DL.PathLineTo(dl, V1);
+    sw_edge(cx, cy, h, a0); DL.PathLineTo(dl, V1);
     for k = 1, 4 do
         local c = CORNER[k];
-        if (c > a0 and c < a1) then sw_edge(cx, cy, h, c); dl:PathLineTo(V1); end
+        if (c > a0 and c < a1) then sw_edge(cx, cy, h, c); DL.PathLineTo(dl, V1); end
     end
-    sw_edge(cx, cy, h, a1); dl:PathLineTo(V1);
-    dl:PathFillConvex(col);
+    sw_edge(cx, cy, h, a1); DL.PathLineTo(dl, V1);
+    DL.PathFillConvex(dl, col);
 end
 local function sweep(dl, x1, y1, x2, y2, frac, col)
     local cx, cy, h = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2;
@@ -1363,7 +1364,7 @@ local function ant_trail(dl, x1, y1, x2, y2, col, now)
             local ax, ay = pt(s);
             local bx, by = pt(t);
             V1[1], V1[2], V2[1], V2[2] = ax, ay, bx, by;
-            dl:AddLine(V1, V2, col, 2);
+            DL.AddLine(dl, V1, V2, col, 2);
             s = t;
         end
         d = d + dash + gap;
@@ -1415,16 +1416,16 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 -- goomui labels: the square centre of the pack's art (above its own label strip) fills the slot
                 local a = ic.art;
                 UV0[1], UV0[2], UV1[1], UV1[2] = (1 - a) / 2, 0, (1 + a) / 2, a;
-                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, tint);
                 UV0[1], UV0[2], UV1[1], UV1[2] = 0, 0, 1, 1;
             elseif (ic.item ~= nil and S.item_sharp ~= false and inner >= ic.item) then
                 -- the game's 32 px item picture at a whole-number scale, pixel aligned (scaled by a fraction it blurs)
                 local d = ic.item * math.floor(inner / ic.item);
                 local ix, iy = math.floor(x + (sz - d) / 2 + 0.5), math.floor(y + (sz - d) / 2 + 0.5);
                 V1[1], V1[2], V2[1], V2[2] = ix, iy, ix + d, iy + d;
-                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, tint);
             else
-                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, tint);
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, tint);
             end
         end
         if (not i.usable) then rect(dl, x1, y1, x2, y2, C.dim, r);
@@ -1434,7 +1435,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         if (S.show_recast and i.rem > 0) then
             local frac = (i.full > 0) and math.min(1, i.rem / i.full) or 1;
             rect(dl, x1, y1, x2, y2, C.cd_shade, r);
-            if (S.recast_look == 'clock' and dl.PathClear ~= nil) then sweep(dl, x1, y1, x2, y2, frac, C.drain);
+            if (S.recast_look == 'clock' and DL.PathClear) then sweep(dl, x1, y1, x2, y2, frac, C.drain);
             else rect(dl, x1, y1 + inner * (1 - frac), x2, y2, C.drain); end
             local s = fmt_t(i.rem);
             local fpr = theme.font_push(RECAST);
@@ -1513,8 +1514,8 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             if (i.el ~= nil) then
                 local rr = math.max(3, fs * 0.32);
                 V1[1], V1[2] = bx1 + rr + 1, by2 - rr - 2;
-                dl:AddCircleFilled(V1, rr + 1, 0xFF000000, 12);
-                dl:AddCircleFilled(V1, rr, i.el, 12);
+                DL.AddCircleFilled(dl, V1, rr + 1, 0xFF000000, 12);
+                DL.AddCircleFilled(dl, V1, rr, i.el, 12);
             end
         end
         -- cost (MP / item count): top right
@@ -1546,7 +1547,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 local cx2 = x + sz - 2;
                 rect(dl, cx2 - tw - 6, y + 2, cx2, y + 2 + fs, theme.scale_alpha(col, a * 0.9), 3);
                 V1[1], V1[2] = cx2 - tw - 3, y + 2;
-                dl:AddText(V1, theme.scale_alpha(0xFF101010, a), t);
+                DL.AddText(dl, V1, theme.scale_alpha(0xFF101010, a), t);
                 local frac = (wait > 0) and 1 or math.min(1, left / 6.3);
                 rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * frac, y + sz - 1, theme.scale_alpha(col, a));
                 local go = (scb == nil) and i.ready or (scb ~= nil and i.usable and i.rem <= 0);
@@ -1826,7 +1827,7 @@ local function draw_cross(b, now)
             if (mode == set) then
                 rect(dl, cx - 5, y0, cx + tw + 5, y0 + fs + 2, theme.scale_alpha(binding and C.pick or C.drop, 0.85), 3);
                 V1[1], V1[2] = cx, y0 + 1;
-                dl:AddText(V1, 0xFF101010, t);   -- dark on the chip, no outline
+                DL.AddText(dl, V1, 0xFF101010, t);   -- dark on the chip, no outline
             else
                 theme.text_outlined(dl, cx, y0 + 1, binding and C.pick or C.key, t);
             end

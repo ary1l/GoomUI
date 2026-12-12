@@ -30,6 +30,7 @@
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local DL = theme.DL;
 
 local M = {};
 
@@ -255,7 +256,7 @@ local function draw(px, py)
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'sortie');
-        if (theme.panel_stripe) then dl:AddRectFilled({ wx, wy + 2 }, { wx + theme.px(5), wy + wh - 2 }, ACCENT); end
+        if (theme.panel_stripe) then DL.AddRectFilled(dl, { wx, wy + 2 }, { wx + theme.px(5), wy + wh - 2 }, ACCENT); end
         imgui.TextColored(COL.title, 'Sortie');
         imgui.SameLine();
         imgui.TextColored(COL.dir, (sector == 'Boss') and 'boss arena' or ('sector ' .. sector .. (dual and (' + ' .. dual) or '')));

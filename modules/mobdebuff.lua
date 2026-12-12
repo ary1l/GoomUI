@@ -1019,6 +1019,7 @@ local ffi   = require('ffi');
 local d3d8  = require('d3d8');
 local imgui = require('imgui');
 local theme = require('modules/theme');
+local DL = theme.DL;
 local ui    = require('modules/ui');
 local parse_action = require('modules/action');
 local dupes = require('modules/dupes'); -- resent 0x028 (modules/dupes.lua)
@@ -1125,7 +1126,7 @@ function debuffHandler.draw(dl, sid, x_pad, width, size, mob)
         local ic = icon(ids[i]);
         if (ic ~= nil) then
             P1[1], P1[2], P2[1], P2[2] = x, y, x + size, y + size;
-            dl:AddImage(ic.ptr, P1, P2, UV0, UV1, 0xFFFFFFFF);
+            DL.AddImage(dl, ic.ptr, P1, P2, UV0, UV1, 0xFFFFFFFF);
         end
         theme.text_outlined(dl, x + size + 2, y + (size - fs) / 2, TXT, fmt(times[i] or 0));
         if (unsure and unsure[ids[i]]) then

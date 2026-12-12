@@ -19,6 +19,7 @@ local ffi   = require('ffi');
 local bit   = require('bit');
 local imgui = require('imgui');
 local theme = require('modules/theme');
+local DL = theme.DL;
 local BT    = require('modules/bufftimers');
 local DATA  = require('modules/timerdata');
 local perf  = require('modules/perf');
@@ -298,7 +299,7 @@ end
 
 local function rect(dl, x1, y1, x2, y2, c, r)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
-    if (r) then dl:AddRectFilled(V1, V2, c, r); else dl:AddRectFilled(V1, V2, c); end
+    if (r) then DL.AddRectFilled(dl, V1, V2, c, r); else DL.AddRectFilled(dl, V1, V2, c); end
 end
 
 local dragging = {};
@@ -383,7 +384,7 @@ local function draw_buffs(now, save_fn, preview)
             local ic = icon(r.id);
             if (ic ~= nil) then
                 V1[1], V1[2], V2[1], V2[2] = x0, y, x0 + isz, y + isz;
-                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
             local bx = x0 + isz + theme.px(5);
             local bw = w - (bx - x0);
@@ -422,14 +423,14 @@ local function draw_debuffs(now, save_fn, preview)
             local ic = icon(r.id);
             if (ic ~= nil) then
                 V1[1], V1[2], V2[1], V2[2] = x, y0, x + sz, y0 + sz;
-                dl:AddImage(ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
             -- red frame; its last 10 s it pulses
             local a = 1;
             local left = r.endt and math.max(0, r.endt - now) or nil;
             if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
             V1[1], V1[2], V2[1], V2[2] = x - 1, y0 - 1, x + sz + 1, y0 + sz + 1;
-            dl:AddRect(V1, V2, theme.scale_alpha(C.red, a), 3, 0, 2);
+            DL.AddRect(dl, V1, V2, theme.scale_alpha(C.red, a), 3, 0, 2);
             local t = left and fmt(left) or name_of(r.id);
             if (left == nil) then t = t:sub(1, 6); end
             local tw = imgui.CalcTextSize(t) or 0;
