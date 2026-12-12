@@ -17,7 +17,7 @@ local crumb = require('modules/crumb'); -- crash marker steps (modules/crumb.lua
 local T = { };
 
 -- Draw-list methods, each looked up once and kept: T.DL.AddRectFilled(dl, ...) for DL.AddRectFilled(dl, ...).
--- /goomui perf bench (in game): each dl:Method lookup hands back a new 40-byte function (garbage on every draw
+-- goomui's old perf bench (in game): each dl:Method lookup hands back a new 40-byte function (garbage on every draw
 -- call); a kept one costs nothing, and acts on the list it is given (the same method from the foreground and
 -- the background list, carrying no list; one taken from one list read the other's clip rect). A method this
 -- Ashita lacks reads false (PathClear before 4.3).

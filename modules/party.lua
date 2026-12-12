@@ -111,9 +111,6 @@ local zoneHold = 0;
 local lastTick = 0;
 local tickNow = 0; -- ms, set each tick
 
--- /goomui perf (goomui.lua): this list's frame, and its update and sprite draw apart.
-local perf = require('modules/perf');
-
 local function say(m) print(chat.header(addon.name):append(chat.message(m))); end
 local function warn(m) print(chat.header(addon.name):append(chat.error(m))); end
 
@@ -294,7 +291,7 @@ local function readMember(party, idx, myZone, entity)
             D.dist = 0;
         elseif (D.inZone and D.tidx ~= 0 and D.sid ~= 0 and entity:GetServerId(D.tidx) == D.sid) then
             -- this member's entity is loaded -> 0 is valid (stacked boxes). Field is squared.
-            -- (server id, not GetRawEntity: that makes 31 B of garbage per call, a getter none: /goomui perf bench)
+            -- (server id, not GetRawEntity: that makes 31 B of garbage per call, a getter none: goomui's old perf bench)
             local d = math.sqrt(entity:GetDistance(D.tidx));
             D.dist = d; -- shown grey past targetRange
         end
@@ -1705,15 +1702,12 @@ local function fullTick(party, c)
     F.budget, F.iconBudget = K.fontBudget, K.iconBudget;
     F.pass = F.pass + 1;
     iconsTrim(); -- nothing queued yet this tick
-    local pon = perf.on;
     local entity = S.showDist and mm:GetEntity() or nil;
     if (S.showBuffs and not setup) then
         local now = ashita.time.get_tick64();
         if (now >= F.selfNext) then -- GetBuffs() builds a new table: cap rate
             F.selfNext = now + (S.lowfi and 1000 or 250);
-            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
             updateSelfBuffs();
-            if (t0) then perf.sub('Party list: update, self buffs', perf.now() - t0, perf.kb() - k0); end
         end
     end
     for li = 0, 2 do
@@ -1730,9 +1724,7 @@ local function fullTick(party, c)
                 if (setup) then
                     d = fakes[idx];
                 else
-                    local t0, k0 = pon and perf.now(), pon and perf.kb();
                     readMember(party, idx, c.myZone, entity);
-                    if (t0) then perf.sub('Party list: update, read', perf.now() - t0, perf.kb() - k0); end
                     d = D;
                     if (idx == 0) then d.buffs = selfShown; elseif (idx < 6) then d.buffs = shownBuffs[d.sid]; end
                     if (idx > 0 and idx < 6 and not d.inZone) then BT.away(d.sid, tickNow / 1000); end
@@ -1740,7 +1732,6 @@ local function fullTick(party, c)
                 local sel = d.tidx ~= 0 and d.tidx == c.tMain;
                 local sub = (c.stIdx == idx) or (d.tidx ~= 0 and d.tidx == c.tSub);
                 local R = getRow(idx);
-                local t0, k0 = pon and perf.now(), pon and perf.kb();
                 if (S.lowfi) then
                     if (li == 0) then layPartyLo(R, d, L.x, L.y + n * PL.h * s, s, sel, sub, c);
                     else layAllyLo(R, d, L.x, L.y + n * AL.h * s, s, sel, sub, c); end
@@ -1749,7 +1740,6 @@ local function fullTick(party, c)
                 else
                     layAlly(R, d, L.x, L.y + n * A.h * s, s, sel, sub, c);
                 end
-                if (t0) then perf.sub('Party list: update, lay row', perf.now() - t0, perf.kb() - k0); end
                 n = n + 1;
             else
                 hideRow(F.rows[idx]);
@@ -1826,7 +1816,7 @@ local function draw()
     if (not ok) then reportErr('draw', err); end
 end
 
--- Queued text rebuilds (a few a frame), then the sprite pass: /goomui perf's draw time includes both.
+-- Queued text rebuilds (a few a frame), then the sprite pass: the frame's draw time includes both.
 local function drawFrame()
     if (not gdiFailed) then
         local ok, err = xpcall(serveTexts, debug.traceback, K.rebuilds);
@@ -2302,10 +2292,7 @@ local function packet_in(e)
     end
 end
 ashita.events.register('packet_in', 'goomui_packet_in', function (e)
-    if (not perf.on) then packet_in(e); return; end
-    local t0 = perf.now();
     packet_in(e);
-    perf.packet(perf.now() - t0);
 end);
 
 local function present()
@@ -2313,39 +2300,24 @@ local function present()
     if (setup or now - lastTick >= (S.lowfi and S.lofiMs or S.updateMs)) then
         lastTick = now;
         crumb.step('party list: update');
-        if (perf.on) then
-            local t0, k0 = perf.now(), perf.kb();
-            safeTick();
-            perf.sub('Party list: update', perf.now() - t0, perf.kb() - k0);
-        else
-            safeTick();
-        end
+        safeTick();
     end
     if (visible and F ~= nil and AshitaCore:GetFontManager():GetVisible()) then
         crumb.step('party list: sprite draw');
-        if (perf.on) then
-            local t0, k0 = perf.now(), perf.kb();
-            drawFrame();
-            perf.sub('Party list: sprites', perf.now() - t0, perf.kb() - k0);
-        else
-            drawFrame();
-        end
+        drawFrame();
         crumb.step('party list: hover tip');
         hoverTip();
     end
     if (setup) then crumb.step('party list: setup window'); drawSetup(); end
 end
--- Whole frame guarded (hover tip, setup window, perf too): an error is printed with its Lua stack instead of
+-- Whole frame guarded (hover tip, setup window): an error is printed with its Lua stack instead of
 -- Ashita unloading goomui.
 ashita.events.register('d3d_present', 'goomui_present', function ()
-    local t0 = perf.on and perf.now() or nil;
-    local k0 = t0 and perf.kb();
     crumb.begin('party list');
     theme.scale_begin();
     local ok, err = xpcall(present, debug.traceback);
     theme.scale_end();
     crumb.done();
-    if (t0 ~= nil) then perf.add('Party list', perf.now() - t0, perf.kb() - k0); end
     if (not ok) then reportErr('frame', err); end
 end);
 

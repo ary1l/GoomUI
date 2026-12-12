@@ -22,7 +22,6 @@ local theme = require('modules/theme');
 local DL = theme.DL;
 local BT    = require('modules/bufftimers');
 local DATA  = require('modules/timerdata');
-local perf  = require('modules/perf');
 
 local M = {};
 local rm = AshitaCore:GetResourceManager();
@@ -508,20 +507,14 @@ function M.render(save_fn, preview)
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     local now = os.clock();
-    local pon = perf.on;
-    local t0, k0 = pon and perf.now(), pon and perf.kb();
     if (now >= next_read) then
         next_read = now + 0.5;
         read(now);
         if (cfg.timers_rc ~= false) then read_recasts(now); end
-        if (t0) then perf.sub('Timers: read', perf.now() - t0, perf.kb() - k0); t0, k0 = perf.now(), perf.kb(); end
     end
     draw_buffs(now, save_fn, preview);
-    if (t0) then perf.sub('Timers: buffs', perf.now() - t0, perf.kb() - k0); t0, k0 = perf.now(), perf.kb(); end
     draw_debuffs(now, save_fn, preview);
-    if (t0) then perf.sub('Timers: debuffs', perf.now() - t0, perf.kb() - k0); t0, k0 = perf.now(), perf.kb(); end
     draw_recasts(now, save_fn, preview);
-    if (t0) then perf.sub('Timers: recasts', perf.now() - t0, perf.kb() - k0); end
 end
 
 return M;

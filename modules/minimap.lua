@@ -50,7 +50,7 @@ local theme    = require('modules/theme');
 local DL = theme.DL;
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb');
-local perf     = require('modules/perf');  -- now(): the load budget's clock (os.clock counts whole ms in the game)
+local clock    = require('modules/clock'); -- now(): the load budget's clock (os.clock counts whole ms in the game)
 local mapdat   = require('modules/mapdat');
 local zonemesh = require('modules/zonemesh'); -- drawn maps where the client has none
 local sheolmap = require('modules/sheolmap'); -- Odyssey's Sheol floors: sheolhelper's pictures
@@ -473,15 +473,15 @@ local function art_step(j, t_end)
             local i = j.next;
             local at, len = j.strips[i + 1][1], j.strips[i + 1][2];
             rect.left, rect.top, rect.right, rect.bottom = 0, i * j.sh, j.w, min(j.h, (i + 1) * j.sh);
-            local t0 = perf.now();
+            local t0 = clock.now();
             crumb.sub('minimap: full colour art');
             local hr = ffi.C.D3DXLoadSurfaceFromFileInMemory(surf, nil, rect, ffi.cast('const uint8_t*', j.s) + at, len,
                 nil, 1, 0, nil); -- 1: D3DX_FILTER_NONE (the strip is the rectangle's size)
             crumb.back();
-            j.ms = j.ms + (perf.now() - t0) * 1000;
+            j.ms = j.ms + (clock.now() - t0) * 1000;
             if (hr ~= ffi.C.S_OK) then surf:Release(); return false, ('D3DX could not read strip %d'):fmt(i + 1); end
             j.next = i + 1;
-        until (j.next >= n or perf.now() >= t_end);
+        until (j.next >= n or clock.now() >= t_end);
         surf:Release();
         return true;
     end
@@ -513,13 +513,13 @@ local function load_override(key, path)
     local dev = d3d8.get_device();
     if (s == nil or dev == nil) then return nil, 'cannot read ' .. path; end
     local tp = ffi.new('IDirect3DTexture8*[1]');
-    local t0 = perf.now();
+    local t0 = clock.now();
     crumb.sub('minimap: image file');
     local hr = ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, ffi.cast('const uint8_t*', s), #s, 0xFFFFFFFF, 0xFFFFFFFF,
         1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0, nil, nil, tp);
     crumb.back();
     if (hr ~= ffi.C.S_OK) then return nil, 'D3DX could not load ' .. path; end
-    local ms = floor((perf.now() - t0) * 1000 + 0.5);
+    local ms = floor((clock.now() - t0) * 1000 + 0.5);
     local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
     local res, desc = tex:GetLevelDesc(0);
     local w, h, fmt = 0, 0, nil;
@@ -638,7 +638,7 @@ local function image(r)
         return nil, 'loading'; -- decoded from the next frame: reading the file took this one
     end
     -- each step on a time budget per frame, resumed on the next
-    local t0 = perf.now();
+    local t0 = clock.now();
     local t_end = t0 + DECODE_BUDGET;
     if (job.strips ~= nil) then -- the shipped art
         local ok, why = art_step(job, t_end);
@@ -648,7 +648,7 @@ local function image(r)
     local w, h = job.w, job.h;
     if (job.info ~= nil) then -- a DAT (an image file came decoded)
         w, h = job.info.w, job.info.h;
-        while (job.row < h and perf.now() < t_end) do -- DXT in whole 4-row blocks; 16 rows a step keeps the
+        while (job.row < h and clock.now() < t_end) do -- DXT in whole 4-row blocks; 16 rows a step keeps the
             local last = min(h, job.row + 16);         -- frame near its budget
             mapdat.decode(job.s, job.info, job.buf, w, job.row, last);
             job.row = last;
@@ -666,7 +666,7 @@ local function image(r)
         job.cl, job.cleaned = nil, true;
     elseif (kind == 'p8' and w >= 1024 and w < 2048) then
         -- Remapster's 1024 8-bit maps: the dither evened out (mapdat.smooth)
-        while (job.frow < h and perf.now() < t_end) do
+        while (job.frow < h and clock.now() < t_end) do
             local last = min(h, job.frow + 64);
             mapdat.smooth(job.buf, w, h, w, job.frow, last);
             job.frow = last;
@@ -688,12 +688,12 @@ local function image(r)
         if (n == 0 or job.lv[n].w ~= lw) then
             local why = nil;
             if (job.ltex == nil) then
-                if (perf.now() > t0 + 0.0005) then return nil, 'loading'; end -- as the frame's first step
+                if (clock.now() > t0 + 0.0005) then return nil, 'loading'; end -- as the frame's first step
                 job.ltex, why = new_tex(lw, lh);
                 job.trow = 0;
                 if (job.ltex ~= nil) then return nil, 'loading'; end
             end
-            while (job.ltex ~= nil and job.trow < lh and perf.now() < t_end) do
+            while (job.ltex ~= nil and job.trow < lh and clock.now() < t_end) do
                 local last = min(lh, job.trow + 256);
                 local ok, w2 = fill_rows(job.ltex, job.buf, lw, job.trow, last);
                 if (not ok) then job.ltex, why = nil, w2; break; end
@@ -709,7 +709,7 @@ local function image(r)
         end
         if (lw < 2 * LEVEL_MIN or lw % 2 ~= 0 or lh % 2 ~= 0) then break; end
         local hh = lh / 2;
-        while (job.hrow < hh and perf.now() < t_end) do
+        while (job.hrow < hh and clock.now() < t_end) do
             local last = min(hh, job.hrow + 32);
             mapdat.halve(job.buf, lw, job.hrow, last);
             job.hrow = last;
@@ -1204,9 +1204,7 @@ function M.render()
             st.heading = ent:GetHeading(self_idx);
             if (now >= cur.scan_at) then
                 cur.scan_at = now + 0.2;
-                local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
                 scan(zone, self_idx, px, py, rec, multi and drawn == nil);
-                if (t0) then perf.sub('Minimap: dot scan', perf.now() - t0, perf.kb() - k0); end
             end
         end
     end
@@ -1224,9 +1222,7 @@ function M.render()
     if (imgui.Begin('##goomui_minimap', p_open, flags)) then
         local wx, wy = imgui.GetWindowPos();
         st.x, st.y = wx + 1, wy + 1;
-        local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
         local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);
-        if (t0) then perf.sub('Minimap: paint', perf.now() - t0, perf.kb() - k0); end
         -- Look > Panels > Apply to > Minimap: the panels' border round the map (square: the map is)
         if (theme.panel_fx.minimap and theme.panel_border ~= nil) then
             local h = theme.panel_border_w / 2;

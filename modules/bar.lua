@@ -12,7 +12,6 @@ local theme    = require('modules/theme')
 local DL = theme.DL
 local dupes    = require('modules/dupes') -- resent 0x028 (modules/dupes.lua)
 local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.lua)
-local perf     = require('modules/perf')  -- /goomui perf: the parts of a frame (Target bar: ...)
 local mobdebuff = require('modules/mobdebuff')
 local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
 local absorb   = require('modules/absorb')   -- Absorb-TP row: the last Absorb-TP that landed
@@ -2157,7 +2156,7 @@ function M.render(preview, odyssey)
             local buffs = mpl:GetBuffs()
             if buffs then
                 -- (a counted loop: pairs is a bytecode moonjit can't compile, so every 0.2 s it started a trace
-                -- that aborted, 155 times in 20 s in /goomui perf. 0 to 32 covers 0- or 1-based, as party.lua)
+                -- that aborted, 155 times in 20 s in goomui's old perf timer. 0 to 32 covers 0- or 1-based, as party.lua)
                 for i = 0, 32 do
                     if buffs[i] == 252 then
                         is_mounted = true
@@ -2212,7 +2211,6 @@ function M.render(preview, odyssey)
             last_logic_update = now
             last_main_idx     = main_idx
             last_sub_idx      = sub_idx
-            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb()
             refresh_party_cache(now)
 
             crumb.sub('target bar: menu help read')
@@ -2244,7 +2242,6 @@ function M.render(preview, odyssey)
                 and (entity:GetPetTargetIndex(self_idx) or 0) or 0
             pet.data = (pet_idx ~= 0) and pet.parse(pet_idx, pet.cache, entity) or nil
             pet.idx  = pet_idx
-            if t0 then perf.sub('Target bar: target read', perf.now() - t0, perf.kb() - k0) end
         end
 
         if cfg.show_distance or cfg.show_height then
@@ -2277,7 +2274,7 @@ function M.render(preview, odyssey)
     local down = (mode == 'down')
     if mode == 'auto' then
         -- detached panels are not in the stack. Written out, not a local function: making a closure here each frame
-        -- was garbage and a bytecode the JIT can't compile (abort error 7 here in /goomui perf).
+        -- was garbage and a bytecode the JIT can't compile (abort error 7 here in goomui's old perf timer).
         local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + (split_on('pet') and 0 or pet.bar_h)
             + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)

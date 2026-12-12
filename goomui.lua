@@ -17,7 +17,7 @@ local jit_at_load = jit.status();
 jit.on();
 -- LuaJIT keeps at most maxtrace compiled traces (default 1000) in maxmcode KB of machine code; when a new trace finds
 -- no free slot it throws every trace away (lj_trace.c trace_start: no free trace -> lj_trace_flushall) and all hot
--- code compiles again, which allocates. In game /goomui perf 20 showed 5 flushes in 20 s and ~1 KB per target ring
+-- code compiles again, which allocates. In game a perf run (since removed) showed 5 flushes in 20 s and ~1 KB per target ring
 -- draw that its Lua doesn't make (0 B in a loop). Room for goomui's traces: this addon's own Lua state only.
 -- 4000 still flushed (owner's combat perf 20, build .121: 'highest trace number 4000'); moonjit caps it at 65535
 -- (lj_trace.c trace_findfree). Machine code doubled with it (no mcode flush seen at 8192).
@@ -39,7 +39,6 @@ local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer R
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
-local perf     = require('modules/perf');   -- /goomui perf: timing of every draw callback and packet handler
 local hotbar   = require('modules/hotbar');
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
@@ -410,8 +409,6 @@ local PACKET_OUT = {
 local function packet_handler(list, kind)
     local off = {};
     local function trace(err) return debug.traceback(tostring(err), 1); end
-    local sub = {};   -- /goomui perf rows, one per handler: 'Packets in: Rings' ...
-    for i = 1, #list do sub[i] = ('Packets %s: %s'):fmt(kind == 'packet' and 'in' or 'out', list[i][1]); end
     -- The handlers get one stand-in for the event per packet: Ashita makes a new copy of the bytes on every read of
     -- e.data / e.data_modified, so a field is read from the event once and kept for the next handlers. Reused table
     -- (cleared each packet); writes go through to the event. No handler keeps the event past its call.
@@ -424,12 +421,9 @@ local function packet_handler(list, kind)
         for k in pairs(P) do rawset(P, k, nil); end
         cur = e0;
         local e = P;
-        local t0 = perf.on and perf.now() or nil;
         for i = 1, #list do
             if (not off[i]) then
-                local ts, ks = t0 and perf.now(), t0 and perf.kb();
                 local ok, err = xpcall(list[i][2], trace, e);
-                if (ts) then perf.sub(sub[i], perf.now() - ts, perf.kb() - ks); end
                 if (not ok) then
                     off[i] = true;
                     print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (please report this):')
@@ -443,7 +437,6 @@ local function packet_handler(list, kind)
                 end
             end
         end
-        if (t0 ~= nil) then perf.packet(perf.now() - t0); end
     end
 end
 ashita.events.register('packet_in',  'thud_packet_in',  packet_handler(PACKET_IN, 'packet'));
@@ -455,14 +448,11 @@ local function guard(label, fn, noscale)
     local function trace(err) return debug.traceback(tostring(err), 1); end
     return function (...)
         if (failed) then return; end
-        local t0 = perf.on and perf.now() or nil;
-        local k0 = t0 and perf.kb();
         crumb.begin(label);
         if (not noscale) then theme.scale_begin(); end
         local ok, err = xpcall(fn, trace, ...);
         if (not noscale) then theme.scale_end(); end
         crumb.done();
-        if (t0 ~= nil) then perf.add(label, perf.now() - t0, perf.kb() - k0); end
         if (ok) then return; end
         failed = true;
         print(chat.header(addon.name):append(chat.error(label .. ' off until reload (please report this):')));
@@ -488,7 +478,6 @@ ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', funct
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
-ashita.events.register('d3d_present', 'thud_perf', function () if (perf.on or perf.pending()) then perf.tick(); end end);
 
 -- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the
 -- files): config\addons\goomui\running\<Name>.txt, written once per character logged in (checked every 2 s).
@@ -581,10 +570,9 @@ local HELP = {
     '/goomui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- diagnostics: dev / alpha builds only (TEST_BUILD)
-local DIAG = { perf = true, bt = true, tdebug = true, tinfo = true, menudbg = true };
+local DIAG = { bt = true, tdebug = true, tinfo = true, menudbg = true };
 if (TEST_BUILD) then
     for _, l in ipairs({
-        '/goomui perf [seconds] | bench  (test builds) time every goomui piece for 10 s (or 2-60), then Lua memory per second',
         '/goomui bt                      (test builds) party: buff timer diagnostics (learned lengths, tracked gains)',
         '/goomui tdebug                  (test builds) party: target-marker diagnostics',
         '/goomui tinfo                   (test builds) target bar: what it reads for your current target',
@@ -605,12 +593,6 @@ ashita.events.register('command', 'thud_command', function (e)
         for _, line in ipairs(HELP) do say(line); end
     elseif (sub == nil) then
         gui.toggle();
-    elseif (sub == 'perf' and args[3] ~= nil and args[3]:lower() == 'bench') then
-        perf.bench(say);
-    elseif (sub == 'perf') then
-        local secs = math.max(2, math.min(60, tonumber(args[3]) or 10));
-        perf.start(secs, say);
-        say(('Timing every goomui piece for %d s...'):fmt(secs));
     elseif (party.command(sub)) then
         return;
     elseif (sub == 'pool') then

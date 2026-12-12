@@ -14,7 +14,7 @@
 --]]
 
 local ffi = require('ffi');
-local clock = require('modules/perf').now; -- os.clock counts whole milliseconds in the game
+local clock = require('modules/clock').now; -- os.clock counts whole milliseconds in the game
 local bit = require('bit');
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift;
 
@@ -204,7 +204,7 @@ function M.upscaler(src, w, h, s, dst)
              step = 1, y = 0 };
 end
 
--- Steps on until done (true) or clock() (modules/perf.now) passes t_end (false: call again).
+-- Steps on until done (true) or clock() (modules/clock.now) passes t_end (false: call again).
 function M.upscale(u, t_end)
     local floor = math.floor;
     if (u.step == 1) then -- each source row to the full width
@@ -324,7 +324,7 @@ local function near(rp, q, v, lc, b, g, r, a, n)
     return b, g, r, a, n;
 end
 
--- Steps on until done (true) or clock() (modules/perf.now) passes t_end (false: call again).
+-- Steps on until done (true) or clock() (modules/clock.now) passes t_end (false: call again).
 function M.clean(c, t_end)
     local p, w, h, L, S = c.p, c.w, c.h, c.L, c.S;
     if (c.step == 1) then -- luminance

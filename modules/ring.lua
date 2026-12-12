@@ -15,7 +15,6 @@ local parse_action = require('modules/action');
 local dupes     = require('modules/dupes'); -- resent 0x028 (modules/dupes.lua)
 local ui        = require('modules/ui');
 local crumb     = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
-local perf      = require('modules/perf');  -- /goomui perf: the parts of a frame (Rings: ...)
 local towns     = require('modules/towns'); -- GEO rings hidden in towns (geo_town)
 local dev       = d3d.get_device();
 
@@ -311,7 +310,7 @@ end
 local scale_alpha = theme.scale_alpha;
 
 -- No branch: whether this ring fades is picked once in set_hub (tr.fk 0: 1.0 exactly, as before). The 'fade off'
--- test here got a side trace that aborted (JIT error 34, ~255 per 20 s in /goomui perf).
+-- test here got a side trace that aborted (JIT error 34, ~255 per 20 s in goomui's old perf timer).
 local function fade(dist)
     local t = math.min(math.max((dist - tr.hub) / tr.fspan, 0.0), 1.0);
     return 1.0 - tr.fk * math.sqrt(t);
@@ -411,9 +410,7 @@ local VF = ffi.cast('float *', tr.verts);      -- tr.verts keeps the memory aliv
 local VU = ffi.cast('uint32_t *', tr.verts);
 local function flush()
     if (tr.count >= 3) then
-        local t0 = perf.on and perf.now();
         DV.Draw(dev, C.D3DPT_TRIANGLELIST, tr.count / 3, tr.verts, STRIDE);
-        if (t0) then tr.submit = (tr.submit or 0) + perf.now() - t0; end
     end
     tr.count = 0;
 end
@@ -461,7 +458,7 @@ end
 
 -- Two passes: project every slice into a scratch strip, then emit the quads. Carrying the previous
 -- slice's 10 values in locals (and project_flat's nil exits) made side traces LuaJIT x86 could not
--- assemble: "NYI: register coalescing too complex" (abort error 34), ~1,000 per 20 s in /goomui perf.
+-- assemble: "NYI: register coalescing too complex" (abort error 34), ~1,000 per 20 s in goomui's old perf timer.
 -- Pass 1 has no branches; pass 2 skips a quad when a corner fails project_flat's tests.
 local ground_ring;   -- in a do block: ring.lua's main chunk is at Lua's 200-local limit
 do
@@ -2123,7 +2120,7 @@ end
 -- The palette colour (or white) lifted toward white (t > 0) or darkened toward black (t < 0), as argb.
 local function cursor_tint(c, t, alpha)
     -- lift and darken without branches (each is 0 on the other side, which leaves r, g, b exactly as they are):
-    -- the if / elseif got side traces that aborted (JIT error 34: /goomui perf)
+    -- the if / elseif got side traces that aborted (JIT error 34: goomui's old perf timer)
     local lift, dark = math.max(t, 0), 1 + math.min(t, 0);
     local r, g, b = c[1], c[2], c[3];
     r, g, b = (r + (255 - r) * lift) * dark, (g + (255 - g) * lift) * dark, (b + (255 - b) * lift) * dark;
@@ -2367,7 +2364,7 @@ local function draw_crystal(bx, by, s, c, ang)
         local up = (half == 0) and 0.08 or 0;
         -- The equator points go round the axis in order (an affine turn and tilt keep that), so every face of a
         -- half winds the same way: its outward flip is picked once from face 1. Picked per face, the branch got a
-        -- side trace that aborted (JIT error 34, NYI: register coalescing too complex: /goomui perf).
+        -- side trace that aborted (JIT error 34, NYI: register coalescing too complex: goomui's old perf timer).
         local sg = 1;
         do
             local p, q = P[2], P[3];
@@ -2420,7 +2417,7 @@ local function draw_crystal(bx, by, s, c, ang)
     end
 end
 -- Runs once a frame (12 faces): interpreted. Its per-face 'facing you' test got a side trace that aborted (JIT
--- error 34, ~240 per 20 s in /goomui perf); jit.off: no trace starts in it (as head_offset, cursor_anchor).
+-- error 34, ~240 per 20 s in goomui's old perf timer); jit.off: no trace starts in it (as head_offset, cursor_anchor).
 if (jit ~= nil and jit.off ~= nil) then jit.off(draw_crystal); end
 
 local function draw_cursor(index, key, raise)
@@ -2459,71 +2456,45 @@ end
 -- Events
 ----------------------------------------------------------------------------------------------------
 -- One frame's rings and cursors, between begin_state and end_state.
-local function part(name, t0, k0) if (t0) then perf.sub(name, perf.now() - t0, perf.kb() - k0); end end
 local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, first, pick)
-    local pon = perf.on;
-    tr.last = has_target and index or nil;   -- /goomui perf bench redraws it (below)
     -- Fills first, under a normal alpha blend. Additive fill vanished against
     -- bright terrain, which made the in-range wash unreadable outdoors.
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
 
-    local t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_geo) then
         draw_geo_rings('fill');
     end
-    part('Rings: draw, GEO', t0, k0);
 
-    t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_target) then
         draw_ring(index_sub, 'fill');
         draw_ring(index, 'fill');
     end
-    part('Rings: draw, target ring', t0, k0);
 
     flush();
 
     -- Bands stay additive so they glow on dark ground.
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
 
-    t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_geo) then
         draw_geo_rings('band');
     end
-    part('Rings: draw, GEO', t0, k0);
 
-    t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_target) then
         draw_ring(index_sub, 'band');
         draw_ring(index, 'band');
     end
-    part('Rings: draw, target ring', t0, k0);
 
     flush();
 
     if (has_cursor) then -- over everything: normal blend, no depth test
         DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
         DV.SetRS(dev, C.D3DRS_ZENABLE, 0);
-        t0, k0 = pon and perf.now(), pon and perf.kb();
         draw_cursor(index, pick and cfg.cursor_sub or cfg.cursor_color, 0);
         draw_cursor(first, cfg.cursor_color, CUR_RAISE);
-        part('Rings: draw, cursor', t0, k0);
         flush();
     end
 end
 
--- /goomui perf bench: the target ring's draw as the frame runs it, last frame's target, out of the frame (no
--- D3D call: the batch is dropped after each call, well under MAX_VERTS so it never flushes). 0 B here but KB in
--- the perf window would mean the memory comes from the JIT compiling, not from this Lua.
-local function bench_target(pass)
-    return function ()
-        if (tr.last == nil or tr.last == 0 or tr.ent == nil) then error('no target ring last frame'); end
-        tr.count = 0;
-        draw_ring(tr.last, pass);
-        tr.count = 0;
-    end
-end
-perf.bench_extra[#perf.bench_extra + 1] = { 'Rings: target ring, fill', bench_target('fill') };
-perf.bench_extra[#perf.bench_extra + 1] = { 'Rings: target ring, band', bench_target('band') };
 
 -- A frame whose draw errors is skipped; Rings turn off (with the error) only when 3 frames in a row fail.
 -- Seen once: 'sol: received nil for self' from IEntity:GetType in cursor_anchor while switching targets, on the
@@ -2566,20 +2537,14 @@ function M.render()
         local snow = os.clock();
         if (snow >= (dur.next_at or 0)) then
             dur.next_at = snow + 0.05;
-            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
             pcall(dur.sample);
-            if (t0) then perf.sub('Rings: gear sample', perf.now() - t0, perf.kb() - k0); end
         end
     end
 
-    local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     local ok, blocked = pcall(ui_blocks_rings);
-    if (t0) then perf.sub('Rings: menu check', perf.now() - t0, perf.kb() - k0); end
     if (ok and blocked) then return; end
 
-    t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     update_geo();
-    if (t0) then perf.sub('Rings: GEO update', perf.now() - t0, perf.kb() - k0); end
 
     local index = 0;
     local index_sub = nil;
@@ -2615,16 +2580,10 @@ function M.render()
     crumb.step('rings: draw (D3D)');
     tr.count = 0;
     tr.pulse = ring_pulse();
-    local t1, k1 = perf.on and perf.now(), perf.on and perf.kb();
-    tr.submit = 0;
     begin_state();
     local ok, err = xpcall(draw_frame, debug.traceback, has_geo, has_target, has_cursor, index, index_sub, first, pick);
     tr.count = 0; -- a batch cut short by an error is dropped
     end_state();  -- always: the device states go back even when a draw errors
-    if (t1) then
-        perf.sub('Rings: draw', perf.now() - t1, perf.kb() - k1);
-        perf.sub('Rings: draw, D3D submit', tr.submit or 0);   -- the driver's part of the draw
-    end
     if (ok) then
         frame.fails = 0;
         return;

@@ -38,7 +38,6 @@
 
 require('common');
 local d3d8     = require('d3d8');
-local perf     = require('modules/perf');
 local ffi      = require('ffi');
 local chat     = require('chat');
 local bit      = require('bit');
@@ -990,7 +989,7 @@ local function item_count(id) item_scan(os.clock()); return IC.all[id] or 0; end
 ------------------------------------------------------------
 local PS = { t = -1, buffs = {}, main = 0, mainlv = 0, sub = 0, sublv = 0, no_all = false, no_ma = false, no_ja = false };
 -- Player / party objects, fetched once per frame (render's now: one os.clock a frame): each Get is a new 31 B object
--- (/goomui perf bench, in game), and refresh ran them for every slot it updated. Not kept past the frame.
+-- (goomui's old perf bench, in game), and refresh ran them for every slot it updated. Not kept past the frame.
 local FM = { at = -1, pl = nil, pt = nil };
 local function frame_mgrs(now)
     if (FM.at ~= now) then FM.at, FM.pl, FM.pt = now, mm:GetPlayer(), mm:GetParty(); end
@@ -1510,8 +1509,6 @@ local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
 local RECAST = 1.15; -- a slot's recast time
 
 local function draw_slot(dl, b, n, x, y, sz, now)
-    local pon = perf.on;   -- /goomui perf running (read once: the slot is timed in parts)
-    local pt, pk = pon and perf.now(), pon and perf.kb();
     local bd = slot_binding(b, n);
     local r = theme.panel_round and math.min(theme.panel_round, sz / 4) or 4;
     if (bd == nil) then
@@ -1519,13 +1516,9 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             theme.plate(dl, x, y, x + sz, y + sz, C.slot, 'hotbar');
             rect(dl, x + 3, y + 3, x + sz - 3, y + sz - 3, C.empty, r);
         end
-        if (pt) then perf.sub('Hotbars: empty slots', perf.now() - pt, perf.kb() - pk); end
     else
         local i = get_info(bd);
-        local t0, k0 = pon and perf.now(), pon and perf.kb();
         refresh(bd, i, now);
-        if (t0) then perf.sub('Hotbars: slot state', perf.now() - t0, perf.kb() - k0); end
-        local ta, ka = pon and perf.now(), pon and perf.kb();
         theme.plate(dl, x, y, x + sz, y + sz, C.slot, 'hotbar');
         local ic = i.icon or nil;
         local tint = i.usable and 0xFFFFFFFF or 0xFF7A7A7A;
@@ -1690,9 +1683,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             frame(dl, x + 1, y + 1, x + sz - 1, y + sz - 1, theme.scale_alpha(col, 0.65 + 0.35 * math.sin(now * 8)), r, 2);
             rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * math.min(1, F.mb_left / mobmarks.WINDOW), y + sz - 1, col);
         end
-        if (ta) then perf.sub('Hotbars: slot art', perf.now() - ta, perf.kb() - ka); end
     end
-    local tk, kk = pon and perf.now(), pon and perf.kb();
     if (S.show_keys) then
         local k = key_label(slot_key(b, n));
         if (k ~= '') then
@@ -1713,7 +1704,6 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         local tb, tn = ui.target();
         if (tb == b and tn == n) then frame(dl, x - 1, y - 1, x + sz + 1, y + sz + 1, C.pick, 4, 2); end
     end
-    if (tk) then perf.sub('Hotbars: key labels, flash', perf.now() - tk, perf.kb() - kk); end
 end
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
@@ -1877,9 +1867,7 @@ local function draw_bar(b, now)
             if (b.vertical) then r, c = c, r; end
             local x, y = x0 + c * (sz + gap), y0 + r * (sz + gap);
             draw_slot(dl, b, n, x, y, sz, now);
-            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
             slot_input(dl, b, n, x, y, sz);
-            if (t0) then perf.sub('Hotbars: slot input', perf.now() - t0, perf.kb() - k0); end
         end
         if (calm == 'faint') then rect(dl, x0 - 1, y0 - 1, x0 + w + 1, y0 + h + 1, 0x99000000, 4); end
         F.hint_until = F.hint_until or (now + 20);
@@ -2097,7 +2085,6 @@ function M.render(settings_open)
     if (loaded_path ~= file_path()) then M.reload(); end
     local now = os.clock();
     if (now >= disk.t) then
-        local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
         disk.t = now + 2;
         local txt = read_text(file_path());
         local fn = (txt ~= nil and txt ~= '' and txt ~= disk.text) and loadstring(txt) or nil;
@@ -2115,7 +2102,6 @@ function M.render(settings_open)
             undo.list = list;
             print(chat.header(addon.name):append(chat.message('Hotbars changed outside the game: loaded again.')));
         end
-        if (t0) then perf.sub('Hotbars: file check', perf.now() - t0, perf.kb() - k0); end
     end
     -- hidden in events (cutscenes, NPC dialogue) and while the game's interface is hidden; the controller and the
     -- bind window keep working off the bars only where they need the bars
@@ -2164,9 +2150,7 @@ function M.render(settings_open)
     local cb = nil;
     for _, b in ipairs(S.bars) do if (b.on and b.cross) then cb = b; break; end end
     if (cb ~= pad_bar) then pad_bar = cb; pad.set(cb, PAD_CB); end
-    local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     pad.tick();
-    if (t0) then perf.sub('Hotbars: controller', perf.now() - t0, perf.kb() - k0); end
     drop = nil;
     -- nothing bound on any bar: empty slots shown, a hint over the first bar for 20 s after load
     if (now >= (F.none_t or 0)) then
@@ -2180,11 +2164,9 @@ function M.render(settings_open)
         F.none = none;
     end
     tip.seen = false;
-    t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     for _, b in ipairs(S.bars) do
         if (b.on) then if (b.cross) then draw_cross(b, now); else draw_bar(b, now); end end
     end
-    if (t0) then perf.sub('Hotbars: bars', perf.now() - t0, perf.kb() - k0); end
     if (not tip.seen) then tip.key = nil; end
     if (drag ~= nil) then
         if (drag.from == 'slot' and not S.locked) then
@@ -2213,9 +2195,7 @@ function M.render(settings_open)
             end
         end
     end
-    t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
     ui.draw();
-    if (t0) then perf.sub('Hotbars: bind window', perf.now() - t0, perf.kb() - k0); end
 end
 
 -- Import Thorny's tHotBar / tCrossBar bindings: modules/hbimport.lua
