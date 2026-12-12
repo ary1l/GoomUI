@@ -30,11 +30,11 @@
 | `/goomui setup` | drag boxes + list options; again (or *Save + close*) saves |
 | `/goomui lowfi` | text-only mode for this character |
 | `/goomui crew` | crew link: receive port, boxes seen |
-| `/goomui bt` | buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
-| `/goomui perf [seconds]` | times every goomui piece for 10 s (2-60): goomui's whole frame, each draw piece and the party list's update and sprites (average and longest), packets handled; then Lua memory allocated per second (1 s, collector stopped). Send the lines with a slowness report |
-| `/goomui perf bench` | Lua memory and time per call of the Ashita / ImGui calls goomui makes most (2000 each, in one frame): which calls make garbage |
-| `/goomui tdebug` | target / sub-target values per party row (for a missing `>` / highlight) |
-| `/goomui tinfo` | what the target bar reads for your current target and sub-target (for a target it does not show) |
+| `/goomui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
+| `/goomui perf [seconds]` | (dev / alpha builds only) times every goomui piece for 10 s (2-60): goomui's whole frame, each draw piece and the party list's update and sprites (average and longest), packets handled; then Lua memory allocated per second (1 s, collector stopped). Send the lines with a slowness report |
+| `/goomui perf bench` | (dev / alpha builds only) Lua memory and time per call of the Ashita / ImGui calls goomui makes most (2000 each, in one frame): which calls make garbage |
+| `/goomui tdebug` | (dev / alpha builds only) target / sub-target values per party row (for a missing `>` / highlight) |
+| `/goomui tinfo` | (dev / alpha builds only) what the target bar reads for your current target and sub-target (for a target it does not show) |
 
 ## Sortie radar
 

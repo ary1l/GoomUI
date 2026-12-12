@@ -1,6 +1,8 @@
 addon.name    = 'goomui';
 addon.author  = 'aryl';
 addon.version = '0.98.0.7';
+-- true only in dev / alpha builds (.github/workflows/dev.yml sets it): the diagnostic commands (DIAG) work there only
+local TEST_BUILD = false;
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
 addon.link    = 'https://github.com/ary1l/goomui';
 
@@ -512,10 +514,6 @@ local HELP = {
     '/goomui  (or /gui)              toggle settings window',
     '/goomui setup                   party list setup: drag lists, list options (again = save)',
     '/goomui lowfi | crew            party: low-fi toggle / crew link status',
-    '/goomui perf [seconds]          time every goomui piece for 10 s (or 2-60), then Lua memory per second',
-    '/goomui bt                      party: buff timer diagnostics (learned lengths, tracked gains)',
-    '/goomui tdebug                  party: target-marker diagnostics',
-    '/goomui tinfo                   target bar: what it reads for your current target (one it does not show)',
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
     '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
@@ -538,6 +536,17 @@ local HELP = {
     '/goomui aaev on|off             enable / disable auto-attack chart',
     '/goomui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
+-- diagnostics: dev / alpha builds only (TEST_BUILD)
+local DIAG = { perf = true, bt = true, tdebug = true, tinfo = true, menudbg = true };
+if (TEST_BUILD) then
+    for _, l in ipairs({
+        '/goomui perf [seconds] | bench  (test builds) time every goomui piece for 10 s (or 2-60), then Lua memory per second',
+        '/goomui bt                      (test builds) party: buff timer diagnostics (learned lengths, tracked gains)',
+        '/goomui tdebug                  (test builds) party: target-marker diagnostics',
+        '/goomui tinfo                   (test builds) target bar: what it reads for your current target',
+        '/goomui menudbg                 (test builds) menu panel: a chat line each time it changes',
+    }) do HELP[#HELP + 1] = l; end
+end
 
 ashita.events.register('command', 'thud_command', function (e)
     local args = e.command:args();
@@ -548,7 +557,9 @@ ashita.events.register('command', 'thud_command', function (e)
 
     local sub = args[2] and args[2]:lower() or nil;
 
-    if (sub == nil) then
+    if (sub ~= nil and DIAG[sub] and not TEST_BUILD) then
+        for _, line in ipairs(HELP) do say(line); end
+    elseif (sub == nil) then
         gui.toggle();
     elseif (sub == 'perf' and args[3] ~= nil and args[3]:lower() == 'bench') then
         perf.bench(say);

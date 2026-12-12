@@ -33,6 +33,9 @@ jobs:
           { echo "Changes since $base:"; git log --no-merges --format='- %s' "$base..HEAD" 2>/dev/null | sed 's/ Co-Authored-By:.*//' | head -40; } > /tmp/notes.md
           # the tag points at a commit (on no branch) with this version in goomui.lua: its source zip is the build
           sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
+          # test build: the diagnostic commands (perf, bt, tdebug, tinfo, menudbg) on
+          grep -q '^local TEST_BUILD = false;' goomui.lua || { echo "No TEST_BUILD line in goomui.lua" >&2; exit 1; }
+          sed -i 's/^local TEST_BUILD = false;/local TEST_BUILD = true;/' goomui.lua
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git commit -q -am "$ch build $v"
