@@ -134,6 +134,15 @@ local function bench_run()
         { 'entity:GetActorPointer(i)', function () en = en or mm:GetEntity(); en:GetActorPointer(0); end },
         { 'entity:GetLocalPositionX(i)', function () en = en or mm:GetEntity(); en:GetLocalPositionX(0); end },
         { 'ashita.memory.read_uint32(a)', function () ashita.memory.read_uint32(actor); end },
+        { 'ashita.memory.read_float(a)', function () ashita.memory.read_float(actor + 0x678); end },
+        -- the target ring's per-draw getters (modules/ring.lua draw_ring)
+        { 'entity:GetRenderFlags0(i)', function () en = en or mm:GetEntity(); en:GetRenderFlags0(0); end },
+        { 'entity:GetSpawnFlags(i)', function () en = en or mm:GetEntity(); en:GetSpawnFlags(0); end },
+        { 'entity:GetType(i)', function () en = en or mm:GetEntity(); en:GetType(0); end },
+        { 'entity:GetModelSize(i)', function () en = en or mm:GetEntity(); en:GetModelSize(0); end },
+        { 'entity:GetModelHitboxSize(i)', function () en = en or mm:GetEntity(); en:GetModelHitboxSize(0); end },
+        { 'entity:GetDistance(i)', function () en = en or mm:GetEntity(); en:GetDistance(0); end },
+        { 'entity:GetClaimStatus(i)', function () en = en or mm:GetEntity(); en:GetClaimStatus(0); end },
         { 'party:GetMemberName(0)', function () pt:GetMemberName(0); end },
         { 'party:GetMemberHPPercent(0)', function () pt:GetMemberHPPercent(0); end },
         { 'player:GetBuffs()', function () pl:GetBuffs(); end },
@@ -178,7 +187,7 @@ local function bench_run()
     end);
     if (not ok) then say('  list check failed: ' .. tostring(err)); end
     for _, t in ipairs(tests) do
-        local runs = (t[1] ~= 'ashita.memory.read_uint32(a)' or (actor ~= nil and actor ~= 0)) and pcall(t[2]);   -- (a call this Ashita lacks: skipped)
+        local runs = ((t[1] ~= 'ashita.memory.read_uint32(a)' and t[1] ~= 'ashita.memory.read_float(a)') or (actor ~= nil and actor ~= 0)) and pcall(t[2]);   -- (a call this Ashita lacks: skipped)
         if (runs) then
             local k0, t0 = collectgarbage('count'), M.now();
             for _ = 1, N do t[2](); end
