@@ -42,7 +42,7 @@ local crumb    = require('modules/crumb');  -- crash marker: names the step a na
 local hotbar   = require('modules/hotbar');
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
-local chatlog  = require('modules/chatlog');  -- chat log: SimpleLog inside goomui (off until turned on)
+local chatlog  = require('modules/chatlog');  -- battle log: SimpleLog inside goomui (off until turned on)
 local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside goomui (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
@@ -206,7 +206,7 @@ end
 -- Every settings file this addon writes per character (settings = party list).
 local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe' };
 
--- The chat log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
+-- The battle log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
 local function copy_chatlog(root, from, to)
     local src, dst = ('%s%s\\chatlog\\'):fmt(root, from), ('%s%s\\chatlog\\'):fmt(root, to);
     local n = 0;
@@ -383,7 +383,7 @@ ashita.events.register('load', 'thud_load', function ()
     hidegame.warn = function (s) print(chat.header(addon.name):append(chat.error(s))); end
     gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.on_starter = starter_command;
-    gui.chatlog = chatlog;  -- Chat log page
+    gui.chatlog = chatlog;  -- Battle log page
     chatlog.on_open = function () gui.show_page('chat'); end   -- /slog
     gui.roe = roe;          -- RoE page
     roe.on_open = function () gui.show_page('roe'); end        -- /roe

@@ -166,6 +166,14 @@ trade from an alliance member by itself.
 | `/ejlamps` | hand lamps again, only to those this reservation has not given one |
 | `/ejexit` | drop the Glowing Lamp, which takes you out |
 
+## Battle log
+
+On when Settings > Battle log > Use the battle log is ticked (unload the simplelog addon).
+
+| Command | |
+|---|---|
+| `/slog` (`/simplelog`) | opens Settings > Battle log |
+
 ## RoE
 
 On when Settings > RoE > Use RoE profiles is ticked (unload the roe addon). Progress is the game's points, read when

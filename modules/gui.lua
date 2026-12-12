@@ -18,7 +18,7 @@ local boxpick  = require('modules/boxpick');   -- which characters a copy goes t
 local guifind  = require('modules/guifind');   -- the search box: where each option is
 local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
 local hilite   = require('modules/hilite');    -- hover preview: a page's name outlines its part on screen
-local chatpage = require('modules/chatpage');  -- Chat log page: the chat log's messages, filters, colours
+local chatpage = require('modules/chatpage');  -- Battle log page: the battle log's messages, filters, colours
 
 -- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
@@ -28,7 +28,7 @@ local COPY_PARTS = {
     { 'ring', 'Rings##cp_ring', { true }, 'ring.lua: rings, cursor, GEO.' },
     { 'minimap', 'Minimap##cp_map', { true }, 'minimap.lua.' },
     { 'aaev', 'AAEV##cp_aaev', { true }, 'aaev.lua.' },
-    { 'chatlog', 'Chat log##cp_chat', { true }, 'chatlog folder: the chat log\'s settings, filters and colours.' },
+    { 'chatlog', 'Battle log##cp_chat', { true }, 'chatlog folder: the battle log\'s settings, filters and colours.' },
     { 'roe', 'RoE##cp_roe', { true }, 'roe.lua: RoE profiles, keep list and options.' },
 };
 
@@ -772,13 +772,13 @@ local function page_map(c)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Chat log (SimpleLog inside goomui: modules/chatlog.lua; key in bar.lua)
+-- Battle log (SimpleLog inside goomui: modules/chatlog.lua; key in bar.lua)
 ----------------------------------------------------------------------------------------------------
 local function page_chat(c)
-    W.section('Chat log', 'SimpleLog (Battlemod for Ashita, by Spike2D) inside goomui: battle messages on one line, '
+    W.section('Battle log', 'SimpleLog (Battlemod for Ashita, by Spike2D) inside goomui: battle messages on one line, '
         .. 'filters and colours. Unload the simplelog addon when this is on, or lines show twice.');
     local on = { c.chatlog_on == true };
-    if (imgui.Checkbox('Use the chat log##gui_chat_on', on)) then
+    if (imgui.Checkbox('Use the battle log##gui_chat_on', on)) then
         c.chatlog_on = on[1];
         if (G.chatlog ~= nil) then
             if (on[1]) then G.chatlog.start(); else G.chatlog.stop(); end
@@ -786,7 +786,7 @@ local function page_chat(c)
         settings.save('bar');
     end
     W.tip('This character. The first time, its old SimpleLog settings are brought over. Changes here are saved '
-        .. 'at once; Look > All characters copies them to others (part: Chat log). /slog opens this page.');
+        .. 'at once; Look > All characters copies them to others (part: Battle log). /slog opens this page.');
     if (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running()) then
         local i = (G.chat_page >= 1 and G.chat_page <= #chatpage.TABS) and G.chat_page or 1;
         W.section(chatpage.TABS[i]);
@@ -939,7 +939,7 @@ local PAGES = {
     { 'map',    'Minimap' },
     { 'content', 'Odyssey, Sortie, Pool' },
     { 'aaev',   'AAEV' },
-    { 'chat',   'Chat log' },
+    { 'chat',   'Battle log' },
     { 'roe',    'RoE' },
 };
 local nav_w = { fs = nil, w = 0 };

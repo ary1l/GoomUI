@@ -1,6 +1,6 @@
 --[[
-* goomui chat log: SimpleLog (Battlemod by Byrth, ported to Ashita by Spike2D, MIT: modules/chatlog/LICENSE), sped up,
-* inside goomui. Off until turned on (Settings > Chat log); /slog (/simplelog) opens that page.
+* goomui battle log: SimpleLog (Battlemod by Byrth, ported to Ashita by Spike2D, MIT: modules/chatlog/LICENSE), sped up,
+* inside goomui. Off until turned on (Settings > Battle log); /slog (/simplelog) opens that page.
 *
 *   files ........ modules/chatlog/ (SimpleLog's lib/, configuration / filters / colors defaults), loaded on first use
 *   settings UI .. goomui's own page (modules/chatpage.lua); SimpleLog's window (lib/ui.lua) is not used
@@ -76,7 +76,7 @@ local function boot(env)
     env.gTextHandlers = req('lib\\texthandlers');
     env.gPacketHandlers = req('lib\\packethandlers');
     env.gActionHandlers = req('lib\\actionhandlers');
-    -- /slog: goomui's Chat log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
+    -- /slog: goomui's Battle log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
     env.gConfig = { toggle_menu = function (t) if (t == 1 and M.on_open ~= nil) then M.on_open(); end end };
     env.gProfileSettings = nil;
     env.gProfileFilter = nil;
@@ -88,7 +88,7 @@ local function guarded(name, fn)
         local ok, err = pcall(fn, e);
         if (not ok and not warned[name]) then
             warned[name] = true;
-            print(chat.header(GOOM):append(chat.error(('Chat log (%s): %s'):fmt(name, tostring(err)))));
+            print(chat.header(GOOM):append(chat.error(('Battle log (%s): %s'):fmt(name, tostring(err)))));
         end
     end
 end
@@ -106,7 +106,7 @@ function M.start()
         local env = make_env();
         local ok, err = pcall(boot, env);
         if (not ok) then
-            print(chat.header(GOOM):append(chat.error('Chat log did not load: ' .. tostring(err))));
+            print(chat.header(GOOM):append(chat.error('Battle log did not load: ' .. tostring(err))));
             return false;
         end
         E = env;
@@ -131,7 +131,7 @@ function M.reload()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Settings for goomui's Chat log page (modules/chatpage.lua). Each change is saved at once.
+-- Settings for goomui's Battle log page (modules/chatpage.lua). Each change is saved at once.
 ----------------------------------------------------------------------------------------------------
 -- settings (mode / lang), filters, colours, SimpleLog's status (folder, job, filter file); nil when not running
 function M.data()
@@ -162,7 +162,7 @@ local function ser(v, ind, out)
 end
 
 local function write(path, tbl)
-    local out = { '-- goomui chat log (SimpleLog format)\nreturn ' };
+    local out = { '-- goomui battle log (SimpleLog format)\nreturn ' };
     ser(tbl, '', out);
     out[#out + 1] = ';\n';
     local f = io.open(path, 'w');
@@ -227,7 +227,7 @@ end
 -- a line in the chat log in that colour (FFXI's chat colours come from the game client: only the chat log shows them)
 function M.sample(n, label)
     AshitaCore:GetChatManager():AddChatMessage(6, false,
-        ('Chat log colour %s: %s'):fmt(tostring(n), M.colour_text(n, label .. ' sample text')));
+        ('Battle log colour %s: %s'):fmt(tostring(n), M.colour_text(n, label .. ' sample text')));
 end
 
 -- the colours SimpleLog's colour test lists (1-262, less repeats / unusable ones: lib/constants.lua)
@@ -252,6 +252,59 @@ function M.colour_test()
         end
     end
     if (k > 0) then AshitaCore:GetChatManager():AddChatMessage(6, false, table.concat(line, ' ')); end
+end
+
+-- Colour schemes: two built in (SimpleLog's defaults, the game's own) and the player's own, saved for every character
+-- in config/addons/goomui/battlelog_colours.lua (name -> { key = number })
+local SCHEMES = ('%sconfig\\addons\\%s\\battlelog_colours.lua'):fmt(AshitaCore:GetInstallPath(), GOOM);
+local function load_lua(path)
+    local fn = loadfile(path);
+    if (fn == nil) then return nil; end
+    local ok, r = pcall(fn);
+    return (ok and type(r) == 'table') and r or nil;
+end
+function M.default_colours() return load_lua(DIR .. 'colors.lua') or T{ }; end
+local own_c, names_c = nil, nil   -- (read once; saving or deleting reads it again)
+function M.schemes()
+    if (own_c == nil) then
+        own_c, names_c = load_lua(SCHEMES) or T{ }, { };
+        for k, v in pairs(own_c) do
+            if (type(k) == 'string' and type(v) == 'table') then names_c[#names_c + 1] = k; end
+        end
+        table.sort(names_c, function (a, b) return a:lower() < b:lower(); end);
+    end
+    return own_c, names_c;
+end
+function M.save_scheme(name, co)
+    local own = M.schemes();
+    local t = T{ };
+    for k, v in pairs(co) do if (type(v) == 'number') then t[k] = v; end end
+    own[name] = t;
+    ashita.fs.create_directory(('%sconfig\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), GOOM));
+    local ok = write(SCHEMES, own);
+    own_c = nil;
+    return ok;
+end
+function M.delete_scheme(name)
+    local own = M.schemes();
+    own[name] = nil;
+    local ok = write(SCHEMES, own);
+    own_c = nil;
+    return ok;
+end
+-- a scheme onto this character's colours (only the keys it has), saved, and a line per group in chat showing it
+function M.use_scheme(co, from, groups)
+    for k, v in pairs(from) do if (co[k] ~= nil and type(v) == 'number') then co[k] = v; end end
+    M.save('colors');
+    M.show_colours(co, groups);
+end
+-- a line per group in chat: each row's name in its colour
+function M.show_colours(co, groups)
+    for _, g in ipairs(groups or { }) do
+        local parts = { };
+        for _, r in ipairs(g[2]) do parts[#parts + 1] = M.colour_text(co[r[1]], r[2]); end
+        AshitaCore:GetChatManager():AddChatMessage(6, false, g[1] .. ': ' .. table.concat(parts, ', '));
+    end
 end
 
 return M;

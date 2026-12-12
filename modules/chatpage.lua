@@ -1,7 +1,7 @@
 --[[
-* goomui Settings > Chat log: the chat log's (SimpleLog's) options, filters and colours as goomui pages, in place of
+* goomui Settings > Battle log: the battle log's (SimpleLog's) options, filters and colours as goomui pages, in place of
 * SimpleLog's own window. Each change is saved at once (modules/chatlog.lua M.save) for this character.
-* Tabs (nav, under Chat log): 1 Messages, 2 Filters, 3 Colours.
+* Tabs (nav, under Battle log): 1 Messages, 2 Filters, 3 Colours.
 ]]--
 
 require('common');
@@ -177,12 +177,16 @@ local function picker(co)
     if (not imgui.BeginPopup('##cl_pick')) then pick.key = nil; return; end
     local fs = imgui.GetFontSize();
     local cur = tonumber(co[pick.key]) or 0;
-    imgui.TextDisabled(pick.label .. ': pick a number, a sample shows in your chat log.');
+    imgui.Text(pick.label);
+    imgui.TextDisabled('Click a number: a sample line in that colour shows in your chat log.');
     if (W.choice('Game\'s own', cur == 0, 'cl_pk0')) then
         set_colour(co, pick.key, 0, pick.label);
         imgui.CloseCurrentPopup();
     end
-    W.tip('0: the colour the game gives the line.');
+    W.tip('No colour of its own: the line keeps the colour the game gives it.');
+    imgui.SameLine();
+    if (imgui.Button('Show every colour in chat##cl_pkt')) then cl.colour_test(); end
+    W.tip('Every number below, each in its colour, in your chat log: find the one you want there.');
     pick.list = pick.list or cl.colour_list();
     local bw = { fs * 2.4, 0 };
     for i, n in ipairs(pick.list) do
@@ -195,17 +199,70 @@ local function picker(co)
     imgui.EndPopup();
 end
 
+-- Schemes: built in first, then the player's own (every character)
+local BUILT_IN = { 'SimpleLog\'s colours', 'Game\'s own (no colours)' };
+local sch = { sel = 1, name = nil };
+local function schemes(co)
+    local fs = imgui.GetFontSize();
+    local own, names = cl.schemes();
+    local list = { BUILT_IN[1], BUILT_IN[2] };
+    for _, n in ipairs(names) do list[#list + 1] = n; end
+    if (sch.sel > #list) then sch.sel = 1; end
+    W.section('Schemes', 'A whole set of colours at once. Your own are saved for every character.');
+    imgui.SetNextItemWidth(fs * 14);
+    if (imgui.BeginCombo('##cl_sch', list[sch.sel])) then
+        for i, n in ipairs(list) do
+            if (i == 3) then imgui.Separator(); end
+            if (imgui.Selectable(n .. '##cl_sch' .. i, i == sch.sel)) then sch.sel = i; end
+        end
+        imgui.EndCombo();
+    end
+    imgui.SameLine();
+    if (imgui.Button('Use##cl_schuse')) then
+        local from;
+        if (sch.sel == 1) then from = cl.default_colours();
+        elseif (sch.sel == 2) then
+            from = { };
+            for k in pairs(co) do from[k] = 0; end
+        else from = own[list[sch.sel]] or { }; end
+        cl.use_scheme(co, from, GROUPS);
+    end
+    W.tip('Puts this scheme on this character\'s colours (saved at once) and shows them in chat.');
+    if (sch.sel > 2) then
+        imgui.SameLine();
+        if (W.confirm('Delete', 'cl_schdel')) then cl.delete_scheme(list[sch.sel]); sch.sel = 1; end
+    end
+    sch.name = sch.name or { '' };
+    imgui.SetNextItemWidth(fs * 14);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##cl_schname', 'name for your colours', sch.name, 32);
+    else imgui.InputText('##cl_schname', sch.name, 32); end
+    imgui.SameLine();
+    local nm = (sch.name[1] or ''):gsub('^%s+', ''):gsub('%s+$', '');
+    if (imgui.Button('Save mine as##cl_schsave') and nm ~= '' and nm ~= BUILT_IN[1] and nm ~= BUILT_IN[2]) then
+        if (cl.save_scheme(nm, co)) then
+            sch.name[1] = '';
+            local _, nn = cl.schemes();
+            for i, n in ipairs(nn) do if (n == nm) then sch.sel = i + 2; end end
+        end
+    end
+    W.tip('Saves the colours below as a scheme (same name: replaced), to use on any character.');
+end
+
 local function tab_colours(co)
     local fs = imgui.GetFontSize();
     imgui.PushTextWrapPos(0);
-    imgui.TextDisabled('The game draws chat colours by number, so they only show in the chat log. Pick a number: '
-        .. 'a sample line shows there.');
+    imgui.TextDisabled('The game decides what each colour number looks like, so colours show only in your chat log, '
+        .. 'not here. Click a number to change it: a sample line shows in chat.');
     imgui.PopTextWrapPos();
+    if (imgui.Button('Show mine in chat##cl_cmine')) then cl.show_colours(co, GROUPS); end
+    W.tip('Each group below, each name in its colour, in your chat log.');
+    imgui.SameLine();
     if (imgui.Button('Show every colour in chat##cl_ctest')) then cl.colour_test(); end
     W.tip('Every number you can pick, each in its colour, in your chat log.');
+    schemes(co);
 
     local x, bw = fs * 9, { fs * 4, 0 };
-    for _, g in ipairs(GROUPS) do
+    for gi, g in ipairs(GROUPS) do
         W.section(g[1]);
         for _, r in ipairs(g[2]) do
             local n = tonumber(co[r[1]]) or 0;
@@ -214,9 +271,12 @@ local function tab_colours(co)
                 pick.key, pick.label = r[1], g[1] .. ': ' .. r[2];
                 imgui.OpenPopup('##cl_pick');
             end
+            W.tip((n == 0) and 'The game\'s own colour. Click to pick one.' or ('Colour ' .. n .. '. Click to pick another.'));
             imgui.SameLine();
             if (imgui.SmallButton('Sample##cl_cs_' .. r[1])) then cl.sample(n, g[1] .. ': ' .. r[2]); end
+            W.tip('A line in this colour in your chat log.');
         end
+        if (imgui.SmallButton('Show this group in chat##cl_cg' .. gi)) then cl.show_colours(co, { g }); end
     end
     picker(co);
 end
@@ -226,9 +286,9 @@ end
 function P.draw(tab, chatlog)
     cl = chatlog;
     local s, fl, co, st = cl.data();
-    if (s == nil) then imgui.TextDisabled('The chat log is still loading.'); return; end
+    if (s == nil) then imgui.TextDisabled('The battle log is still loading.'); return; end
     if (cl.saving_off()) then
-        imgui.TextColored({ 1.0, 0.45, 0.40, 1.0 }, 'A chat log file did not load (see chat): changes are not saved.');
+        imgui.TextColored({ 1.0, 0.45, 0.40, 1.0 }, 'A battle log file did not load (see chat): changes are not saved.');
     end
     if (tab == 2) then tab_filters(fl, st);
     elseif (tab == 3) then tab_colours(co);

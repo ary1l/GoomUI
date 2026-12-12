@@ -56,7 +56,7 @@ local default_cfg = T{
     debuff_icon   = 18,      -- their icon size, px
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
-    chatlog_on    = false,   -- goomui's chat log (SimpleLog inside goomui: modules/chatlog.lua)
+    chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
     roe_on        = false,   -- RoE profiles (the roe addon inside goomui: modules/roe.lua)
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200,
