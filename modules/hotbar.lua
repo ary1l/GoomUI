@@ -611,14 +611,6 @@ local function slot_binding(b, n)
 end
 H.slot_binding = slot_binding;
 
-function H.assign(b, n, entry, where)
-    local t = layer(b, where or 'job');
-    if (t == nil) then return false; end
-    t[tostring(n)] = entry;
-    save();
-    return true;
-end
-
 function H.clear(b, n)
     local _, where = slot_raw(b, n);
     if (where ~= nil) then layer(b, where)[tostring(n)] = nil; save(); end

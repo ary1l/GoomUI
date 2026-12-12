@@ -432,12 +432,7 @@ function T.apply(name)
 end
 T.apply(T.DEFAULT);
 
--- TP fill colour (U32 / ARGB)
-function T.tp_u32(tp)
-    if (tp >= 3000) then return T.U.TP_MAX; end
-    if (tp >= 1000) then return T.U.TP_RDY; end
-    return T.U.TP;
-end
+-- TP fill colour (ARGB)
 function T.tp_argb(tp)
     if (tp >= 3000) then return T.A.TP_MAX; end
     if (tp >= 1000) then return T.A.TP_RDY; end
@@ -531,9 +526,6 @@ function T.set_panel_extra(s)
         T.panel_fx[m] = (v == true);
     end
 end
--- Own colour / border for this window (nil when off for it).
-function T.fx_bg(mod) return T.panel_fx[mod] and T.panel_bg or nil; end
-function T.fx_border(mod) return T.panel_fx[mod] and T.panel_border or nil; end
 
 -- A panel's plate: background (own colour, else col) times the panel opacity, then the border inside the rect.
 local PV1, PV2 = { 0, 0 }, { 0, 0 };

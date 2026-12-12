@@ -131,7 +131,6 @@ function M.chain_props(sid, wp)
     end
     return nil;
 end
-function M.chain(sid, wsid) return M.chain_props(sid, SCD.ws[wsid]); end
 
 -- want_th / want_sc: the Target bar page's switches; off = nothing kept for it.
 function M.packet_in(e, want_th, want_sc)
