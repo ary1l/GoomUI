@@ -1026,6 +1026,7 @@ local PAGES = {
     { 'autojoin', 'Autojoin' },
     { 'tourist', 'Tourist' },
     { 'hivemind', 'Hivemind' },
+    { 'zonelines', 'ZoneLines' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1265,6 +1266,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
         elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
+        elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page();
         end
         imgui.PopItemWidth();
         imgui.EndChild();

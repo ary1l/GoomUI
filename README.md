@@ -27,6 +27,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Autojoin:** join or decline party invites by name, or for anyone (Settings > Autojoin, `/autojoin`).
 - **Tourist:** a picture of the zone you're going to while it loads (Settings > Tourist, `/tourist`).
 - **Hivemind:** tells and linkshell lines shared between your characters on this PC (Settings > Hivemind, `/hm`).
+- **ZoneLines:** loads SQLCommit's ZoneLines addon with goomui and opens its window (Settings > ZoneLines).
 - **Einherjar:** `/ejenter <chamber>` reserves, hands every alliance member a lamp and enters; each box takes lamp
   trades by itself. Also `/ejenter`, `/ejlamps`, `/ejexit`.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panels, UI scale 0.5–3;
@@ -98,6 +99,7 @@ No character names, GitHub account or email.
 - **RoE:** Cair, Commandobill (roe, MIT); Thorny (objective names)
 - **Vanish:** Broguypal (vanish, BSD-3-Clause; notice in `modules/vanish.lua`)
 - **Hivemind:** Broguypal (hivemind, BSD-3-Clause; notice in `modules/hivemind.lua`)
+- **ZoneLines:** SQLCommit (zonelines, MIT); not included in goomui, loaded as its own addon
 - **Tourist:** Bryenne [Sylph] (tourist; zoning lookup by Kenshi), ported with her permission; its data files keep their own terms (`modules/tourist_zonelines.lua`, `modules/tourist_subtitles.lua`)
 - **Status icons:** Heals (statustimers). **Spell cost box:** CowXIUI (cowrevenge), UIBegone (DragoHorse) research
 - **Ashita:** atom0s (XiPackets, SDK; recast, equipmon, crosshair, hideparty, status icon patterns); Thorny (gdifonts,

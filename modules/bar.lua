@@ -61,6 +61,7 @@ local default_cfg = T{
     vanish_on     = false,   -- Vanish (Broguypal's addon inside goomui: modules/vanish.lua)
     autojoin_on   = false,   -- Autojoin: answers party invites (modules/autojoin.lua)
     tourist_on    = false,   -- Tourist: the next zone's picture while it loads (modules/tourist.lua)
+    zonelines_on  = false,   -- loads the ZoneLines addon with goomui (modules/zonelines.lua)
     hivemind_on   = false,   -- Hivemind: tells and linkshell lines shared between your characters (modules/hivemind.lua)
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200,

@@ -48,6 +48,7 @@ local roe      = require('modules/roe');      -- RoE profiles: the roe addon ins
 local vanish   = require('modules/vanish');   -- Vanish: hides other players (Broguypal's addon; off until turned on)
 local autojoin = require('modules/autojoin'); -- Autojoin: answers party invites (off until turned on)
 local tourist  = require('modules/tourist');  -- Tourist: the next zone's picture (Bryenne's addon; off until turned on)
+local zonelines = require('modules/zonelines'); -- loads the ZoneLines addon with goomui (off until turned on)
 local hivemind = require('modules/hivemind'); -- Hivemind: tells and linkshell lines between your characters (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
@@ -182,6 +183,7 @@ local function adopt_bar(s)
     autojoin.set_bar(s);
     tourist.set_bar(s);
     hivemind.set_bar(s);
+    zonelines.set_bar(s);
     bar.update_rcache();
     aaev.retheme();
     -- goomui 2.0 single-style names (segmented / striped / outline) -> new keys
@@ -370,7 +372,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.report = report;
     report.set_state(function () -- what's on, for a bug report
         local b, on = cfg.bar or { }, { };
-        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'vanish_on', 'autojoin_on', 'tourist_on', 'hivemind_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
+        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'vanish_on', 'autojoin_on', 'tourist_on', 'hivemind_on', 'zonelines_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
             'show_sc', 'show_absorb', 'show_sheol' }) do
             if (b[k]) then on[#on + 1] = k; end
         end
@@ -419,6 +421,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.tourist = tourist;
     tourist.on_open = function () gui.show_page('tourist'); end    -- /tourist
     gui.hivemind = hivemind;
+    gui.zonelines = zonelines;
     hivemind.on_open = function () gui.show_page('hivemind'); end  -- /hivemind
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
     local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
