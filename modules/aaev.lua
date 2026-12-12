@@ -299,9 +299,12 @@ local dock = { on = false, x = 0, y = 0, w = 0, h = 0, win_w = 0, pad = { 12, 4 
 -- Chat strip: player chart as one line under the chat log (set per frame in M.render).
 local strip = { on = false, x = 0, y = 0, w = 0, h = 15, bw = 100, bh = 11, n = 25, pad = { 3, 1 }, sp = { 4, 0 } };
 
+-- Pet chart: never narrower than its stat cells / WS lines at FontScale (measured in draw_chart).
+local pet_fit = { w = 0, v = -1, fsz = -1 };
+
 -- Chart sizes follow the global UI scale (theme.px); docked / strip sizes already come from scaled panels.
 local function chart_width(log_type)
-    if (log_type == TYPE_PET) then return theme.px(settings.PetChartWidth); end
+    if (log_type == TYPE_PET) then return math.max(theme.px(settings.PetChartWidth), pet_fit.w); end
     if (strip.on) then return strip.bw; end
     if (dock.on) then return dock.w; end
     return theme.px(settings.ChartWidth);
@@ -1202,6 +1205,30 @@ local function draw_grid_row(cells, avail)
     end
 end
 
+-- Pet chart width that fits every stat cell and a WS line at FontScale without shrinking.
+-- Templates (not live values) so the width does not move as numbers change.
+local PET_WS_TMPL = 'Predator Cla 99999';
+local function measure_pet_fit()
+    set_font_scale(1.0);   -- draw_chart sets the real scale (lc.scale) right after
+    local fsz = imgui.GetFontSize() or 0;
+    if (pet_fit.v == ver.cfg and pet_fit.fsz == fsz) then return; end
+    local fs = tonumber(settings.FontScale) or 1.0;
+    local w = 0;
+    if (settings.StatGrid) then
+        local g1, g2 = grid_rows(idle_log, TYPE_PET);
+        for _, row in ipairs({ g1, g2 }) do
+            local rw = math.max(0, #row - 1) * GRID_GAP_MIN;
+            -- same measure as the AutoFit check in draw_chart, so it never shrinks the font
+            for _, c in ipairs(row) do rw = rw + (imgui.CalcTextSize(cell_text(c)) or 0) * fs; end
+            if (rw > w) then w = rw; end
+        end
+    end
+    if (settings.DisplayWeaponskills) then
+        w = math.max(w, (imgui.CalcTextSize(PET_WS_TMPL) or 0) * fs);
+    end
+    pet_fit.w, pet_fit.v, pet_fit.fsz = math.ceil(w) + 1, ver.cfg, fsz;
+end
+
 local function draw_label_row(items)
     for i, it in ipairs(items) do
         if (i > 1) then imgui.SameLine(); end
@@ -1368,7 +1395,8 @@ local function draw_chart(log_type)
         state.applied_pos[log_type] = true;
     end
 
-    if (settings.FixedSize) then
+    -- Pet chart sizes to its content: no blank WS rows reserved.
+    if (settings.FixedSize and log_type ~= TYPE_PET) then
         local fw, fh = fixed_window_size(log_type);
         if (docked) then fw = dock.win_w; end
         VS[1], VS[2] = fw, fh;
@@ -1393,6 +1421,7 @@ local function draw_chart(log_type)
 
     if (imgui.Begin(WIN_NAME[log_type], nil, flags)) then
         if (docked) then local _, wh = imgui.GetWindowSize(); dock.h = wh or 0; end
+        if (log_type == TYPE_PET) then measure_pet_fit(); end
         -- Label rows + fit scale rebuilt only when this log, zone stats or settings change.
         local lc = row_cache[log_type];
         local zv = (log_type == TYPE_PLAYER) and zone_stats.v or 0;
@@ -1477,7 +1506,7 @@ local function draw_chart(log_type)
         -- Weaponskill results below the chart (narrower window than a side column).
         if (settings.DisplayWeaponskills and (#tlog.ws > 0 or settings.FixedSize)) then
             draw_ws_lines(tlog);
-            if (settings.FixedSize) then
+            if (settings.FixedSize and log_type ~= TYPE_PET) then
                 for _ = #tlog.ws + 1, ws_count(log_type) do
                     imgui.Text(' ');
                 end
@@ -2021,6 +2050,7 @@ local function tab_pet()
     if (cfg_int('X##petpos', 'PetChartStartX', 0, 8000)) then apply_chart_pos(); end
     if (cfg_int('Y##petpos', 'PetChartStartY', 0, 8000)) then apply_chart_pos(); end
     cfg_int('Width##pet',  'PetChartWidth',  20, 2000);
+    W.tip('Minimum: the chart widens to fit its stats and WS lines. Height follows the WS lines shown.');
     cfg_int('Height##pet', 'PetChartHeight', 4,  400);
     cfg_int('Bars##pet',   'PetChartBars', 1, 100);
     cfg_int('Weaponskill lines##pet', 'PetWeaponskillCount', 1, 20);
