@@ -45,6 +45,7 @@ local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs 
 local starter  = require('modules/starter');
 local chatlog  = require('modules/chatlog');  -- battle log: SimpleLog inside goomui (off until turned on)
 local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside goomui (off until turned on)
+local vanish   = require('modules/vanish');   -- Vanish: hides other players (Broguypal's addon; off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
@@ -174,6 +175,7 @@ local function adopt_bar(s)
     theme.set_ui_scale(s.ui_scale);
     if (s.chatlog_on) then chatlog.start(); else chatlog.stop(); end
     roe.set_bar(s);
+    vanish.set_bar(s);
     bar.update_rcache();
     aaev.retheme();
     -- goomui 2.0 single-style names (segmented / striped / outline) -> new keys
@@ -205,7 +207,7 @@ local function adopt_map(s)
 end
 
 -- Every settings file this addon writes per character (settings = party list).
-local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe' };
+local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe', 'vanish' };
 
 -- The battle log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
 local function copy_chatlog(root, from, to)
@@ -336,6 +338,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
     adopt_map(settings.load(minimap.defaults, 'minimap'));
     roe.set_cfg(settings.load(roe.defaults, 'roe'));
+    vanish.set_cfg(settings.load(vanish.defaults, 'vanish'));
     aaev.init();
     aaev.on_config = gui.open_window;
     party.on_setup = function (on) if (on) then gui.show_page('party'); end end; -- setup options live on that page
@@ -358,7 +361,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.report = report;
     report.set_state(function () -- what's on, for a bug report
         local b, on = cfg.bar or { }, { };
-        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
+        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'vanish_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
             'show_sc', 'show_absorb', 'show_sheol' }) do
             if (b[k]) then on[#on + 1] = k; end
         end
@@ -400,6 +403,8 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     chatlog.on_open = function () gui.show_page('chat'); end   -- /bmod
     gui.roe = roe;          -- RoE page
     roe.on_open = function () gui.show_page('roe'); end        -- /roe
+    gui.vanish = vanish;    -- Vanish page
+    vanish.on_open = function () gui.show_page('vanish'); end  -- /vanish
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
     local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
     gui.want_welcome = not ashita.fs.exists(welcome_file);
@@ -416,10 +421,12 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     settings.register('aaev', 'thud_aaev_switch', adopt_aaev);
     settings.register('minimap', 'thud_map_switch', adopt_map);
     settings.register('roe', 'thud_roe_switch', roe.set_cfg);
+    settings.register('vanish', 'thud_vanish_switch', vanish.set_cfg);
 end, true));
 
 ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
+    pcall(vanish.unload);  -- shows everyone it hid
     pcall(sortie.unload);  -- ends NM tracking
     pcall(minimap.unload); -- frees the map textures
     bar.unload();

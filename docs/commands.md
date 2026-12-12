@@ -164,3 +164,17 @@ the game sends the list (open Records of Eminence once after login).
 | `/roe list` / `/roe status` | profile names / what is set |
 | `/roe settings <clear\|clearprogress\|clearall> [on\|off]` | the options for setting a profile |
 | `/roe blacklist <add\|remove> <id>` | keep list: never removed by clearing |
+
+## Vanish
+
+On when Settings > Vanish > Use Vanish is ticked (unload the vanish addon). Hides other players' models on your screen
+only; nothing is sent.
+
+| Command | |
+|---|---|
+| `/vanish` (or `/van`) | open the Vanish page |
+| `/vanish vanish` / `/vanish vanishga` / `/vanish cycle` | hide the blacklist / show only the whitelist (and your party and alliance) / swap |
+| `/vanish add <name>` / `/vanish remove <name>` | the active mode's list |
+| `/vanish blacklist <add\|remove> <name>` / `/vanish whitelist <add\|remove> <name>` | either list from either mode |
+| `/vanish list` / `/vanish clear` | both lists / empty the active mode's list |
+| `/bind <key> /vanish cycle` | a key that swaps the modes (Ashita's /bind) |

@@ -30,6 +30,7 @@ local COPY_PARTS = {
     { 'aaev', 'AAEV##cp_aaev', { true }, 'aaev.lua.' },
     { 'chatlog', 'Battle log##cp_chat', { true }, 'chatlog folder: the battle log\'s settings, filters and colours.' },
     { 'roe', 'RoE##cp_roe', { true }, 'roe.lua: RoE profiles, keep list and options.' },
+    { 'vanish', 'Vanish##cp_vanish', { true }, 'vanish.lua: Vanish mode, blacklist and whitelist.' },
 };
 
 local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };
@@ -1018,6 +1019,7 @@ local PAGES = {
     { 'aaev',   'AAEV' },
     { 'chat',   'Battle log' },
     { 'roe',    'RoE' },
+    { 'vanish', 'Vanish' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1253,6 +1255,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'aaev') then page_aaev(aaev_cfg, aaev);
         elseif (p == 'chat') then page_chat(bar_cfg);
         elseif (p == 'roe' and G.roe ~= nil) then G.roe.page();
+        elseif (p == 'vanish' and G.vanish ~= nil) then G.vanish.page();
         end
         imgui.PopItemWidth();
         imgui.EndChild();

@@ -21,6 +21,7 @@ local SRC = {
         tab_weaponskills = { 'aaev', 3 }, tab_effects = { 'aaev', 3 }, tab_pet = { 'aaev', 4 } } },
     { 'chatpage.lua', { tab_messages = { 'chat', 1 }, tab_filters = { 'chat', 2 }, tab_colours = { 'chat', 3 }, schemes = { 'chat', 3 } } },
     { 'roe.lua', { page = { 'roe' } } },
+    { 'vanish.lua', { page = { 'vanish' } } },
 };
 
 -- calls whose first text is a label (section: a heading, the jump target)

@@ -58,6 +58,7 @@ local default_cfg = T{
     timers_on     = true,
     chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
     roe_on        = false,   -- RoE profiles (the roe addon inside goomui: modules/roe.lua)
+    vanish_on     = false,   -- Vanish (Broguypal's addon inside goomui: modules/vanish.lua)
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200,
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
