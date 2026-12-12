@@ -13,6 +13,11 @@ require('common');
 local jit = require('jit');
 local jit_at_load = jit.status();
 jit.on();
+-- LuaJIT keeps at most maxtrace compiled traces (default 1000) in maxmcode KB of machine code; when a new trace finds
+-- no free slot it throws every trace away (lj_trace.c trace_start: no free trace -> lj_trace_flushall) and all hot
+-- code compiles again, which allocates. In game /goomui perf 20 showed 5 flushes in 20 s and ~1 KB per target ring
+-- draw that its Lua doesn't make (0 B in a loop). Room for goomui's traces: this addon's own Lua state only.
+pcall(jit.opt.start, 'maxtrace=4000', 'maxmcode=8192');
 local chat     = require('chat');
 local settings = require('settings');
 local bar      = require('modules/bar');
