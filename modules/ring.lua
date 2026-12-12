@@ -2120,12 +2120,11 @@ end
 
 -- The palette colour (or white) lifted toward white (t > 0) or darkened toward black (t < 0), as argb.
 local function cursor_tint(c, t, alpha)
+    -- lift and darken without branches (each is 0 on the other side, which leaves r, g, b exactly as they are):
+    -- the if / elseif got side traces that aborted (JIT error 34: /goomui perf)
+    local lift, dark = math.max(t, 0), 1 + math.min(t, 0);
     local r, g, b = c[1], c[2], c[3];
-    if (t > 0) then
-        r, g, b = r + (255 - r) * t, g + (255 - g) * t, b + (255 - b) * t;
-    elseif (t < 0) then
-        r, g, b = r * (1 + t), g * (1 + t), b * (1 + t);
-    end
+    r, g, b = (r + (255 - r) * lift) * dark, (g + (255 - g) * lift) * dark, (b + (255 - b) * lift) * dark;
     return theme.argb(math.floor(r + 0.5), math.floor(g + 0.5), math.floor(b + 0.5), alpha);
 end
 
@@ -2360,20 +2359,31 @@ local function draw_crystal(bx, by, s, c, ang)
     cursor_fringe(CRY.H, bx, by, s, dark, 1);
     -- faces: the top ring (apex 1) and the bottom ring (apex N + 2)
     local L = CRY.LIGHT;
+    local o = CRY.O; -- outward: away from the centre
     for half = 0, 1 do
         local ap = P[(half == 0) and 1 or (CRY.N + 2)];
+        local up = (half == 0) and 0.08 or 0;
+        -- The equator points go round the axis in order (an affine turn and tilt keep that), so every face of a
+        -- half winds the same way: its outward flip is picked once from face 1. Picked per face, the branch got a
+        -- side trace that aborted (JIT error 34, NYI: register coalescing too complex: /goomui perf).
+        local sg = 1;
+        do
+            local p, q = P[2], P[3];
+            local ux, uy, uz = p[1] - ap[1], p[2] - ap[2], p[3] - ap[3];
+            local vx, vy, vz = q[1] - ap[1], q[2] - ap[2], q[3] - ap[3];
+            local nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx;
+            if (nx * (ap[1] + p[1] + q[1] - 3 * o[1]) + ny * (ap[2] + p[2] + q[2] - 3 * o[2]) + nz * (ap[3] + p[3] + q[3]) < 0) then
+                sg = -1;
+            end
+        end
         for k = 1, CRY.N do
             local p, q = P[k + 1], P[k % CRY.N + 2];
             local ux, uy, uz = p[1] - ap[1], p[2] - ap[2], p[3] - ap[3];
             local vx, vy, vz = q[1] - ap[1], q[2] - ap[2], q[3] - ap[3];
-            local nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx;
-            local o = CRY.O; -- outward: away from the centre
-            if (nx * (ap[1] + p[1] + q[1] - 3 * o[1]) + ny * (ap[2] + p[2] + q[2] - 3 * o[2]) + nz * (ap[3] + p[3] + q[3]) < 0) then
-                nx, ny, nz = -nx, -ny, -nz;
-            end
+            local nx, ny, nz = sg * (uy * vz - uz * vy), sg * (uz * vx - ux * vz), sg * (ux * vy - uy * vx);
             if (nz > 0) then -- facing you
                 local lit = (nx * L[1] + ny * L[2] + nz * L[3]) / math.sqrt(nx * nx + ny * ny + nz * nz);
-                local t = math.max(-0.6, math.min(0.65, 0.75 * lit - 0.05 + ((half == 0) and 0.08 or 0)));
+                local t = math.max(-0.6, math.min(0.65, 0.75 * lit - 0.05 + up));
                 local col = cursor_tint(c, t, 0xFF);
                 room();
                 vert(bx + ap[1] * s, by + ap[2] * s, 0.0, 1.0, col);
