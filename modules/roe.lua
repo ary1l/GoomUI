@@ -188,9 +188,8 @@ function R.save_profile(name)
     say(('Saved %d objectives as "%s".'):fmt(#ids, name));
 end
 
-function R.set_profile(name)
-    local prof = cfg.profiles[name];
-    if (prof == nil or #prof == 0) then err(('No profile "%s" (or it is empty).'):fmt(tostring(name))); return; end
+-- sets these objectives with this character's clear options (label: for the chat line)
+local function set_ids(prof, label)
     local need, remove = { }, { };
     for _, id in ipairs(prof) do
         if (active[id] == nil and not done[id] and not auto(id)) then need[#need + 1] = id; end
@@ -212,7 +211,21 @@ function R.set_profile(name)
     end
     for _, id in ipairs(remove) do cancel(id); end
     for _, id in ipairs(need) do accept(id); end
-    say(('Profile "%s": %d set, %d removed.'):fmt(name, #need, #remove));
+    say(('%s: %d set, %d removed.'):fmt(label, #need, #remove));
+end
+
+function R.set_profile(name)
+    local prof = cfg.profiles[name];
+    if (prof == nil or #prof == 0) then err(('No profile "%s" (or it is empty).'):fmt(tostring(name))); return; end
+    set_ids(prof, ('Profile "%s"'):fmt(name));
+end
+
+-- these objectives here and, through MultiSend (/mso: every other logged-in character), on the other characters,
+-- each with its own state and clear options (/roe setids). 30 ids fit MultiSend's 248-byte command.
+function R.set_all(ids, label)
+    if (#ids == 0) then return; end
+    set_ids(ids, label);
+    AshitaCore:GetChatManager():QueueCommand(-1, '/mso /roe setids ' .. table.concat(ids, ' '));
 end
 
 -- name: that profile's objectives; nil: those with no progress (with progress too when clearprogress)
@@ -293,6 +306,7 @@ local HELP = {
     '/roe remall <words>           remove every set one with all those words',
     '/roe save <profile>           save the set objectives as a profile',
     '/roe set <profile>            set a profile\'s objectives',
+    '/roe setids <id> [id ...]     set these objectives (what Set on all sends to your other characters)',
     '/roe unset [profile]          remove a profile\'s, or those with no progress',
     '/roe list                     profile names',
     '/roe settings <clear|clearprogress|clearall> [on|off]',
@@ -326,6 +340,13 @@ local function command(e)
     elseif (sub == 'remall') then bulk(rest, false);
     elseif (sub == 'save') then R.save_profile(rest);
     elseif (sub == 'set' and rest) then R.set_profile(rest:lower());
+    elseif (sub == 'setids' and rest) then
+        if (not seen) then err('Not read yet: open the game\'s Records of Eminence list once, then try again.');
+        else
+            local ids = { };
+            for _, id in ipairs(ids_of(rest)) do if (mapping()[id] ~= nil) then ids[#ids + 1] = id; end end
+            set_ids(ids, 'Objectives');
+        end
     elseif (sub == 'unset') then R.unset(rest and rest:lower());
     elseif (sub == 'list') then
         local l = { };
@@ -416,6 +437,10 @@ local function selected()
     return out;
 end
 
+local ALL_TIP = 'Sets these here and on your other logged-in characters, each with its own slots and "When setting '
+    .. 'a profile" options. Needs MultiSend loaded and RoE on in goomui on each character. Characters not logged in '
+    .. 'are skipped.';
+
 function R.page()
     local fs = imgui.GetFontSize();
     W.section('RoE', 'Records of Eminence profiles: the roe addon (Cair, Commandobill) inside goomui. Unload the roe '
@@ -497,6 +522,9 @@ function R.page()
     end
     W.tip('Done ones, set ones and ones the game sets are skipped; stops when the 30 slots are full.');
     imgui.SameLine();
+    if (imgui.Button('Set on all##roe_pall') and #pick > 0) then R.set_all(pick, 'Picked'); end
+    W.hover(ALL_TIP);
+    imgui.SameLine();
     if (imgui.Button('Remove##roe_prem')) then for _, id in ipairs(pick) do cancel(id); end end
     imgui.SameLine();
     if (imgui.Button('Unpick all##roe_pclr')) then ui.sel = { }; end
@@ -543,10 +571,14 @@ function R.page()
 
     -- profiles: set, unset, open to see / take out objectives
     W.section('Profiles');
+    imgui.TextDisabled('Set on all: your other logged-in characters too. Ones not logged in are skipped.');
     if (#names_l == 0) then imgui.TextDisabled('None yet: pick objectives above, or save what is set now.'); end
     for _, n in ipairs(names_l) do
         local prof = cfg.profiles[n];
         if (imgui.Button('Set##roe_set_' .. n)) then R.set_profile(n); end
+        imgui.SameLine();
+        if (imgui.Button('Set on all##roe_all_' .. n) and #prof > 0) then R.set_all(prof, ('Profile "%s"'):fmt(n)); end
+        W.hover(ALL_TIP);
         imgui.SameLine();
         if (imgui.Button('Unset##roe_uns_' .. n)) then R.unset(n); end
         imgui.SameLine();
