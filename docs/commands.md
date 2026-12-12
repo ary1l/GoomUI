@@ -191,3 +191,14 @@ On when Settings > Autojoin > Use Autojoin is ticked. While the autojoin addon i
 | `/autojoin mode <join\|decline\|ask>` | invites from anyone not on a list |
 | `/autojoin join <name>` / `decline <name>` / `ask <name>` | always do that for them (moves them off the other lists) |
 | `/autojoin remove <name>` / `/autojoin list` | take them off / show the lists |
+
+## Tourist
+
+On when Settings > Tourist > Use Tourist is ticked. While the tourist addon is loaded it does nothing
+(`/addon unload tourist`). Pictures: `addons/goomui/assets/tourist`, else the tourist addon's own `data` folder.
+
+| Command | |
+|---|---|
+| `/tourist` | open the Tourist page |
+| `/tourist small` / `fadein` / `sd` / `static` | switch that option |
+| `/tourist test <zone id>` / `/tourist test` | show that zone's picture / hide it |
