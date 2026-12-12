@@ -138,6 +138,9 @@ local function bench_run()
         { 'party:GetMemberHPPercent(0)', function () pt:GetMemberHPPercent(0); end },
         { 'player:GetBuffs()', function () pl:GetBuffs(); end },
         { 'target:GetTargetIndex(0)', function () tg:GetTargetIndex(0); end },
+        { 'entity:GetRawEntity(me)', function () en = en or mm:GetEntity(); en:GetRawEntity(pt:GetMemberTargetIndex(0)); end },
+        { 'AshitaCore:GetFontManager()', function () AshitaCore:GetFontManager(); end },
+        { 'ashita.time.get_tick64()', function () ashita.time.get_tick64(); end },
         { 'os.clock()', function () os.clock(); end },
     };
     local AddRF = dl.AddRectFilled;   -- looked up once, called with the list as its first argument
