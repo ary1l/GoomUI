@@ -18,7 +18,7 @@
 | `/goomui look opacity <0.25-2>` | panel opacity |
 | `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply to all* sends) |
 | `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
-| `/goomui applyall` | copy **all** this character's settings (every page + positions) over every other character folder; logged-in boxes reload via `/mss /goomui reloadcfg` (MultiSend). To copy to only some characters, or only some parts: Settings > All characters (tick them; Hotbars > All characters uses the same ticks) |
+| `/goomui applyall` | copy this character's settings (every page but Hotbars, positions too) over every other character folder; logged-in boxes reload via `/mss /goomui reloadcfg` (MultiSend). To copy to only some characters, or only some parts: Settings > All characters (tick them; Hotbars > All characters uses the same ticks) |
 | `/goomui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
 | `/goomui starter save` | save this character's settings as the starter: `config/addons/goomui/starter.lua` ([details](settings.md#starter-settings)) |
 | `/goomui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
@@ -163,7 +163,7 @@ trade from an alliance member by itself.
 |---|---|
 | `/ejenter <chamber>` | reserve it with the Smoldering Lamp (`ort`, or 1-9), hand a Glowing Lamp to every alliance member within 6 yalms, enter; your boxes: `/mso /ejenter` |
 | `/ejenter` | enter the chamber on your Glowing Lamp |
-| `/ejlamps` | hand lamps again, only to those this reservation has not given one |
+| `/ejlamps` | hand lamps again, only to those this reservation has not given one; then you and your boxes enter |
 | `/ejexit` | drop the Glowing Lamp, which takes you out |
 
 ## Battle log

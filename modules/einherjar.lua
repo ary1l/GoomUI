@@ -3,7 +3,7 @@
 *   /ejenter <chamber>  reserve it with the Smoldering Lamp (a name's start or 1-9), then hand a Glowing Lamp
 *                       to every alliance member within 6 yalms and enter (the others: /mso /ejenter, Multisend)
 *   /ejenter            enter the chamber on your Glowing Lamp
-*   /ejlamps            hand lamps again, only to those this reservation has not given one
+*   /ejlamps            hand lamps again, only to those this reservation has not given one; then all enter
 *   /ejexit             drop the Glowing Lamp, which takes you out
 * Part of goomui (always on, every box): a box takes a Glowing Lamp trade from an alliance member here by itself.
 * Unload the standalone einherjar addon if you had it, or trades and commands run twice.

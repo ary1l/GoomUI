@@ -60,7 +60,7 @@ local function tab_messages(s)
     end
 
     W.section('Show');
-    cfg_check('Repeated messages once##cl_multi', m, 'cancelmultimsg', 'settings', 'Blocks the same message repeated.');
+    cfg_check('Repeated messages once##cl_multi', m, 'cancelmultimsg', 'settings', 'Shows "Equipment changed" and "can\'t do that now" lines once when they repeat within a second.');
     cfg_check('Pet owners\' names##cl_owner', m, 'showpetownernames', 'settings', 'The owner\'s name after a pet\'s.');
     cfg_check('Crafting results early##cl_craft', m, 'crafting', 'settings',
         'The synthesis result in the log as soon as it is known.');

@@ -136,7 +136,7 @@ Look page, *Panels*: the plates behind the target, cast, JA and menu panels and 
 | **Framed** | tinted, with a 1px frame in the kind colour |
 
 *Opacity* (0.25 - 2) scales the plate. Commands: `/goomui look panel tinted|dark|clear|framed`,
-`/goomui look opacity <0.25-2>`. The kind stripe always shows.
+`/goomui look opacity <0.25-2>`. The kind stripe shows unless *Kind stripe* is off (Look > Panels).
 
 ### UI scale
 

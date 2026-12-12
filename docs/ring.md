@@ -17,7 +17,7 @@ Rings on the ground under your target and sub-target: facing arrow, runes, rear 
 
 A marker over your target's head, drawn over everything (Cursor page or `/goomui cursor ...`). It does what the
 customtarget addon does: unload that one. The game's own target arrow still shows above it: Party list page > *Game UI* >
-*Hide the game's target frame and target arrow* hides it (the arrow goes with the game's target frame, as with
+*Hide the game's target frame* hides it (the arrow goes with the game's target frame, as with
 Ashita's *hideparty* addon). Unload hideparty if you use this.
 
 - **Styles:** *Gem* (light border, dark ring, lit facets; default), *Flat* (smooth centre), *Hollow* (outline only)

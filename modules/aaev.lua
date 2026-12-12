@@ -1938,7 +1938,7 @@ end
 local POS_ITEMS = { { 'chat', 'Under chat log' }, { 'bar', 'Under target bar' }, { 'free', 'Free (drag)' } };
 local POS_TIPS = {
     chat = 'One line in the gap under the chat log. -1 = auto (fits the default log). ACC/CRIT here are zone-wide. '
-        .. 'Cells that do not fit are dropped: MAX, TH, AVG, WS. Weaponskills show as one WS cell (last one). '
+        .. 'Cells that do not fit are dropped: MAX, rounds, TH, AVG, WS. Weaponskills show as one WS cell (last one). '
         .. 'Pet chart is unchanged.',
     bar = 'Flush under the target bar, same x and width. Move the bar to move both.',
     free = 'Drag it while unlocked (Player chart below).',
@@ -2013,7 +2013,7 @@ local function tab_stats()
                    'Crit rate',               'DisplayCritRate', 220);
     cfg_check_pair('Zone accuracy',           'DisplayZoneAcc',
                    'Treasure Hunter tier',    'DisplayTH',       220);
-    W.tip('TH rides on Last; disabling Last hides it.');
+    W.tip('Its own TH cell. With Stat grid off: shown after Last, and hidden when Last is off.');
     if (settings.DisplayLast) then
         imgui.Indent();
         cfg_check('Last: include swing count, e.g. "Last: 2547 (4)"', 'LastShowHits');

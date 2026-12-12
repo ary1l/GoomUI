@@ -357,7 +357,7 @@ local function page_ring(c, ring)
     W.section('Reset');
     if (W.confirm('Reset ring defaults', 'thud_ring_reset')) then
         reset(c, ring.defaults, { geo = true, geo_slices = true, geo_radius = true, geo_cap = true, geo_scan = true,
-            geo_cure = true, geo_buffs = true, geo_bubble = true, geo_indi_jp = true, cursor = true, cursor_color = true,
+            geo_cure = true, geo_buffs = true, geo_town = true, geo_bubble = true, geo_indi_jp = true, cursor = true, cursor_color = true,
             cursor_sub = true, cursor_size = true, cursor_style = true, cursor_float = true, cursor_spin = true,
             cursor_lift = true });
         ring.set_cfg(c);
