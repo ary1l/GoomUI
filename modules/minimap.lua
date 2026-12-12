@@ -50,6 +50,7 @@ local theme    = require('modules/theme');
 local hilite = require('modules/hilite'); -- settings hover preview
 local DL = theme.DL;
 local ui       = require('modules/ui');
+local textload = require('modules/textload');
 local crumb    = require('modules/crumb');
 local clock    = require('modules/clock'); -- now(): the load budget's clock (os.clock counts whole ms in the game)
 local mapdat   = require('modules/mapdat');
@@ -296,7 +297,7 @@ local function art_dir() return ('%s\\assets\\minimap\\'):fmt(addon.path); end
 -- The picture's path and mask name for a map's DAT path, or nil.
 local function art_for(path)
     if (art_index == nil) then
-        local f = loadfile(art_dir() .. 'index.lua');
+        local f = textload.file(art_dir() .. 'index.lua'); -- data only (a table of pictures)
         local ok, t = false, nil;
         if (f ~= nil) then ok, t = pcall(f); end
         art_index = (ok and type(t) == 'table') and t or false;

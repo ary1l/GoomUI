@@ -37,6 +37,7 @@
 --]]
 
 require('common');
+local textload = require('modules/textload');
 local d3d8     = require('d3d8');
 local ffi      = require('ffi');
 local chat     = require('chat');
@@ -171,9 +172,8 @@ local function merge3(base, ours, theirs)
 end
 
 local function parse_text(txt)
-    local fn = (txt ~= nil and txt ~= '') and loadstring(txt) or nil;
+    local fn = (txt ~= nil and txt ~= '') and textload.string(txt) or nil;
     if (fn == nil) then return nil; end
-    setfenv(fn, {});
     local ok, t = pcall(fn);
     return (ok and type(t) == 'table') and t or nil;
 end
@@ -315,10 +315,9 @@ local function load_file()
     loaded_path = p;
     disk.text = read_text(p);
     disk.broken, disk.warned = false, false;
-    local fn = loadfile(p);
+    local fn = textload.file(p);
     local t = nil;
     if (fn ~= nil) then
-        setfenv(fn, {});
         local ok, r = pcall(fn);
         if (ok and type(r) == 'table') then t = r; end
     end
@@ -343,9 +342,8 @@ end
 local function undo_last()
     local txt = table.remove(undo.list);
     if (txt == nil) then return false; end
-    local fn = loadstring('return ' .. txt);
+    local fn = textload.string('return ' .. txt);
     if (fn == nil) then return false; end
-    setfenv(fn, {});
     local ok, t = pcall(fn);
     if (not ok or type(t) ~= 'table') then return false; end
     S.binds, S.macros, S.next_macro = t.binds or {}, t.macros or {}, t.next_macro or S.next_macro;
@@ -2110,8 +2108,7 @@ function M.render(settings_open)
     if (now >= disk.t) then
         disk.t = now + 2;
         local txt = read_text(file_path());
-        local fn = (txt ~= nil and txt ~= '' and txt ~= disk.text) and loadstring(txt) or nil;
-        if (fn ~= nil) then setfenv(fn, {}); end
+        local fn = (txt ~= nil and txt ~= '' and txt ~= disk.text) and textload.string(txt) or nil;
         local okp, tp = false, nil;
         if (fn ~= nil) then okp, tp = pcall(fn); end
         if (okp and type(tp) == 'table') then   -- (a file being written, or broken, waits: never defaults over it)

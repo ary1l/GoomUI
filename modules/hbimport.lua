@@ -1,4 +1,5 @@
 local settings = require('settings');
+local textload = require('modules/textload');
 
 local rm = AshitaCore:GetResourceManager();
 local H = nil;   -- hotbar.lua's internals (init)
@@ -14,9 +15,8 @@ local TC_ROW = { LT = 1, RT = 2, LTRT = 3, RTLT = 4, LT2 = 5, RT2 = 6 };
 
 local function tb_read(path)
     if (not ashita.fs.exists(path)) then return nil; end
-    local fn = loadfile(path);
+    local fn = textload.file(path, { T = function (t) return t; end });
     if (fn == nil) then return nil; end
-    setfenv(fn, { T = function (t) return t; end });
     local ok, t = pcall(fn);
     return (ok and type(t) == 'table') and t or nil;
 end

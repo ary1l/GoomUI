@@ -8,6 +8,8 @@
 * lie 92 yalms apart or more: a picture shows while you stand in its floor's area, the drawn map elsewhere.
 --]]
 
+local textload = require('modules/textload');
+
 local M = {};
 
 local ZONES = { [298] = true, [279] = true }; -- Walk of Echoes [P1], [P2] (modules/sheol.lua)
@@ -18,7 +20,7 @@ local function dir() return string.format('%s\\assets\\sheol\\', addon.path); en
 
 local function load()
     floors = false;
-    local f = loadfile(dir() .. 'index.lua');
+    local f = textload.file(dir() .. 'index.lua'); -- data only (a table of floors)
     if (f == nil) then return; end
     local ok, t = pcall(f);
     if (ok and type(t) == 'table') then floors = t; end
