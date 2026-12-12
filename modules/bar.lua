@@ -2156,8 +2156,10 @@ function M.render(preview, odyssey)
             local is_mounted = false
             local buffs = mpl:GetBuffs()
             if buffs then
-                for _, b in pairs(buffs) do
-                    if b == 252 then
+                -- (a counted loop: pairs is a bytecode moonjit can't compile, so every 0.2 s it started a trace
+                -- that aborted, 155 times in 20 s in /goomui perf. 0 to 32 covers 0- or 1-based, as party.lua)
+                for i = 0, 32 do
+                    if buffs[i] == 252 then
                         is_mounted = true
                         break
                     end

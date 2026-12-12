@@ -996,8 +996,8 @@ end
 local function has_buff(id)
     local buffs = AshitaCore:GetMemoryManager():GetPlayer():GetBuffs();
     if (buffs == nil) then return false; end
-    for _, b in pairs(buffs) do
-        if (b == id) then return true; end
+    for i = 0, 32 do   -- (counted: pairs aborts moonjit traces; 0 to 32 covers 0- or 1-based)
+        if (buffs[i] == id) then return true; end
     end
     return false;
 end
