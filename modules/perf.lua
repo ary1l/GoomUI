@@ -55,10 +55,25 @@ local function ms(s) return s * 1000; end
 local jt = nil;
 local jit_ok, jutil = pcall(require, 'jit.util');
 if (not jit_ok) then jutil = nil; end
-local function on_trace(what, _, func, pc)
+local vmdef = nil;
+do local ok, v = pcall(require, 'jit.vmdef'); if (ok) then vmdef = v; end end
+local function on_trace(what, _, func, pc, otr, oex)
     local c = jt;
     if (c == nil) then return; end
     c[what] = (c[what] or 0) + 1;
+    if (what == 'abort') then   -- otr: the error number, oex: its argument (LuaJIT jit/dump.lua)
+        local why = vmdef and vmdef.traceerr and vmdef.traceerr[otr];
+        if (type(why) == 'string' and why:find('%%', 1, true)) then
+            local ok, f = pcall(string.format, why, oex);
+            if (ok) then why = f; end
+        end
+        why = why or ('error ' .. tostring(otr));
+        if (jutil ~= nil and func ~= nil) then
+            local ok, fi = pcall(jutil.funcinfo, func, pc);
+            if (ok and fi ~= nil and fi.loc ~= nil) then why = why .. ' at ' .. fi.loc; end
+        end
+        c.why[why] = (c.why[why] or 0) + 1;
+    end
     if (what == 'start' and jutil ~= nil and func ~= nil) then
         local ok, fi = pcall(jutil.funcinfo, func, pc);
         if (ok and fi ~= nil and fi.loc ~= nil) then
@@ -70,7 +85,7 @@ local function on_trace(what, _, func, pc)
 end
 local function jit_begin()
     if (jit == nil or jit.attach == nil) then return; end
-    jt = { at = { }, at_n = 0 };
+    jt = { at = { }, at_n = 0, why = { } };
     pcall(jit.attach, on_trace, 'trace');
 end
 local function jit_report()
@@ -88,6 +103,12 @@ local function jit_report()
     table.sort(list, function (a, b) return a[2] > b[2]; end);
     for i = 1, math.min(8, #list) do
         say(('    %4d starts at %s'):format(list[i][2], list[i][1]));
+    end
+    list = { };
+    for w, n in pairs(c.why) do list[#list + 1] = { w, n }; end
+    table.sort(list, function (a, b) return a[2] > b[2]; end);
+    for i = 1, math.min(8, #list) do
+        say(('    %4d aborts: %s'):format(list[i][2], list[i][1]));
     end
 end
 
