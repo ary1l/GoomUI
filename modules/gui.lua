@@ -16,6 +16,7 @@ local timers   = require('modules/timers');   -- recast filter list (names seen 
 local chat     = require('chat');
 local boxpick  = require('modules/boxpick');   -- which characters a copy goes to
 local guifind  = require('modules/guifind');   -- the search box: where each option is
+local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
 
 -- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
@@ -961,6 +962,16 @@ function G.render(cfg, bar, ring, aaev, party)
         imgui.SameLine();
         imgui.Text(char_label());
         W.tip('Saved per character: config/addons/goomui/<Name>_<id>/');
+        -- Undo / Redo: the last 30 saved changes (party list and hotbars not included)
+        imgui.SameLine(0, fs * 1.5);
+        if (undo.can_undo()) then
+            if (imgui.SmallButton('Undo##gui_undo')) then undo.undo(); end
+        else imgui.TextDisabled('Undo'); end
+        imgui.SameLine();
+        if (undo.can_redo()) then
+            if (imgui.SmallButton('Redo##gui_redo')) then undo.redo(); end
+        else imgui.TextDisabled('Redo'); end
+        W.tip('Undo / redo your last changes on these pages (up to 30). Party list and hotbar changes are not included.');
 
         nav(aaev, aaev_cfg.enabled == true);
         imgui.SameLine(0, fs);

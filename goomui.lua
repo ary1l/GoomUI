@@ -26,6 +26,7 @@ local bar      = require('modules/bar');
 local ring     = require('modules/ring');
 local aaev     = require('modules/aaev');
 local gui      = require('modules/gui');
+local undo     = require('modules/undo');   -- settings window Undo / Redo
 local party    = require('modules/party');   -- registers its own draw / packet / mouse events
 local theme    = require('modules/theme');
 local mobdebuff = require('modules/mobdebuff');
@@ -173,23 +174,27 @@ local function adopt_bar(s)
         s.bar_style, s.bar_texture, s.bar_frame = theme.shape, theme.texture, theme.frame;
         settings.save('bar');
     end
+    undo.base('bar', s);
 end
 
 local function adopt_ring(s)
     migrate('ring', s, ring.defaults, 'targetring');
     cfg.ring = s;
     ring.set_cfg(s);
+    undo.base('ring', s);
 end
 
 local function adopt_aaev(s)
     migrate_aaev(s);
     cfg.aaev = s;
     aaev.set_cfg(s);
+    undo.base('aaev', s);
 end
 
 local function adopt_map(s)
     cfg.map = s;
     minimap.set_cfg(s);
+    undo.base('minimap', s);
 end
 
 -- Every settings file this addon writes per character (settings = party list).
@@ -262,6 +267,9 @@ ashita.events.register('load', 'thud_load', function ()
     starter.apply('ring', ring.defaults);
     starter.apply('aaev', aaev.defaults);
     starter.apply('minimap', minimap.defaults);
+    undo.init({ bar = function () return cfg.bar; end, ring = function () return cfg.ring; end,
+        aaev = function () return cfg.aaev; end, minimap = function () return cfg.map; end },
+        { bar = adopt_bar, ring = adopt_ring, aaev = adopt_aaev, minimap = adopt_map });
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
