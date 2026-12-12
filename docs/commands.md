@@ -153,3 +153,15 @@ Burst hints (Hotbars page, on by default): after a skillchain on your target, sp
 Badges: the tier (II, IV, G = Geo-, I = Indi-) bottom right; bottom left what tells same-picture actions apart: a stat or status (STR, ACC, SLP, PSN ...) and a dot in the element's colour (storms, carols, threnodies, helixes, spirits, maneuvers, shots, spikes, Bar- / En- spells, runes). Item pictures are drawn at a whole-number size (sharp). `/ra`, `/range`, `/shoot` lines use `misc/ra.png`.
 
 Icons: `scripts/refine_icons.py <pack resources folder> <out folder>` (Python + Pillow + numpy) turns a tHotBar-style pack (96 px tiles with the name baked in) into square 64 px art-only icons: name strip and tier chip removed (goomui draws the tier as a badge), the whole art shown, relic / SP borders kept; old 64 px pictures with a numeral in the corner get it painted out. Put the out folder's `abilities`, `spells`, `weaponskills`, `misc`, `skillchains` in `Ashita/config/addons/goomui/icons/` (a zip holding `goomui/icons/...` extracts straight into `Ashita/config/addons/`). The Hotbars page says whether icons are found and whether they are the refined set. goomui ships its own set (icons-2, refined 64 px) in `assets/icons/`: used when `Ashita/config/addons/goomui/icons/` has none, and for any file a set there lacks.
+
+## Einherjar
+
+In Hazhalm Testing Grounds, near the Entry Gate (5 yalms, or target it). Every box with goomui takes a Glowing Lamp
+trade from an alliance member by itself.
+
+| Command | |
+|---|---|
+| `/ejenter <chamber>` | reserve it with the Smoldering Lamp (`ort`, or 1-9), hand a Glowing Lamp to every alliance member within 6 yalms, enter; your boxes: `/mso /ejenter` |
+| `/ejenter` | enter the chamber on your Glowing Lamp |
+| `/ejlamps` | hand lamps again, only to those this reservation has not given one |
+| `/ejexit` | drop the Glowing Lamp, which takes you out |

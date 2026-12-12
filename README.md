@@ -34,6 +34,9 @@ and an auto-attack chart, in one look, saved per character.
   inside goomui: battle messages condensed to one line, filters and colours. Off by default: `/gui` > Chat log
   (unload the simplelog addon first); `/slog` opens its filters and colours. Settings per character, the first time
   brought over from SimpleLog's, and copied to others with goomui's Copy settings.
+- **Einherjar** (Hazhalm Testing Grounds): `/ejenter <chamber>` reserves with the Smoldering Lamp, hands a Glowing
+  Lamp to every alliance member within 6 yalms and enters (others: `/mso /ejenter`); `/ejenter`, `/ejlamps`,
+  `/ejexit`. Each box takes a lamp trade from the alliance by itself. Unload a standalone einherjar addon.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
   UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies
