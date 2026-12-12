@@ -369,11 +369,11 @@ function P.page()
         end
         if (#js.pals > 1) then
             imgui.SameLine();
-            if (imgui.SmallButton('Delete palette')) then table.remove(js.pals, js.pal); js.pal, js.last = 1, nil; save(); end
+            if (W.confirm('Delete palette', 'hb_paldel' .. idx)) then table.remove(js.pals, js.pal); js.pal, js.last = 1, nil; save(); end
         end
 
         if (#S.bars > 1) then
-            if (imgui.SmallButton('Delete bar')) then
+            if (W.confirm('Delete bar', 'hb_bardel' .. idx)) then
                 table.remove(S.bars, idx);
                 save(); rebind();
                 imgui.TreePop();

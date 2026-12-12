@@ -2066,14 +2066,13 @@ end
 
 local function tab_footer()
     if (imgui.Button('Demo data')) then demo(); end
+    W.tip('Fills the AAEV windows with made-up hits, to see the layout.');
     imgui.SameLine();
-    if (imgui.Button('Reset zone accuracy')) then
-        zone_reset();
-    end
+    if (W.confirm('Reset zone accuracy', 'aaev_zone_reset')) then zone_reset(); end
+    W.tip('Clears the hit / miss / crit counts kept for this zone.');
     imgui.SameLine();
-    if (imgui.Button('Reset all to defaults')) then
-        M.reset_defaults();
-    end
+    if (W.confirm('Reset AAEV defaults', 'aaev_reset')) then M.reset_defaults(); end
+    W.tip('Every AAEV page goes back to its defaults (positions too). Other pages are kept.');
 end
 
 -- Settings window pages (gui.lua lists them under AAEV).

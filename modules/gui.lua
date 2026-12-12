@@ -40,8 +40,9 @@ local BIG  = 16384;
 local function char_label()
     local name = settings.settings_path():match('([^\\]+)\\+$') or 'defaults';
     if (name == 'defaults') then return 'Not logged in: editing defaults'; end
-    return name;
+    return (name:gsub('_%d+$', ''));   -- the folder is <Name>_<id>; the id only tells same-name characters apart
 end
+local function char_folder() return settings.settings_path():match('([^\\]+)\\+$') or 'defaults'; end
 
 local function check(c, alias, label, key, hook)
     local v = { c[key] };
@@ -391,7 +392,7 @@ local function page_cursor(c, ring)
     check(c, 'ring', 'Spin (crystal)', 'cursor_spin');
 
     W.section('All characters');
-    if (imgui.Button('Apply cursor to all characters##gui_cursor_all')) then ring.cursor_apply_all(); end
+    if (W.confirm('Apply cursor to all characters', 'gui_cursor_all')) then ring.cursor_apply_all(); end
     W.tip('Sends these cursor settings to every character with /mss (MultiSend).');
 end
 
@@ -1185,7 +1186,7 @@ function G.render(cfg, bar, ring, aaev, party)
         imgui.TextDisabled('Settings for');
         imgui.SameLine();
         imgui.Text(char_label());
-        W.tip('Saved per character: config/addons/goomui/<Name>_<id>/');
+        W.tip('Saved per character, in config/addons/goomui/' .. char_folder() .. '/');
         -- Undo / Redo: the last 30 saved changes (party list and hotbars not included)
         imgui.SameLine(0, fs * 1.5);
         if (undo.can_undo()) then
