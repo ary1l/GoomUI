@@ -1,0 +1,2 @@
+Trust portraits (assets/icons/spells, 42 trusts): from XIVHotbar by Akirane, images/icons/custom/trusts
+(https://github.com/Akirane/XIVHotbar), resized 40 -> 64 px.
