@@ -348,7 +348,10 @@ local function on_packet(e)
     if e.injected then return end
     local id = e.id
     if EJ_TRADE[id] then
-        local key = string.sub(e.data, 1, 4) -- skip resends
+        -- skip resends: a resent chunk repeats each packet byte for byte. (Not by id, size and sync alone: every packet in
+        -- one chunk has the same sync (LandSandBoat map_networking: setSequence(server_packet_id) for the whole batch),
+        -- and a trade's last Confirm and its End come in one chunk (player_trade commitAndClose), so that dropped the End.)
+        local key = e.data
         if (EJ.tseen[id] ~= key) then
             EJ.tseen[id] = key
             EJ.tradePacket(id, e.data)
@@ -359,7 +362,7 @@ local function on_packet(e)
     if (s == nil) then return end
     if not EJ_BLOCK[id] and (id ~= 0x02A) and (id ~= 0x036) then return end
     local d = e.data
-    local key = string.sub(d, 1, 4) -- id, size, sync: a resend repeats them (Valkyrie skips resends)
+    local key = d -- a resend repeats the packet byte for byte (two in one chunk share the sync, so not by sync alone)
     local dup = (s.seen[id] == key)
     s.seen[id] = key
     if EJ_BLOCK[id] then e.blocked = true end
