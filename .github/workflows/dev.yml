@@ -32,8 +32,10 @@ jobs:
           # (GoomSuite's private dev repos count from 1000: their builds stay newer than the public repos' old ones)
           case "$GITHUB_REPOSITORY" in GoomSuite/*) n=$((n + 1000)) ;; esac
           v="$base.$n"
-          # notes: every change since that release (its tag), newest first
-          { echo "Changes since $base:"; git log --no-merges --format='- %s' "$base..HEAD" 2>/dev/null | sed 's/ Co-Authored-By:.*//' | head -40; } > /tmp/notes.md
+          # notes: every change since that release, newest first: from its tag, or (no tags in the private repos) from
+          # the commit that set this version
+          from=$(git rev-parse -q --verify "refs/tags/$base^{commit}" || git log -1 --format=%H -S"addon.version = '$base'" -- goomui.lua)
+          { echo "Changes since $base:"; if [ -n "$from" ]; then git log -n 40 --no-merges --format='- %s' "$from..HEAD" | sed 's/ Co-Authored-By:.*//'; fi; } > /tmp/notes.md
           # the tag points at a commit (on no branch) with this version in goomui.lua: its source zip is the build
           sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
           # test build: the diagnostic commands (bt, tdebug, tinfo, menudbg) on
