@@ -91,6 +91,7 @@ local function build_list(kind)
     local out, seen = {}, {};
     local function add(res, id)
         local nm = rname(res);
+        if (nm == 'Stratagems') then return; end   -- SCH's menu group, not an ability (its ones are listed)
         if (nm ~= nil and not seen[nm]) then
             seen[nm] = true;
             out[#out + 1] = { name = nm, low = nm:lower(), id = id, res = res };
