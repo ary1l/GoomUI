@@ -10,6 +10,7 @@
 |---|---|
 | `/goomui` | settings window |
 | `/goomui look` | current colour preset and bar look |
+| `/goomui bug` | report a bug: keeps this moment, you say what happened, Send. No GitHub account or email (also the bug in Settings' header) |
 | `/goomui look next\|prev\|<preset>` | colour preset |
 | `/goomui look shape soft\|flat\|glass` | bar shape |
 | `/goomui look texture none\|segmented\|striped\|quarters\|scanline\|fade` | bar texture |

@@ -37,6 +37,7 @@ local absorb   = require('modules/absorb');   -- Absorb-TP row on the target bar
 local pool     = require('modules/pool');
 local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer Ra'Kaznar)
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
+local report   = require('modules/report');   -- /goomui bug: the bug report window (to GoomSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
@@ -353,6 +354,17 @@ ashita.events.register('load', 'thud_load', function ()
         aaev.retheme();   -- AAEV plate follows the panel look
     end
     gui.panel_cfg = function () return cfg.bar; end
+    gui.report = report;
+    report.set_state(function () -- what's on, for a bug report
+        local b, on = cfg.bar or { }, { };
+        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
+            'show_sc', 'show_absorb', 'show_sheol' }) do
+            if (b[k]) then on[#on + 1] = k; end
+        end
+        if (cfg.aaev and cfg.aaev.enabled) then on[#on + 1] = 'aaev'; end
+        return { 'On: ' .. table.concat(on, ', '), ('Look: %s, %s, UI scale %.2f'):fmt(tostring(theme.current),
+            tostring(theme.panel_style), tonumber(theme.ui_scale) or 0) };
+    end);
     gui.on_panel_extra = function (save)
         if (cfg.bar == nil) then return; end
         theme.set_panel_extra(cfg.bar);
@@ -467,7 +479,8 @@ local function packet_handler(list, kind)
                 local ok, err = xpcall(list[i][2], trace, e);
                 if (not ok) then
                     off[i] = true;
-                    print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (please report this):')
+                    report.error(list[i][1] .. ' ' .. kind .. ' handler', err);
+                    print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (/goomui bug to report it):')
                         :fmt(list[i][1], kind))));
                     local n = 0;
                     for line in tostring(err):gmatch('[^\n]+') do
@@ -496,7 +509,8 @@ local function guard(label, fn, noscale)
         crumb.done();
         if (ok) then return; end
         failed = true;
-        print(chat.header(addon.name):append(chat.error(label .. ' off until reload (please report this):')));
+        report.error(label, err);
+        print(chat.header(addon.name):append(chat.error(label .. ' off until reload (/goomui bug to report it):')));
         local n = 0;
         for line in tostring(err):gmatch('[^\n]+') do
             n = n + 1;
@@ -518,6 +532,7 @@ end));
 ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', function () hotbar.render(gui.open[1]); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
+ashita.events.register('d3d_present', 'thud_report_draw', guard('Bug report window', function () report.render(); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
 
 -- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the
@@ -586,6 +601,7 @@ end
 
 local HELP = {
     '/goomui  (or /gui)              toggle settings window',
+    '/goomui bug                     report a bug (captures this moment; no GitHub account or email)',
     '/goomui setup                   party list setup: drag lists, list options (again = save)',
     '/goomui lowfi | crew            party: low-fi toggle / crew link status',
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
@@ -636,6 +652,8 @@ ashita.events.register('command', 'thud_command', function (e)
         gui.toggle();
     elseif (party.command(sub)) then
         return;
+    elseif (sub == 'bug' or sub == 'report') then
+        report.open();
     elseif (sub == 'pool') then
         local m = pool.command(args[3] and args[3]:lower() or nil, args);
         if (m ~= nil) then say(m); end

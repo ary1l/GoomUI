@@ -1197,6 +1197,12 @@ function G.render(cfg, bar, ring, aaev, party)
             if (imgui.SmallButton('Redo##gui_redo')) then undo.redo(); end
         else imgui.TextDisabled('Redo'); end
         W.tip('Undo / redo your last changes on these pages (up to 30). Party list and hotbar changes are not included.');
+        if (G.report ~= nil) then -- the bug, at the header's right end
+            imgui.SameLine(0, 0);
+            local avail = imgui.GetContentRegionAvail();
+            imgui.SameLine(0, math.max(fs, avail - imgui.GetFrameHeight()));
+            if (G.report.bug_button('##gui_bug')) then G.report.open(); end
+        end
 
         nav(aaev, aaev_cfg.enabled == true, bar_cfg.chatlog_on == true and G.chatlog ~= nil and G.chatlog.running());
         imgui.SameLine(0, fs);
