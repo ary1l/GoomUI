@@ -42,6 +42,7 @@ local pk = { 0, 0, 0 };     -- packets: sum, longest, calls
 local fr = { sum = 0, longest = 0, n = 0, acc = 0, key = nil };
 local t_start, t_stop = 0, 0;
 local mem = nil;            -- the allocation second: { at, base }
+local bench_wanted = false; -- /goomui perf bench asked (run in the next frame)
 local say = print;
 
 local function ms(s) return s * 1000; end
@@ -95,10 +96,57 @@ local function report()
 end
 
 -- The allocation second is running.
-function M.pending() return mem ~= nil; end
+function M.pending() return mem ~= nil or bench_wanted; end
+
+-- /goomui perf bench: Lua memory per call of the calls goomui makes most (collector stopped), inside one frame
+-- (draw lists need one). What a sol2 call hands back to Lua is measured here, not guessed.
+function M.bench(out) say = out or print; bench_wanted = true; end
+local V1, V2 = { 10, 10 }, { 12, 12 };
+local function bench_run()
+    bench_wanted = false;
+    local N = 2000;
+    local mm, en = AshitaCore:GetMemoryManager(), nil;
+    local dl = imgui.GetForegroundDrawList();
+    local tests = {
+        { 'perf.now()', function () M.now(); end },
+        { 'imgui.GetForegroundDrawList()', function () imgui.GetForegroundDrawList(); end },
+        { 'dl.AddRectFilled (lookup only)', function () local _ = dl.AddRectFilled; end },
+        { 'dl:AddRectFilled(t, t, col, r)', function () dl:AddRectFilled(V1, V2, 0, 4); end },
+        { 'dl:AddRect(t, t, col, r, 0, w)', function () dl:AddRect(V1, V2, 0, 4, 0, 1); end },
+        { 'dl:AddText(t, col, s)', function () dl:AddText(V1, 0, 'x'); end },
+        { 'imgui.GetFontSize()', function () imgui.GetFontSize(); end },
+        { 'imgui.CalcTextSize(s)', function () imgui.CalcTextSize('abc'); end },
+        { 'imgui.GetCursorScreenPos()', function () imgui.GetCursorScreenPos(); end },
+        { 'imgui.GetIO()', function () imgui.GetIO(); end },
+        { 'imgui.GetStyle()', function () imgui.GetStyle(); end },
+        { 'AshitaCore:GetMemoryManager()', function () AshitaCore:GetMemoryManager(); end },
+        { 'mm:GetParty()', function () mm:GetParty(); end },
+        { 'mm:GetEntity()', function () mm:GetEntity(); end },
+        { 'mm:GetPlayer()', function () mm:GetPlayer(); end },
+        { 'mm:GetTarget()', function () mm:GetTarget(); end },
+        { 'entity:GetName(i)', function () en = en or mm:GetEntity(); en:GetName(0); end },
+        { 'entity:GetHPPercent(i)', function () en = en or mm:GetEntity(); en:GetHPPercent(0); end },
+        { 'GetEntity(i) (global)', function () GetEntity(0); end },
+    };
+    collectgarbage('stop');
+    say(('goomui bench: Lua memory per call (%d calls each, collector stopped)'):format(N));
+    for _, t in ipairs(tests) do
+        local ok = pcall(t[2]);   -- (a call this Ashita lacks: skipped)
+        if (ok) then
+            local k0, t0 = collectgarbage('count'), M.now();
+            for _ = 1, N do t[2](); end
+            local dt, kb = M.now() - t0, collectgarbage('count') - k0;
+            say(('  %-34s %6.0f bytes, %.4f ms'):format(t[1], kb * 1024 / N, dt * 1000 / N));
+        else
+            say(('  %-34s (not here)'):format(t[1]));
+        end
+    end
+    collectgarbage('restart');
+end
 
 -- Called every frame (goomui.lua) while on or pending: ends the timing window, then the allocation second.
 function M.tick()
+    if (bench_wanted) then bench_run(); return; end
     if (M.on) then
         if (M.now() < t_stop) then return; end
         M.on = false;

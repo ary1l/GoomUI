@@ -545,6 +545,8 @@ ashita.events.register('command', 'thud_command', function (e)
 
     if (sub == nil) then
         gui.toggle();
+    elseif (sub == 'perf' and args[3] ~= nil and args[3]:lower() == 'bench') then
+        perf.bench(say);
     elseif (sub == 'perf') then
         local secs = math.max(2, math.min(60, tonumber(args[3]) or 10));
         perf.start(secs, say);
