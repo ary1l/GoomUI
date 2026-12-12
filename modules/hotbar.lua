@@ -1011,7 +1011,7 @@ end
 H.pstate = pstate;
 
 -- Spell on the current jobs, as tHotBar updaters/spell.lua (Thorny, MIT): LevelRequired[job + 1] (-1 = not on that
--- job) against main / sub level; a job in JobPointMask needs that many job points spent on the main job;
+-- job) against main / sub level; a job in JobPointMask needs main job 99 and that many job points spent on it;
 -- Requirements bit 2 on SCH: Addendum White 401 / Black 402 (Type 1 / 2) or Enlightenment 416; bit 3: Tabula Rasa 377;
 -- bit 4: Elemental Seal 79; Unbridled spells (736-753): Unbridled Learning 485 / Wisdom 505.
 -- Returns on_job (castable at these levels), buffs_ok (its needed buff is up).
@@ -1022,15 +1022,17 @@ local function addendum(job, req, res, ps)
     return true;
 end
 local function spell_jobs(res, ps)
+    -- indexed, never type-checked (Thorny / atom0s blucheck do the same): Ashita may hand it over as userdata, and a
+    -- type(lr) == 'table' test then let every learned spell through on any job
     local lr = res.LevelRequired;
-    if (type(lr) ~= 'table') then return true, true; end
+    if (lr == nil) then return true, true; end
     local req, jpm = res.Requirements or 0, res.JobPointMask or 0;
     local main_ok, main_add, sub_ok, sub_add = false, false, false, false;
     local mr = lr[ps.main + 1];
     if (bit.band(bit.rshift(jpm, ps.main), 1) == 1) then
         local pl = mm:GetPlayer();
         local ok, spent = pcall(pl.GetJobPointsSpent, pl, ps.main);
-        main_ok = mr ~= nil and mr >= 0 and ok and (spent or 0) >= mr;
+        main_ok = ps.mainlv >= 99 and mr ~= nil and mr >= 0 and ok and (spent or 0) >= mr;   -- gifts only at 99 (tHotBar)
         main_add = true;
     elseif (mr ~= nil and mr >= 0 and ps.mainlv >= mr) then
         main_ok, main_add = true, addendum(ps.main, req, res, ps);
@@ -1055,7 +1057,7 @@ function H.is_trust(res)
     if (res == nil) then return false; end
     if (res.Type == 8 or res.Skill == 0) then return true; end
     local lr = res.LevelRequired;
-    return type(lr) == 'table' and lr[2] == 1;
+    return lr ~= nil and lr[2] == 1;
 end
 
 -- MP cost with the player's buffs, as tHotBar ManaCost: Manafont 47 / Manawell 229 = 0; white (Type 1): Penury 360
