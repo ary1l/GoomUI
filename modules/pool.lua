@@ -40,6 +40,7 @@
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local hilite = require('modules/hilite'); -- settings hover preview
 local DL = theme.DL;
 
 local M = {};
@@ -623,6 +624,7 @@ function M.render(preview)
     end
     p_open[1] = true;
     if (imgui.Begin('##goomui_pool', p_open, FLAGS)) then
+        if (hilite.want('content')) then hilite.add_window(); end
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();

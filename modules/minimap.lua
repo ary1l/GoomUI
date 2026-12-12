@@ -47,6 +47,7 @@ local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local hilite = require('modules/hilite'); -- settings hover preview
 local DL = theme.DL;
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb');
@@ -1220,6 +1221,7 @@ function M.render()
     p_open[1] = true;
     local flags = cfg.lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     if (imgui.Begin('##goomui_minimap', p_open, flags)) then
+        if (hilite.want('map')) then hilite.add_window(); end
         local wx, wy = imgui.GetWindowPos();
         st.x, st.y = wx + 1, wy + 1;
         local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);

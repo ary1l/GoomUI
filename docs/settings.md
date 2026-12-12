@@ -3,7 +3,8 @@
 [← Back to the README](../README.md)
 
 Use the settings window (`/goomui`); changes save per character as you make them. Pages are listed on the left
-(AAEV's pages appear under it once AAEV is on); hover (?) for what an option does. The window is resizable and
+(AAEV's pages appear under it once AAEV is on); hovering a page's name outlines its part on screen (party
+list, target bar, hotbars, timers, minimap, Sortie / pool windows, AAEV); hover (?) for what an option does. The window is resizable and
 scrolls; its accent colour follows the colour preset.
 
 Sliders: right-click one to type an exact value (Enter or *Set*) or go back to its *Default*; Ctrl+click types

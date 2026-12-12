@@ -9,6 +9,7 @@ local ffi      = require('ffi')
 local imgui    = require('imgui')
 local settings = require('settings')
 local theme    = require('modules/theme')
+local hilite = require('modules/hilite') -- settings hover preview
 local DL = theme.DL
 local dupes    = require('modules/dupes') -- resent 0x028 (modules/dupes.lua)
 local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.lua)
@@ -902,6 +903,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
 
     p_open[1] = true
     if not imgui.Begin(win_id, p_open, FLAGS_LOCKED) then return false, nil, 0 end
+    if (hilite.want('bar')) then hilite.add_window(); end
 
     local wx, wy = imgui.GetWindowPos()
     local ww, wh = imgui.GetWindowSize()

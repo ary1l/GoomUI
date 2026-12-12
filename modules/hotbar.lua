@@ -44,6 +44,7 @@ local bit      = require('bit');
 local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
+local hilite = require('modules/hilite'); -- settings hover preview
 local DL = theme.DL;
 local W        = require('modules/widgets');
 local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
@@ -1825,6 +1826,7 @@ local function bar_begin(b)
     local wid = BWIN[b.id];
     if (wid == nil) then wid = '##goomui_hb_' .. b.id; BWIN[b.id] = wid; end
     local open = imgui.Begin(wid, p_open, flags);
+    if (open and hilite.want('hotbar')) then hilite.add_window(); end
     local fp = false;
     if (open) then fp = theme.font_push(tonumber(b.scale) or 1.0); end
     return open, fp;

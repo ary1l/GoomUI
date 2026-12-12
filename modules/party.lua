@@ -35,6 +35,7 @@ local scaling  = require('scaling');
 local socket   = require('socket');
 local theme    = require('modules/theme');
 local W        = require('modules/widgets'); -- settings window helpers (sections, tips)
+local hilite   = require('modules/hilite'); -- settings hover preview
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
 local BT       = require('modules/bufftimers'); -- buff time left for the icon hover tips
@@ -2307,6 +2308,20 @@ local function present()
         drawFrame();
         crumb.step('party list: hover tip');
         hoverTip();
+        if (hilite.want('party')) then
+            local pt = AshitaCore:GetMemoryManager():GetParty();
+            for li = 0, 2 do
+                local on = (li == 0);
+                if (not on and not S.hideAlliance) then
+                    for k = 0, 5 do if (pt:GetMemberIsActive(li * 6 + k) ~= 0) then on = true; break; end end
+                end
+                if (on) then
+                    local L = S[listKeys[li]];
+                    local w, h = listSize(li);
+                    hilite.add(L.x, L.y, w, h);
+                end
+            end
+        end
     end
     if (setup) then crumb.step('party list: setup window'); drawSetup(); end
 end

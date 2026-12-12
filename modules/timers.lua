@@ -19,6 +19,7 @@ local ffi   = require('ffi');
 local bit   = require('bit');
 local imgui = require('imgui');
 local theme = require('modules/theme');
+local hilite = require('modules/hilite'); -- settings hover preview
 local DL = theme.DL;
 local BT    = require('modules/bufftimers');
 local DATA  = require('modules/timerdata');
@@ -313,6 +314,7 @@ local function begin_win(id, kx, ky, save_fn)
     p_open[1] = true;
     local flags = locked and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     local open = imgui.Begin(id, p_open, flags);
+    if (open and hilite.want('timers')) then hilite.add_window(); end
     if (open and not locked) then
         local wx, wy = imgui.GetWindowPos();
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);

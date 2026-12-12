@@ -17,6 +17,7 @@ local chat     = require('chat');
 local boxpick  = require('modules/boxpick');   -- which characters a copy goes to
 local guifind  = require('modules/guifind');   -- the search box: where each option is
 local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
+local hilite   = require('modules/hilite');    -- hover preview: a page's name outlines its part on screen
 
 -- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
@@ -913,12 +914,14 @@ local function nav(aaev, aaev_on)
     imgui.Dummy({ 0, fs * 0.2 });
     for _, p in ipairs(PAGES) do
         if (imgui.Selectable(p[2] .. '##gui_nav_' .. p[1], G.page == p[1])) then G.page, G.q[1] = p[1], ''; end
+        if (imgui.IsItemHovered()) then hilite.hover(p[1]); end
         if (p[1] == 'aaev' and aaev_on) then
             imgui.Indent(fs);
             for i, n in ipairs(pages) do
                 if (imgui.Selectable(n .. '##gui_nav_aaev' .. i, G.page == 'aaev' and G.aaev_page == i)) then
                     G.page, G.aaev_page, G.q[1] = 'aaev', i, '';
                 end
+                if (imgui.IsItemHovered()) then hilite.hover('aaev'); end
             end
             imgui.Unindent(fs);
         end
@@ -961,6 +964,7 @@ function G.open_window() G.open[1] = true; end
 function G.show_page(name) G.page = name; G.open[1] = true; end
 
 function G.render(cfg, bar, ring, aaev, party)
+    hilite.draw(); -- last frame's hover: outline what the parts measured this frame (nothing when not hovered)
     local bar_cfg, ring_cfg, aaev_cfg = cfg.bar, cfg.ring, cfg.aaev;
     if (not G.open[1] or bar_cfg == nil or ring_cfg == nil or aaev_cfg == nil) then return; end
     if (G.page == 'party' and party == nil) then G.page = 'look'; end

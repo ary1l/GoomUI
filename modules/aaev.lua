@@ -10,6 +10,7 @@ local slib    = require('settings');
 local scaling = require('scaling');
 local data    = require('modules/aaev_data');
 local theme   = require('modules/theme');
+local hilite = require('modules/hilite'); -- settings hover preview
 local DL = theme.DL;
 local W       = require('modules/widgets');
 local parse_action = require('modules/action');
@@ -1422,6 +1423,7 @@ local function draw_chart(log_type)
     end
 
     if (imgui.Begin(WIN_NAME[log_type], nil, flags)) then
+        if (hilite.want('aaev')) then hilite.add_window(); end
         if (docked) then local _, wh = imgui.GetWindowSize(); dock.h = wh or 0; end
         if (log_type == TYPE_PET) then measure_pet_fit(); end
         -- Label rows + fit scale rebuilt only when this log, zone stats or settings change.
@@ -1592,6 +1594,7 @@ local function draw_strip(log_type)
     local nvars = 5;
 
     if (imgui.Begin('aaev_strip', nil, flags)) then
+        if (hilite.want('aaev')) then hilite.add_window(); end
         local lc = strip_cache;
         local zv = zone_stats.v;
         if (lc.tlog ~= tlog or lc.v ~= tlog.v or lc.zv ~= zv or lc.cv ~= ver.cfg or lc.w ~= strip.w or lc.h ~= strip.h) then
