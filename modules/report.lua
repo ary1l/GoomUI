@@ -185,7 +185,7 @@ function R.bug_button(id)
             DL.AddLine(dl, { cx + k * s * 0.05, cy - s * 0.33 }, { cx + k * s * 0.14, cy - s * 0.44 }, c, 1.5);
         end
     end
-    W.tip('Something wrong? Press to keep this moment and tell me about it. No GitHub account or email needed.');
+    W.tip('Something wrong? Press to send a report to the dev. Data is collected the moment you press it. No GitHub account or email needed.');
     return hit;
 end
 
@@ -201,7 +201,7 @@ function R.render()
     if (imgui.Begin('Report a bug##goomui_report', ui.open, bit.bor(ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoSavedSettings))) then
         imgui.Text('Something went wrong?');
-        imgui.TextColored({ 0.45, 0.85, 0.55, 1.0 }, ('I kept this moment (%s). Tell me what happened.'):fmt(ui.at or '?'));
+        imgui.TextColored({ 0.45, 0.85, 0.55, 1.0 }, ('Data was collected (%s).'):fmt(ui.at or '?'));
         imgui.Spacing();
         imgui.TextDisabled('What is it about?');
         imgui.SetNextItemWidth(-1);
@@ -222,11 +222,15 @@ function R.render()
         end
         local text = (ui.text[1] or ''):gsub('^%s+', ''):gsub('%s+$', '');
         local can = (#text >= 10) and job == nil;
-        if (imgui.Button((job ~= nil and 'Sending...' or 'Send it') .. '##rep_send', { -1, fs * 1.8 }) and can) then
+        local go = imgui.Button((job ~= nil and 'Sending...' or 'Send report to dev') .. '##rep_send', { -fs * 5.5, fs * 1.8 });
+        if (#text < 10 and job == nil) then W.tip('Write a little about what happened first.'); end
+        imgui.SameLine(0, fs * 0.4);
+        if (imgui.Button('Cancel##rep_cancel', { -1, fs * 1.8 })) then ui.open[1] = false; end
+        W.tip('Close without sending. What you wrote stays for next time.');
+        if (go and can) then
             local err = send(text);
             if (err ~= nil) then ui.said, ui.bad = 'Not sent: ' .. err .. '.', true; else ui.said = nil; end
         end
-        if (#text < 10 and job == nil) then W.tip('Write a little about what happened first.'); end
         if (ui.said ~= nil) then
             imgui.PushTextWrapPos(0);
             imgui.TextColored(ui.bad and { 1.0, 0.45, 0.40, 1.0 } or { 0.45, 0.85, 0.55, 1.0 }, ui.said);

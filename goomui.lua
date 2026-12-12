@@ -601,7 +601,7 @@ end
 
 local HELP = {
     '/goomui  (or /gui)              toggle settings window',
-    '/goomui bug                     report a bug (captures this moment; no GitHub account or email)',
+    '/goomui bug                     send a bug report to the dev (data collected on the press; no GitHub account or email)',
     '/goomui setup                   party list setup: drag lists, list options (again = save)',
     '/goomui lowfi | crew            party: low-fi toggle / crew link status',
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
