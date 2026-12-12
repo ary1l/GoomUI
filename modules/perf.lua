@@ -147,7 +147,13 @@ end
 
 -- Called every frame (goomui.lua) while on or pending: ends the timing window, then the allocation second.
 function M.tick()
-    if (bench_wanted) then bench_run(); return; end
+    if (bench_wanted) then
+        local ok, err = pcall(bench_run);
+        collectgarbage('restart');
+        if (not ok) then say('goomui bench failed: ' .. tostring(err)); end
+        bench_wanted = false;
+        return;
+    end
     if (M.on) then
         if (M.now() < t_stop) then return; end
         M.on = false;
