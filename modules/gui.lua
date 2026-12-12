@@ -330,9 +330,12 @@ local function page_ring(c, ring)
     local hook = ring.on_change;
 
     W.section('Target ring');
+    local col2 = imgui.GetFontSize() * 11;
     check(c, 'ring', 'Target rings', 'enabled', hook);
+    imgui.SameLine(col2);
     check(c, 'ring', 'Facing arrow', 'arrow', hook);
     check(c, 'ring', 'Runes', 'runes', hook);
+    imgui.SameLine(col2);
     check(c, 'ring', 'Rear fade', 'fade', hook);
     slider(c, 'ring', 'Scale##thud_scale', 'scale', 0.1, 8.0, '%.2f', false, hook);
     if (W.advanced('ring')) then
@@ -414,10 +417,9 @@ local function page_geo(c, ring)
 
     W.section('Status');
     imgui.TextDisabled((ring.geo_status():gsub(' | ', '\n')));
+    if (imgui.Button('Clear tags##thud_gclear')) then ring.clear_tags(); end
 
     W.section('Reset');
-    if (imgui.Button('Clear tags##thud_gclear')) then ring.clear_tags(); end
-    imgui.SameLine();
     if (W.confirm('Reset GEO defaults', 'thud_geo_reset')) then
         local keep = { };
         for k in pairs(ring.defaults) do
@@ -706,6 +708,7 @@ local function page_map(c)
     W.section('Minimap', 'The game\'s own map of the zone (an XIPivot overlay such as Remapster when you use one), '
         .. 'with dots. Mouse wheel over it: zoom, kept per zone and per character. Unload the Minimap plugin.');
     check(c, 'minimap', 'Show the minimap##gui_map_on', 'enabled');
+    imgui.SameLine(0, fs * 2);
     check(c, 'minimap', 'Lock position##gui_map_lock', 'lock');
     slider(c, 'minimap', 'Size##gui_map_size', 'size', 120, 600, '%.0f px', true);
     slider(c, 'minimap', 'Zoom in a new zone##gui_map_zoom', 'zoom', 1, 8, 'x%.2f');
