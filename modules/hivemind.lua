@@ -496,12 +496,12 @@ function H.page()
     end
 
     if (W.advanced('hm')) then
-        imgui.TextDisabled('Chat log type each relayed line is added as (where it shows and its filter):');
+        W.warn('Chat log type each relayed line is added as (where it shows and its filter):', true);
         for _, k in ipairs(KINDS) do
             num(k[2] .. '##hm_slot_' .. k[1], cfg.out_mode, k[1], 1, 255, H.defaults.out_mode[k[1]],
                 'Show (above) adds a sample line with it.');
         end
-        imgui.TextDisabled('Chat kinds read from the game (atom0s XiPackets 0x0017 and 0x00B5):');
+        W.warn('Chat kinds read from the game (atom0s XiPackets 0x0017 and 0x00B5):', true);
         for _, k in ipairs(KINDS) do
             num(k[2] .. ' in##hm_in_' .. k[1], cfg.in_mode, k[1], 0, 255, H.defaults.in_mode[k[1]],
                 'The kind of an incoming ' .. k[2]:lower() .. ' line.');

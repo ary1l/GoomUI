@@ -428,7 +428,7 @@ local function copy_popup(co)
     if (not imgui.BeginPopup('##cl_copyto')) then return; end
     imgui.Text('Copy these colours to:');
     local n = boxpick.draw('cl_col');
-    imgui.TextDisabled('Logged-in characters reload them (needs MultiSend); the rest use them when they log in.');
+    W.warn('Logged-in characters reload them (needs MultiSend); the rest use them when they log in.', true);
     if (n > 0 and imgui.Button(('Copy to %d##cl_cgo'):fmt(n))) then
         local root = boxpick.where();
         local dirs = boxpick.targets();

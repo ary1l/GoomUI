@@ -325,7 +325,7 @@ function J.page()
     if (m ~= nil or s ~= nil) then
         imgui.TextDisabled(('On a hotbar or macro: /jc %s/%s'):fmt(m and abbr(m):lower() or '', s and abbr(s):lower() or ''));
     else
-        imgui.TextDisabled('On a hotbar or macro: /jc war/nin, /jc sub sam, /jc reset');
+        W.warn('On a hotbar or macro: /jc war/nin, /jc sub sam, /jc reset', true);
     end
 end
 

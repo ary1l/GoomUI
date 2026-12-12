@@ -422,7 +422,7 @@ function P.page()
 
     page_look();
     W.section('Storage and macros');
-    imgui.TextDisabled('Layers: Palette > Sub job > Main job > All jobs');
+    W.warn('Layers: Palette > Sub job > Main job > All jobs', true);
     W.hover('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
         .. '(WAR) on that subjob only; palettes belong to the main job and cover both.');
     check('A new macro stops running ones##hb_int', S, 'interrupt');

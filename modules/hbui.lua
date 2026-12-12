@@ -286,7 +286,7 @@ local function draw_capture()
         local held = {};
         for _, k in ipairs({ 'ctrl', 'alt', 'shift', 'win', 'apps' }) do if (cap.mods[k]) then held[#held + 1] = k; end end
         imgui.TextColored(W.accent(), (#held > 0) and (table.concat(held, ' + ') .. ' + ...') or 'Press a key or combination');
-        imgui.TextDisabled('Esc cancels. The game does not see these keys while this is open.');
+        W.warn('Esc cancels. The game does not see these keys while this is open.', true);
         if (imgui.Button('No key##hbcap_none')) then cap.done = ''; end
         imgui.SameLine();
         if (imgui.Button('Cancel##hbcap_x')) then cap.done = false; end
@@ -458,7 +458,7 @@ local function draw_macro_editor()
         imgui.InputText('##hbm_name', med.name, 48);
         imgui.PopItemWidth();
         if (med.id ~= nil) then imgui.TextDisabled(('Used in %d slot(s): a change shows in all of them.'):fmt(H.macro_uses(med.id))); end
-        imgui.TextDisabled('Lines: one command each; /wait 2 or a trailing <wait 2> pauses');
+        W.warn('Lines: one command each; /wait 2 or a trailing <wait 2> pauses', true);
         imgui.InputTextMultiline('##hbm_lines', med.lines, 4096, { -1, theme.px(120) });
         W.row_label('Label', lw);
         imgui.PushItemWidth(theme.px(180));
@@ -499,7 +499,7 @@ end
 local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
     { 'gs', 'GoomSwap' } };
 -- cat / mine / scope / matype / wstype / target stay as picked until changed (picking a slot does not change them)
-local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'job', search = { '' }, matype = 'notrust', wstype = 'all', target = 'auto',
+local lib = { open = false, place = { }, b = nil, n = nil, cat = 'ja', mine = true, scope = 'job', search = { '' }, matype = 'notrust', wstype = 'all', target = 'auto',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
 local PRI = { pet = 5, pal = 4, sub = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
@@ -764,7 +764,7 @@ local function entry_tooltip(e)
     elseif (lib.cat == 'gs') then
         imgui.TextDisabled(e.gs.toggle and ('/%s turns it on / off.'):fmt(e.gs.word)
             or ('/%s: the next value (/%s <name> sets one).'):fmt(e.gs.word, e.gs.word));
-        imgui.TextDisabled('The slot shows the value now (lit: on, or changed from the value it loads with). Needs GoomSwap.');
+        W.warn('The slot shows the value now (lit: on, or changed from the value it loads with). Needs GoomSwap.', true);
     elseif (lib.cat == 'macro') then
         for _, l in ipairs(e.m.lines or {}) do imgui.TextDisabled(l); end
     end
@@ -983,7 +983,7 @@ local function draw_slot_panel()
         end
     elseif (a == 'clear') then clear_slot(); end
     if (ed ~= nil and ed.macro == nil) then
-        imgui.TextDisabled('Save writes to: ' .. U.layer_name(own));
+        W.warn('Save writes to: ' .. U.layer_name(own), true);
     end
 end
 
@@ -991,8 +991,10 @@ local function draw_bind_window()
     if (not lib.open) then return; end
     local nc, nv = W.style_push();
     imgui.SetNextWindowSize({ theme.px(860), theme.px(560) }, ImGuiCond_Appearing);
+    W.keep_on(lib.place);
     local open = { true };
     if (imgui.Begin('Bind###goomui_hb_lib', open, WFLAGS)) then
+        W.keep_note(lib.place);
         local lw = imgui.CalcTextSize('Save to') + imgui.GetFontSize() * 2;
         local s = W.choice_row('Save to', scope_items(), U.scope(), 'hbl_scope', lw);
         if (s ~= nil) then lib.scope = s; end
@@ -1073,7 +1075,7 @@ local function draw_bind_window()
                 .. '. Closing with the controller keeps bind mode on.');
             imgui.SameLine();
         end
-        imgui.TextDisabled('Click an action: into the slot. Drag: onto any slot. Hover: details.');
+        W.warn('Click an action: into the slot. Drag: onto any slot. Hover: details.', true);
     end
     imgui.End();
     W.style_pop(nc, nv);
@@ -1110,7 +1112,7 @@ local function draw_keybinds()
         local items = {};
         for _, b in ipairs(H.bars()) do if (not b.cross) then items[#items + 1] = { b.id, b.name }; end end
         if (#items == 0) then
-            imgui.TextDisabled('No keyboard bars (the crossbar uses the controller).');
+            W.warn('No keyboard bars (the crossbar uses the controller).', true);
         else
             if (kbw.bar == nil or H.find_bar(kbw.bar) == nil or H.find_bar(kbw.bar).cross) then kbw.bar = items[1][1]; end
             local lw = imgui.CalcTextSize('Bar') + imgui.GetFontSize() * 2;
@@ -1119,9 +1121,9 @@ local function draw_keybinds()
             local b = H.find_bar(kbw.bar);
             local users = key_users();
             imgui.TextColored(RED, 'red');
-            imgui.SameLine(); imgui.TextDisabled('= used by another goomui slot (only the first gets it).');
+            imgui.SameLine(); W.warn('= used by another goomui slot (only the first gets it).', true);
             imgui.TextColored(AMBER, 'amber');
-            imgui.SameLine(); imgui.TextDisabled('= also bound in Ashita by something else (a script or addon).');
+            imgui.SameLine(); W.warn('= also bound in Ashita by something else (a script or addon).', true);
             if (not b.on) then imgui.TextDisabled('This bar is off: its keys are not bound.'); end
             imgui.BeginChild('##hbk_list', { 0, 0 }, BORDER);
             if (imgui.BeginTable('##hbk_t', 4, ImGuiTableFlags_SizingFixedFit)) then

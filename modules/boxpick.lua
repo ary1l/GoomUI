@@ -55,7 +55,12 @@ end
 -- checkboxes, one per character (name only), wrapped to the width; All / None. Returns the ticked count.
 function M.draw(id)
     local l = M.list();
-    if (#l == 0) then imgui.TextDisabled('No other characters yet (each gets a folder when it loads goomui).'); return 0; end
+    if (#l == 0) then
+        imgui.PushTextWrapPos(0);
+        imgui.TextDisabled('No other characters yet (each gets a folder when it loads goomui).');
+        imgui.PopTextWrapPos();
+        return 0;
+    end
     if (imgui.SmallButton('All##bp_all_' .. id)) then for _, d in ipairs(l) do buf(d)[1] = true; end end
     imgui.SameLine();
     if (imgui.SmallButton('None##bp_none_' .. id)) then for _, d in ipairs(l) do buf(d)[1] = false; end end

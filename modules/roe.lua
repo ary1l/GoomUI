@@ -458,7 +458,7 @@ function R.page()
     -- set now
     W.section('Set now');
     if (not seen) then
-        imgui.TextDisabled('Not read yet: open the game\'s Records of Eminence list once.');
+        W.warn('Not read yet: open the game\'s Records of Eminence list once.', true);
     else
         imgui.Text(('%d of %d set'):fmt(count(active), MAX));
         local ids = { };
@@ -572,8 +572,8 @@ function R.page()
 
     -- profiles: set, unset, open to see / take out objectives
     W.section('Profiles');
-    imgui.TextDisabled('Set on all: your other logged-in characters too. Ones not logged in are skipped.');
-    if (#names_l == 0) then imgui.TextDisabled('None yet: pick objectives above, or save what is set now.'); end
+    W.warn('Set on all: your other logged-in characters too. Ones not logged in are skipped.', true);
+    if (#names_l == 0) then W.warn('None yet: pick objectives above, or save what is set now.', true); end
     -- name first (click to open its list), then its buttons lined up in one column
     local bx = 0;
     for _, n in ipairs(names_l) do

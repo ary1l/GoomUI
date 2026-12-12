@@ -37,7 +37,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };
+local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -706,7 +706,7 @@ local function page_party(party, c)
     if (not hidegame.icons_found()) then
         imgui.TextColored(WARN, 'The game code this changes was not found: does nothing.');
     elseif (hidegame.icons_kept()) then
-        imgui.TextDisabled('Already hidden since an earlier load: switched off, they come back after a game restart.');
+        W.warn('Already hidden since an earlier load: switched off, they come back after a game restart.', true);
     end
 end
 
@@ -1221,9 +1221,11 @@ function G.render(cfg, bar, ring, aaev, party)
     end
     G.win_scale = theme.ui_scale;
     imgui.SetNextWindowSizeConstraints({ fs * 30, fs * 18 }, { BIG, BIG });
+    W.keep_on(G.place);
 
     local nc, nv = W.style_push();
     if (imgui.Begin('goomui##gui_main', G.open, ImGuiWindowFlags_NoCollapse)) then
+        W.keep_note(G.place);
         G.win_w, G.win_h = imgui.GetWindowSize();
         imgui.TextDisabled('Settings for');
         imgui.SameLine();

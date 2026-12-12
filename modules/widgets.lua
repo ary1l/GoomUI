@@ -133,6 +133,23 @@ function W.advanced(id)
 end
 function W.advanced_end() imgui.TreePop(); end
 
+-- A window kept inside the game screen: W.keep_on(st) before its Begin moves it back (and narrows it when wider than
+-- the screen) while the mouse is up; W.keep_note(st) inside it records where it is. st: the window's own table.
+function W.keep_on(st)
+    if (st.x == nil or imgui.IsMouseDown(0)) then return; end
+    local d = imgui.GetIO().DisplaySize;
+    local dw, dh = d.x, d.y;
+    if (dw == nil or dw <= 0 or dh <= 0) then return; end
+    local w, h = math.min(st.w, dw), math.min(st.h, dh);
+    local x, y = math.max(0, math.min(st.x, dw - w)), math.max(0, math.min(st.y, dh - h));
+    if (x ~= st.x or y ~= st.y) then imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always); end
+    if (w ~= st.w or h ~= st.h) then imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always); end
+end
+function W.keep_note(st)
+    st.x, st.y = imgui.GetWindowPos();
+    st.w, st.h = imgui.GetWindowSize();
+end
+
 -- A warning on its own line, wrapped at the window's edge (dim: grey, else the accent colour).
 function W.warn(text, dim)
     imgui.PushTextWrapPos(0);
