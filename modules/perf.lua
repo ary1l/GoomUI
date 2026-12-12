@@ -96,8 +96,8 @@ local function jit_report()
     pcall(jit.attach, on_trace);
     local c = jt;
     jt = nil;
-    say(('  JIT (%s): traces started %d, compiled %d, aborted %d, flushes %d'):format(
-        (jit.status ~= nil and jit.status()) and 'on' or 'off', c.start or 0, c.stop or 0, c.abort or 0, c.flush or 0));
+    say(('  JIT %s (%s): traces started %d, compiled %d, aborted %d, flushes %d'):format(
+        tostring(jit.version), (jit.status ~= nil and jit.status()) and 'on' or 'off', c.start or 0, c.stop or 0, c.abort or 0, c.flush or 0));
     local list = { };
     for loc, n in pairs(c.at) do list[#list + 1] = { loc, n }; end
     table.sort(list, function (a, b) return a[2] > b[2]; end);
