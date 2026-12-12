@@ -2122,6 +2122,17 @@ local function preview_mob(odyssey)
     return preview_cache
 end
 
+-- The target bar's extra panels (absorb, Odyssey, pet, sub, cast, JA, menu) stack up from y, or down from dy.
+local SL = { down = false, y = 0, dy = 0 }
+function SL.slot(h)
+    if SL.down then return SL.dy end
+    SL.y = SL.y - h
+    return SL.y
+end
+function SL.advance(h)
+    if SL.down then SL.dy = SL.dy + h end
+end
+
 function M.render(preview, odyssey)
     if not is_game_active() then return end
     pop_w() -- a detached panel's width left swapped in by an error last frame
@@ -2260,10 +2271,12 @@ function M.render(preview, odyssey)
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
-        local function st(k, h) return split_on(k) and 0 or h end -- detached panels are not in the stack
-        local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + st('pet', pet.bar_h)
-            + st('sub', rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP)
-            + st('cast', rcache.h_cast) + st('ja', rcache.h_ja) + st('menu', rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
+        -- detached panels are not in the stack. Written out, not a local function: making a closure here each frame
+        -- was garbage and a bytecode the JIT can't compile (abort error 7 here in /goomui perf).
+        local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + (split_on('pet') and 0 or pet.bar_h)
+            + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
+            + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)
+            + (split_on('menu') and 0 or rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
             + (sheol_row and rcache.h_sheol or 0)
         down = cfg.pos_y < tallest
     end
@@ -2320,26 +2333,20 @@ function M.render(preview, odyssey)
     local dock_h = (os.clock() - (rcache.dock_at or -1) < 0.25) and rcache.dock_h or 0
     local dy = cfg.pos_y + rcache.h_main + rcache.h_below + ((dock_h > 0) and (dock_h + 1) or 0)
     if down and rcache.h_below > 0 then dy = dy + DEBUFF_GAP end
-    -- y for the next extra panel of height h; after drawing it, advance(h) moves the down stack past it.
-    local function slot(h)
-        if down then return dy end
-        y = y - h
-        return y
-    end
-    local function advance(h)
-        if down then dy = dy + h end
-    end
+    -- y for the next extra panel of height h: SL.slot(h); after drawing it, SL.advance(h) moves the down stack past it.
+    -- (SL, above M.render: closures made here each frame were garbage and a bytecode the JIT cannot compile.)
+    SL.down, SL.y, SL.dy = down, y, dy
 
     if ab_amount then
-        local ah = ab.draw(px, slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, main_data, main_blue)
+        local ah = ab.draw(px, SL.slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, main_data, main_blue)
         if ah and ah > 0 then rcache.h_absorb = ah end
-        advance(rcache.h_absorb)
+        SL.advance(rcache.h_absorb)
     end
 
     if sheol_row then
-        local sh = ab.sheol_draw(px, slot(rcache.h_sheol), sheol_row, main_data, main_blue)
+        local sh = ab.sheol_draw(px, SL.slot(rcache.h_sheol), sheol_row, main_data, main_blue)
         if sh and sh > 0 then rcache.h_sheol = sh end
-        advance(rcache.h_sheol)
+        SL.advance(rcache.h_sheol)
     end
 
     if extras and pet.data and split_on('pet') then
@@ -2349,10 +2356,10 @@ function M.render(preview, odyssey)
             bh, false, false, nil, rcache.bw, cfg.show_distance, cfg.show_height) or pet.bar_h
         pop_w()
     elseif extras and pet.data then
-        local py = slot(pet.bar_h)
+        local py = SL.slot(pet.bar_h)
         pet.bar_h = draw_bar(pet.data, '##thud_pet', px, py,
             bh, false, false, nil, bw, cfg.show_distance, cfg.show_height) or pet.bar_h
-        advance(pet.bar_h)
+        SL.advance(pet.bar_h)
     end
 
     if extras and sub_shown then
@@ -2370,27 +2377,27 @@ function M.render(preview, odyssey)
             end
             pop_w()
         elseif down then
-            rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, dy,
+            rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, SL.dy,
                 bh, true, true, menu_shown, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
-            dy = dy + rcache.h_sub
+            SL.dy = SL.dy + rcache.h_sub
             if sub_db then
-                draw_debuff_row(sub_data, px, dy, bw, '##thud_debuff_sub', 'h_debuff_sub', true)
-                dy = dy + rcache.h_debuff_sub + DEBUFF_GAP
+                draw_debuff_row(sub_data, px, SL.dy, bw, '##thud_debuff_sub', 'h_debuff_sub', true)
+                SL.dy = SL.dy + rcache.h_debuff_sub + DEBUFF_GAP
             end
         else
             local db_top
             if sub_db and below then -- row first (under the sub panel), gap below it
-                y = y - DEBUFF_GAP - rcache.h_debuff_sub
-                db_top = y
+                SL.y = SL.y - DEBUFF_GAP - rcache.h_debuff_sub
+                db_top = SL.y
             end
-            y = y - rcache.h_sub
-            rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, y,
+            SL.y = SL.y - rcache.h_sub
+            rcache.h_sub = draw_bar(sub_data, '##thud_sub', px, SL.y,
                 bh, true, true, menu_shown, bw, cfg.show_distance, cfg.show_height) or rcache.h_sub
             if sub_db then
                 if not below then
-                    y = y - rcache.h_debuff_sub
-                    db_top = y
-                    y = y - DEBUFF_GAP
+                    SL.y = SL.y - rcache.h_debuff_sub
+                    db_top = SL.y
+                    SL.y = SL.y - DEBUFF_GAP
                 end
                 draw_debuff_row(sub_data, px, db_top, bw, '##thud_debuff_sub', 'h_debuff_sub', true)
             end
@@ -2406,9 +2413,9 @@ function M.render(preview, odyssey)
             rcache.h_cast = draw_cast_bar(frac, sx, sy, rcache.bw) or rcache.h_cast
             pop_w()
         else
-            local cy = slot(rcache.h_cast)
+            local cy = SL.slot(rcache.h_cast)
             rcache.h_cast = draw_cast_bar(frac, px, cy, bw) or rcache.h_cast
-            advance(rcache.h_cast)
+            SL.advance(rcache.h_cast)
         end
     end
 
@@ -2419,9 +2426,9 @@ function M.render(preview, odyssey)
             rcache.h_ja = draw_ja_bar(sx, sy) or rcache.h_ja
             pop_w()
         else
-            local jy = slot(rcache.h_ja)
+            local jy = SL.slot(rcache.h_ja)
             rcache.h_ja = draw_ja_bar(px, jy) or rcache.h_ja
-            advance(rcache.h_ja)
+            SL.advance(rcache.h_ja)
         end
     end
 
@@ -2437,9 +2444,9 @@ function M.render(preview, odyssey)
                 rcache.h_menu = draw_menu_panel(sx, sy) or rcache.h_menu
                 pop_w()
             else
-                local my = slot(rcache.h_menu)
+                local my = SL.slot(rcache.h_menu)
                 rcache.h_menu = draw_menu_panel(px, my) or rcache.h_menu
-                advance(rcache.h_menu)
+                SL.advance(rcache.h_menu)
             end
         end
     end
