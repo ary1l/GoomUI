@@ -96,12 +96,33 @@ end
 
 local function sort_list(out) table.sort(out, function (a, b) return a.low < b.low; end); end
 
+-- Job ability menu groups: each opens a list in the game's menu, it is not an ability to use (its own abilities are
+-- listed). Names and ids from Windower resources job_abilities.lua. Ready (251, /pet) is left in: whether using it
+-- alone does anything is not checked yet.
+local MENU_GROUP = {
+    ['Stratagems'] = true,        -- 223 SCH
+    ['Phantom Roll'] = true,      -- 97 COR
+    ['Quick Draw'] = true,        -- 124 COR
+    ['Sambas'] = true,            -- 182 DNC
+    ['Waltzes'] = true,           -- 183 DNC
+    ['Jigs'] = true,              -- 198 DNC
+    ['Steps'] = true,             -- 199 DNC
+    ['Flourishes I'] = true,      -- 200 DNC
+    ['Flourishes II'] = true,     -- 213 DNC
+    ['Flourishes III'] = true,    -- 263 DNC
+    ['Rune Enchantment'] = true,  -- 357 RUN
+    ['Ward'] = true,              -- 379 RUN
+    ['Effusion'] = true,          -- 380 RUN
+    ['Blood Pact: Rage'] = true,  -- 91 SMN
+    ['Blood Pact: Ward'] = true,  -- 172 SMN
+};
+
 local function build_list(kind)
     if (lists[kind] ~= nil) then return lists[kind]; end
     local out, seen = {}, {};
     local function add(res, id)
         local nm = rname(res);
-        if (nm == 'Stratagems') then return; end   -- SCH's menu group, not an ability (its ones are listed)
+        if (kind == 'ja' and MENU_GROUP[nm]) then return; end   -- a menu group, not an ability (MENU_GROUP)
         if (nm == nil) then return; end
         local e = seen[nm];
         if (e == nil) then
