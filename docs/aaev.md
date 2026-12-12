@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Off by default: `/goomui aaev on`. Settings: /goomui, AAEV (pages Display, Layout, Stats, Weaponskills, Effects, Pet).
+Off by default: `/goomui aaev on`. Settings: /goomui, AAEV (pages Display, Layout, Stats (with Weaponskills and Additional effects), Pet).
 
 ## Position
 

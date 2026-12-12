@@ -1931,7 +1931,7 @@ local function tab_layout()
     end
     W.section('Player chart', (settings.Position ~= 'free') and 'X / Y / Width below apply to the Free position.' or nil);
     local unlocked = { state.unlocked };
-    if (imgui.Checkbox('Unlock -- drag charts with the mouse', unlocked)) then
+    if (imgui.Checkbox('Unlock: drag charts with the mouse', unlocked)) then
         state.unlocked = unlocked[1];
         if (not state.unlocked) then
             local p = state['pos_' .. TYPE_PLAYER];
@@ -1996,6 +1996,7 @@ local function tab_stats()
 end
 
 local function tab_weaponskills()
+    W.section('Weaponskills');
     cfg_check('Show weaponskill list', 'DisplayWeaponskills');
     if (settings.DisplayWeaponskills) then
         cfg_check('Newest at top', 'ReverseWeaponskills');
@@ -2004,6 +2005,7 @@ local function tab_weaponskills()
 end
 
 local function tab_effects()
+    W.section('Additional effects');
     local single = { settings.AdditionalEffectSingleBar == true };
     if (imgui.Checkbox('Fold AE damage into the hit bar', single)) then
         set_setting('AdditionalEffectSingleBar', single[1]);
@@ -2039,8 +2041,10 @@ local function tab_footer()
 end
 
 -- Settings window pages (gui.lua lists them under AAEV).
-local TABS = { tab_display, tab_layout, tab_stats, tab_weaponskills, tab_effects, tab_pet };
-M.CONFIG_PAGES = { 'Display', 'Layout', 'Stats', 'Weaponskills', 'Effects', 'Pet' };
+-- Stats also holds the short Weaponskills and Additional effects parts (one page instead of three)
+local function tab_stats_all() tab_stats(); tab_weaponskills(); tab_effects(); end
+local TABS = { tab_display, tab_layout, tab_stats_all, tab_pet };
+M.CONFIG_PAGES = { 'Display', 'Layout', 'Stats', 'Pet' };
 function M.draw_config_page(i) TABS[i](); end
 M.draw_config_footer = tab_footer;
 
