@@ -81,6 +81,8 @@ end
 ------------------------------------------------------------
 local CMD = { ja = '/ja', ma = '/ma', ws = '/ws', item = '/item' };
 local TARGETS = { '<t>', '<st>', '<me>', '<stpc>', '<stnpc>', '<bt>', '<stal>' };
+local TARGET_OPTS = { { 'auto', 'Auto' } };   -- Bind window Target: Auto = <t>, or <me> for self-only actions
+for _, t in ipairs(TARGETS) do if (t ~= '<me>') then TARGET_OPTS[#TARGET_OPTS + 1] = { t, t }; end end
 local CARRIED = { 0, 3, 8, 10, 11, 12, 13, 14, 15, 16 };   -- inventory, temporary, wardrobes 1-8
 
 local lists = {};   -- kind -> sorted { name, low, id, res }
@@ -181,9 +183,12 @@ local function default_target(kind, e)
     return (bit.band(t, 0xFC) ~= 0) and '<t>' or '<me>';
 end
 
-local function action_entry(kind, e)
+-- tgt: the Bind window's Target pick ('auto' or nil: the default); a self-only action keeps <me>
+local function action_entry(kind, e, tgt)
     if (kind == 'gs') then return { kind = 'cmd', name = e.gs.name, lines = { '/' .. e.gs.word }, label = e.gs.short }; end
-    return { kind = kind, id = e.id, name = e.name, lines = { ('%s "%s" %s'):fmt(CMD[kind], e.name, default_target(kind, e)) } };
+    local t = default_target(kind, e);
+    if (tgt ~= nil and tgt ~= 'auto' and t ~= '<me>') then t = tgt; end
+    return { kind = kind, id = e.id, name = e.name, lines = { ('%s "%s" %s'):fmt(CMD[kind], e.name, t) } };
 end
 
 local function lines_of(text)
@@ -471,7 +476,8 @@ end
 ------------------------------------------------------------
 local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
     { 'gs', 'GoomSwap' } };
-local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust', wstype = 'all',
+-- cat / mine / scope / matype / wstype / target stay as picked until changed (picking a slot does not change them)
+local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust', wstype = 'all', target = 'auto',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
 local PRI = { pet = 5, pal = 4, sub = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
@@ -494,11 +500,7 @@ local function load_ed()
 end
 
 function U.set_target(b, n)
-    lib.b, lib.n = b, n;
-    if (b ~= nil) then
-        local _, where = H.slot_raw(b, n);
-        if (where ~= nil and scope_ok(where)) then lib.scope = where; end   -- edits stay in the slot's own layer
-    end
+    lib.b, lib.n = b, n;   -- Save to stays as picked; the slot panel's Save keeps an edit in the slot's own layer
     load_ed();
 end
 
@@ -557,7 +559,7 @@ end
 
 local function cat_entry(e)
     if (lib.cat == 'macro') then return { macro = e.id }; end
-    return action_entry(lib.cat, e);
+    return action_entry(lib.cat, e, lib.target);
 end
 
 local function macro_view()
@@ -610,6 +612,27 @@ local function assign(e)
     U.put(lib.b, lib.n, cat_entry(e));
 end
 
+-- the item after (dir 1) / before (-1) key cur in { { key, name } }, wrapping; the first when cur is not there
+local function cycle(items, cur, dir)
+    for i, it in ipairs(items) do
+        if (it[1] == cur) then return items[(i - 1 + dir) % #items + 1][1]; end
+    end
+    return items[1][1];
+end
+
+-- What the controller buttons do in bind mode (crossbar prompt, window footer)
+function U.pad_help(short)
+    local function nm(k) return ((pad.control(k) or '?'):gsub('_', ' ')); end
+    if (not lib.open) then
+        return ('BIND: combo + button picks a slot   hold %s+%s+%s+%s to leave'):fmt(nm('ComboLeft'), nm('ComboRight'),
+            nm('PreviousPalette'), nm('NextPalette'));
+    end
+    local t = ('dpad moves   %s puts it in   %s category   %s/%s save to   %s Yours/All   %s type   %s target   %s closes')
+        :fmt(nm('BindingConfirm'), nm('BindingTab'), nm('BindingScopePrev'), nm('BindingScopeNext'), nm('BindingFrom'),
+            nm('BindingType'), nm('BindingTarget'), nm('BindingCancel'));
+    return short and ('BIND: ' .. t) or t;
+end
+
 function U.nav(cmd)
     if (not lib.open) then return; end
     local n = #lib.view;
@@ -622,8 +645,20 @@ function U.nav(cmd)
             if (c[1] == lib.cat) then lib.cat = CATS[i % #CATS + 1][1]; break; end
         end
         lib.sel = 1;
+    elseif (cmd == 'BindingScopePrev' or cmd == 'BindingScopeNext') then
+        lib.scope = cycle(scope_items(), U.scope(), (cmd == 'BindingScopeNext') and 1 or -1);
+        return;
+    elseif (cmd == 'BindingFrom') then
+        if (lib.cat == 'macro') then return; end
+        lib.mine, lib.sel = not lib.mine, 1;
+    elseif (cmd == 'BindingType') then
+        if (lib.cat == 'ma') then lib.matype = cycle(MA_TYPES, lib.matype, 1);
+        elseif (lib.cat == 'ws') then lib.wstype = cycle(WS_TYPES, lib.wstype, 1);
+        else return; end
+        lib.sel = 1;
+    elseif (cmd == 'BindingTarget') then lib.target = cycle(TARGET_OPTS, lib.target, 1); return;
     elseif (cmd == 'BindingConfirm') then assign(lib.view[lib.sel]);
-    elseif (cmd == 'BindingCancel') then lib.open = false; pad.set_bind_mode(false); return;
+    elseif (cmd == 'BindingCancel') then lib.open = false; return;   -- bind mode stays: combo + button opens it again
     end
     lib.scroll = true;
 end
@@ -893,9 +928,11 @@ local function draw_slot_panel()
     if (ed == nil) then return; end
     imgui.Separator();
     local items, acts = {}, {};
+    local own = (ed.where ~= nil and scope_ok(ed.where)) and ed.where or U.scope();   -- an edit stays in the slot's layer
     if (ed.macro == nil) then
         items[#items + 1], acts[#acts + 1] = 'Save', 'save';
         items[#items + 1], acts[#acts + 1] = 'As shared macro', 'macro';
+        if (own ~= U.scope()) then items[#items + 1], acts[#acts + 1] = 'Move to ' .. U.layer_name(U.scope()), 'move'; end
     elseif (ed.where ~= U.scope()) then
         items[#items + 1], acts[#acts + 1] = 'Move to ' .. U.layer_name(U.scope()), 'move';
     end
@@ -909,17 +946,22 @@ local function draw_slot_panel()
         local e = (ed.macro ~= nil) and H.macros()[tostring(ed.macro)] or ed_entry();
         if (e ~= nil) then H.run_binding(e); end
     elseif (a == 'undo') then H.undo();
-    elseif (a == 'save') then U.put(ed.b, ed.n, ed_entry());
+    elseif (a == 'save') then U.put(ed.b, ed.n, ed_entry(), own);
     elseif (a == 'macro') then
         local e = ed_entry();
         if (e ~= nil) then
             local m = H.macro_new(e.label or e.name or 'Macro', e.lines, e.label, e.icon);
-            U.put(ed.b, ed.n, { macro = m.id });
+            U.put(ed.b, ed.n, { macro = m.id }, own);
         end
-    elseif (a == 'move') then U.put(ed.b, ed.n, { macro = ed.macro });
+    elseif (a == 'move') then
+        local e = (ed.macro ~= nil) and { macro = ed.macro } or ed_entry();
+        if (e ~= nil and U.put(ed.b, ed.n, e)) then
+            local o = H.layer(ed.b, own);   -- a move: out of the old layer (put only clears a layer over the new one)
+            if (o ~= nil and own ~= U.scope()) then o[tostring(ed.n)] = nil; H.save(); load_ed(); end
+        end
     elseif (a == 'clear') then clear_slot(); end
     if (ed ~= nil and ed.macro == nil) then
-        imgui.TextDisabled('Save writes to: ' .. U.layer_name(U.scope()));
+        imgui.TextDisabled('Save writes to: ' .. U.layer_name(own));
     end
 end
 
@@ -935,6 +977,9 @@ local function draw_bind_window()
         W.tip('Layers, top wins: Pet (only while it is out), Palette (this palette), Sub job (this main/sub, e.g. '
             .. 'WAR/SAM: every palette), Main job (WAR with any subjob, every palette), All jobs. A main job change '
             .. 'shows on every subjob unless that subjob has its own action on the slot.');
+        local tg = W.choice_row('Target', TARGET_OPTS, lib.target, 'hbl_tgt', lw);
+        if (tg ~= nil) then lib.target = tg; end
+        W.tip('Target for new binds. Auto: <t>, or <me> for actions that only target you. Self-only actions always keep <me>.');
         if (lib.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: saving to Palette.'); end
         if (lib.scope == 'sub' and H.sub_key() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No subjob: saving to Palette.'); end
         local foot = imgui.GetFrameHeightWithSpacing();
@@ -1001,9 +1046,8 @@ local function draw_bind_window()
         if (cross) then
             local on = { pad.bind_mode() };
             if (imgui.Checkbox('Controller bind mode##hbl_bm', on)) then pad.set_bind_mode(on[1]); end
-            W.tip(('On: a combo + button picks that crossbar slot here; with no combo held, the dpad moves in the list, '
-                .. '%s puts the action in the slot, %s switches category, %s closes.'):fmt(pad.control('BindingConfirm') or '?',
-                pad.control('BindingTab') or '?', pad.control('BindingCancel') or '?'));
+            W.tip('On: a combo + button picks that crossbar slot here. No combo held: ' .. U.pad_help(false)
+                .. '. Closing with the controller keeps bind mode on.');
             imgui.SameLine();
         end
         imgui.TextDisabled('Click an action: into the slot. Drag: onto any slot. Hover: details.');

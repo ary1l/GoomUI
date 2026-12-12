@@ -5,7 +5,8 @@
 *
 * Bind mode: hold both combo buttons and both palette buttons for the hold time (1 s, tCrossBar BindMenuTimer).
 * While on, a combo + macro button picks that slot for the action library instead of firing it, and with the
-* library open (no combo held) the dpad / confirm / cancel / tab buttons drive the library.
+* library open (no combo held) the dpad / confirm / cancel / tab buttons drive the library; the palette buttons (no
+* combo) step Save to, and From / Type / Target have a button each (goomui's own, not tCrossBar's).
 *
 * Sources (tCrossBar, Thorny, MIT):
 *   button ids, button names, POV angles, stick axes + dead zones (10837 XInput, 42 DirectInput), trigger offsets
@@ -30,7 +31,9 @@ P.CONTROLS = {
     { 'Macro5', 'Face top slot' }, { 'Macro6', 'Face right slot' }, { 'Macro7', 'Face bottom slot' }, { 'Macro8', 'Face left slot' },
     { 'BindingUp', 'Library: up' }, { 'BindingDown', 'Library: down' }, { 'BindingNext', 'Library: next' },
     { 'BindingPrevious', 'Library: previous' }, { 'BindingConfirm', 'Library: confirm' }, { 'BindingCancel', 'Library: cancel' },
-    { 'BindingTab', 'Library: category' },
+    { 'BindingTab', 'Library: category' }, { 'BindingScopePrev', 'Library: save to, back' },
+    { 'BindingScopeNext', 'Library: save to, next' }, { 'BindingFrom', 'Library: Yours / All' },
+    { 'BindingType', 'Library: type / weapon' }, { 'BindingTarget', 'Library: target' },
 };
 
 local DIRS = { 'Up', 'UpRight', 'Right', 'DownRight', 'Down', 'DownLeft', 'Left', 'UpLeft' };
@@ -60,7 +63,8 @@ local DEVICES = {
             Macro1 = 'Dpad_Up', Macro2 = 'Dpad_Right', Macro3 = 'Dpad_Down', Macro4 = 'Dpad_Left',
             Macro5 = 'Y', Macro6 = 'B', Macro7 = 'A', Macro8 = 'X',
             BindingUp = 'Dpad_Up', BindingDown = 'Dpad_Down', BindingNext = 'Dpad_Right', BindingPrevious = 'Dpad_Left',
-            BindingConfirm = 'A', BindingCancel = 'B', BindingTab = 'Y' },
+            BindingConfirm = 'A', BindingCancel = 'B', BindingTab = 'Y',
+            BindingScopePrev = 'L1', BindingScopeNext = 'R1', BindingFrom = 'X', BindingType = 'Menu', BindingTarget = 'View' },
     },
     dualsense = {
         name = 'DualSense / DirectInput', d = true, pov = 32, dead = 42,
@@ -68,12 +72,13 @@ local DEVICES = {
             [56] = 'Create', [57] = 'Options', [58] = 'L3', [59] = 'R3', [60] = 'Playstation', [61] = 'Touchpad', [62] = 'Microphone' },
         dtrig = { [54] = 'L2', [55] = 'R2' }, atrig = { [12] = 'L2', [16] = 'R2' },   -- pressed bit / analog intensity
         sticks = { [0] = { 'LStick', 'h' }, [4] = { 'LStick', 'v' }, [8] = { 'RStick', 'h' }, [20] = { 'RStick', 'v' } },
-        list = with_sticks({ 'Square', 'Cross', 'Circle', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3' }, true),
+        list = with_sticks({ 'Square', 'Cross', 'Circle', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Create', 'Options' }, true),
         def = { ComboLeft = 'L2', ComboRight = 'R2', PreviousPalette = 'L1', NextPalette = 'R1',
             Macro1 = 'Dpad_Up', Macro2 = 'Dpad_Right', Macro3 = 'Dpad_Down', Macro4 = 'Dpad_Left',
             Macro5 = 'Triangle', Macro6 = 'Circle', Macro7 = 'Cross', Macro8 = 'Square',
             BindingUp = 'Dpad_Up', BindingDown = 'Dpad_Down', BindingNext = 'Dpad_Right', BindingPrevious = 'Dpad_Left',
-            BindingConfirm = 'Circle', BindingCancel = 'Cross', BindingTab = 'Triangle' },
+            BindingConfirm = 'Circle', BindingCancel = 'Cross', BindingTab = 'Triangle',
+            BindingScopePrev = 'L1', BindingScopeNext = 'R1', BindingFrom = 'Square', BindingType = 'Options', BindingTarget = 'Create' },
     },
     switchpro = {
         name = 'Switch Pro', d = true, pov = 32, dead = 42,
@@ -85,7 +90,8 @@ local DEVICES = {
             Macro1 = 'Dpad_Up', Macro2 = 'Dpad_Right', Macro3 = 'Dpad_Down', Macro4 = 'Dpad_Left',
             Macro5 = 'X', Macro6 = 'A', Macro7 = 'B', Macro8 = 'Y',
             BindingUp = 'Dpad_Up', BindingDown = 'Dpad_Down', BindingNext = 'Dpad_Right', BindingPrevious = 'Dpad_Left',
-            BindingConfirm = 'A', BindingCancel = 'B', BindingTab = 'X' },
+            BindingConfirm = 'A', BindingCancel = 'B', BindingTab = 'X',
+            BindingScopePrev = 'L', BindingScopeNext = 'R', BindingFrom = 'Y', BindingType = 'Plus', BindingTarget = 'Minus' },
     },
     stadia = {
         name = 'Stadia', d = true, pov = 32, dead = 42,
@@ -97,7 +103,8 @@ local DEVICES = {
             Macro1 = 'Dpad_Up', Macro2 = 'Dpad_Right', Macro3 = 'Dpad_Down', Macro4 = 'Dpad_Left',
             Macro5 = 'Y', Macro6 = 'B', Macro7 = 'A', Macro8 = 'X',
             BindingUp = 'Dpad_Up', BindingDown = 'Dpad_Down', BindingNext = 'Dpad_Right', BindingPrevious = 'Dpad_Left',
-            BindingConfirm = 'A', BindingCancel = 'B', BindingTab = 'Y' },
+            BindingConfirm = 'A', BindingCancel = 'B', BindingTab = 'Y',
+            BindingScopePrev = 'L1', BindingScopeNext = 'R1', BindingFrom = 'X', BindingType = 'Menu', BindingTarget = 'Options' },
     },
 };
 P.DEVICES = DEVICES;
@@ -137,7 +144,8 @@ function P.face_label(k)
 end
 
 local INV = { ['menu    inventor'] = true, ['menu    bank    '] = true };
-local NAV = { 'BindingUp', 'BindingDown', 'BindingNext', 'BindingPrevious', 'BindingConfirm', 'BindingCancel', 'BindingTab' };
+local NAV = { 'BindingUp', 'BindingDown', 'BindingNext', 'BindingPrevious', 'BindingConfirm', 'BindingCancel', 'BindingTab',
+    'BindingScopePrev', 'BindingScopeNext', 'BindingFrom', 'BindingType', 'BindingTarget' };
 
 -- Suspended (cutscene / hidden interface, modules/hotbar.lua): the game gets every button, combos reset.
 local off = false;

@@ -1912,11 +1912,7 @@ local function draw_cross(b, now)
         imgui.Dummy(VS);
         if (binding) then
             -- bind mode prompt over the crossbar: what the buttons do now
-            local nm = function (k) return (pad.control(k) or '?'):gsub('_', ' '); end
-            local t = ui.library_open()
-                and ('BIND: dpad moves   %s puts it in the slot   %s category   %s closes   combo + button: another slot')
-                    :fmt(nm('BindingConfirm'), nm('BindingTab'), nm('BindingCancel'))
-                or 'BIND: hold a combo and press a button to pick that slot';
+            local t = ui.pad_help(true);
             local fl = imgui.GetForegroundDrawList();
             local tw = imgui.CalcTextSize(t) or 0;
             local tx, ty = x0 + (w - tw) / 2, y0 - fs - 10;
