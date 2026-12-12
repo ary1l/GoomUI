@@ -785,7 +785,7 @@ local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abil
     { 'magic', 'Magic buffs' }, { 'other', 'Other (food, etc.)' } };
 
 local rc_spell_q, rc_spell_known = { '' }, true;
-local buff_q = { '' };
+local buff_q, rc_q = { '' }, { '' };
 
 -- ticks laid out in as many columns of 11 font-widths as fit (one on a narrow window)
 local function grid_cols()
@@ -795,22 +795,30 @@ local function grid_cols()
     return math.max(1, math.min(3, math.floor((tonumber(avail) or fs * 33) / (fs * 11)))), fs * 11;
 end
 
--- Buffs shown: pick single buffs (by status id) as Recasts picks abilities
-local function buff_picker(c, timers)
+-- searchable, bordered tick list (Buffs, Abilities, Spells look and work the same)
+local function tick_box(id, q, hint)
+    imgui.PushItemWidth(imgui.GetFontSize() * 12);
+    imgui.InputText('Search##' .. id .. 'q', q, 48);
+    imgui.PopItemWidth();
+    if (hint ~= nil) then imgui.SameLine(); imgui.TextDisabled(hint); end
+    imgui.BeginChild('##' .. id .. 'l', { 0, imgui.GetFontSize() * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+    return (q[1] or ''):lower();
+end
+
+local function show_mode(c, key, id)
     local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
-    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_buff_mode or 'all', 'tm_bmode', x);
-    if (pick ~= nil) then c.timers_buff_mode = pick; settings.save('bar'); end
+    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c[key] or 'all', id, x);
+    if (pick ~= nil) then c[key] = pick; settings.save('bar'); end
+    return c[key] == 'only';
+end
+
+-- Buffs shown: pick single buffs (by status id)
+local function buff_picker(c, timers)
+    local only = show_mode(c, 'timers_buff_mode', 'tm_bmode');
     W.hover('All but hidden: tick a buff to hide it. Only ticked: only ticked buffs show. The kind ticks above still apply.');
-    local only = c.timers_buff_mode == 'only';
     local key = only and 'timers_buff_only' or 'timers_buff_hide';
     local list = c[key] or '|';
-    imgui.PushItemWidth(imgui.GetFontSize() * 12);
-    imgui.InputText('Search##tm_bq', buff_q, 48);
-    imgui.PopItemWidth();
-    imgui.SameLine();
-    imgui.TextDisabled(only and 'Tick to show' or 'Tick to hide');
-    local q = (buff_q[1] or ''):lower();
-    imgui.BeginChild('##tm_bl', { 0, imgui.GetFontSize() * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+    local q = tick_box('tm_b', buff_q, only and 'Tick to show' or 'Tick to hide');
     local shown, done = 0, {};
     local function row(e, on)
         done[e.id] = true;
@@ -844,13 +852,78 @@ local function buff_picker(c, timers)
     imgui.EndChild();
 end
 
+-- Recasts: abilities seen this session (and any already listed), in the same box as buffs
+local function rc_picker(c, timers)
+    local only = show_mode(c, 'timers_rc_mode', 'tm_rcmode');
+    W.hover('All but hidden: tick an ability to hide it. Only ticked: only ticked abilities show.');
+    local key = only and 'timers_rc_only' or 'timers_rc_hide';
+    local seen = timers.rc_seen();
+    -- names already in the list but not seen this session stay listed (so they can be unticked)
+    local have = {};
+    for _, e in ipairs(seen) do have[e.name] = true; end
+    for nm in (c[key] or ''):gmatch('[^|]+') do if (not have[nm]) then seen[#seen + 1] = { name = nm, cat = '' }; end end
+    local q = tick_box('tm_rcp', rc_q, only and 'Tick to show' or 'Tick to hide');
+    local shown = 0;
+    for _, e in ipairs(seen) do
+        if (q == '' or e.name:lower():find(q, 1, true)) then
+            shown = shown + 1;
+            local v = { timers.rc_listed(c[key], e.name) };
+            if (imgui.Checkbox(e.name .. '##tm_rcp_' .. e.name, v)) then
+                c[key] = timers.rc_toggle(c[key], e.name);
+                settings.save('bar');
+            end
+        end
+    end
+    if (shown == 0) then imgui.TextDisabled((#seen == 0) and 'Use an ability: it shows up here to pick.' or 'No ability by that name.'); end
+    imgui.EndChild();
+end
+
+local function rc_spells(c, timers)
+    local q = tick_box('tm_rcs', rc_spell_q);
+    local pl = AshitaCore:GetMemoryManager():GetPlayer();
+    local list = c.timers_rc_spell_list or '|';
+    local shown = 0;
+    local function row(e, on)
+        local v = { on };
+        if (imgui.Checkbox(e.name .. '##tm_rcs_' .. e.id, v)) then
+            c.timers_rc_spell_list = timers.rc_toggle(c.timers_rc_spell_list, e.name);
+            settings.save('bar');
+        end
+    end
+    -- picked first, then the rest matching the search
+    for _, e in ipairs(timers.spells()) do
+        if (timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))) then shown = shown + 1; row(e, true); end
+    end
+    if (q ~= '' or rc_spell_known) then
+        for _, e in ipairs(timers.spells()) do
+            if (not timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))
+                and (not rc_spell_known or (pl ~= nil and pl:HasSpell(e.index)))) then
+                shown = shown + 1;
+                if (shown > 300) then imgui.TextDisabled('... type to narrow'); break; end
+                row(e, false);
+            end
+        end
+    end
+    if (shown == 0) then imgui.TextDisabled('Type a spell name, or tick Known only.'); end
+    imgui.EndChild();
+    local m = { rc_spell_known };
+    if (imgui.Checkbox('Known only##tm_rcsk', m)) then rc_spell_known = m[1]; end
+    W.hover('List only spells you know (searching still finds the rest).');
+end
+
 local function page_timers(c, bar)
     W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
         .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
     check(c, 'bar', 'On##tm_on', 'timers_on');
+    imgui.SameLine(0, imgui.GetFontSize() * 2);
     check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
     W.hover('Uncheck, then drag the buff list and the debuff strip.');
-    W.section('Buffs shown');
+
+    W.section('Buff bars');
+    slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+    slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
+    W.hover('The time left changes colour at this many seconds or fewer.');
+    imgui.TextDisabled('Kinds shown');
     local ncol, cw = grid_cols();
     local cx = imgui.GetCursorPosX();
     for i, k in ipairs(TIMER_KINDS) do
@@ -858,59 +931,23 @@ local function page_timers(c, bar)
         if (col > 0) then imgui.SameLine(cx + cw * col); end
         check(c, 'bar', k[2] .. '##tm_' .. k[1], 'timers_' .. k[1]);
     end
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
     buff_picker(c, timers);
-    slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
-    slider(c, 'bar', 'Amber at (s)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
+
     W.section('Debuffs on you');
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
     W.hover('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
     slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+
     W.section('Recasts');
     check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
     W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
         .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
-    check(c, 'bar', 'Spells (picked)##tm_rcs', 'timers_rc_spells');
-    W.hover('Only the spells ticked below are tracked.');
-    if (c.timers_rc_spells == true) then
-        imgui.PushItemWidth(imgui.GetFontSize() * 12);
-        imgui.InputText('Search##tm_rcsq', rc_spell_q, 48);
-        imgui.PopItemWidth();
-        imgui.SameLine();
-        local m = { rc_spell_known };
-        if (imgui.Checkbox('Known only##tm_rcsk', m)) then rc_spell_known = m[1]; end
-        local q = (rc_spell_q[1] or ''):lower();
-        local pl = AshitaCore:GetMemoryManager():GetPlayer();
-        local list = c.timers_rc_spell_list or '|';
-        imgui.BeginChild('##tm_rcsl', { 0, imgui.GetFontSize() * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
-        local shown = 0;
-        local function row(e, on)
-            local v = { on };
-            if (imgui.Checkbox(e.name .. '##tm_rcs_' .. e.id, v)) then
-                c.timers_rc_spell_list = timers.rc_toggle(c.timers_rc_spell_list, e.name);
-                settings.save('bar');
-            end
-        end
-        -- picked first, then the rest matching the search
-        for _, e in ipairs(timers.spells()) do
-            if (timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))) then shown = shown + 1; row(e, true); end
-        end
-        if (q ~= '' or rc_spell_known) then
-            for _, e in ipairs(timers.spells()) do
-                if (not timers.rc_listed(list, e.name) and (q == '' or e.low:find(q, 1, true))
-                    and (not rc_spell_known or (pl ~= nil and pl:HasSpell(e.index)))) then
-                    shown = shown + 1;
-                    if (shown > 300) then imgui.TextDisabled('... type to narrow'); break; end
-                    row(e, false);
-                end
-            end
-        end
-        if (shown == 0) then imgui.TextDisabled('Type a spell name, or tick Known only.'); end
-        imgui.EndChild();
-    end
     slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
+    imgui.TextDisabled('Kinds tracked');
     check(c, 'bar', 'SP abilities##tm_rcsp', 'timers_rc_sp');
     imgui.SameLine();
     check(c, 'bar', 'Job abilities##tm_rcja', 'timers_rc_ja');
@@ -918,31 +955,15 @@ local function page_timers(c, bar)
     check(c, 'bar', 'Pet commands##tm_rcpet', 'timers_rc_pet');
     W.hover('Pet commands: Blood Pact Rage / Ward, Ready / Sic, Reward, Call Beast, Call Wyvern, Spirit Link, '
         .. 'Deep Breathing, Steady Wing, Activate, Repair, Deploy, Deactivate, Retrieve.');
-    local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
-    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_rc_mode or 'all', 'tm_rcmode', x);
-    if (pick ~= nil) then c.timers_rc_mode = pick; settings.save('bar'); end
-    local only = c.timers_rc_mode == 'only';
-    local key = only and 'timers_rc_only' or 'timers_rc_hide';
-    local seen = timers.rc_seen();
-    -- names already in the list but not seen this session stay listed (so they can be unticked)
-    local have = {};
-    for _, e in ipairs(seen) do have[e.name] = true; end
-    for nm in (c[key] or ''):gmatch('[^|]+') do if (not have[nm]) then seen[#seen + 1] = { name = nm, cat = '' }; end end
-    if (#seen == 0) then
-        imgui.TextDisabled('Use an ability: it shows up here to pick.');
-    else
-        imgui.TextDisabled(only and 'Tick to show:' or 'Tick to hide:');
-        local ncol, cw = grid_cols();
-        local col, cx = 0, imgui.GetCursorPosX();
-        for _, e in ipairs(seen) do
-            local v = { timers.rc_listed(c[key], e.name) };
-            if (col > 0) then imgui.SameLine(cx + cw * col); end
-            if (imgui.Checkbox(e.name .. '##tm_rcp_' .. e.name, v)) then
-                c[key] = timers.rc_toggle(c[key], e.name);
-                settings.save('bar');
-            end
-            col = (col + 1) % ncol;
-        end
+    imgui.SameLine();
+    check(c, 'bar', 'Spells##tm_rcs', 'timers_rc_spells');
+    W.hover('Only the spells you tick (in the list that opens below) are tracked.');
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
+    rc_picker(c, timers);
+    if (c.timers_rc_spells == true) then
+        imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
+        imgui.TextDisabled('Spells to track');
+        rc_spells(c, timers);
     end
 
     W.section('Reset');
