@@ -225,3 +225,16 @@ nothing (`/addon unload zonelines`). The first time, the addon's settings for th
 | `/zl` (or `/zonelines`) | open the ZoneLines page |
 | `/zl show` / `hide` | all markers on / off |
 | `/zl help` | every command |
+
+## Job Change
+
+Always available, at a moogle: your Mog House, or the nomad moogles in Selbina, Mhaura, Tavnazian Safehold, Nashmau,
+Rabao, Kazham, Norg and the Walk of Echoes. While an Ashita jobchange addon is loaded it does nothing.
+
+| Command | |
+|---|---|
+| `/jc` | open the Job Change page |
+| `/jc <job>` or `/jc main <job>` | main job |
+| `/jc sub <job>` | sub job |
+| `/jc <main>/<sub>` | both (either may be left out: `/jc /nin`) |
+| `/jc reset` | sub job off and back on |

@@ -1028,6 +1028,7 @@ local PAGES = {
     { 'tourist', 'Tourist' },
     { 'hivemind', 'Hivemind' },
     { 'zonelines', 'ZoneLines' },
+    { 'jobchange', 'Job Change' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1268,6 +1269,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
         elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
         elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page();
+        elseif (p == 'jobchange' and G.jobchange ~= nil) then G.jobchange.page();
         end
         imgui.PopItemWidth();
         imgui.EndChild();

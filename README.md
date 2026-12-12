@@ -27,6 +27,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Autojoin:** join or decline party invites by name, or for anyone (Settings > Autojoin, `/autojoin`).
 - **Tourist:** a picture of the zone you're going to while it loads (Settings > Tourist, `/tourist`).
 - **Hivemind:** tells and linkshell lines shared between your characters on this PC (Settings > Hivemind, `/hm`).
+- **Job Change:** /jc war/nin at a moogle (Mog House or the outpost towns' nomad moogles), no menu (Settings > Job Change).
 - **ZoneLines:** zone exits, portals, NPC warps, ship times and conquest crests in the world and on /map, set up on its own page (Settings > ZoneLines, or /zl).
 - **Einherjar:** `/ejenter <chamber>` reserves, hands every alliance member a lamp and enters; each box takes lamp
   trades by itself. Also `/ejenter`, `/ejlamps`, `/ejexit`.
@@ -99,6 +100,7 @@ No character names, GitHub account or email.
 - **RoE:** Cair, Commandobill (roe, MIT); Thorny (objective names)
 - **Vanish:** Broguypal (vanish, BSD-3-Clause; notice in `modules/vanish.lua`)
 - **Hivemind:** Broguypal (hivemind, BSD-3-Clause; notice in `modules/hivemind.lua`)
+- **Job Change:** Sammeh and Akaden (Windower JobChange, BSD; notice in `modules/jobchange.lua`), ported to Ashita
 - **ZoneLines:** SQLCommit (zonelines, MIT, `modules/zl/LICENSE`); its labels use Thorny's gdifonts (`modules/zl/gdifonts`)
 - **Tourist:** Bryenne [Sylph] (tourist; zoning lookup by Kenshi), ported with her permission; its data files keep their own terms (`modules/tourist_zonelines.lua`, `modules/tourist_subtitles.lua`)
 - **Status icons:** Heals (statustimers). **Spell cost box:** CowXIUI (cowrevenge), UIBegone (DragoHorse) research
