@@ -1704,12 +1704,15 @@ local function fullTick(party, c)
     F.budget, F.iconBudget = K.fontBudget, K.iconBudget;
     F.pass = F.pass + 1;
     iconsTrim(); -- nothing queued yet this tick
+    local pon = perf.on;
     local entity = S.showDist and mm:GetEntity() or nil;
     if (S.showBuffs and not setup) then
         local now = ashita.time.get_tick64();
         if (now >= F.selfNext) then -- GetBuffs() builds a new table: cap rate
             F.selfNext = now + (S.lowfi and 1000 or 250);
+            local t0, k0 = perf.on and perf.now(), perf.on and perf.kb();
             updateSelfBuffs();
+            if (t0) then perf.sub('Party list: update, self buffs', perf.now() - t0, perf.kb() - k0); end
         end
     end
     for li = 0, 2 do
@@ -1726,7 +1729,9 @@ local function fullTick(party, c)
                 if (setup) then
                     d = fakes[idx];
                 else
+                    local t0, k0 = pon and perf.now(), pon and perf.kb();
                     readMember(party, idx, c.myZone, entity);
+                    if (t0) then perf.sub('Party list: update, read', perf.now() - t0, perf.kb() - k0); end
                     d = D;
                     if (idx == 0) then d.buffs = selfShown; elseif (idx < 6) then d.buffs = shownBuffs[d.sid]; end
                     if (idx > 0 and idx < 6 and not d.inZone) then BT.away(d.sid, tickNow / 1000); end
@@ -1734,6 +1739,7 @@ local function fullTick(party, c)
                 local sel = d.tidx ~= 0 and d.tidx == c.tMain;
                 local sub = (c.stIdx == idx) or (d.tidx ~= 0 and d.tidx == c.tSub);
                 local R = getRow(idx);
+                local t0, k0 = pon and perf.now(), pon and perf.kb();
                 if (S.lowfi) then
                     if (li == 0) then layPartyLo(R, d, L.x, L.y + n * PL.h * s, s, sel, sub, c);
                     else layAllyLo(R, d, L.x, L.y + n * AL.h * s, s, sel, sub, c); end
@@ -1742,6 +1748,7 @@ local function fullTick(party, c)
                 else
                     layAlly(R, d, L.x, L.y + n * A.h * s, s, sel, sub, c);
                 end
+                if (t0) then perf.sub('Party list: update, lay row', perf.now() - t0, perf.kb() - k0); end
                 n = n + 1;
             else
                 hideRow(F.rows[idx]);
