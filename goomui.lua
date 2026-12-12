@@ -43,6 +43,7 @@ local crumb    = require('modules/crumb');  -- crash marker: names the step a na
 local hotbar   = require('modules/hotbar');
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
+local ja0      = require('modules/ja0');
 local chatlog  = require('modules/chatlog');  -- battle log: SimpleLog inside goomui (off until turned on)
 local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside goomui (off until turned on)
 local vanish   = require('modules/vanish');   -- Vanish: hides other players (Broguypal's addon; off until turned on)
@@ -453,6 +454,7 @@ end, true));
 
 ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
+    pcall(ja0.off, true);  -- the game's code back as it was
     pcall(vanish.unload);  -- shows everyone it hid
     pcall(tourist.unload); -- its picture
     pcall(hivemind.unload); -- tells the other characters this one left
@@ -690,6 +692,8 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         gui.toggle();
     elseif (party.command(sub)) then
         return;
+    elseif (sub == 'ja0') then
+        ja0.command(args[3]);
     elseif (sub == 'bug' or sub == 'report') then
         report.open();
     elseif (sub == 'pool') then
