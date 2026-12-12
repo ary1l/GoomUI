@@ -88,27 +88,8 @@ local function icon_status()
     return icon_state;
 end
 
-function P.page()
-    S = H.store();
-    W.section('Hotbars', 'Right-click a slot for its menu (bind, key, test, clear, undo). Shift-drag a slot onto another '
-        .. 'to move or swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). '
-        .. 'Unlock to drag bars.');
-    if (imgui.Button('Bind window')) then ui.open_library(nil, nil); end
-    W.hover('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
-        .. 'an action onto any slot. Hover an action for its details. Also /goomui hb lib.');
-    imgui.SameLine();
-    if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
-    W.hover('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
-    if (H.undo_count() > 0) then
-        imgui.SameLine();
-        if (imgui.Button(('Undo (%d)'):fmt(H.undo_count()))) then H.undo(); end
-        W.hover('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
-    end
-    check('Lock position##hb_lock', S, 'locked');
-    local ist = icon_status();
-    if (ist.bad) then imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, ist.txt); else imgui.TextDisabled(ist.txt); end
-    W.hover('Icons folder: ' .. H.icon_dir());
-
+-- Hotbars > Look: labels, recast, icons
+local function page_look()
     W.section('Look');
     check('Key on each slot##hb_keys', S, 'show_keys');
     imgui.SameLine();
@@ -153,17 +134,9 @@ function P.page()
     W.hover('Bars hidden during events (cutscenes, NPC dialogue) and while the game\'s interface is hidden; the crossbar '
         .. 'leaves the controller to the game meanwhile. Shown while this window is open.');
 
-    W.section('Storage and macros');
-    imgui.TextDisabled('Layers: Palette > Sub job > Main job > All jobs');
-    W.hover('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
-        .. '(WAR) on that subjob only; palettes belong to the main job and cover both.');
-    check('A new macro stops running ones##hb_int', S, 'interrupt');
-    W.hover('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
-    check('Replace the game\'s macros##hb_native', S, 'replace_native', function () nomacro.set(S.replace_native); rebind(); end);
-    W.hover('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
-        .. 'macros (keys no slot uses do nothing).');
-    if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
-
+end
+-- Hotbars > All characters: what is shared, saved job layouts, share with friends, import
+local function page_all_chars()
     W.section('All characters');
     imgui.TextDisabled('Copy hotbar layout to:');
     local nbox = boxpick.draw('hb');
@@ -255,130 +228,136 @@ function P.page()
         .. 'the first crossbar): all jobs, each job and each palette. They replace what is on those slots; Undo puts it back.');
     if (hb_import_msg ~= nil) then imgui.TextWrapped(hb_import_msg); end
 
+end
+-- Hotbars > Bars: one bar's settings (closed: its line only). True when it was deleted (the list changed).
+local function page_bar(idx, b)
+    imgui.PushID('hb_bar_' .. b.id);
+    if (not imgui.TreeNode(('%s  (%s %d, %s)###hbbar'):fmt(b.name, b.cross and 'crossbar' or 'bar', b.id, b.on and 'on' or 'off'))) then
+        imgui.PopID();
+        return;
+    end
+    name_buf[b.id] = name_buf[b.id] or { b.name };
+    imgui.PushItemWidth(imgui.GetFontSize() * 10);
+    if (imgui.InputText('Name', name_buf[b.id], 32) and name_buf[b.id][1] ~= '') then b.name = name_buf[b.id][1]; end
+    if (imgui.IsItemDeactivatedAfterEdit()) then save(); end
+    imgui.PopItemWidth();
+    if (b.cross) then
+        check('On', b, 'on');
+        W.hover('Hold L2 / R2 (or both, or double tap) and press a dpad or face button. Holding L2 + L1 / R2 + R1 '
+            .. 'switches palette. Only the first crossbar that is on takes the controller.');
+        local lx = imgui.CalcTextSize('Controller') + imgui.GetFontSize() * 2;
+        local opts = {};
+        for _, k in ipairs(pad.ORDER) do opts[#opts + 1] = { k, pad.DEVICES[k].name }; end
+        local p2 = W.choice_row('Controller', opts, b.device, 'hb_dev' .. b.id, lx);
+        if (p2 ~= nil) then b.device = p2; save(); end
+        W.hover('DualSense works for most DirectInput pads, Xbox for most XInput pads (as in tCrossBar).');
+        p2 = W.choice_row('When idle', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } }, b.idle or 'show', 'hb_idle' .. b.id, lx);
+        if (p2 ~= nil) then b.idle = p2; save(); end
+        check('Double tap sets (L2 x2, R2 x2)', b, 'dbl_tap');
+        check('R2 > L2 set', b, 'priority');
+        W.hover('On: holding R2 then L2 is its own set. Off: it shows the L2 > R2 set.');
+        check('Triggers to the game in inventory / bank', b, 'inv_pass');
+        float_slider('Double tap time', b, 'tap', 0.1, 1.5, '%.2f s', 0.4);
+        float_slider('Bind mode hold', b, 'bind_hold', 0.3, 3.0, '%.1f s', 1.0);
+        W.hover('Hold both combo buttons and both palette buttons this long to turn bind mode on / off. In bind mode a '
+            .. 'combo + button opens the library for that slot; with the library open the dpad moves, confirm '
+            .. 'binds, cancel closes, the category button switches category.');
+        if (pad.bind_mode()) then
+            imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, 'Bind mode is on.');
+            imgui.SameLine();
+            if (imgui.SmallButton('Turn off')) then pad.set_bind_mode(false); end
+        end
+        if (imgui.TreeNode('Buttons (' .. pad.DEVICES[b.device or 'xbox'].name .. ')')) then
+            remap(b);
+            imgui.TreePop();
+        end
+    else
+        check('On', b, 'on', rebind);
+        imgui.SameLine();
+        check('Vertical', b, 'vertical');
+        imgui.SameLine();
+        check('Default keys', b, 'keyrows', rebind);
+        W.hover('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (keybinds) wins.');
+        int_slider('Rows', b, 'rows', 1, 12);
+        int_slider('Columns', b, 'cols', 1, 12);
+        local lx = imgui.CalcTextSize('Out of combat') + imgui.GetFontSize() * 2;
+        local p2 = W.choice_row('Out of combat', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } },
+            b.calm or 'show', 'hb_calm' .. b.id, lx);
+        if (p2 ~= nil) then b.calm = (p2 ~= 'show') and p2 or nil; save(); end
+        W.hover('While you are not engaged. Its keys work either way; hidden, it shows while /goomui or the bind '
+            .. 'window is open or the bars are unlocked.');
+    end
+    float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
+    W.hover('Slots, gaps and text together. 1.00 = 44 px slots.');
+    int_slider('Gap', b, 'gap', 0, 20);
+
+    -- palettes (this job)
+    local js = H.job_store(b);
+    imgui.TextDisabled(('Palettes (%s):'):fmt(H.ctx_key()));
+    for i, p in ipairs(js.pals) do
+        imgui.SameLine();
+        if (W.choice(p.name, js.pal == i, 'hb_pal' .. i)) then if (js.pal ~= i) then js.last = js.pal; end js.pal = i; save(); end
+    end
+    imgui.SameLine();
+    if (imgui.SmallButton('+##hb_paladd')) then
+        js.pals[#js.pals + 1] = { name = 'Palette ' .. (#js.pals + 1), slots = {} };
+        js.last, js.pal = js.pal, #js.pals;
+        save();
+    end
+    W.hover(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
+        :fmt(b.id, b.id));
+    check(('Palette follows weapon##hb_wpal%d'):fmt(b.id), b, 'wpal');
+    W.hover('When your main weapon changes type, this bar takes the palette given that type (the ticks under the '
+        .. 'palette name), else the one named after it: Sword, Dagger, Great Katana (or GK), Great Sword (GS), '
+        .. 'Great Axe (GA), Polearm, Scythe, Katana, Axe, Club, Staff, Hand-to-Hand (H2H; also with no weapon). '
+        .. 'Neither: it stays as it is.');
+    local pn = { js.pals[js.pal].name };
+    imgui.PushItemWidth(imgui.GetFontSize() * 10);
+    if (imgui.InputText('Palette name', pn, 32) and pn[1] ~= '') then js.pals[js.pal].name = pn[1]; end
+    if (imgui.IsItemDeactivatedAfterEdit()) then save(); end
+    imgui.PopItemWidth();
+    if (b.wpal) then   -- weapon types this palette is for (any name)
+        local p = js.pals[js.pal];
+        imgui.BeginGroup();
+        imgui.TextDisabled('For:');
+        for n, w in ipairs(H.WPN) do
+            if (n == 1 or n % 6 ~= 1) then imgui.SameLine(); end
+            local on = false;
+            for _, x in ipairs(p.weapons or {}) do if (x == w[1]) then on = true; break; end end
+            local v = { on };
+            if (imgui.Checkbox(w[2] .. '##hb_wpn' .. w[1], v)) then
+                local out = {};
+                for _, x in ipairs(p.weapons or {}) do if (x ~= w[1]) then out[#out + 1] = x; end end
+                if (v[1]) then out[#out + 1] = w[1]; end
+                p.weapons = (#out > 0) and out or nil;
+                save();
+            end
+        end
+        imgui.EndGroup();
+        W.hover('The weapon types this palette is for (ticks beat names). A type ticked on two palettes: the first.');
+    end
+    if (#js.pals > 1) then
+        imgui.SameLine();
+        if (W.confirm('Delete palette', 'hb_paldel' .. idx)) then table.remove(js.pals, js.pal); js.pal, js.last = 1, nil; save(); end
+    end
+
+    if (#S.bars > 1) then
+        if (W.confirm('Delete bar', 'hb_bardel' .. idx)) then
+            table.remove(S.bars, idx);
+            save(); rebind();
+            imgui.TreePop();
+            imgui.PopID();
+            return true; -- (the list changed: stop)
+        end
+    end
+    imgui.TreePop();
+    imgui.PopID();
+end
+-- Hotbars > Bars: each bar, then New bar
+local function page_bars()
     W.section('Bars', 'Click a bar to open its settings.');
     for idx, b in ipairs(S.bars) do
-        imgui.PushID('hb_bar_' .. b.id);
-        if (not imgui.TreeNode(('%s  (%s %d, %s)###hbbar'):fmt(b.name, b.cross and 'crossbar' or 'bar', b.id, b.on and 'on' or 'off'))) then
-            imgui.PopID();
-            goto continue;
-        end
-        name_buf[b.id] = name_buf[b.id] or { b.name };
-        imgui.PushItemWidth(imgui.GetFontSize() * 10);
-        if (imgui.InputText('Name', name_buf[b.id], 32) and name_buf[b.id][1] ~= '') then b.name = name_buf[b.id][1]; end
-        if (imgui.IsItemDeactivatedAfterEdit()) then save(); end
-        imgui.PopItemWidth();
-        if (b.cross) then
-            check('On', b, 'on');
-            W.hover('Hold L2 / R2 (or both, or double tap) and press a dpad or face button. Holding L2 + L1 / R2 + R1 '
-                .. 'switches palette. Only the first crossbar that is on takes the controller.');
-            local lx = imgui.CalcTextSize('Controller') + imgui.GetFontSize() * 2;
-            local opts = {};
-            for _, k in ipairs(pad.ORDER) do opts[#opts + 1] = { k, pad.DEVICES[k].name }; end
-            local p2 = W.choice_row('Controller', opts, b.device, 'hb_dev' .. b.id, lx);
-            if (p2 ~= nil) then b.device = p2; save(); end
-            W.hover('DualSense works for most DirectInput pads, Xbox for most XInput pads (as in tCrossBar).');
-            p2 = W.choice_row('When idle', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } }, b.idle or 'show', 'hb_idle' .. b.id, lx);
-            if (p2 ~= nil) then b.idle = p2; save(); end
-            check('Double tap sets (L2 x2, R2 x2)', b, 'dbl_tap');
-            check('R2 > L2 set', b, 'priority');
-            W.hover('On: holding R2 then L2 is its own set. Off: it shows the L2 > R2 set.');
-            check('Triggers to the game in inventory / bank', b, 'inv_pass');
-            float_slider('Double tap time', b, 'tap', 0.1, 1.5, '%.2f s', 0.4);
-            float_slider('Bind mode hold', b, 'bind_hold', 0.3, 3.0, '%.1f s', 1.0);
-            W.hover('Hold both combo buttons and both palette buttons this long to turn bind mode on / off. In bind mode a '
-                .. 'combo + button opens the library for that slot; with the library open the dpad moves, confirm '
-                .. 'binds, cancel closes, the category button switches category.');
-            if (pad.bind_mode()) then
-                imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, 'Bind mode is on.');
-                imgui.SameLine();
-                if (imgui.SmallButton('Turn off')) then pad.set_bind_mode(false); end
-            end
-            if (imgui.TreeNode('Buttons (' .. pad.DEVICES[b.device or 'xbox'].name .. ')')) then
-                remap(b);
-                imgui.TreePop();
-            end
-        else
-            check('On', b, 'on', rebind);
-            imgui.SameLine();
-            check('Vertical', b, 'vertical');
-            imgui.SameLine();
-            check('Default keys', b, 'keyrows', rebind);
-            W.hover('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (keybinds) wins.');
-            int_slider('Rows', b, 'rows', 1, 12);
-            int_slider('Columns', b, 'cols', 1, 12);
-            local lx = imgui.CalcTextSize('Out of combat') + imgui.GetFontSize() * 2;
-            local p2 = W.choice_row('Out of combat', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } },
-                b.calm or 'show', 'hb_calm' .. b.id, lx);
-            if (p2 ~= nil) then b.calm = (p2 ~= 'show') and p2 or nil; save(); end
-            W.hover('While you are not engaged. Its keys work either way; hidden, it shows while /goomui or the bind '
-                .. 'window is open or the bars are unlocked.');
-        end
-        float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
-        W.hover('Slots, gaps and text together. 1.00 = 44 px slots.');
-        int_slider('Gap', b, 'gap', 0, 20);
-
-        -- palettes (this job)
-        local js = H.job_store(b);
-        imgui.TextDisabled(('Palettes (%s):'):fmt(H.ctx_key()));
-        for i, p in ipairs(js.pals) do
-            imgui.SameLine();
-            if (W.choice(p.name, js.pal == i, 'hb_pal' .. i)) then if (js.pal ~= i) then js.last = js.pal; end js.pal = i; save(); end
-        end
-        imgui.SameLine();
-        if (imgui.SmallButton('+##hb_paladd')) then
-            js.pals[#js.pals + 1] = { name = 'Palette ' .. (#js.pals + 1), slots = {} };
-            js.last, js.pal = js.pal, #js.pals;
-            save();
-        end
-        W.hover(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
-            :fmt(b.id, b.id));
-        check(('Palette follows weapon##hb_wpal%d'):fmt(b.id), b, 'wpal');
-        W.hover('When your main weapon changes type, this bar takes the palette given that type (the ticks under the '
-            .. 'palette name), else the one named after it: Sword, Dagger, Great Katana (or GK), Great Sword (GS), '
-            .. 'Great Axe (GA), Polearm, Scythe, Katana, Axe, Club, Staff, Hand-to-Hand (H2H; also with no weapon). '
-            .. 'Neither: it stays as it is.');
-        local pn = { js.pals[js.pal].name };
-        imgui.PushItemWidth(imgui.GetFontSize() * 10);
-        if (imgui.InputText('Palette name', pn, 32) and pn[1] ~= '') then js.pals[js.pal].name = pn[1]; end
-        if (imgui.IsItemDeactivatedAfterEdit()) then save(); end
-        imgui.PopItemWidth();
-        if (b.wpal) then   -- weapon types this palette is for (any name)
-            local p = js.pals[js.pal];
-            imgui.BeginGroup();
-            imgui.TextDisabled('For:');
-            for n, w in ipairs(H.WPN) do
-                if (n == 1 or n % 6 ~= 1) then imgui.SameLine(); end
-                local on = false;
-                for _, x in ipairs(p.weapons or {}) do if (x == w[1]) then on = true; break; end end
-                local v = { on };
-                if (imgui.Checkbox(w[2] .. '##hb_wpn' .. w[1], v)) then
-                    local out = {};
-                    for _, x in ipairs(p.weapons or {}) do if (x ~= w[1]) then out[#out + 1] = x; end end
-                    if (v[1]) then out[#out + 1] = w[1]; end
-                    p.weapons = (#out > 0) and out or nil;
-                    save();
-                end
-            end
-            imgui.EndGroup();
-            W.hover('The weapon types this palette is for (ticks beat names). A type ticked on two palettes: the first.');
-        end
-        if (#js.pals > 1) then
-            imgui.SameLine();
-            if (W.confirm('Delete palette', 'hb_paldel' .. idx)) then table.remove(js.pals, js.pal); js.pal, js.last = 1, nil; save(); end
-        end
-
-        if (#S.bars > 1) then
-            if (W.confirm('Delete bar', 'hb_bardel' .. idx)) then
-                table.remove(S.bars, idx);
-                save(); rebind();
-                imgui.TreePop();
-                imgui.PopID();
-                break;
-            end
-        end
-        imgui.TreePop();
-        imgui.PopID();
-        ::continue::
+        if (page_bar(idx, b)) then break; end
     end
 
     imgui.TextDisabled('New bar:');
@@ -395,6 +374,42 @@ function P.page()
     if (imgui.Button('Add crossbar')) then
         S.bars[#S.bars + 1] = H.new_cross(S.next_id); S.next_id = S.next_id + 1; save();
     end
+end
+function P.page()
+    S = H.store();
+    W.section('Hotbars', 'Right-click a slot for its menu (bind, key, test, clear, undo). Shift-drag a slot onto another '
+        .. 'to move or swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). '
+        .. 'Unlock to drag bars.');
+    if (imgui.Button('Bind window')) then ui.open_library(nil, nil); end
+    W.hover('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
+        .. 'an action onto any slot. Hover an action for its details. Also /goomui hb lib.');
+    imgui.SameLine();
+    if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
+    W.hover('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
+    if (H.undo_count() > 0) then
+        imgui.SameLine();
+        if (imgui.Button(('Undo (%d)'):fmt(H.undo_count()))) then H.undo(); end
+        W.hover('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
+    end
+    check('Lock position##hb_lock', S, 'locked');
+    local ist = icon_status();
+    if (ist.bad) then imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, ist.txt); else imgui.TextDisabled(ist.txt); end
+    W.hover('Icons folder: ' .. H.icon_dir());
+
+    page_look();
+    W.section('Storage and macros');
+    imgui.TextDisabled('Layers: Palette > Sub job > Main job > All jobs');
+    W.hover('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
+        .. '(WAR) on that subjob only; palettes belong to the main job and cover both.');
+    check('A new macro stops running ones##hb_int', S, 'interrupt');
+    W.hover('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
+    check('Replace the game\'s macros##hb_native', S, 'replace_native', function () nomacro.set(S.replace_native); rebind(); end);
+    W.hover('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
+        .. 'macros (keys no slot uses do nothing).');
+    if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
+
+    page_all_chars();
+    page_bars();
 end
 
 return P;
