@@ -250,7 +250,7 @@ function M.packet_in(e)
             end
         end
         local h = hist[slot];
-        if (h == nil) then h = new_hist(nil, 0, nil); hist[slot] = h; end -- memory catches up next frame
+        if (h == nil) then h = new_hist(nil, 0, nil); h.made = now(); hist[slot] = h; end -- memory catches up next frame
         if (pt < 0) then
             h.lots[sid], h.pass[sid] = nil, name;
         else
@@ -274,7 +274,8 @@ local function read_pool()
             gone[slot] = 0;
             local key = id .. ':' .. tostring(it.DropTime);
             local h = hist[slot];
-            if (h ~= nil and h.key == nil and (h.item == 0 or h.item == id)) then
+            -- (a key-less one older than 5 s is stale: lots for an item that already left, not this new one's)
+            if (h ~= nil and h.key == nil and (h.item == id or (h.item == 0 and now() - (h.made or 0) < 5))) then
                 h.key, h.item = key, id; -- lots arrived before memory showed the item
             end
             if (h == nil or h.key ~= key) then
