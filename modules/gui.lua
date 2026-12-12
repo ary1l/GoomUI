@@ -634,6 +634,16 @@ local function page_look()
         if (imgui.Button('Cancel##gui_all_no')) then G.confirm_all = false; end
     end
 
+    -- the starter: the settings new characters on this PC begin with (/goomui starter)
+    if (G.on_starter ~= nil) then
+        imgui.TextDisabled('Starter (new characters begin with it):');
+        if (W.confirm('Save this character as starter', 'gui_starter_save')) then G.on_starter('save'); end
+        W.tip('Every page of this character becomes what new characters on this PC start with (starter.lua).');
+        imgui.SameLine();
+        if (W.confirm('Put starter here', 'gui_starter_apply')) then G.on_starter('apply'); end
+        W.tip('The starter over this character\'s settings; its old files go to its backup folder.');
+    end
+
     -- the other way: another character's ticked parts over this one's
     if (G.other_chars == nil) then return; end
     local now = os.clock();
