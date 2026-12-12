@@ -1425,9 +1425,10 @@ end
 
 local editing = false;   -- settings window open: empty slots shown, clicks edit
 
+-- (3 letters each: the chip stays inside a small slot)
 local SC_ABBR = { Liquefaction = 'LIQ', Induration = 'IND', Detonation = 'DET', Scission = 'SCI', Impaction = 'IMP',
-    Reverberation = 'REV', Transfixion = 'TRA', Compression = 'COM', Fusion = 'FUS', Fragmentation = 'FRAG',
-    Gravitation = 'GRAV', Distortion = 'DIST', Light = 'LIGHT', Darkness = 'DARK' };
+    Reverberation = 'REV', Transfixion = 'TRA', Compression = 'COM', Fusion = 'FUS', Fragmentation = 'FRA',
+    Gravitation = 'GRA', Distortion = 'DIS', Light = 'LGT', Darkness = 'DRK' };
 -- Burst hints: skillchain -> the element ids (the game's 0-7 order) a spell bursts with, and each element's colour
 local MB_EL, MB_COL = {}, {};
 for name, els in pairs(mobmarks.ELEMENTS) do
@@ -1661,12 +1662,22 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             if (scn ~= nil) then
                 local col = sc_colour(scn);
                 local a = (wait > 0) and 0.45 or 1;
+                -- the chip in the small font, top right; a slot too small for it gets a corner dot instead
                 local t = (SC_ABBR[scn] or scn) .. ((lv >= 4) and '+' or '');
+                local fpc = theme.font_push(SMALL);
                 local tw, fs = imgui.CalcTextSize(t) or 0, imgui.GetFontSize();
                 local cx2 = x + sz - 2;
-                rect(dl, cx2 - tw - 6, y + 2, cx2, y + 2 + fs, theme.scale_alpha(col, a * 0.9), 3);
-                V1[1], V1[2] = cx2 - tw - 3, y + 2;
-                DL.AddText(dl, V1, theme.scale_alpha(0xFF101010, a), t);
+                if (tw + 6 <= sz - 4) then
+                    rect(dl, cx2 - tw - 4, y + 2, cx2, y + 2 + fs, theme.scale_alpha(col, a * 0.9), 3);
+                    V1[1], V1[2] = cx2 - tw - 2, y + 2;
+                    DL.AddText(dl, V1, theme.scale_alpha(0xFF101010, a), t);
+                else
+                    local rr = math.max(3, fs * 0.35);
+                    V1[1], V1[2] = cx2 - rr - 1, y + rr + 3;
+                    DL.AddCircleFilled(dl, V1, rr + 1, theme.scale_alpha(0xFF000000, a), 12);
+                    DL.AddCircleFilled(dl, V1, rr, theme.scale_alpha(col, a), 12);
+                end
+                theme.font_pop(fpc);
                 local frac = (wait > 0) and 1 or math.min(1, left / 6.3);
                 rect(dl, x + 2, y + sz - 4, x + 2 + (sz - 4) * frac, y + sz - 1, theme.scale_alpha(col, a));
                 local go = (scb == nil) and i.ready or (scb ~= nil and i.usable and i.rem <= 0);
