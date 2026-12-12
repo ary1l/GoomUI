@@ -76,6 +76,10 @@ Moving things: Party list page > *Move lists* (or `/goomui setup`); Target bar >
 | Two party lists / none | unload the other party list addon / `/goomui setup` (*Hide solo* hides it solo) |
 | Bar or chart over other UI | move the bar; the chart follows. Tiny AAEV text: widen the bar or drop cells |
 
+**Report a bug:** `/goomui bug`, or the bug at the right of Settings' header. Say what happened, press **Send report to
+dev**. Sent: goomui's version, zone and job, what's on, look and scale, errors since load (**What gets sent** shows it).
+No character names, GitHub account or email.
+
 ## Credits
 
 Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
