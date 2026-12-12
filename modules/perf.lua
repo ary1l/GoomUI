@@ -129,8 +129,21 @@ local function bench_run()
         { 'entity:GetHPPercent(i)', function () en = en or mm:GetEntity(); en:GetHPPercent(0); end },
         { 'GetEntity(i) (global)', function () GetEntity(0); end },
     };
+    local AddRF = dl.AddRectFilled;   -- looked up once, called with the list as its first argument
+    tests[#tests + 1] = { 'AddRectFilled(dl, t, t, col, r) (kept)', function () AddRF(dl, V1, V2, 0, 4); end };
     collectgarbage('stop');
     say(('goomui bench: Lua memory per call (%d calls each, collector stopped)'):format(N));
+    -- Does a method looked up on one draw list act on the list it is given? (the background list's
+    -- GetClipRectMin, called with the foreground list after a clip rect pushed on that one only)
+    pcall(function ()
+        local fg, bg = imgui.GetForegroundDrawList(), imgui.GetBackgroundDrawList();
+        fg:PushClipRect({ 3, 5 }, { 7, 9 }, false);
+        local ok, r = pcall(bg.GetClipRectMin, fg);
+        fg:PopClipRect();
+        local x = ok and r ~= nil and (r.x or r[1]) or nil;
+        say(('  kept method on another list: %s (clip min x %s, 3 = right list)'):format(
+            (x == 3) and 'WORKS' or 'NO', tostring(ok and x or r)));
+    end);
     for _, t in ipairs(tests) do
         local ok = pcall(t[2]);   -- (a call this Ashita lacks: skipped)
         if (ok) then
