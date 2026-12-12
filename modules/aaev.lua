@@ -2227,7 +2227,6 @@ end
 function M.set_cfg(t)
     settings = t;
     saved_dirty_at = nil;
-    for k in pairs(int_buf) do int_buf[k] = nil; end
     load_settings();
     state.applied_pos[TYPE_PLAYER] = false;
     state.applied_pos[TYPE_PET] = false;
@@ -2264,7 +2263,6 @@ function M.reset_defaults()
         end
     end
     saved_dirty_at = nil;
-    for k in pairs(int_buf) do int_buf[k] = nil; end
     load_settings();
     save_saved();
     state.applied_pos[TYPE_PLAYER] = false;
