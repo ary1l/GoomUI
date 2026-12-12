@@ -1,0 +1,20 @@
+name: Bug report
+description: Something in goomui doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got. Paste any lines goomui printed in chat.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: goomui version
+      description: The number in Settings' title or /addon list.
+  - type: input
+    id: page
+    attributes:
+      label: Which part (party list, target bar, hotbars, ...)
