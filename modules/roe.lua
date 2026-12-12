@@ -535,7 +535,8 @@ function R.page()
     table.sort(names_l);
     if (#names_l > 0) then
         ui.prof = math.min(ui.prof, #names_l);
-        imgui.PushItemWidth(fs * 10);
+        imgui.PushItemWidth(math.max(fs * 5, math.min(fs * 10,   -- (room for Add picked to it beside it)
+            (imgui.GetContentRegionAvail() or 0) - (imgui.CalcTextSize('Add picked to it') or 0) - fs * 1.5)));
         if (imgui.BeginCombo('##roe_pto', names_l[ui.prof])) then
             for i, n in ipairs(names_l) do
                 if (imgui.Selectable(n .. '##roe_pto' .. i, i == ui.prof)) then ui.prof = i; end

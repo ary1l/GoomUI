@@ -654,6 +654,9 @@ local function page_look()
         imgui.AlignTextToFramePadding();
         imgui.TextDisabled('From:');
         imgui.SameLine();
+        local fs = imgui.GetFontSize();
+        imgui.SetNextItemWidth(math.max(fs * 6, math.min(fs * 14,   -- (room for Copy here beside it)
+            (imgui.GetContentRegionAvail() or 0) - (imgui.CalcTextSize('Copy here') or 0) - fs * 1.5)));
         if (imgui.BeginCombo('##gui_from', G.copy_src or 'pick a character')) then
             for _, d in ipairs(G.chars) do
                 if (imgui.Selectable(d .. '##gui_from_' .. d, d == G.copy_src)) then G.copy_src = d; end

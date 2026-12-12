@@ -202,7 +202,7 @@ local function page_all_chars()
         if (sh.pick > #ch) then sh.pick = 1 end
         imgui.TextDisabled('Share with friends:')
         imgui.SameLine()
-        imgui.PushItemWidth(imgui.GetFontSize() * 18)
+        imgui.PushItemWidth(-1) -- (the rest of the line; Copy text and Save file under it)
         if (imgui.BeginCombo('##hb_share_what', ch[sh.pick][1])) then
             for i, c in ipairs(ch) do
                 if (imgui.Selectable(c[1] .. '##hb_sh' .. i, i == sh.pick)) then sh.pick = i end
@@ -212,7 +212,6 @@ local function page_all_chars()
         imgui.PopItemWidth()
         W.hover('What to share: this main job\'s whole layout (every bar), or one bar\'s palette or layer. Actions go by '
             .. 'their id, so any character with goomui (or GoomSwap\'s app) reads them; shared macros go with them.')
-        imgui.SameLine()
         if (imgui.Button('Copy text##hb_sh_copy')) then sh.msg = M.share_out(ch[sh.pick], false) end
         W.hover('Copies a text (starts GOOMHB1:) to paste in chat, Discord ...')
         imgui.SameLine()
@@ -224,9 +223,14 @@ local function page_all_chars()
         W.hover('Reads a share text you copied. Shows what it holds first; nothing changes until Import.')
         local now = os.clock()
         if (sh.files == nil or now - sh.at > 2) then sh.files, sh.at = M.share_files(), now end
+        local fs = imgui.GetFontSize()
+        local avail = imgui.GetContentRegionAvail() or 0
+        local used = (imgui.CalcTextSize('Import a share:Paste') or 0) + fs * 2
         for i, f in ipairs(sh.files) do
-            imgui.SameLine()
-            if (imgui.Button(f:gsub('%.txt$', '') .. '##hb_sh_f' .. i)) then sh.P, sh.msg = M.share_read(M.share_file_text(f)) end
+            local name = f:gsub('%.txt$', '')
+            local w = (imgui.CalcTextSize(name) or 0) + fs * 1.3
+            if (used + w <= avail) then imgui.SameLine(); used = used + w; else used = w; end -- (a full line: the next)
+            if (imgui.Button(name .. '##hb_sh_f' .. i)) then sh.P, sh.msg = M.share_read(M.share_file_text(f)) end
             W.hover('config/addons/goomui/hotbar_share/' .. f)
         end
         if (sh.msg ~= nil) then imgui.TextWrapped(sh.msg) end
