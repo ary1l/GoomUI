@@ -44,7 +44,7 @@ WAR55  [HP 5114 ==============]
 | Jobs | main / sub job in GoomSwap's job colours (same palette as its bar); *Job colours* turns it off |
 | Star | drawn star after the leader's name (party gold, alliance orange); *Leader star* |
 | Distance | green within cast range (21.8'), yellow to target range (50'), grey beyond; out-of-range rows dim |
-| Buffs | game icons in game order, two lines; debuffs framed red, on their own line (*Debuffs on own line*) |
+| Buffs | game icons in game order, two lines; debuffs framed red, on their own line (*Debuffs on their own line (tinted red)*) |
 
 ![Alliance leader (orange name, star) who is also alliance quartermaster (teal box) (names pixelated)](party_leader_qm.png)
 
@@ -56,7 +56,7 @@ Cast and target range are settings; the defaults are FFXIclopedia's ("Distance")
 
 ![Low-fi rows in game (names pixelated)](lowfi.png)
 
-`>` before a name = your target, `-` = sub-target.
+`>` before a name = your target (gold), or your sub-target (blue).
 
 Hover is opt-in (*Low-fi: allow hover*); crew recasts are still sent.
 
@@ -87,5 +87,5 @@ The game sends timers for your own buffs only, so other members' times are estim
 | *gained 0:40 ago, length unknown* | no length learned yet |
 | *time unknown* | already on when first seen |
 
-Lengths vary with the caster's gear, merits and job points. A refresh out of range is missed. `/goomui bt` lists what
-was learned.
+Lengths vary with the caster's gear, merits and job points. A refresh out of range is missed. `/goomui bt` (dev and alpha
+builds only) lists what was learned.

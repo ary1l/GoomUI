@@ -12,7 +12,7 @@ AAEV > Layout, *Position*:
 |---|---|
 | **Under chat log** (default) | one line in the gap under the chat log: bars on the left, then every stat cell and the last weaponskill |
 | **Under target bar** | flush under the target bar, same x and width, two-row stat grid (move the bar to move both) |
-| **Free** | anywhere: `/goomui aaev unlock`, drag, `/goomui aaev lock` |
+| **Free (drag)** | anywhere: `/goomui aaev unlock`, drag, `/goomui aaev lock` |
 
 ![The strip under the chat log, in game](aaev_strip.png)
 
@@ -21,7 +21,7 @@ bottom* (AAEV > Layout; X and Width -1 = auto, made for the default log at 2560x
 
 Strip cells, packed left with 12px between them: `LAST <dmg> <landed>/<swings>`, `AVG`, `ACC/CRIT` (zone-wide
 accuracy / crit rate, e.g. `94/29%`), `MULTI` (DA/TA/QA), `WS <last weaponskill> <dmg>`, then MAX / TH / rounds if turned on.
-Text shrinks a little to fit the width (not below 85%); if it still does not fit, cells are dropped in this order:
+If the cells don't fit the width, they are dropped in this order (the text keeps its size):
 MAX, rounds, TH, AVG, WS. LAST, ACC/CRIT and MULTI always stay. The pet chart (BST, DRG, SMN, PUP) keeps its own window.
 
 ## Bars
@@ -63,5 +63,5 @@ ACC 96% (97%)      CRIT 26%      MULTI 24/11/5%
 - **MULTI** counts main-hand swings only (no off hand or kicks). Weapons that sometimes attack 2-4 times show here
   too.
 - Cells on / off: AAEV > Stats; MULTI: Layout (*DA / TA / QA columns*).
-- A row too wide shrinks its text (down to *MinFontScale*); cells never overlap.
+- A row too wide drops cells (text keeps its size); cells never overlap.
 - *Stat grid* off: the older label lines.

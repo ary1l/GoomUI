@@ -19,7 +19,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shapes and textures, UI scale; can hide the game's
   own frames. Settings are per character; copy them to the characters you pick.
 
-Built in (off until ticked in Settings, Job Change always on). Unload the old addon if you had it:
+Built in (off until ticked in Settings; Einherjar and Job Change are always on). Unload the old addon if you had it:
 
 | Part | Does | Command | Replaces |
 |---|---|---|---|
@@ -62,7 +62,7 @@ Moving things: Party list page > *Move lists* (or `/goomui setup`); Target bar >
 | `/goomui pool [demo\|open\|dock\|mine]` | treasure pool |
 | `/goomui sortie [on\|off]` | Sortie radar |
 | `/goomui map [on\|off\|info]` | minimap |
-| `/goomui applyall` | this character's settings to every character (or pick some: Look > All characters) |
+| `/goomui applyall` | this character's settings to every character (or pick some: Look > Copy settings) |
 | `/goomui starter [save\|apply]` | starter settings: show / save this character's / put on this character |
 
 [All commands](docs/commands.md) · [Settings and files](docs/settings.md)

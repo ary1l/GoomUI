@@ -21,6 +21,11 @@ Per character, `Ashita/config/addons/goomui/<Name>_<id>/` (before login: `.../go
 | `minimap.lua` | minimap |
 | `hotbar.lua` | hotbars |
 | `roe.lua` | RoE profiles |
+| `vanish.lua` | Vanish |
+| `autojoin.lua` | Autojoin |
+| `tourist.lua` | Tourist |
+| `hivemind.lua` | Hivemind |
+| `zonelines.lua` | ZoneLines |
 | `chatlog\` | battle log (SimpleLog's files) |
 
 ## Starter settings
@@ -106,7 +111,7 @@ Look page, *Bar look*: three choices, with any colour preset.
 | Choice | Options |
 |---|---|
 | **Shape** | Soft (default): rounded, light upper band, top highlight, dark bottom edge · Flat: square, plain · Glass: rounded, strong shine on the top half, darker bottom half |
-| **Texture** | None · Segmented: 10 blocks · Striped: thin dark ribs · Quarters: marks at 25 / 50 / 75% · Scanline: dark line every 2px · Fade: fill darkens toward the empty end |
+| **Texture** | None · Segmented: 10 blocks · Striped: thin dark ribs · Quarters: marks at 25 / 50 / 75% · Scanline: dark line every 2px · Fade: darkest at the start of the bar, clearing toward the end |
 | **Frame** | on: hollow 1px outline in the fill colour, fill inset 2px |
 
 Applies to the target, cast, menu and party bars; the AAEV chart keeps its own bars.

@@ -11,7 +11,7 @@ Target bar page:
 - **Extra panels stack:** *Auto* (up, or down when they don't fit above), *Down* or *Up*. *Single bar*: the target
   panel and its rows only.
 - **Mob debuffs > Below the HP bar:** each mob's debuff row under its panel instead.
-- **Shows:** distance (coloured by range; *Range colors account for hitbox size*), height (optional), HP %, the name
+- **Shows:** distance (coloured by range; *Range colours account for hitbox size*), height (optional), HP %, the name
   coloured by claim.
 - **Menu recast:** hover a spell, ability or mount in the game's menus for its cost and recast, with charges for
   Stratagems, Quick Draw and Ready. An ability's bar fills from when goomui saw its recast start.
@@ -34,8 +34,8 @@ Each panel has a coloured stripe on its left edge.
 ## Mob debuffs
 
 A row above a monster's panel: each debuff on it, with seconds left, in the order they landed. Hover an icon for its
-name and time left. While sub-targeting, the sub-target gets its own row. Target bar page: *Show debuffs on the
-targeted mob*, *Debuff icon size*.
+name and time left. While sub-targeting, the sub-target gets its own row. Target bar page: *Mob debuffs* > *Show debuffs on
+the targeted mob*, *Icon size*.
 
 ![Debuff row](target_debuffs.png) ![Hovered](target_debuff_tip.png) ![An inferred debuff](target_debuff_inferred.png)
 
@@ -62,7 +62,7 @@ has one on it.
 
 ## Odyssey resistances
 
-sheolhelper's resistance table (Marian Arlt / Deridjian) as a row (Target bar page > *Mob marks* > *Odyssey
+sheolhelper's resistance table (Marian Arlt / Deridjian) as a row (*Odyssey, Sortie, Pool* page > *Odyssey
 resistances*):
 
 ```
@@ -72,30 +72,31 @@ Fi 100  Ic 125  Wi 125  Ea 88  Th 100  Wa 100  Li 100  Da 100
 
 - **Shown for** `Nostos <family>` and `Agon <family>` mobs, and bare family names in Walk of Echoes [P1] / [P2].
   Not for `Halo` mobs, or families sheolhelper has no data for.
-- **Values** are damage taken in %, with the type's Odyssey bonus applied as sheolhelper does. Green: weak (above
-  100). Red: resists (below 100). Dim: 100.
+- **Values** are damage taken in %, with the type's Odyssey bonus applied as sheolhelper does. Weapon types: green above 100
+  (weak), red below (resists). Elements: only the best one(s) above 100 are green, others above 100 white, below 100
+  red. Dim: 100.
 - **CJ:** green = Cruel Joke can land, red = it can't.
 - The data is sheolhelper's, unchanged: players' observations, not game data.
 
 ## Sortie radar
 
 In Outer Ra'Kaznar [U1] / [U2] / [U3], a small window shows the sector's NM and, in E-H, its Bitzer: distance,
-direction (north up) and position, or *Searching...* / *Lost / despawned*. The sector follows you through the warps;
-a new run starts at A. Walking through a door doesn't change it: use `/goomui sortie <A-H>`. Drag to move. Target bar
-page: *Sortie radar*. Hidden in boss arenas and outside Sortie, where it sends nothing.
+direction (north up) and position, or *searching...* / *out of range* / *despawned*. The sector follows you through the warps and
+when you walk between A-D; a new run starts at A. To set it by hand: `/goomui sortie <A-H>`. Drag to move.
+*Odyssey, Sortie, Pool* page: *Sortie radar*. In a boss arena it shows *boss arena* and sends nothing; hidden outside Sortie.
 
 The NM and Bitzer numbers come from sortieradar (Psyn). If one is wrong, `/goomui sortie index` fixes it.
 
 ## Treasure pool
 
-Shown while the pool has items (Target bar page: *Treasure pool window*; `/goomui pool demo` for sample items).
+Shown while the pool has items (*Odyssey, Sortie, Pool* page: *Treasure pool window*; `/goomui pool demo` for sample items).
 
 - **Summary:** one line by the party list, `Pool  8 items  3 to lot  4:31 left  [+]`. Click it to show or hide the
   window. `/goomui pool dock` turns the summary off (the window alone).
 - **Window:** per item, the time left, each member's lot high to low (the leader gold, yours green), who passed, and
   how many in your zone haven't acted yet. Drag it anywhere; the spot is saved.
 - **Can't receive:** with goomui on your boxes, it shows a box that is full or already holds a Rare item.
-- **Buttons:** Lot, Pass, Lot all, Pass all (click twice within 3 s). The server still decides.
+- **Buttons:** Lot, Pass, Lot all, Pass all (Pass all: click twice within 3 s). The server still decides.
 - **Lot here, others pass** (multibox): `/goomui pool mine [item]` once, or *Lotting here makes my other characters
   pass* for every lot on this character. When the lot lands, your other characters pass that item. Needs MultiSend
   and goomui on every character.

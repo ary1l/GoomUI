@@ -10,7 +10,7 @@ Keyboard bars and controller crossbars, set up on Settings > Hotbars. A new char
 - **Slot menu** (right-click): bind, set key, clear, test, undo.
 - **Move:** Shift-drag a slot onto another (a plain drag while Settings is open). Hold Ctrl at the drop to copy, or
   drop it off every bar to clear it.
-- **Layers** (first found wins): pet out > palette > job > all jobs.
+- **Layers** (first found wins): pet out > palette > sub job > main job > all jobs.
 - **Undo:** `/goomui hb undo`, 30 steps.
 - **GoomSuite app:** **Hotbars** on its top strip edits the same bars. goomui loads the changed file within 2 s.
   An edit made in game at the same time is merged; a slot changed on both sides keeps the game's.

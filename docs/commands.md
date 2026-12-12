@@ -19,7 +19,7 @@
 | `/goomui look opacity <0.25-2>` | panel opacity |
 | `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply look to all characters* sends) |
 | `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
-| `/goomui applyall` | this character's settings (all but Hotbars) to every character; boxes logged in reload (MultiSend). Some characters or parts only: Look > All characters |
+| `/goomui applyall` | this character's settings (all but Hotbars) to every character; boxes logged in reload (MultiSend). Some characters or parts only: Look > Copy settings |
 | `/goomui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
 | `/goomui starter save` | save this character's settings as the starter: `config/addons/goomui/starter.lua` ([details](settings.md#starter-settings)) |
 | `/goomui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
@@ -28,7 +28,7 @@
 
 | Command | Does |
 |---|---|
-| `/goomui setup` | drag boxes + list options; again (or *Save + close*) saves |
+| `/goomui setup` | drag boxes + list options; again (or *Done: save positions*, or closing Settings) saves |
 | `/goomui lowfi` | text-only mode for this character |
 | `/goomui crew` | crew link: receive port, boxes seen |
 | `/goomui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
@@ -39,11 +39,12 @@
 
 | Command | Does |
 |---|---|
-| `/goomui sortie` | Sortie radar on / off (also Target bar page) |
+| `/goomui sortie` | Sortie radar on / off (also *Odyssey, Sortie, Pool* page) |
 | `/goomui sortie on\|off` | the same, explicit |
 | `/goomui sortie <A-H\|boss>` | set the sector by hand (the warps set it on their own) |
 | `/goomui sortie index <A-H> <nm\|bitzer> <n>` | this character's index for that NM / Bitzer (Bitzer: E-H) |
 | `/goomui sortie index <A-H> <nm\|bitzer> reset` | back to the built-in index |
+| `/goomui sortie where` | your position, the sector and the nearest warp spot (to report a wrong sector) |
 
 ## Minimap
 
@@ -66,13 +67,13 @@
 
 | Command | Does |
 |---|---|
-| `/goomui pool` | treasure pool on / off (also Target bar page) |
+| `/goomui pool` | treasure pool on / off (also *Odyssey, Sortie, Pool* page) |
 | `/goomui pool open` | show / hide the window (same as clicking the summary) |
 | `/goomui pool dock` | summary by the party list on / off (off: the window alone) |
 | `/goomui pool demo` | sample items, to place it (drag the window; buttons send nothing in the demo) |
 | `/goomui pool mine` | lot every item this character has not passed; your other characters pass them once the lot lands (MultiSend) |
 | `/goomui pool mine <item>` | the same, for items whose name contains `<item>` |
-| `/goomui pool mine on\|off` | every lot on this character (game menu or pool window) does that (also Target bar page) |
+| `/goomui pool mine on\|off` | every lot on this character (game menu or pool window) does that (also *Odyssey, Sortie, Pool* page) |
 | `/goomui pool passfor ...` | internal: what the lotting character's `/mso` runs on the others |
 
 ## Rings and GEO
@@ -125,6 +126,7 @@ How they work: [Hotbars](hotbars.md).
 | `/goomui hb stop` | stop running macros |
 | `/goomui hb undo` | undo the last change to slots and macros (30 steps) |
 | `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
+| `/goomui hb share copy` / `paste [drop]` | copy this job's layout as text / put a copied one in (`drop`: leave out what this character can't use; one undo step) |
 | `/goomui hb import thotbar\|tcrossbar` | this character's tHotBar / tCrossBar bindings onto goomui's slots (replaces them; one undo step) |
 | `/goomui hb <bar id> <slot>` | press a slot |
 
@@ -224,6 +226,7 @@ nothing (`/addon unload zonelines`). The first time, the addon's settings for th
 |---|---|
 | `/zl` (or `/zonelines`) | open the ZoneLines page |
 | `/zl show` / `hide` | all markers on / off |
+| `/zl list` | this zone's lines in chat |
 | `/zl help` | every command |
 
 ## Job Change

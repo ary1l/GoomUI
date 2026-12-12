@@ -13,7 +13,7 @@ The zone's map with dots, in a small window. Settings > *Minimap*. Unload atom0s
 - **Drawn maps** (on by default, `/goomui map drawn`): where the client has no map (Walk of Echoes, some Sortie areas),
   the floor is drawn from the zone's collision mesh: your level bright, levels within 12 yalms faint.
 - **Sheol A / B / C** (on by default, `/goomui map sheol`): sheolhelper's floor pictures with their conflux and
-  translocator labels, lined up so you and the dots sit on them. Untested in game.
+  translocator labels, lined up so you and the dots sit on them.
 - **Your own picture** wins: `config/addons/goomui/maps/<zone id>_<floor>.png` (or `.jpg`).
 - **Floors:** goomui asks the game which floor you're on and shows that floor's map. If goomui ever reports a crash in
   `minimap: floor lookup`, untick *Ask the game which floor you are on*.
@@ -24,14 +24,12 @@ The zone's map with dots, in a small window. Settings > *Minimap*. Unload atom0s
 - **Move:** drag the map; `/goomui map lock` locks it.
 - **Map edge:** the map's lettered border pinned to the sides, or *None*.
 - **Map brightness:** 0.40 is about as dark as the game's own map window; 1 shows the picture as it is.
-- **Dots** (each kind has a switch): you, party (job colours), alliance, pet, other players, NPCs and monsters
+- **Dots** (each kind but you has a switch): you, party (job colours), alliance, pet, other players, NPCs and monsters
   (yellow unclaimed, red yours, pink others'), with a ring on your target. Within 120 yalms, on your floor only.
 - A big map loads over about a second of short frames, so nothing stalls.
 
 `/goomui map info` prints what was found for this zone (map files, floor, art, your position). Send it with any report
 about a map that looks wrong.
-
-Not yet checked in game: whether the mouse wheel over the map also turns the camera.
 
 ## For developers
 
