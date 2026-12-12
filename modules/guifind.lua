@@ -13,7 +13,7 @@ local SRC = {
     { 'gui.lua', {
         page_bar = { 'bar' }, page_content = { 'content' }, page_ring = { 'ring' }, page_cursor = { 'cursor' },
         page_geo = { 'geo' }, page_look = { 'look' }, page_party = { 'party' }, page_map = { 'map' },
-        page_aaev = { 'aaev' }, page_timers = { 'timers' } } },
+        page_aaev = { 'aaev' }, page_timers = { 'timers' }, page_chat = { 'chat' } } },
     { 'party.lua', { draw_options = { 'party' } } },
     { 'hbpage.lua', { page = { 'hotbar' } } },
     { 'aaev.lua', { tab_display = { 'aaev', 1 }, tab_layout = { 'aaev', 2 }, tab_stats = { 'aaev', 3 },

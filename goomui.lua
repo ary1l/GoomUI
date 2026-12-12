@@ -42,6 +42,7 @@ local crumb    = require('modules/crumb');  -- crash marker: names the step a na
 local hotbar   = require('modules/hotbar');
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
+local chatlog  = require('modules/chatlog');  -- chat log: SimpleLog inside goomui (off until turned on)
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
 
@@ -168,6 +169,7 @@ local function adopt_bar(s)
     theme.set_panel(s.panel_style, s.panel_alpha);
     theme.set_panel_extra(s);
     theme.set_ui_scale(s.ui_scale);
+    if (s.chatlog_on) then chatlog.start(); else chatlog.stop(); end
     bar.update_rcache();
     aaev.retheme();
     -- goomui 2.0 single-style names (segmented / striped / outline) -> new keys
@@ -201,6 +203,23 @@ end
 -- Every settings file this addon writes per character (settings = party list).
 local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap' };
 
+-- The chat log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
+local function copy_chatlog(root, from, to)
+    local src, dst = ('%s%s\\chatlog\\'):fmt(root, from), ('%s%s\\chatlog\\'):fmt(root, to);
+    local n = 0;
+    for _, f in ipairs(ashita.fs.get_directory(src, '.*\\.lua') or { }) do
+        local i = io.open(src .. f, 'rb');
+        local body = i and i:read('*a');
+        if (i) then i:close(); end
+        if (body ~= nil) then
+            ashita.fs.create_directory(dst);
+            local o = io.open(dst .. f, 'wb');
+            if (o ~= nil) then o:write(body); o:close(); n = n + 1; end
+        end
+    end
+    return n;
+end
+
 -- Copies this character's files over the other <Name>_<id> folders (targets: folder -> true, nil = all; parts: alias
 -- -> true, nil = all), then asks logged-in boxes (/mss, MultiSend) to reload from disk so their open tables do not save
 -- the old values back (a box not copied to reloads its own files: no change).
@@ -216,7 +235,8 @@ local function apply_all(targets, parts)
         if (f ~= nil) then data[a] = f:read('*a'); f:close(); end
         ::skip::
     end
-    if (next(data) == nil) then say('Nothing picked to copy.'); return; end
+    local chat_too = (parts == nil or parts.chatlog);
+    if (next(data) == nil and not chat_too) then say('Nothing picked to copy.'); return; end
 
     local root = ('%s\\config\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), addon.name);
     local n = 0;
@@ -226,6 +246,7 @@ local function apply_all(targets, parts)
                 local f = io.open(('%s%s\\%s.lua'):fmt(root, dir, a), 'wb');
                 if (f ~= nil) then f:write(body); f:close(); end
             end
+            if (chat_too) then copy_chatlog(root, src, dir); end
             n = n + 1;
         end
     end
@@ -262,11 +283,13 @@ local function copy_from(from, parts)
             end
         end
     end
+    if (parts.chatlog and copy_chatlog(root, from, me) > 0) then n = n + 1; chatlog.reload(); end
     say((n > 0) and ('Copied %d part(s) from %s.'):fmt(n, from) or ('%s has none of those parts saved.'):fmt(from));
 end
 
 local function reload_all()
     for _, a in ipairs(ALIASES) do settings.reload(a); end
+    chatlog.reload();
 end
 
 -- /goomui starter [save|apply]: the settings new characters start with (modules/starter.lua).
@@ -356,6 +379,7 @@ ashita.events.register('load', 'thud_load', function ()
     hidegame.warn = function (s) print(chat.header(addon.name):append(chat.error(s))); end
     gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.on_starter = starter_command;
+    gui.chatlog = chatlog;  -- Chat log page
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
     local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
     gui.want_welcome = not ashita.fs.exists(welcome_file);

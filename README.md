@@ -30,6 +30,10 @@ and an auto-attack chart, in one look, saved per character.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart under the chat log or docked under the target bar:
   per-round bars, last round, accuracy, crit, DA / TA / QA, weapon skills, TH; pet chart. Off by default
   (`/goomui aaev on`); the shipped starter turns it on.
+- **Chat log:** SimpleLog (Byrth's Battlemod, ported to Ashita by Spike2D, MIT: `modules/chatlog/LICENSE`), sped up,
+  inside goomui: battle messages condensed to one line, filters and colours. Off by default: `/gui` > Chat log
+  (unload the simplelog addon first); `/slog` opens its filters and colours. Settings per character, the first time
+  brought over from SimpleLog's, and copied to others with goomui's Copy settings.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
   UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies

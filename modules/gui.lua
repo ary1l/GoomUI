@@ -27,6 +27,7 @@ local COPY_PARTS = {
     { 'ring', 'Rings##cp_ring', { true }, 'ring.lua: rings, cursor, GEO.' },
     { 'minimap', 'Minimap##cp_map', { true }, 'minimap.lua.' },
     { 'aaev', 'AAEV##cp_aaev', { true }, 'aaev.lua.' },
+    { 'chatlog', 'Chat log##cp_chat', { true }, 'chatlog folder: the chat log\'s settings, filters and colours.' },
 };
 
 local G = { open = { false }, page = 'look', aaev_page = 1, q = { '' } };
@@ -761,6 +762,28 @@ local function page_map(c)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Chat log (SimpleLog inside goomui: modules/chatlog.lua; key in bar.lua)
+----------------------------------------------------------------------------------------------------
+local function page_chat(c)
+    W.section('Chat log', 'SimpleLog (Battlemod for Ashita, by Spike2D) inside goomui: battle messages on one line, '
+        .. 'filters and colours. Unload the simplelog addon when this is on, or lines show twice.');
+    local on = { c.chatlog_on == true };
+    if (imgui.Checkbox('Use the chat log##gui_chat_on', on)) then
+        c.chatlog_on = on[1];
+        if (G.chatlog ~= nil) then
+            if (on[1]) then G.chatlog.start(); else G.chatlog.stop(); end
+        end
+        settings.save('bar');
+    end
+    W.tip('This character. The first time, its old SimpleLog settings are brought over.');
+    if (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running()) then
+        if (imgui.Button('Filters and colours##gui_chat_open')) then G.chatlog.open_window(); end
+        W.tip('SimpleLog\'s own window (also /slog). Its Save Changes saves for this character; Look > All '
+            .. 'characters copies them to others (part: Chat log).');
+    end
+end
+
+----------------------------------------------------------------------------------------------------
 -- AAEV
 ----------------------------------------------------------------------------------------------------
 local function page_aaev(c, aaev)
@@ -905,6 +928,7 @@ local PAGES = {
     { 'map',    'Minimap' },
     { 'content', 'Odyssey, Sortie, Pool' },
     { 'aaev',   'AAEV' },
+    { 'chat',   'Chat log' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1101,6 +1125,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'geo') then page_geo(ring_cfg, ring);
         elseif (p == 'map' and cfg.map ~= nil) then page_map(cfg.map);
         elseif (p == 'aaev') then page_aaev(aaev_cfg, aaev);
+        elseif (p == 'chat') then page_chat(bar_cfg);
         end
         imgui.PopItemWidth();
         imgui.EndChild();

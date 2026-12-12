@@ -56,6 +56,7 @@ local default_cfg = T{
     debuff_icon   = 18,      -- their icon size, px
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
+    chatlog_on    = false,   -- goomui's chat log (SimpleLog inside goomui: modules/chatlog.lua)
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200,
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
