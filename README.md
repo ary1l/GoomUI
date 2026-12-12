@@ -37,6 +37,9 @@ and an auto-attack chart, in one look, saved per character.
 - **Einherjar** (Hazhalm Testing Grounds): `/ejenter <chamber>` reserves with the Smoldering Lamp, hands a Glowing
   Lamp to every alliance member within 6 yalms and enters (others: `/mso /ejenter`); `/ejenter`, `/ejlamps`,
   `/ejexit`. Each box takes a lamp trade from the alliance by itself. Unload a standalone einherjar addon.
+- **RoE:** the roe addon (Cair, ported by Commandobill, MIT; names from Thorny) inside goomui: Records of Eminence
+  profiles, a keep list, find and set by name. Off by default: `/gui` > RoE (unload the roe addon first); `/roe` as
+  before. Per character; the first time, the roe addon's profiles are brought over.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panel style and opacity,
   UI scale 0.5–3. Hides the game's own party, alliance and target frames and its spell cost box on request.
 - **Settings:** per character; imported once from targethud, targetbar, targetring and AAEV. *Apply to all* copies

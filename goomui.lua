@@ -43,6 +43,7 @@ local hotbar   = require('modules/hotbar');
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
 local chatlog  = require('modules/chatlog');  -- chat log: SimpleLog inside goomui (off until turned on)
+local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside goomui (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
 minimap.jit_at_load = jit_at_load;
@@ -171,6 +172,7 @@ local function adopt_bar(s)
     theme.set_panel_extra(s);
     theme.set_ui_scale(s.ui_scale);
     if (s.chatlog_on) then chatlog.start(); else chatlog.stop(); end
+    roe.set_bar(s);
     bar.update_rcache();
     aaev.retheme();
     -- goomui 2.0 single-style names (segmented / striped / outline) -> new keys
@@ -202,7 +204,7 @@ local function adopt_map(s)
 end
 
 -- Every settings file this addon writes per character (settings = party list).
-local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap' };
+local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe' };
 
 -- The chat log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
 local function copy_chatlog(root, from, to)
@@ -331,6 +333,7 @@ ashita.events.register('load', 'thud_load', function ()
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
     adopt_map(settings.load(minimap.defaults, 'minimap'));
+    roe.set_cfg(settings.load(roe.defaults, 'roe'));
     aaev.init();
     aaev.on_config = gui.open_window;
     party.on_setup = function (on) if (on) then gui.show_page('party'); end end; -- setup options live on that page
@@ -382,6 +385,8 @@ ashita.events.register('load', 'thud_load', function ()
     gui.on_starter = starter_command;
     gui.chatlog = chatlog;  -- Chat log page
     chatlog.on_open = function () gui.show_page('chat'); end   -- /slog
+    gui.roe = roe;          -- RoE page
+    roe.on_open = function () gui.show_page('roe'); end        -- /roe
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
     local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
     gui.want_welcome = not ashita.fs.exists(welcome_file);
@@ -397,6 +402,7 @@ ashita.events.register('load', 'thud_load', function ()
     settings.register('ring', 'thud_ring_switch', adopt_ring);
     settings.register('aaev', 'thud_aaev_switch', adopt_aaev);
     settings.register('minimap', 'thud_map_switch', adopt_map);
+    settings.register('roe', 'thud_roe_switch', roe.set_cfg);
 end);
 
 ashita.events.register('unload', 'thud_unload', function ()

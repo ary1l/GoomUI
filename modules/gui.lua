@@ -29,6 +29,7 @@ local COPY_PARTS = {
     { 'minimap', 'Minimap##cp_map', { true }, 'minimap.lua.' },
     { 'aaev', 'AAEV##cp_aaev', { true }, 'aaev.lua.' },
     { 'chatlog', 'Chat log##cp_chat', { true }, 'chatlog folder: the chat log\'s settings, filters and colours.' },
+    { 'roe', 'RoE##cp_roe', { true }, 'roe.lua: RoE profiles, keep list and options.' },
 };
 
 local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };
@@ -931,6 +932,7 @@ local PAGES = {
     { 'content', 'Odyssey, Sortie, Pool' },
     { 'aaev',   'AAEV' },
     { 'chat',   'Chat log' },
+    { 'roe',    'RoE' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1140,6 +1142,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'map' and cfg.map ~= nil) then page_map(cfg.map);
         elseif (p == 'aaev') then page_aaev(aaev_cfg, aaev);
         elseif (p == 'chat') then page_chat(bar_cfg);
+        elseif (p == 'roe' and G.roe ~= nil) then G.roe.page();
         end
         imgui.PopItemWidth();
         imgui.EndChild();

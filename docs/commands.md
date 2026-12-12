@@ -165,3 +165,19 @@ trade from an alliance member by itself.
 | `/ejenter` | enter the chamber on your Glowing Lamp |
 | `/ejlamps` | hand lamps again, only to those this reservation has not given one |
 | `/ejexit` | drop the Glowing Lamp, which takes you out |
+
+## RoE
+
+On when Settings > RoE > Use RoE profiles is ticked (unload the roe addon). Progress is the game's points, read when
+the game sends the list (open Records of Eminence once after login).
+
+| Command | |
+|---|---|
+| `/roe` | open the RoE page |
+| `/roe add <id or name>` / `/roe rem <id or name>` | set / remove one |
+| `/roe addall <words>` / `/roe remall <words>` | every objective with all those words (10 at most) |
+| `/roe save <profile>` / `/roe set <profile>` | save what is set / set a profile (making room as its options say) |
+| `/roe unset [profile]` | remove a profile's objectives, or those with no progress |
+| `/roe list` / `/roe status` | profile names / what is set |
+| `/roe settings <clear\|clearprogress\|clearall> [on\|off]` | the options for setting a profile |
+| `/roe blacklist <add\|remove> <id>` | keep list: never removed by clearing |
