@@ -89,26 +89,63 @@ local function icon_status()
 end
 
 -- Hotbars > Look: labels, recast, icons
+-- checkboxes in even columns (as many as fit): cell() before each one
+local grid = { n = 0, ncol = 1, w = 0, x = 0 };
+local function grid_start(colw)
+    local avail = imgui.GetContentRegionAvail();
+    if (type(avail) == 'table') then avail = avail[1] or avail.x; end
+    grid.n, grid.w, grid.x = 0, colw, imgui.GetCursorPosX();
+    grid.ncol = math.max(1, math.min(3, math.floor((tonumber(avail) or colw) / colw)));
+end
+local function cell()
+    local col = grid.n % grid.ncol;
+    if (col > 0) then imgui.SameLine(grid.x + grid.w * col); end
+    grid.n = grid.n + 1;
+end
+
 local function page_look()
     W.section('Look');
+    grid_start(imgui.GetFontSize() * 13);
+    cell();
     check('Key on each slot##hb_keys', S, 'show_keys');
-    imgui.SameLine();
+    cell();
     check('Recast##hb_recast', S, 'show_recast');
-    imgui.SameLine();
+    cell();
     check('Show empty slots##hb_empty', S, 'show_empty');
     W.hover('Off: empty slots only while this window or the bind window is open, the bars are unlocked, a drag is on, '
         .. 'or nothing is bound yet.');
-    check('Cost (MP, TP, tools, items; charges always)##hb_cost', S, 'show_cost');
+    cell();
+    check('Cost##hb_cost', S, 'show_cost');
+    W.hover('MP, TP, tools and items; charges always show.');
+    cell();
+    check('Badges##hb_sub', S, 'sub_badges');
+    W.hover('Bottom left of actions that share one picture: STR, ACC, HAS ... (Boost-, Gain-, Absorb-, Indi-, Geo-, etudes), '
+        .. 'SLP, PSN ... (Bar- and -na spells), and a dot in the element\'s colour (storms, carols, threnodies, helixes, '
+        .. 'spirits, maneuvers, shots, spikes, Bar- / En- spells, runes).');
+    cell();
     check('Skillchain hints##hb_sc', S, 'sc_hints');
     W.hover('On weapon skills (and spells while Immanence, Chain Affinity or Azure Lore is up), for your target: the skillchain it would make (chip, dim until the window opens), the '
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
-    imgui.SameLine();
+    cell();
     check('Burst hints##hb_mb', S, 'mb_hints');
     W.hover('After a skillchain on your target: spells of its elements that burst (elemental, dark, divine magic, '
         .. 'elemental ninjutsu; blue magic with Burst Affinity; Cure I-VI on undead) and that you can cast now get a pulsing border in the '
         .. 'element\'s colour, and the 10 s burst window drains along the bottom.');
-    local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
+    cell();
+    check('Slot details on hover##hb_tips', S, 'slot_tips');
+    W.hover('Cost, cast / recast, why it is greyed (not on this job, status effect, no MP / tools / charges), its lines, key and layer.');
+    cell();
+    check('Sharp item pictures##hb_isharp', S, 'item_sharp');
+    W.hover('The game\'s item picture is 32 px: drawn at a whole-number size (32, 64 ...) it stays sharp; off, it fills '
+        .. 'the slot (blurred).');
+    cell();
+    check('Hide in cutscenes##hb_hideev', S, 'hide_event');
+    W.hover('Bars hidden during events (cutscenes, NPC dialogue) and while the game\'s interface is hidden; the crossbar '
+        .. 'leaves the controller to the game meanwhile. Shown while this window is open.');
+
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
+    local x = math.max(imgui.CalcTextSize('Labels'), imgui.CalcTextSize('Recast')) + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
     W.hover('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, no badges either; the '
@@ -121,19 +158,6 @@ local function page_look()
     imgui.SameLine();
     check('Pulse under 5 s##hb_rflash', S, 'recast_flash');
     W.hover('The recast time pulses in its last 5 seconds.');
-    check('Stat / status / element badges##hb_sub', S, 'sub_badges');
-    W.hover('Bottom left of actions that share one picture: STR, ACC, HAS ... (Boost-, Gain-, Absorb-, Indi-, Geo-, etudes), '
-        .. 'SLP, PSN ... (Bar- and -na spells), and a dot in the element\'s colour (storms, carols, threnodies, helixes, '
-        .. 'spirits, maneuvers, shots, spikes, Bar- / En- spells, runes).');
-    check('Sharp item pictures##hb_isharp', S, 'item_sharp');
-    W.hover('The game\'s item picture is 32 px: drawn at a whole-number size (32, 64 ...) it stays sharp; off, it fills '
-        .. 'the slot (blurred).');
-    check('Slot details on hover##hb_tips', S, 'slot_tips');
-    W.hover('Cost, cast / recast, why it is greyed (not on this job, status effect, no MP / tools / charges), its lines, key and layer.');
-    check('Hide in cutscenes##hb_hideev', S, 'hide_event');
-    W.hover('Bars hidden during events (cutscenes, NPC dialogue) and while the game\'s interface is hidden; the crossbar '
-        .. 'leaves the controller to the game meanwhile. Shown while this window is open.');
-
 end
 -- Hotbars > All characters: what is shared, saved job layouts, share with friends, import
 local function page_all_chars()
