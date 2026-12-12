@@ -442,10 +442,12 @@ local function unpack_entry(e, env, job, spot)
         end
         local nm = name_of(res)
         if nm == nil then return nil, 'unknown ' .. WORD[e.k] .. ' id ' .. tostring(e.i) end
-        local lines = (e.l ~= nil) and strs(e.l)
-            or { ('%s "%s" %s'):format(CMD[e.k], nm, (type(e.t) == 'string' and e.t:match('^<%a+>$')) and e.t or '<t>') }
+        local plain = ('%s "%s" %s'):format(CMD[e.k], nm, (type(e.t) == 'string' and e.t:match('^<%a+>$')) and e.t or '<t>')
+        local lines = (e.l ~= nil) and strs(e.l) or { plain }
         if #lines == 0 then return nil, nm .. ': no lines' end
-        return { kind = e.k, id = id, name = nm, lines = lines, label = label, icon = icon }, problem(e.k, res, id, env, job, spot)
+        -- own lines (not just the action itself): counted with the commands, to be read before use
+        local own = not ((#lines == 1) and (lines[1]:match('^' .. CMD[e.k] .. ' "' .. pat(nm) .. '" <%a+>$') ~= nil))
+        return { kind = e.k, id = id, name = nm, lines = lines, label = label, icon = icon }, problem(e.k, res, id, env, job, spot), own
     end
     local lines = strs(e.l)
     if #lines == 0 then return nil, 'a command with no lines' end
@@ -481,13 +483,13 @@ function Z.plan(S, P, env)
                     if n == nil or n < 1 or n > size or n % 1 ~= 0 then
                         R.outside = R.outside + 1
                     else
-                        local v, why = unpack_entry(e, env, P.job, spot)
+                        local v, why, own = unpack_entry(e, env, P.job, spot)
                         if v == nil then
                             R.gone[#R.gone + 1] = why
                         else
                             o[tostring(n)] = { v = v, why = why }
                             R.n = R.n + 1
-                            if v.kind == 'cmd' or v.macro ~= nil then R.cmds = R.cmds + 1 end
+                            if v.kind == 'cmd' or v.macro ~= nil or own then R.cmds = R.cmds + 1 end
                             if why ~= nil then R.flagged[#R.flagged + 1] = v.name .. ' (' .. why .. ')' end
                         end
                     end
@@ -595,7 +597,7 @@ function Z.report(R, drop, done)
     if #R.gone > 0 then w[#w + 1] = ('%d left out: %s'):format(#R.gone, table.concat(R.gone, ', ', 1, math.min(#R.gone, 6))) end
     if #R.nobar > 0 then w[#w + 1] = 'no bar here for: ' .. table.concat(R.nobar, ', ') end
     if R.outside > 0 then w[#w + 1] = ('%d past the end of your bars'):format(R.outside) end
-    if R.cmds > 0 then w[#w + 1] = ('%d command / macro slot(s): read their lines before you use them'):format(R.cmds) end
+    if R.cmds > 0 then w[#w + 1] = ('%d slot(s) with their own command lines or macros: read them before you use them'):format(R.cmds) end
     return table.concat(w, '; ') .. '.'
 end
 
