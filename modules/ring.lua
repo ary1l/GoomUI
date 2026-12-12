@@ -547,20 +547,22 @@ local function ground_disc(cx, cz, height, radius, color, cosv, sinv, slices)
     end
 end
 
+-- A point in the arrow's frame (fwd along the heading, side across it). Top level, not a closure inside
+-- facing_arrow: a nested function there was a new closure plus its upvalues every draw (~430 B a frame).
+local function arrow_pt(cx, cz, fx, fz, sx, sz, radius, fwd, side)
+    return cx + fx * radius * fwd + sx * radius * side,
+           cz + fz * radius * fwd + sz * radius * side;
+end
+
 local function facing_arrow(cx, cz, height, radius, aim, color)
     local fx, fz = math.cos(aim), math.sin(aim);
     local sx, sz = -fz, fx;
     local h = height - CLEARANCE;
 
-    local function pt(fwd, side)
-        return cx + fx * radius * fwd + sx * radius * side,
-               cz + fz * radius * fwd + sz * radius * side;
-    end
-
-    local tx, tz = pt(ARROW_TIP, 0.0);
-    local lx, lz = pt(ARROW_BASE, ARROW_HALF);
-    local rx, rz = pt(ARROW_BASE, -ARROW_HALF);
-    local nx, nz = pt(ARROW_NOTCH, 0.0);
+    local tx, tz = arrow_pt(cx, cz, fx, fz, sx, sz, radius, ARROW_TIP, 0.0);
+    local lx, lz = arrow_pt(cx, cz, fx, fz, sx, sz, radius, ARROW_BASE, ARROW_HALF);
+    local rx, rz = arrow_pt(cx, cz, fx, fz, sx, sz, radius, ARROW_BASE, -ARROW_HALF);
+    local nx, nz = arrow_pt(cx, cz, fx, fz, sx, sz, radius, ARROW_NOTCH, 0.0);
 
     quad(tx, tz, lx, lz, nx, nz, nx, nz, h, color);
     quad(tx, tz, nx, nz, rx, rz, rx, rz, h, color);
