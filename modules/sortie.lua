@@ -67,7 +67,11 @@ local WARP_TOL       = 3.0;
 local POLL           = 0.5;
 local TRACK_RETRY    = 10;    -- s without a track update before asking again
 local BITZER_PING    = 5;     -- s between asks while the Bitzer isn't loaded
-local BOSS_EXIT_DIST = 100;   -- yalms (ground) from the arena landing spot: out of the boss room
+-- yalms (ground) from an arena's landing spot: inside its room within, out of it past. SortieRadar had 100 to leave
+-- and only the landing spot to enter; in game (owner, /goomui sortie where, Gartell's room, after a Sage Warp): 102-104
+-- from (624, -620) inside the arena. The nearest other landing spot is ~400 away, at another height.
+local BOSS_ROOM_R    = 150;
+local BOSS_HEIGHT    = 10;    -- and this close to the arena's height
 local WEST_X, OVERLAP_N, OVERLAP_S = -700, 100, -235;   -- zone-in corridor: A, A + D, D
 local START_EXTRA, DUAL_SWAP = 'D', 3;                  -- zone-in band: D's NM too, the one track swapped every 3 s
 
@@ -152,6 +156,17 @@ local function find_warp(x, y, z)
     for _, w in ipairs(WARPS) do
         if (math.abs(x - w[1]) <= WARP_TOL and math.abs(y - w[2]) <= WARP_TOL and math.abs(z - w[3]) <= WARP_TOL) then
             return w;
+        end
+    end
+    return nil;
+end
+
+-- in a boss room however you got there (a warp addon skips the landing spot): its landing spot, else nil
+local function boss_room(x, y, z)
+    for _, w in ipairs(WARPS) do
+        if (w[4] == 'Boss' and math.abs(z - w[3]) <= BOSS_HEIGHT) then
+            local dx, dy = x - w[1], y - w[2];
+            if (dx * dx + dy * dy <= BOSS_ROOM_R * BOSS_ROOM_R) then return w; end
         end
     end
     return nil;
@@ -316,12 +331,12 @@ function M.render(preview)
     local now = os.clock();
     if (now >= next_poll) then
         next_poll = now + POLL;
-        local w = find_warp(px, py, pz);
+        local w = find_warp(px, py, pz) or ((sector ~= 'Boss') and boss_room(px, py, pz) or nil);
         if (w) then land(w); end
         -- out of a boss room without a known landing spot: the A-D region there, else the sector before it
         if (sector == 'Boss' and boss_dest ~= nil) then
             local dx, dy = px - boss_dest[1], py - boss_dest[2];
-            if (math.sqrt(dx * dx + dy * dy) > BOSS_EXIT_DIST) then
+            if (math.sqrt(dx * dx + dy * dy) > BOSS_ROOM_R) then
                 local back = walk_sector(px, py, pz) or prev_sector or 'A';
                 boss_dest = nil;
                 set_sector(back);
