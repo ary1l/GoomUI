@@ -1,6 +1,6 @@
 # goomui's releases: when goomui.lua's addon.version changes on main, a release (and its tag) of that version is
-# made, with GitHub's notes. GoomSwap's app updates goomui from the newest release (its tag's source zip), so bump
-# addon.version only when main is ready for players.
+# made, with GitHub's notes and goomsuite-manifest.txt (its files, for the owner to sign). GoomSwap's app updates
+# goomui from the newest release (its tag's source zip), so bump addon.version only when main is ready for players.
 name: Release
 on:
   push:
@@ -24,3 +24,17 @@ jobs:
           # .github/release-notes.md when it names this version (its first line), else GitHub's notes
           if head -1 .github/release-notes.md 2>/dev/null | grep -qF " $v"; then notes=(--notes-file .github/release-notes.md); else notes=(--generate-notes); fi
           gh release create "$v" --target "$GITHUB_SHA" --title "goomui $v" "${notes[@]}"
+          # the tag's files (its source zip, as the app reads it) listed for the owner to sign (GoomSwap's
+          # companion/build/sign.sh): with the app's key set, players' apps put this release in only once
+          # goomsuite-manifest.sig is on it too
+          git archive --format=zip -o /tmp/src.zip "$GITHUB_SHA"
+          repo=$(echo '${{ github.repository }}' | tr 'A-Z' 'a-z')
+          python3 - "$repo" "$v" <<'PY'
+          import hashlib, sys, zipfile
+          z = zipfile.ZipFile('/tmp/src.zip')
+          rows = sorted((i.filename.encode(), hashlib.sha256(z.read(i)).hexdigest()) for i in z.infolist() if not i.is_dir())
+          with open('goomsuite-manifest.txt', 'w', encoding='utf-8', newline='\n') as f:
+              f.write('# goomsuite-manifest 1\n# repo %s\n# version %s\n' % (sys.argv[1], sys.argv[2]))
+              f.write(''.join('%s  %s\n' % (h, n.decode()) for n, h in rows))
+          PY
+          gh release upload "$v" goomsuite-manifest.txt
