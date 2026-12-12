@@ -92,10 +92,15 @@ local function build_list(kind)
     local function add(res, id)
         local nm = rname(res);
         if (nm == 'Stratagems') then return; end   -- SCH's menu group, not an ability (its ones are listed)
-        if (nm ~= nil and not seen[nm]) then
-            seen[nm] = true;
-            out[#out + 1] = { name = nm, low = nm:lower(), id = id, res = res };
+        if (nm == nil) then return; end
+        local e = seen[nm];
+        if (e == nil) then
+            e = { name = nm, low = nm:lower(), id = id, res = res };
+            seen[nm] = e;
+            out[#out + 1] = e;
         end
+        -- a name any trust spell has is a trust (another id of the same name may not read as one)
+        if (kind == 'ma' and H.is_trust(res)) then e.trust = true; end
     end
     if (kind == 'gs') then
         -- GoomSwap modes (modules/hotbar.lua GS): kept in GoomSwap's bar order, not sorted
@@ -516,16 +521,14 @@ function U.put(b, n, entry, scope)
     return true;
 end
 
--- Spell types: ISpell Skill (magic skill ids, Windower resources skills.lua). Trusts as tHotBar's bind window
--- (Thorny): castable by WAR at level 1 (LevelRequired[2] == 1); no other spell is.
+-- Spell types: ISpell Skill (magic skill ids, Windower resources skills.lua). Trusts: H.is_trust.
 local MA_TYPES = { { 'notrust', 'All but trusts' }, { 'all', 'All' }, { 33, 'Healing' }, { 34, 'Enhancing' },
     { 35, 'Enfeebling' }, { 36, 'Elemental' }, { 37, 'Dark' }, { 32, 'Divine' }, { 38, 'Summoning' }, { 39, 'Ninjutsu' },
     { 40, 'Songs' }, { 43, 'Blue magic' }, { 44, 'Geomancy' }, { 'trust', 'Trusts' } };
-local function ma_type_ok(res)
+local function ma_type_ok(e)
     local t = lib.matype;
     if (t == 'all') then return true; end
-    local lr = res and res.LevelRequired;
-    local trust = type(lr) == 'table' and lr[2] == 1;
+    local res, trust = e.res, e.trust == true;
     if (t == 'notrust') then return not trust; end
     if (t == 'trust') then return trust; end
     return not trust and res ~= nil and res.Skill == t;
@@ -579,7 +582,7 @@ local function compute_view()
     local out = {};
     for _, e in ipairs(src) do
         if ((q == '' or e.low:find(q, 1, true)) and (not lib.mine or lib.cat == 'item' or lib.cat == 'macro' or knows(lib.cat, e))
-            and (lib.cat ~= 'ma' or ma_type_ok(e.res))
+            and (lib.cat ~= 'ma' or ma_type_ok(e))
             and (lib.cat ~= 'ws' or lib.wstype == 'all' or WS_SKILL[e.id] == lib.wstype)) then
             out[#out + 1] = e;
         end

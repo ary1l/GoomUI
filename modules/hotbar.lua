@@ -943,6 +943,14 @@ local function spell_jobs(res, ps)
     return true, ok;
 end
 function H.spell_on_job(res) return (spell_jobs(res, pstate(os.clock()))); end
+-- a trust spell: the spell's magic type 8 (Trust; Windower ResourceExtractor MagicType, ISpell.Type), its skill 0
+-- (no magic skill; only trusts have none), or castable by WAR at 1 (tHotBar's check: only trusts are)
+function H.is_trust(res)
+    if (res == nil) then return false; end
+    if (res.Type == 8 or res.Skill == 0) then return true; end
+    local lr = res.LevelRequired;
+    return type(lr) == 'table' and lr[2] == 1;
+end
 
 -- MP cost with the player's buffs, as tHotBar ManaCost: Manafont 47 / Manawell 229 = 0; white (Type 1): Penury 360
 -- x0.5, else Light Arts 358 / Addendum: White 401 x0.9, Dark Arts 359 / Addendum: Black 402 x1.2; black (Type 2):
