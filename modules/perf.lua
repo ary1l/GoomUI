@@ -12,6 +12,7 @@
 --]]
 
 local ffi = require('ffi');
+local imgui = require('imgui');
 
 local M = { on = false };
 
