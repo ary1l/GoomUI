@@ -108,6 +108,9 @@ local function bench_run()
     local N = 2000;
     local mm, en = AshitaCore:GetMemoryManager(), nil;
     local dl = imgui.GetForegroundDrawList();
+    local pt, pl, tg = mm:GetParty(), mm:GetPlayer(), mm:GetTarget();
+    -- a readable address: your own actor (never 0: no memory read test then)
+    local actor = mm:GetEntity():GetActorPointer(pt:GetMemberTargetIndex(0));
     local tests = {
         { 'perf.now()', function () M.now(); end },
         { 'imgui.GetForegroundDrawList()', function () imgui.GetForegroundDrawList(); end },
@@ -128,6 +131,14 @@ local function bench_run()
         { 'entity:GetName(i)', function () en = en or mm:GetEntity(); en:GetName(0); end },
         { 'entity:GetHPPercent(i)', function () en = en or mm:GetEntity(); en:GetHPPercent(0); end },
         { 'GetEntity(i) (global)', function () GetEntity(0); end },
+        { 'entity:GetActorPointer(i)', function () en = en or mm:GetEntity(); en:GetActorPointer(0); end },
+        { 'entity:GetLocalPositionX(i)', function () en = en or mm:GetEntity(); en:GetLocalPositionX(0); end },
+        { 'ashita.memory.read_uint32(a)', function () ashita.memory.read_uint32(actor); end },
+        { 'party:GetMemberName(0)', function () pt:GetMemberName(0); end },
+        { 'party:GetMemberHPPercent(0)', function () pt:GetMemberHPPercent(0); end },
+        { 'player:GetBuffs()', function () pl:GetBuffs(); end },
+        { 'target:GetTargetIndex(0)', function () tg:GetTargetIndex(0); end },
+        { 'os.clock()', function () os.clock(); end },
     };
     local AddRF = dl.AddRectFilled;   -- looked up once, called with the list as its first argument
     tests[#tests + 1] = { 'AddRectFilled(dl, t, t, col, r) (kept)', function () AddRF(dl, V1, V2, 0, 4); end };
@@ -164,8 +175,8 @@ local function bench_run()
     end);
     if (not ok) then say('  list check failed: ' .. tostring(err)); end
     for _, t in ipairs(tests) do
-        local ok = pcall(t[2]);   -- (a call this Ashita lacks: skipped)
-        if (ok) then
+        local runs = (t[1] ~= 'ashita.memory.read_uint32(a)' or (actor ~= nil and actor ~= 0)) and pcall(t[2]);   -- (a call this Ashita lacks: skipped)
+        if (runs) then
             local k0, t0 = collectgarbage('count'), M.now();
             for _ = 1, N do t[2](); end
             local dt, kb = M.now() - t0, collectgarbage('count') - k0;

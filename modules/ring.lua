@@ -2413,41 +2413,53 @@ end
 -- Events
 ----------------------------------------------------------------------------------------------------
 -- One frame's rings and cursors, between begin_state and end_state.
+local function part(name, t0, k0) if (t0) then perf.sub(name, perf.now() - t0, perf.kb() - k0); end end
 local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, first, pick)
+    local pon = perf.on;
     -- Fills first, under a normal alpha blend. Additive fill vanished against
     -- bright terrain, which made the in-range wash unreadable outdoors.
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
 
+    local t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_geo) then
         draw_geo_rings('fill');
     end
+    part('Rings: draw, GEO', t0, k0);
 
+    t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_target) then
         draw_ring(index_sub, 'fill');
         draw_ring(index, 'fill');
     end
+    part('Rings: draw, target ring', t0, k0);
 
     flush();
 
     -- Bands stay additive so they glow on dark ground.
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
 
+    t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_geo) then
         draw_geo_rings('band');
     end
+    part('Rings: draw, GEO', t0, k0);
 
+    t0, k0 = pon and perf.now(), pon and perf.kb();
     if (has_target) then
         draw_ring(index_sub, 'band');
         draw_ring(index, 'band');
     end
+    part('Rings: draw, target ring', t0, k0);
 
     flush();
 
     if (has_cursor) then -- over everything: normal blend, no depth test
         DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
         DV.SetRS(dev, C.D3DRS_ZENABLE, 0);
+        t0, k0 = pon and perf.now(), pon and perf.kb();
         draw_cursor(index, pick and cfg.cursor_sub or cfg.cursor_color, 0);
         draw_cursor(first, cfg.cursor_color, CUR_RAISE);
+        part('Rings: draw, cursor', t0, k0);
         flush();
     end
 end
