@@ -19,7 +19,9 @@ jit.on();
 -- no free slot it throws every trace away (lj_trace.c trace_start: no free trace -> lj_trace_flushall) and all hot
 -- code compiles again, which allocates. In game /goomui perf 20 showed 5 flushes in 20 s and ~1 KB per target ring
 -- draw that its Lua doesn't make (0 B in a loop). Room for goomui's traces: this addon's own Lua state only.
-pcall(jit.opt.start, 'maxtrace=4000', 'maxmcode=8192');
+-- 4000 still flushed (owner's combat perf 20, build .121: 'highest trace number 4000'); moonjit caps it at 65535
+-- (lj_trace.c trace_findfree). Machine code doubled with it (no mcode flush seen at 8192).
+pcall(jit.opt.start, 'maxtrace=16000', 'maxmcode=16384');
 local chat     = require('chat');
 local settings = require('settings');
 local bar      = require('modules/bar');
