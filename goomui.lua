@@ -352,6 +352,7 @@ ashita.events.register('load', 'thud_load', function ()
         if (save) then settings.save('bar'); end
     end
     gui.on_apply_all = apply_all;
+    hidegame.warn = function (s) print(chat.header(addon.name):append(chat.error(s))); end
     gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.hotbar = hotbar;   -- Hotbars page
 

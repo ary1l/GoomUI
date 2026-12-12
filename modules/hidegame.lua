@@ -133,13 +133,27 @@ end
 -- name -> the frames it covers
 local FRAMES = { party = { 'party' }, alliance = { 'ally1', 'ally2' }, target = { 'target' } };
 
+-- A chat line, once per load, when an option that is on cannot work (goomui.lua sets M.warn = its chat say).
+local warned = {};
+local function warn(key, text)
+    if (warned[key] or M.warn == nil) then return; end
+    warned[key] = true;
+    M.warn(text);
+end
+
 -- Each frame (d3d_present): cfg = the bar settings (hide_game_party / hide_game_alliance / hide_game_target /
 -- hide_game_castinfo / hide_game_status).
 function M.apply(cfg)
     if (cfg == nil) then return; end
     -- Status icons: patched once on switching on; not found is not retried until switched off and on again.
     if (cfg.hide_game_status == true) then
-        if (icons.on == nil) then icons.on = icons_hide(); end
+        if (icons.on == nil) then
+            icons.on = icons_hide();
+            if (not icons.on) then
+                warn('icons', "Hide the game's status icons does nothing: not found (statustimers loaded? it hides them "
+                    .. 'too: unload one of the two). /gui > Party list > Game UI.');
+            end
+        end
     elseif (icons.on ~= nil) then
         if (icons.on) then icons_show(); end
         icons.on = nil;
@@ -148,7 +162,13 @@ function M.apply(cfg)
         target = cfg.hide_game_target == true };
     local want_cast = cfg.hide_game_castinfo == true;
     if (ptrs == nil and (want.party or want.alliance or want.target or want_cast)) then ptrs = resolve(); end
-    if (not ptrs) then return; end
+    if (not ptrs) then
+        if (ptrs == false) then
+            warn('frames', "Hiding the game's party list / alliance / target / cost box does nothing in this client "
+                .. '(not found). /gui > Party list > Game UI: turn them off.');
+        end
+        return;
+    end
     for name, frames in pairs(FRAMES) do
         if (want[name]) then
             for _, f in ipairs(frames) do set_visible(ptrs[f], 0); end
