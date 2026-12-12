@@ -2322,12 +2322,18 @@ function CRY.hull()
     k = k - 1; -- (the last is the first again)
     local cx, cy = 0, 0;
     for i = 1, k do cx, cy = cx + T[i][1] / k, cy + T[i][2] / k; end
+    -- The hull's winding gives every edge's outward side, so the flip is picked once here: a branch inside
+    -- the loop got a side trace that aborted (JIT error 34, register coalescing too complex).
+    local sg = 1;
+    if (k >= 2) then
+        local a, b = T[k], T[1];
+        if ((b[2] - a[2]) * (b[1] - cx) - (b[1] - a[1]) * (b[2] - cy) < 0) then sg = -1; end
+    end
     for i = 1, k do
         local a, b, c = T[(i - 2) % k + 1], T[i], T[i % k + 1];
         local e1x, e1y, e2x, e2y = b[1] - a[1], b[2] - a[2], c[1] - b[1], c[2] - b[2];
         local l1, l2 = math.sqrt(e1x * e1x + e1y * e1y), math.sqrt(e2x * e2x + e2y * e2y);
-        local n1x, n1y, n2x, n2y = e1y / l1, -e1x / l1, e2y / l2, -e2x / l2;
-        if (n1x * (b[1] - cx) + n1y * (b[2] - cy) < 0) then n1x, n1y, n2x, n2y = -n1x, -n1y, -n2x, -n2y; end
+        local n1x, n1y, n2x, n2y = sg * e1y / l1, -sg * e1x / l1, sg * e2y / l2, -sg * e2x / l2;
         local mx, my = n1x + n2x, n1y + n2y;
         local ml = math.sqrt(mx * mx + my * my);
         local d = math.min(2.5, 2 / ml) * CRY.EDGE; -- mitre length (EDGE / cos of half the turn), capped
