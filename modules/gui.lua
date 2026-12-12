@@ -111,40 +111,59 @@ end
 -- Target bar
 ----------------------------------------------------------------------------------------------------
 local STACK_ITEMS = { { 'auto', 'Auto' }, { 'up', 'Up' }, { 'down', 'Down' } };
-local SPLIT_ITEMS = { { 'pet', 'Pet HP bar' }, { 'sub', 'Sub-target' }, { 'cast', 'Cast bar' }, { 'ja', 'JA flash bar' },
-    { 'menu', 'Menu recast info' } };
+-- the extra panels: key, name, its on/off setting (nil: shows when there is something to show)
+local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-target' }, { 'cast', 'Cast bar' },
+    { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' } };
 
 local function page_bar(c, bar)
     W.section('Panels');
     check(c, 'bar', 'Single bar', 'single_bar');
     W.hover('Only the target panel: no pet, sub-target, cast, JA or menu panel.');
-    check(c, 'bar', 'Own pet HP bar', 'show_pet');
-    check(c, 'bar', 'JA flash bar', 'show_jabar');
-    check(c, 'bar', 'Menu recast info', 'show_menuinfo');
-    local pick = W.choice_row('Extra panels stack', STACK_ITEMS, c.stack or 'auto', 'thud_stack',
-        label_col('Extra panels stack'));
-    W.hover('Auto: above the target panel, or under it when they would not all fit above the bar.');
-    if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
-
-    W.section('Detached panels', 'Own place and width, out of the stack. Unlock the position (below) to drag each '
-        .. 'by its own handle. Single bar hides them.');
-    for i, d in ipairs(SPLIT_ITEMS) do
-        local k = d[1];
-        check(c, 'bar', d[2] .. '##thud_split_' .. k, 'split_' .. k, function ()
-            -- first detach: start next to the target bar, each a step above the last
-            if (c['split_' .. k] and c[k .. '_x'] == nil) then
-                c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i;
+    if (c.single_bar ~= true) then
+        local fs = imgui.GetFontSize();
+        if (imgui.BeginTable('##thud_panels', 2, ImGuiTableFlags_SizingFixedFit)) then
+            imgui.TableSetupColumn('Panel', ImGuiTableColumnFlags_WidthFixed, fs * 12, 0);
+            imgui.TableSetupColumn('Own place', ImGuiTableColumnFlags_WidthFixed, fs * 6, 0);
+            imgui.TableHeadersRow();
+            for i, d in ipairs(SPLIT_ITEMS) do
+                local k = d[1];
+                imgui.TableNextRow();
+                imgui.TableNextColumn();
+                if (d[3] ~= nil) then
+                    check(c, 'bar', d[2] .. '##thud_show_' .. k, d[3]);
+                else
+                    imgui.AlignTextToFramePadding();
+                    imgui.Text(d[2]);
+                    W.hover('Shows when there is one.');
+                end
+                imgui.TableNextColumn();
+                check(c, 'bar', '##thud_split_' .. k, 'split_' .. k, function ()
+                    -- first detach: start next to the target bar, each a step above the last
+                    if (c['split_' .. k] and c[k .. '_x'] == nil) then
+                        c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i;
+                    end
+                    bar.force_handle();
+                end);
+                W.hover('Own place and width, out of the stack. Unlock the position (below) to drag it by its own handle.');
             end
-            bar.force_handle();
-        end);
-        if (c['split_' .. k]) then
-            imgui.Indent();
-            if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
-            if (edit_int(c, bar.defaults, 'X##thud_sx_' .. k, k .. '_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
-            if (edit_int(c, bar.defaults, 'Y##thud_sy_' .. k, k .. '_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
-            if (edit_int(c, bar.defaults, 'Width##thud_sw_' .. k, k .. '_w', 0, 800)) then settings.save('bar'); end
-            W.hover('0: the target bar\'s width. Else 100 - 800.');
-            imgui.Unindent();
+            imgui.EndTable();
+        end
+        local pick = W.choice_row('Extra panels stack', STACK_ITEMS, c.stack or 'auto', 'thud_stack',
+            label_col('Extra panels stack'));
+        W.hover('Auto: above the target panel, or under it when they would not all fit above the bar.');
+        if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
+        for i, d in ipairs(SPLIT_ITEMS) do
+            local k = d[1];
+            if (c['split_' .. k]) then
+                imgui.TextDisabled(d[2] .. ', own place');
+                imgui.Indent();
+                if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
+                if (edit_int(c, bar.defaults, 'X##thud_sx_' .. k, k .. '_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
+                if (edit_int(c, bar.defaults, 'Y##thud_sy_' .. k, k .. '_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
+                if (edit_int(c, bar.defaults, 'Width##thud_sw_' .. k, k .. '_w', 0, 800)) then settings.save('bar'); end
+                W.hover('0: the target bar\'s width. Else 100 - 800.');
+                imgui.Unindent();
+            end
         end
     end
 
