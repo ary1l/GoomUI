@@ -48,6 +48,49 @@ local say = print;
 
 local function ms(s) return s * 1000; end
 
+-- JIT trace events during the window (LuaJIT jit.attach, 'trace': start / stop / abort / flush). Compiling a trace
+-- allocates Lua-counted memory that no line of goomui's Lua makes; a flush (machine code area full) throws every
+-- trace away and hot code compiles again. Top places by trace starts, so a piece's KB that its own Lua can't make
+-- (an offline LuaJIT run of the Rings target ring makes 0 B) can be laid at the compiler's door, or not.
+local jt = nil;
+local jit_ok, jutil = pcall(require, 'jit.util');
+if (not jit_ok) then jutil = nil; end
+local function on_trace(what, _, func, pc)
+    local c = jt;
+    if (c == nil) then return; end
+    c[what] = (c[what] or 0) + 1;
+    if (what == 'start' and jutil ~= nil and func ~= nil) then
+        local ok, fi = pcall(jutil.funcinfo, func, pc);
+        if (ok and fi ~= nil and fi.loc ~= nil) then
+            local n = c.at[fi.loc];
+            if (n == nil) then c.at_n = c.at_n + 1; end
+            c.at[fi.loc] = (n or 0) + 1;
+        end
+    end
+end
+local function jit_begin()
+    if (jit == nil or jit.attach == nil) then return; end
+    jt = { at = { }, at_n = 0 };
+    pcall(jit.attach, on_trace, 'trace');
+end
+local function jit_report()
+    if (jt == nil) then
+        say('  JIT: no jit.attach here');
+        return;
+    end
+    pcall(jit.attach, on_trace);
+    local c = jt;
+    jt = nil;
+    say(('  JIT (%s): traces started %d, compiled %d, aborted %d, flushes %d'):format(
+        (jit.status ~= nil and jit.status()) and 'on' or 'off', c.start or 0, c.stop or 0, c.abort or 0, c.flush or 0));
+    local list = { };
+    for loc, n in pairs(c.at) do list[#list + 1] = { loc, n }; end
+    table.sort(list, function (a, b) return a[2] > b[2]; end);
+    for i = 1, math.min(8, #list) do
+        say(('    %4d starts at %s'):format(list[i][2], list[i][1]));
+    end
+end
+
 -- Lua memory in use, KB (collectgarbage('count')): a piece's allocation is the count after it less the count before
 function M.kb() return collectgarbage('count'); end
 
@@ -93,6 +136,7 @@ local function report()
     end
     say(('  %-24s %d handled, %.3f ms per second in all, longest %.3f ms'):format('Packets', pk[3],
         ms(pk[1] / math.max(span, 0.001)), ms(pk[2])));
+    jit_report();
     if (not M.precise) then say('  (timer: os.clock, whole milliseconds only)'); end
 end
 
@@ -103,6 +147,7 @@ function M.pending() return mem ~= nil or bench_wanted; end
 -- (draw lists need one). What a sol2 call hands back to Lua is measured here, not guessed.
 function M.bench(out) say = out or print; bench_wanted = true; end
 local V1, V2 = { 10, 10 }, { 12, 12 };
+M.bench_extra = { };   -- { label, fn } rows a module adds to /goomui perf bench; fn errors when it can't run here
 local function bench_run()
     bench_wanted = false;
     local N = 2000;
@@ -152,6 +197,7 @@ local function bench_run()
         { 'ashita.time.get_tick64()', function () ashita.time.get_tick64(); end },
         { 'os.clock()', function () os.clock(); end },
     };
+    for _, t in ipairs(M.bench_extra) do tests[#tests + 1] = t; end   -- rows other modules add (Rings)
     local AddRF = dl.AddRectFilled;   -- looked up once, called with the list as its first argument
     tests[#tests + 1] = { 'AddRectFilled(dl, t, t, col, r) (kept)', function () AddRF(dl, V1, V2, 0, 4); end };
     collectgarbage('stop');
@@ -235,6 +281,7 @@ function M.start(secs, out)
     fr = { sum = 0, longest = 0, n = 0, acc = 0, key = nil };
     t_start = M.now();
     t_stop = t_start + secs;
+    jit_begin();
     collectgarbage('stop'); -- for the window: a piece's count difference is then what it allocated
     M.on = true;
 end

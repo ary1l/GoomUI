@@ -2418,6 +2418,7 @@ end
 local function part(name, t0, k0) if (t0) then perf.sub(name, perf.now() - t0, perf.kb() - k0); end end
 local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, first, pick)
     local pon = perf.on;
+    tr.last = has_target and index or nil;   -- /goomui perf bench redraws it (below)
     -- Fills first, under a normal alpha blend. Additive fill vanished against
     -- bright terrain, which made the in-range wash unreadable outdoors.
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
@@ -2465,6 +2466,20 @@ local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, fir
         flush();
     end
 end
+
+-- /goomui perf bench: the target ring's draw as the frame runs it, last frame's target, out of the frame (no
+-- D3D call: the batch is dropped after each call, well under MAX_VERTS so it never flushes). 0 B here but KB in
+-- the perf window would mean the memory comes from the JIT compiling, not from this Lua.
+local function bench_target(pass)
+    return function ()
+        if (tr.last == nil or tr.last == 0 or tr.ent == nil) then error('no target ring last frame'); end
+        tr.count = 0;
+        draw_ring(tr.last, pass);
+        tr.count = 0;
+    end
+end
+perf.bench_extra[#perf.bench_extra + 1] = { 'Rings: target ring, fill', bench_target('fill') };
+perf.bench_extra[#perf.bench_extra + 1] = { 'Rings: target ring, band', bench_target('band') };
 
 -- A frame whose draw errors is skipped; Rings turn off (with the error) only when 3 frames in a row fail.
 -- Seen once: 'sol: received nil for self' from IEntity:GetType in cursor_anchor while switching targets, on the
