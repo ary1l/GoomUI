@@ -1585,7 +1585,8 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             local mx, my = imgui.GetMousePos();
             hovered = (mx >= x and mx < x + sz and my >= y and my < y + sz);
         end
-        local badges = (not hover_mode) or hovered;
+        -- (not while a recast runs: on small slots the badges sit over the time, which matters more then)
+        local badges = ((not hover_mode) or hovered) and not (S.show_recast and i.rem > 0);
         if (ic ~= nil and hover_mode) then
             -- the full name above the slot under the mouse (foreground: not cut by the bar's window)
             if (hovered) then
