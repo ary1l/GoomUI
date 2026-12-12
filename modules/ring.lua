@@ -467,6 +467,7 @@ local ground_ring;   -- in a do block: ring.lua's main chunk is at Lua's 200-loc
 do
     local GR_MAX = 129;                                         -- slices 8..128 (build_slices), points 0..slices
     local GR_V  = ffi.new('tr_vertex_t[?]', GR_MAX * 2);        -- [2i] inner, [2i+1] outer
+    tr.gr_v = GR_V;   -- keeps the memory alive: an ffi.cast pointer does not (LuaJIT ext_ffi_semantics, GC of cdata)
     local GR_F  = ffi.cast('float *', GR_V);
     local GR_U  = ffi.cast('uint32_t *', GR_V);
     local GR_QW = ffi.new('double[?]', GR_MAX);                 -- min(cw - 0.0001): > 0 in front of the camera
