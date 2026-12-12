@@ -1249,7 +1249,9 @@ local function run_lines(lines, gen)
             -- an <st...> pick: the target bar shows what it is for (the game shows nothing for a macro's pick)
             if (bar ~= nil and bar.set_st_pending ~= nil and cmd:find('<st%a*>')) then
                 local k, res = line_action(cmd);
-                if (res ~= nil) then bar.set_st_pending(k, (k == 'ma') and res.Index or res.Id, res.Name and res.Name[1]);   -- spells: Index (GetSpellById key)
+                local fl = nil;
+                for tag, flags in pairs(ST) do if (cmd:find(tag, 1, true)) then fl = flags; end end
+                if (res ~= nil) then bar.set_st_pending(k, (k == 'ma') and res.Index or res.Id, res.Name and res.Name[1], fl);   -- spells: Index (GetSpellById key)
                 end
             end
             AshitaCore:GetChatManager():QueueCommand(-1, cmd);

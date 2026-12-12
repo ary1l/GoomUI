@@ -661,10 +661,12 @@ end
 
 -- A hotbar macro waiting on a <st> pick: { kind = 'ma' | 'ja' | 'ws', id, name, t, seen }. The game shows no menu
 -- for a macro's <st>, so the menu panel and the sub-target's '(name)' show this instead (modules/hotbar.lua sets it).
+-- flags: GetSubTargetFlags while that pick is up (hotbar.lua ST); the game leaves the last value there after a pick
+-- closes, so only that value means 'up'.
 local st_pending = nil
-function M.set_st_pending(kind, id, name)
+function M.set_st_pending(kind, id, name, flags)
     if (kind ~= 'ma' and kind ~= 'ja' and kind ~= 'ws') or id == nil then st_pending = nil; return end
-    st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false }
+    st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false, flags = flags }
 end
 
 -- /goomui menudbg: a chat line each time what the menu panel reads changes (to find why it shows or not)
@@ -2184,7 +2186,8 @@ function M.render(preview, odyssey)
         -- hotbar <st> macro: '(action)' on the target line while the pick is up (its sub-target, or with no target
         -- held only its flags: modules/hotbar.lua's ST); gone when it closes, or 3 s if it never opened
         if st_pending ~= nil then
-            if (sub_raw ~= 0) or ((targ:GetSubTargetFlags() or 0) ~= 0) then st_pending.seen = true
+            local f = targ:GetSubTargetFlags() or 0
+            if (sub_raw ~= 0) or (f ~= 0 and f == st_pending.flags) then st_pending.seen = true
             elseif st_pending.seen or now - st_pending.t > 3 then
                 st_pending, last_menu_update = nil, 0
             end
