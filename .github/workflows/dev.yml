@@ -1,15 +1,17 @@
 # goomui's dev builds: each push to the dev branch replaces the hidden branch 'builds': a zip of that commit with the dev
 # version in goomui.lua, and release.json (the app reads it as a release). Version: the last release's (goomui.lua addon.version) with the build number added,
 # <version>.<run>: newer than that release, older than the next. GoomSwap's app takes it with Home's "Dev builds".
+# The alpha branch (the owner's, before dev) the same way into the hidden branch 'builds-alpha' (goomui-alpha-<version>.zip):
+# Home's "Alpha builds". One run counter for both, so a later build is always the newer one.
 name: Dev build
 on:
   push:
-    branches: [dev]
+    branches: [dev, alpha]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: dev
+  group: ${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
   dev:
@@ -22,6 +24,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ch='${{ github.ref_name }}'
+          case "$ch" in dev) out=builds ;; alpha) out=builds-alpha ;; *) echo "not dev or alpha: $ch" >&2; exit 1 ;; esac
           base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
           if [ -z "$base" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
           v="$base.$GITHUB_RUN_NUMBER"
@@ -31,20 +35,21 @@ jobs:
           sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git commit -q -am "Dev build $v"
+          git commit -q -am "$ch build $v"
           # the hidden branch 'builds' (one commit, replaced each time): this commit's files as goomui-dev-<v>.zip and
           # release.json, which the app reads as it reads a release (tag_name, name = version, body = notes, the zip's
           # link). Not on Releases.
-          zip=goomui-dev-$v.zip
+          zip=goomui-$ch-$v.zip
           git archive --format=zip --prefix=goomui/ -o "/tmp/$zip" HEAD
-          url="https://raw.githubusercontent.com/ary1l/goomui/builds/$zip"
+          url="https://raw.githubusercontent.com/ary1l/goomui/$out/$zip"
           mkdir /tmp/db && cp "/tmp/$zip" /tmp/db/
           jq -n --arg v "$v" --rawfile body /tmp/notes.md --arg url "$url" \
             '{tag_name: "dev-build", name: $v, body: $body, assets: [{browser_download_url: $url}]}' > /tmp/db/release.json
-          (cd /tmp/db && git init -q -b builds && git add -A \
-            && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Dev build $v" \
-            && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" builds)
+          (cd /tmp/db && git init -q -b "$out" && git add -A \
+            && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "$ch build $v" \
+            && git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$out")
           # (for now also the old pre-release, for apps from before the branch: drop once every tester has a newer app)
+          [ "$ch" = dev ] || exit 0
           gh release delete dev-build --cleanup-tag --yes || true
           git push -f origin HEAD:refs/tags/dev-build
           gh release create dev-build --verify-tag --prerelease --title "$v" --notes-file /tmp/notes.md
