@@ -4,6 +4,7 @@
 --]]
 
 local chat     = require('chat');
+local imgui    = require('imgui');
 local settings = require('settings');
 
 local mm = AshitaCore:GetMemoryManager();
@@ -145,6 +146,80 @@ function L.job_load()
     pcall(H.rebind)
     say_hb(('Loaded %s layout onto %d bar(s)%s. Undo puts back what was here.'):fmt(ctx, n,
         (#miss > 0) and (' (no bar here for: ' .. table.concat(miss, ', ') .. ')') or ''))
+end
+
+-- Share with friends (modules/hbshare.lua): a text to paste, or a .txt in config/addons/goomui/hotbar_share/.
+-- Clipboard: imgui.Get/SetClipboardText (Ashita v4 annotations, IGuiManager.lua 'Clipboard Utilities').
+local share = require('modules/hbshare')
+local rm = AshitaCore:GetResourceManager()
+local function share_dir()
+    local root = settings.settings_path():match('^(.*\\)[^\\]+\\$') or settings.settings_path()
+    return root .. 'hotbar_share\\'
+end
+L.share_dir = share_dir
+local function me() return (mm:GetParty() and mm:GetParty():GetMemberName(0)) or nil end
+local function share_env()
+    local pl = mm:GetPlayer()
+    local sub = H.sub_key()
+    return {
+        spell = function (i) return rm:GetSpellById(i) end,
+        ability = function (i) return rm:GetAbilityById(i) end,
+        item = function (i) return rm:GetItemById(i) end,
+        learned = pl and function (i) return pl:HasSpell(i) == true end or nil,
+        has_ability = pl and function (i) return pl:HasAbility(i) == true end or nil,
+        job_id = function (ab) for j = 1, 22 do if (H.abbr(j) == ab) then return j end end return nil end,
+        main = H.ctx_key(), sub = sub and sub:match('/(.+)$') or nil,
+    }
+end
+-- what this job can share: { { label, opts } }, read again after 1 s or a job change
+local sh_list = { ctx = nil, at = 0, t = nil }
+function L.share_choices()
+    local ctx, now = H.ctx_key(), os.clock()
+    if (sh_list.ctx ~= ctx or now - sh_list.at > 1) then
+        sh_list.ctx, sh_list.at, sh_list.t = ctx, now, share.choices(H.store(), ctx)
+    end
+    return sh_list.t
+end
+-- c: a choice; to_file: write a .txt (else the clipboard). Returns the line to show.
+function L.share_out(c, to_file)
+    local P, why = share.pack(H.store(), c[2], me())
+    if (P == nil) then return why end
+    local text = share.encode(P)
+    if (not to_file) then
+        imgui.SetClipboardText(text)
+        return ('Copied (%d letters): paste it to a friend; they paste it in /goomui > Hotbars > Share with friends, or GoomSwap\'s app.'):fmt(#text)
+    end
+    local mk = ashita.fs.create_dir or ashita.fs.create_directory
+    if (mk ~= nil and not ashita.fs.exists(share_dir())) then pcall(mk, share_dir()) end
+    local name = share.file_name(P, (P.by and (P.by .. ' ') or '') .. c[1])
+    local f = io.open(share_dir() .. name, 'w')
+    if (f == nil) then return 'Could not write ' .. share_dir() .. name end
+    f:write(text, '\n'); f:close()
+    return 'Saved config/addons/goomui/hotbar_share/' .. name .. ': send the file; they put it in the same folder.'
+end
+-- the share in text (a paste or a file's text): P, the line to show
+function L.share_read(text)
+    local P, why = share.decode(text)
+    if (P == nil) then return nil, why end
+    return P, share.describe(P) .. '. ' .. share.report(share.plan(H.store(), P, share_env()), false, false)
+end
+function L.share_files()
+    local out = {}
+    for _, f in ipairs(ashita.fs.get_directory(share_dir(), '.*\\.txt') or {}) do out[#out + 1] = f end
+    table.sort(out)
+    return out
+end
+function L.share_file_text(name) return H.read_text(share_dir() .. name) end
+-- puts P in (one undo step); drop: leave out what this character can't use
+function L.share_in(P, drop)
+    local S = H.store()
+    local R = share.plan(S, P, share_env())
+    local n = share.apply(S, R, drop)
+    if (n > 0) then H.save(); pcall(H.rebind) end
+    sh_list.ctx = nil
+    local msg = share.describe(P) .. ': ' .. share.report(R, drop, true) .. ((n > 0) and ' Undo puts back what was here.' or '')
+    say_hb(msg, n == 0)
+    return msg
 end
 
 return { init = function (h, m) H = h; for k, v in pairs(L) do m[k] = v; end end };

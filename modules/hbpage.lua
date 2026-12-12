@@ -18,6 +18,7 @@ local function save() H.save(); end
 local function rebind() H.rebind(); end
 local hb_confirm_all, hb_confirm_load = false, false;
 local hb_import_msg = nil;   -- the last import's result
+local sh = { pick = 1, msg = nil, P = nil, drop = { false }, files = nil, at = 0 };   -- Share with friends
 
 ------------------------------------------------------------
 -- SETTINGS PAGE (modules/gui.lua: Hotbars)
@@ -203,6 +204,52 @@ function P.page()
                 imgui.SameLine()
                 if (imgui.Button('Cancel##hb_jload_no')) then hb_confirm_load = false; end
             end
+        end
+    end
+
+    do -- share with friends: a text to paste or a file (modules/hbshare.lua via hblayout)
+        local ch = M.share_choices()
+        if (sh.pick > #ch) then sh.pick = 1 end
+        imgui.TextDisabled('Share with friends:')
+        imgui.SameLine()
+        imgui.PushItemWidth(imgui.GetFontSize() * 18)
+        if (imgui.BeginCombo('##hb_share_what', ch[sh.pick][1])) then
+            for i, c in ipairs(ch) do
+                if (imgui.Selectable(c[1] .. '##hb_sh' .. i, i == sh.pick)) then sh.pick = i end
+            end
+            imgui.EndCombo()
+        end
+        imgui.PopItemWidth()
+        W.tip('What to share: this main job\'s whole layout (every bar), or one bar\'s palette or layer. Actions go by '
+            .. 'their id, so any character with goomui (or GoomSwap\'s app) reads them; shared macros go with them.')
+        imgui.SameLine()
+        if (imgui.Button('Copy text##hb_sh_copy')) then sh.msg = M.share_out(ch[sh.pick], false) end
+        W.tip('Copies a text (starts GOOMHB1:) to paste in chat, Discord ...')
+        imgui.SameLine()
+        if (imgui.Button('Save file##hb_sh_file')) then sh.msg = M.share_out(ch[sh.pick], true) end
+        W.tip('A .txt in config/addons/goomui/hotbar_share/.')
+        imgui.TextDisabled('Import a share:')
+        imgui.SameLine()
+        if (imgui.Button('Paste##hb_sh_paste')) then sh.P, sh.msg = M.share_read(imgui.GetClipboardText() or '') end
+        W.tip('Reads a share text you copied. Shows what it holds first; nothing changes until Import.')
+        local now = os.clock()
+        if (sh.files == nil or now - sh.at > 2) then sh.files, sh.at = M.share_files(), now end
+        for i, f in ipairs(sh.files) do
+            imgui.SameLine()
+            if (imgui.Button(f:gsub('%.txt$', '') .. '##hb_sh_f' .. i)) then sh.P, sh.msg = M.share_read(M.share_file_text(f)) end
+            W.tip('config/addons/goomui/hotbar_share/' .. f)
+        end
+        if (sh.msg ~= nil) then imgui.TextWrapped(sh.msg) end
+        if (sh.P ~= nil) then
+            imgui.Checkbox('Leave out what I can\'t use##hb_sh_drop', sh.drop)
+            W.tip('Spells not learned or not castable by that job; job abilities this job does not have (checked only '
+                .. 'while you are on that job). Off: they go in greyed.')
+            imgui.SameLine()
+            if (imgui.Button('Import##hb_sh_in')) then sh.msg = M.share_in(sh.P, sh.drop[1]); sh.P = nil end
+            W.tip('Into the share\'s job, on your bars of the same kind (by name, else in order). Each layer it has '
+                .. 'replaces yours on that bar; a palette of the same name is replaced, others added. Undo puts it back.')
+            imgui.SameLine()
+            if (imgui.Button('Cancel##hb_sh_no')) then sh.P, sh.msg = nil, nil end
         end
     end
 

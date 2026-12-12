@@ -2225,6 +2225,17 @@ function M.command(args)
         if (w == 'thotbar' or w == 'tcrossbar') then return M.import_thorny(w); end
         return 'hb import thotbar | tcrossbar';
     end
+    if (a == 'share') then   -- modules/hbshare.lua (via hblayout): copy this job's layout, or import a copied one
+        local w = args[4] and args[4]:lower() or 'copy';
+        if (w == 'copy') then return M.share_out(M.share_choices()[1], false); end
+        if (w == 'paste') then
+            local P, msg = M.share_read(imgui.GetClipboardText() or '');
+            if (P == nil) then return msg; end
+            M.share_in(P, args[5] ~= nil and args[5]:lower() == 'drop');
+            return nil;
+        end
+        return 'hb share copy | paste [drop]';
+    end
     if (a == 'pal') then
         local who, what = args[4], args[5];
         for _, b in ipairs(S.bars) do
@@ -2254,7 +2265,7 @@ function M.command(args)
     end
     local id, n = tonumber(args[3]), tonumber(args[4]);
     if (id ~= nil and n ~= nil) then M.activate(id, n); return nil; end
-    return 'hb <bar id> <slot> | hb stop | hb undo | hb lib | hb keys | hb pal <bar> next | prev | last | <name> | hb import thotbar | tcrossbar';
+    return 'hb <bar id> <slot> | hb stop | hb undo | hb lib | hb keys | hb pal <bar> next | prev | last | <name> | hb import thotbar | tcrossbar | hb share copy | paste [drop]';
 end
 
 ------------------------------------------------------------
