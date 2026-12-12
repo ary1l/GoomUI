@@ -185,7 +185,7 @@ function R.bug_button(id)
             DL.AddLine(dl, { cx + k * s * 0.05, cy - s * 0.33 }, { cx + k * s * 0.14, cy - s * 0.44 }, c, 1.5);
         end
     end
-    W.tip('Something wrong? Press to send a report to the dev. Data is collected the moment you press it. No GitHub account or email needed.');
+    W.hover('Something wrong? Press to send a report to the dev. Data is collected the moment you press it. No GitHub account or email needed.');
     return hit;
 end
 
@@ -223,10 +223,10 @@ function R.render()
         local text = (ui.text[1] or ''):gsub('^%s+', ''):gsub('%s+$', '');
         local can = (#text >= 10) and job == nil;
         local go = imgui.Button((job ~= nil and 'Sending...' or 'Send report to dev') .. '##rep_send', { -fs * 5.5, fs * 1.8 });
-        if (#text < 10 and job == nil) then W.tip('Write a little about what happened first.'); end
+        if (#text < 10 and job == nil) then W.hover('Write a little about what happened first.'); end
         imgui.SameLine(0, fs * 0.4);
         if (imgui.Button('Cancel##rep_cancel', { -1, fs * 1.8 })) then ui.open[1] = false; end
-        W.tip('Close without sending. What you wrote stays for next time.');
+        W.hover('Close without sending. What you wrote stays for next time.');
         if (go and can) then
             local err = send(text);
             if (err ~= nil) then ui.said, ui.bad = 'Not sent: ' .. err .. '.', true; else ui.said = nil; end
@@ -239,7 +239,7 @@ function R.render()
         if (imgui.SmallButton((ui.show and 'Hide what gets sent' or 'What gets sent') .. '##rep_show')) then
             ui.show = not ui.show;
         end
-        W.tip('Goes to GoomSuite\'s public bug list on GitHub, without your name or email.');
+        W.hover('Goes to GoomSuite\'s public bug list on GitHub, without your name or email.');
         if (ui.show) then
             imgui.BeginChild('##rep_prev', { 0, fs * 9 }, true);
             imgui.PushTextWrapPos(0);

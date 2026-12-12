@@ -367,7 +367,7 @@ local function draw_picker()
         imgui.PopItemWidth();
         imgui.SameLine();
         if (imgui.Button('Automatic##hbic_auto')) then pick.set(nil); pick_free(); pick = nil; end
-        W.tip('The icon of the action (a command or macro: its last action line).');
+        W.hover('The icon of the action (a command or macro: its last action line).');
         if (pick ~= nil) then
             local q = (pick.search[1] or ''):lower();
             local view = {};
@@ -464,7 +464,7 @@ local function draw_macro_editor()
         imgui.PushItemWidth(theme.px(180));
         imgui.InputText('##hbm_label', med.label, 32);
         imgui.PopItemWidth();
-        W.tip('Text on the slot. Empty: the macro name.');
+        W.hover('Text on the slot. Empty: the macro name.');
         draw_icon_row('hbm_icon', lw, function () return med and med.icon; end, function (p) if (med) then med.icon = p; end end);
         imgui.Separator();
         local lines = lines_of(med.lines[1]);
@@ -996,13 +996,13 @@ local function draw_bind_window()
         local lw = imgui.CalcTextSize('Save to') + imgui.GetFontSize() * 2;
         local s = W.choice_row('Save to', scope_items(), U.scope(), 'hbl_scope', lw);
         if (s ~= nil) then lib.scope = s; end
-        W.tip('Layers, top wins: Pet (only while it is out), Palette (this palette), Sub job (this main/sub, e.g. '
+        W.hover('Layers, top wins: Pet (only while it is out), Palette (this palette), Sub job (this main/sub, e.g. '
             .. 'WAR/SAM: every palette), Main job (WAR with any subjob, every palette), All jobs. A main job change '
             .. 'shows on every subjob unless that subjob has its own action on the slot. Main job is the default; '
             .. 'palettes are extras (switch: /goomui hb pal).');
         local tg = W.choice_row('Target', TARGET_OPTS, lib.target, 'hbl_tgt', lw);
         if (tg ~= nil) then lib.target = tg; end
-        W.tip('Target for new binds. Auto: <t>, or <me> for actions that only target you. Self-only actions always keep <me>.');
+        W.hover('Target for new binds. Auto: <t>, or <me> for actions that only target you. Self-only actions always keep <me>.');
         if (lib.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: saving to Main job.'); end
         if (lib.scope == 'sub' and H.sub_key() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No subjob: saving to Main job.'); end
         local foot = imgui.GetFrameHeightWithSpacing();
@@ -1069,7 +1069,7 @@ local function draw_bind_window()
         if (cross) then
             local on = { pad.bind_mode() };
             if (imgui.Checkbox('Controller bind mode##hbl_bm', on)) then pad.set_bind_mode(on[1]); end
-            W.tip('On: a combo + button picks that crossbar slot here. No combo held: ' .. U.pad_help(false)
+            W.hover('On: a combo + button picks that crossbar slot here. No combo held: ' .. U.pad_help(false)
                 .. '. Closing with the controller keeps bind mode on.');
             imgui.SameLine();
         end

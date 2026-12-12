@@ -6,6 +6,7 @@
 --]]
 
 require('common');
+local bit = require('bit');
 local imgui = require('imgui');
 local theme = require('modules/theme');
 
@@ -109,18 +110,19 @@ end
 function W.accent() return colours().accent; end
 function W.nav_bg() return colours().nav_bg; end
 
--- Section title: accent text (optional '(?)' tip) over a separator, a little space above.
+-- Section title: accent text (optional hover tip) over a separator, a little space above.
 -- settings search: the section to scroll to on its page (once) and to light up for 1.5 s
 local jump = { title = nil, till = 0 };
 function W.jump(title) jump.title, jump.till = title, os.clock() + 1.5; end
 
 function W.section(title, tip)
-    imgui.Dummy({ 0, imgui.GetFontSize() * 0.35 });
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.6 });
     local lit = (jump.title == title) and (os.clock() < jump.till);
     imgui.TextColored(lit and colours().accent or colours().head, title);
     if (lit and jump.till - os.clock() > 1.4) then imgui.SetScrollHereY(0.1); end
-    if (tip ~= nil) then W.tip(tip); end
+    if (tip ~= nil) then W.hover(tip); end
     imgui.Separator();
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.15 });
 end
 
 -- 'Advanced' fold for options rarely changed: if (W.advanced(id)) then ... W.advanced_end(); end.
@@ -131,22 +133,17 @@ function W.advanced(id)
 end
 function W.advanced_end() imgui.TreePop(); end
 
--- Wrapped tooltip while the last item is hovered (no marker).
+-- Wrapped tooltip while the last item is hovered (after a short delay where the build has one). Skipped while a
+-- number box is hovered: its own tip (range, default) shows instead.
+local box_hot = false;
 function W.hover(text)
-    if (imgui.IsItemHovered()) then
-        imgui.BeginTooltip();
-        imgui.PushTextWrapPos(imgui.GetFontSize() * 28);
-        imgui.Text(text);
-        imgui.PopTextWrapPos();
-        imgui.EndTooltip();
-    end
-end
-
--- '(?)' after the last item, text in a wrapped tooltip.
-function W.tip(text)
-    imgui.SameLine();
-    imgui.TextDisabled('(?)');
-    W.hover(text);
+    if (box_hot) then box_hot = false; return; end
+    if (not imgui.IsItemHovered(ImGuiHoveredFlags_DelayShort or 0)) then return; end
+    imgui.BeginTooltip();
+    imgui.PushTextWrapPos(imgui.GetFontSize() * 28);
+    imgui.Text(text);
+    imgui.PopTextWrapPos();
+    imgui.EndTooltip();
 end
 
 -- Commit an edit on release where the binding has IsItemDeactivatedAfterEdit, else on every change.
@@ -155,58 +152,79 @@ function W.released(changed)
     return changed;
 end
 
--- After a slider (call it right after): right-click it for a box to type the exact value (Enter or Set) and, when
--- def is given, Default. Ctrl+click types in place (imgui's own). A short hover says so. Returns the value to set
--- (clamped, whole when is_int), or nil.
-local SM = { open = nil, focus = false, buf = { '' }, hov = nil, hov_t = 0 };
 local function num_s(n, is_int)
     if (is_int) then return tostring(math.floor(n + 0.5)); end
     return (('%.2f'):format(n):gsub('0+$', ''):gsub('%.$', ''));
 end
-function W.slider_menu(id, cur, lo, hi, def, is_int)
-    local pid = '##slm_' .. id;
-    if (imgui.IsItemHovered()) then
-        if (imgui.IsMouseClicked(1)) then
-            SM.open, SM.focus, SM.buf[1] = id, true, num_s(tonumber(cur) or lo, is_int);
-            imgui.OpenPopup(pid);
-        elseif (not imgui.IsItemActive()) then
-            if (SM.hov ~= id) then SM.hov, SM.hov_t = id, os.clock(); end
-            if (os.clock() - SM.hov_t >= 0.8) then
-                imgui.SetTooltip('Right-click: type a value' .. ((def ~= nil) and ' or go back to the default' or '')
-                    .. '. Ctrl+click: type it here.');
-            end
-        end
-    elseif (SM.hov == id) then
-        SM.hov = nil;
+
+-- Number row: label on the left (column at fs*12, or right after a longer label), then [-] box [+].
+-- Type a value (Enter or click away), or step with -/+. Right-click the box for the default.
+-- o: int, fmt (shown in the box, e.g. '%.0f px'), def, step, show(n) (box text instead of fmt).
+-- Returns the new value, clamped (whole when int), once it is set; else nil.
+local NB = {};
+local NICE = { 0.01, 0.05, 0.1, 0.25, 0.5, 1, 5, 10 };
+local function step_of(lo, hi, o)
+    if (o.step ~= nil) then return o.step; end
+    if (o.int) then return 1; end
+    local d = tonumber((o.fmt or '%.2f'):match('%%%.(%d)f')) or 2;
+    local min = math.max(10 ^ -d, (hi - lo) / 100);
+    for _, s in ipairs(NICE) do if (s >= min - 1e-9) then return s; end end
+    return NICE[#NICE];
+end
+function W.number(label, cur, lo, hi, o)
+    o = o or {};
+    local id = label;
+    local text = label:match('^(.-)##') or label;
+    local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
+    imgui.BeginGroup();   -- so a W.hover after the row covers all of it
+    if (text ~= '') then
+        imgui.AlignTextToFramePadding();
+        imgui.Text(text);
+        local col = fs * 12;
+        if ((imgui.CalcTextSize(text) or 0) + fs * 0.5 > col) then imgui.SameLine(); else imgui.SameLine(col); end
     end
-    if (SM.open ~= id) then return nil; end
+    cur = tonumber(cur) or o.def or lo;
+    local function fix(n)
+        n = o.int and math.floor(n + 0.5) or math.floor(n * 10000 + 0.5) / 10000;   -- no 1.0500000001 from steps
+        return (n < lo) and lo or ((n > hi) and hi or n);
+    end
+    local function shown(n)
+        if (o.show ~= nil) then return o.show(n); end
+        if (o.fmt ~= nil) then return o.fmt:format(n); end
+        return num_s(n, o.int);
+    end
+    local b = NB[id];
+    if (b == nil) then b = { buf = { '' }, editing = false }; NB[id] = b; end
+    if (not b.editing) then b.buf[1] = shown(cur); end
     local out = nil;
-    if (imgui.BeginPopup(pid)) then
-        imgui.TextDisabled(('%s to %s'):format(num_s(lo, is_int), num_s(hi, is_int)));
-        if (SM.focus and imgui.SetKeyboardFocusHere ~= nil) then imgui.SetKeyboardFocusHere(); end
-        SM.focus = false;
-        imgui.PushItemWidth(imgui.GetFontSize() * 6);
-        local enter = imgui.InputText('##slm_v', SM.buf, 16, ImGuiInputTextFlags_EnterReturnsTrue or 0);
-        imgui.PopItemWidth();
-        imgui.SameLine();
-        local set = imgui.Button('Set##slm_set');
-        local n = tonumber(SM.buf[1]);
-        if ((set or (enter and ImGuiInputTextFlags_EnterReturnsTrue ~= nil)) and n ~= nil) then out = n; end
-        if (def ~= nil and imgui.Button(('Default (%s)##slm_def'):format(num_s(def, is_int)))) then out = def; end
-        if (out ~= nil) then
-            if (is_int) then out = math.floor(out + 0.5); end
-            out = (out < lo) and lo or ((out > hi) and hi or out);
-            if (imgui.CloseCurrentPopup ~= nil) then imgui.CloseCurrentPopup(); end
-            SM.open = nil;
-        end
-        imgui.EndPopup();
-    else
-        SM.open = nil;
+    local st = step_of(lo, hi, o);
+    if (imgui.Button('-##nb_dn_' .. id, { fh, fh })) then out = fix(cur - st); end
+    imgui.SameLine(0, 2);
+    imgui.PushItemWidth(fs * 4.5);
+    local by_enter = (imgui.IsItemDeactivatedAfterEdit == nil);
+    local flags = bit.bor(ImGuiInputTextFlags_AutoSelectAll or 0, by_enter and (ImGuiInputTextFlags_EnterReturnsTrue or 0) or 0);
+    local changed = imgui.InputText('##nb_v_' .. id, b.buf, 24, flags);
+    imgui.PopItemWidth();
+    b.editing = (imgui.IsItemActive ~= nil) and imgui.IsItemActive() or false;
+    if (by_enter and changed) or ((not by_enter) and imgui.IsItemDeactivatedAfterEdit()) then
+        local n = tonumber((b.buf[1]:match('[-+]?%d*%.?%d+')));
+        if (n ~= nil) then out = fix(n); end
+        b.editing = false;
     end
+    box_hot = imgui.IsItemHovered();
+    if (box_hot) then
+        if (o.def ~= nil and imgui.IsMouseClicked(1)) then out = fix(o.def); end
+        imgui.SetTooltip(('%s to %s'):format(num_s(lo, o.int), num_s(hi, o.int))
+            .. ((o.def ~= nil) and ('. Right-click: default (' .. shown(o.def) .. ')') or ''));
+    end
+    imgui.SameLine(0, 2);
+    if (imgui.Button('+##nb_up_' .. id, { fh, fh })) then out = fix(cur + st); end
+    imgui.EndGroup();
+    if (out ~= nil and out == cur) then out = nil; end
+    if (out ~= nil and not b.editing) then b.buf[1] = shown(out); end
     return out;
 end
 
--- Width of a button that fits text (plus its frame padding).
 function W.button_w(text)
     return (imgui.CalcTextSize(text) or 0) + imgui.GetFontSize();
 end

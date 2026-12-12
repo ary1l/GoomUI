@@ -3,7 +3,7 @@
 [← Back to the README](../README.md)
 
 `/goomui` opens Settings; changes save per character as you make them. Hover a page's name to outline its part on
-screen, and (?) for what an option does. Right-click a slider to type a value or reset it.
+screen, and hover an option to see what it does. Numbers: type one or use - and +; right-click the box for the default.
 
 The first time on a PC, a short *Welcome* window helps with colours, text size and moving the party list. Delete
 `config/addons/goomui/welcome.txt` to see it again.

@@ -451,7 +451,7 @@ function R.page()
         R.set_bar(bar_cfg);
         settings.save('bar');
     end
-    W.tip('This character. The first time, its roe addon profiles are brought over. Also /roe (commands: /roe help).');
+    W.hover('This character. The first time, its roe addon profiles are brought over. Also /roe (commands: /roe help).');
     if (not on or cfg == nil) then return; end
 
     -- set now
@@ -476,7 +476,7 @@ function R.page()
             imgui.TextDisabled(('%d pts'):fmt(active[id]));
         end
         if (imgui.Button('Remove no-progress ones##roe_unset')) then R.unset(nil); end
-        W.tip('Every set objective with no points yet (with points too when "Also ones with progress" is on). Kept '
+        W.hover('Every set objective with no points yet (with points too when "Also ones with progress" is on). Kept '
             .. 'ones (ticked) stay.');
     end
 
@@ -520,7 +520,7 @@ function R.page()
         end
         say(('Setting %d of %d picked (%d slots were free).'):fmt(n, #pick, n + free()));
     end
-    W.tip('Done ones, set ones and ones the game sets are skipped; stops when the 30 slots are full.');
+    W.hover('Done ones, set ones and ones the game sets are skipped; stops when the 30 slots are full.');
     imgui.SameLine();
     if (imgui.Button('Set on all##roe_pall') and #pick > 0) then R.set_all(pick, 'Picked'); end
     W.hover(ALL_TIP);
@@ -567,7 +567,7 @@ function R.page()
             ui.name[1] = '';
         end
     end
-    W.tip('Type a name in the box first. A profile with that name is replaced.');
+    W.hover('Type a name in the box first. A profile with that name is replaced.');
 
     -- profiles: set, unset, open to see / take out objectives
     W.section('Profiles');
@@ -605,7 +605,7 @@ function R.page()
         end
     end
     if (seen and imgui.Button('Save what is set now as##roe_save')) then R.save_profile(ui.name[1]); ui.name[1] = ''; end
-    if (seen) then W.tip('Uses the name in the box above.'); end
+    if (seen) then W.hover('Uses the name in the box above.'); end
 
     W.section('When setting a profile');
     local function opt(label, key)
@@ -615,7 +615,7 @@ function R.page()
     opt('Make room: remove ones with no progress##roe_clear', 'clear');
     opt('Also ones with progress##roe_clearprog', 'clearprogress');
     opt('Remove all others first##roe_clearall', 'clearall');
-    W.tip('Kept ones always stay.');
+    W.hover('Kept ones always stay.');
 end
 
 return R;

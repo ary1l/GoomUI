@@ -23,7 +23,7 @@ local function cfg_check(label, t, key, what, tip)
         t[key] = v[1];
         cl.save(what);
     end
-    if (tip ~= nil) then W.tip(tip); end
+    if (tip ~= nil) then W.hover(tip); end
     return hit;
 end
 
@@ -81,7 +81,7 @@ local function tab_messages(s)
             s.lang.internal = (k == 'jp') and 1 or 2;
             cl.save('settings');
         end
-        W.tip('Japanese is SimpleLog\'s experimental option.');
+        W.hover('Japanese is SimpleLog\'s experimental option.');
         cfg_check('Debug messages##cl_debug', m, 'show_debug_messages', 'settings',
             'A line when a target cannot be found.');
         W.advanced_end();
@@ -117,7 +117,7 @@ local function tab_filters(fl, st)
     local k = W.choice_row('Filters for', { { 'all', 'All jobs' }, { 'job', (job or '?'):gsub('%.lua$', '') .. ' only' } },
         mine and 'job' or 'all', 'cl_fjob', x);
     if (k ~= nil and (k == 'job') ~= mine) then cl.set_job_filters(k == 'job'); return; end
-    W.tip('This job only: its own filters (a copy of these to start), used while you are on it. All jobs again: '
+    W.hover('This job only: its own filters (a copy of these to start), used while you are on it. All jobs again: '
         .. 'that copy is removed.');
 
     W.section('Hide');
@@ -125,7 +125,7 @@ local function tab_filters(fl, st)
     local t = fl[who];
     if (who == 'enemies' or who == 'monsters') then
         at = W.choice_row('Done to', AT, at, 'cl_at', x) or at;
-        W.tip((who == 'enemies') and 'Monsters your party has claimed, acting on ...'
+        W.hover((who == 'enemies') and 'Monsters your party has claimed, acting on ...'
             or 'Monsters not claimed by your party, acting on ...');
         t = (t ~= nil) and t[at] or nil;
     end

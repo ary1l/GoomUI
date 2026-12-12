@@ -2021,23 +2021,12 @@ local function defOf(t, key)
 end
 
 local function sliderI(label, t, key, lo, hi)
-    local v = { t[key] };
-    local changed = imgui.SliderInt(label, v, lo, hi);
-    if (changed) then t[key] = math.max(lo, math.min(hi, v[1])); end
-    if (W.released(changed)) then settings.save(); end
-    local n = W.slider_menu(label, t[key], lo, hi, defOf(t, key), true);
+    local n = W.number(label, t[key], lo, hi, { int = true, def = defOf(t, key) });
     if (n ~= nil) then t[key] = n; settings.save(); end
 end
 
 local function sliderF(label, t, key, lo, hi, after, fmt)
-    local v = { t[key] };
-    local changed = imgui.SliderFloat(label, v, lo, hi, fmt or '%.2f');
-    if (changed) then
-        t[key] = math.max(lo, math.min(hi, v[1]));
-        if (after) then after(); end
-    end
-    if (W.released(changed)) then settings.save(); end
-    local n = W.slider_menu(label, t[key], lo, hi, defOf(t, key), false);
+    local n = W.number(label, t[key], lo, hi, { fmt = fmt or '%.2f', def = defOf(t, key) });
     if (n ~= nil) then t[key] = n; if (after) then after(); end settings.save(); end
 end
 
@@ -2170,13 +2159,13 @@ function M.in_setup() return setup; end
 function M.draw_options()
     W.section('Position', '/goomui setup does the same as Move lists.');
     if (imgui.Button(setup and 'Done: save positions##pl_setup' or 'Move lists##pl_setup')) then setSetup(not setup); end
-    W.tip('Drag boxes for party / alliance 1 / alliance 2. Hover Member2 for a recast preview.');
+    W.hover('Drag boxes for party / alliance 1 / alliance 2. Hover Member2 for a recast preview.');
     imgui.SameLine();
     if (imgui.Button('Snap alliances above party##pl_snap')) then snapLists(); settings.save(); end
     check('Move lists together', 'group');
-    W.tip('Dragging one list moves all three.');
+    W.hover('Dragging one list moves all three.');
     check('Snap stacks alliances vertically', 'allyStack', snapLists);
-    W.tip('Off: alliance 2 sits left of alliance 1.');
+    W.hover('Off: alliance 2 sits left of alliance 1.');
 
     W.section('Size', 'On top of the Look page UI scale.');
     sliderF('Party scale##pl_s0', S.party, 'scale', 0.5, 2.5);
@@ -2190,7 +2179,7 @@ function M.draw_options()
         applyFont();
     end
     if (W.released(changed)) then settings.save(); end
-    W.tip('Font family name. Applied once the name matches an installed font.');
+    W.hover('Font family name. Applied once the name matches an installed font.');
 
     W.section('Show');
     check('Hide solo', 'hideSolo');
@@ -2198,10 +2187,10 @@ function M.draw_options()
     check('Hide in cutscene / map', 'hideCutscene');
     check('Distance', 'showDist');
     sliderF('Cast range##pl_range', S, 'castRange', 5, 30, nil, '%.1f');
-    W.tip(("Distance is green up to this, yellow to %d', grey beyond. With Distance on, members past it dim. "
+    W.hover(("Distance is green up to this, yellow to %d', grey beyond. With Distance on, members past it dim. "
         .. "Most spells: 21.8' (varies with target size)."):fmt(S.targetRange));
     check('Job colours', 'jobColors');
-    W.tip('Main / sub job text in the GoomSwap job colours.');
+    W.hover('Main / sub job text in the GoomSwap job colours.');
     check('Leader star', 'leaderStar');
 
     W.section('Buffs');
@@ -2212,7 +2201,7 @@ function M.draw_options()
     sliderI('Icons per line##pl_bpr', S, 'buffsPerRow', 4, 32);
     if (S.buffGap == nil) then S.buffGap = 6; end
     sliderI('Gap to the list##pl_bgap', S, 'buffGap', 0, 60);
-    W.tip('Raise it if big text overlaps the icons.');
+    W.hover('Raise it if big text overlaps the icons.');
     changed = imgui.InputText('Filter IDs##pl_filter', filterBuf, 512);
     if (changed) then
         S.filters = T{ };
@@ -2220,10 +2209,10 @@ function M.draw_options()
         rederiveAll();
     end
     if (W.released(changed)) then settings.save(); end
-    W.tip('Buff IDs, comma separated. These are hidden; with Whitelist on, only these are shown.');
+    W.hover('Buff IDs, comma separated. These are hidden; with Whitelist on, only these are shown.');
     check('Whitelist', 'whitelist', rederiveAll);
     check('Timers on hover', 'buffTips');
-    W.tip('Hover a buff icon: name (#id), time left. Exact for you and crew boxes; others estimated (~).');
+    W.hover('Hover a buff icon: name (#id), time left. Exact for you and crew boxes; others estimated (~).');
 
     W.section('Crew', 'Other goomui boxes on this PC (localhost UDP). /goomui crew = link status.');
     check('Share my recasts', 'crewShare');
@@ -2232,9 +2221,9 @@ function M.draw_options()
     W.section('Performance');
     local lf = { S.lowfi == true };
     if (imgui.Checkbox('Low-fi##pl_lowfi', lf)) then M.set_lowfi(lf[1]); end
-    W.tip('This character: text only (no bars), slower poll, no distance, no hover / receive (still sends crew data).');
+    W.hover('This character: text only (no bars), slower poll, no distance, no hover / receive (still sends crew data).');
     check('Low-fi: allow hover', 'lofiHover');
-    W.tip('Opt-in: needs the receive socket.');
+    W.hover('Opt-in: needs the receive socket.');
     sliderI('Update ms##pl_ums', S, 'updateMs', 16, 250);
     sliderI('Low-fi update ms##pl_lms', S, 'lofiMs', 100, 1000);
 end

@@ -37,7 +37,7 @@ customtarget if you had them: goomui does their jobs.
 ## Install
 
 1. Put this repository in `Ashita/addons/goomui/` (keep `libs/gdifonts`).
-2. `/addon load goomui`, then `/goomui` (or `/gui`) for Settings. Hover (?) for what an option does.
+2. `/addon load goomui`, then `/goomui` (or `/gui`) for Settings. Hover an option to see what it does.
 3. Pictures (map art, Sheol floors, icons) come from the `assets` branch: GoomSuite.exe puts them in
    `addons/goomui/assets/`; without it, take the [assets zip](https://github.com/ary1l/goomui/archive/refs/heads/assets.zip).
 

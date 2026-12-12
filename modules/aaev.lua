@@ -1846,52 +1846,15 @@ local function cfg_check_pair(la, ka, lb, kb, col_w)
     end
 end
 
--- InputInt buffered per widget id: commit + clamp + save when the field loses focus (no clamping mid-typing).
-local int_buf = {};
-
-local function cfg_int(label, key, lo, hi)
-    local id = label .. '#' .. key;
-    local cur = math.floor(tonumber(settings[key]) or 0);
-    if (int_buf[id] == nil or not int_buf[id].editing) then
-        int_buf[id] = { v = { cur }, editing = false };
-    end
-    local buf = int_buf[id];
-    local changed = imgui.InputInt(label, buf.v);
-    if (changed) then buf.editing = true; end
-
-    if (not W.released(changed)) then return false; end
-
-    buf.editing = false;
-    local n = math.floor(tonumber(buf.v[1]) or cur);
-    if (n < lo) then n = lo; elseif (n > hi) then n = hi; end
-    buf.v[1] = n;
-    if (n ~= cur) then set_setting(key, n); return true; end
-    return false;
-end
-
-local function cfg_slider(label, key, lo, hi)
-    local v = { math.floor(tonumber(settings[key]) or 0) };
-    if (imgui.SliderInt(label, v, lo, hi)) then
-        set_setting(key, clamp(math.floor(v[1]), lo, hi));
-        return true;
-    end
+local function cfg_number(label, key, lo, hi, is_int)
     local d = default_settings[key];
-    local n = W.slider_menu(label, settings[key], lo, hi, (type(d) == 'number') and d or nil, true);
+    local n = W.number(label, settings[key], lo, hi, { int = is_int, fmt = (not is_int) and '%.2f' or nil,
+        def = (type(d) == 'number') and d or nil });
     if (n ~= nil) then set_setting(key, n); return true; end
     return false;
 end
-
-local function cfg_float(label, key, lo, hi)
-    local v = { tonumber(settings[key]) or 0 };
-    if (imgui.SliderFloat(label, v, lo, hi)) then
-        set_setting(key, clamp(v[1], lo, hi));
-        return true;
-    end
-    local d = default_settings[key];
-    local n = W.slider_menu(label, settings[key], lo, hi, (type(d) == 'number') and d or nil, false);
-    if (n ~= nil) then set_setting(key, n); return true; end
-    return false;
-end
+local function cfg_int(label, key, lo, hi) return cfg_number(label, key, lo, hi, true); end
+local function cfg_float(label, key, lo, hi) return cfg_number(label, key, lo, hi, false); end
 
 local function apply_chart_pos()
     state.applied_pos[TYPE_PLAYER] = false;
@@ -1904,13 +1867,13 @@ local function tab_display()
     if (imgui.Checkbox('Damage-scaled bars', full)) then
         set_setting('DisplayMode', full[1] and 'full' or 'simple');
     end
-    W.tip('Off: uniform result squares. On: bar height scales with damage.');
+    W.hover('Off: uniform result squares. On: bar height scales with damage.');
 
     local rmode = { settings.BarMode == 'round' };
     if (imgui.Checkbox('One bar per attack round', rmode)) then
         set_setting('BarMode', rmode[1] and 'round' or 'swing');
     end
-    W.tip('Off: one bar per swing. On: one bar per round, color = swing count.\n\n' .. (settings.ThemeColors
+    W.hover('Off: one bar per swing. On: one bar per round, color = swing count.\n\n' .. (settings.ThemeColors
         and 'dark blue single / blue double / light blue triple / lavender quad / violet 5+. '
             .. 'Grey bar = round landed nothing. Gold cap = round had a crit.'
         or 'blue single / cyan double / green triple / yellow quad / orange 5+. '
@@ -1925,7 +1888,7 @@ local function tab_display()
     local town = { settings.HideInTown ~= false };   -- (on unless turned off: older files lack the key)
     if (imgui.Checkbox('Hide in towns', town)) then set_setting('HideInTown', town[1]); end
     cfg_check('Always show', 'AlwaysShow');
-    W.tip('Permanent chart, ignores disengage. Auto-hide is ignored while this is on.');
+    W.hover('Permanent chart, ignores disengage. Auto-hide is ignored while this is on.');
     if (not settings.AlwaysShow) then
         cfg_check('Auto-hide on disengage', 'AutoHide');
         cfg_float('Hide delay (sec)', 'HideDelay', 0.0, 20.0);
@@ -1946,7 +1909,7 @@ local POS_TIPS = {
 local function tab_layout()
     local pick = W.choice_row('Position', POS_ITEMS, settings.Position, 'aaev_pos',
         imgui.CalcTextSize('Position') + imgui.GetFontSize());
-    if (POS_TIPS[settings.Position] ~= nil) then W.tip(POS_TIPS[settings.Position]); end
+    if (POS_TIPS[settings.Position] ~= nil) then W.hover(POS_TIPS[settings.Position]); end
     if (pick ~= nil) then set_setting('Position', pick); end
     if (settings.Position == 'chat') then
         cfg_int('X (-1 auto)##strip', 'StripX', -1, 8000);
@@ -1957,12 +1920,12 @@ local function tab_layout()
         cfg_int('Px per round##strip', 'StripBarPx', 2, 20);
     end
     cfg_check('goomui colours', 'ThemeColors');
-    W.tip('Shared palette with the target bar and party list. Off: the Color* values in aaev.lua.');
+    W.hover('Shared palette with the target bar and party list. Off: the Color* values in aaev.lua.');
     cfg_check('Stat grid (labeled cells under the bars)', 'StatGrid');
     if (settings.StatGrid) then
         imgui.Indent();
         cfg_check('DA / TA / QA columns', 'DisplayMulti');
-        W.tip('Share of rounds where the main hand swung 2 / 3 / 4+ times (0x028 sub_kind 0). '
+        W.hover('Share of rounds where the main hand swung 2 / 3 / 4+ times (0x028 sub_kind 0). '
             .. 'Weapons that occasionally attack 2-4 times count here too.');
         imgui.Unindent();
     end
@@ -1994,10 +1957,10 @@ local function tab_layout()
     end
 
     W.section('Appearance');
-    cfg_slider('Bar alpha',        'BarsAlpha', 0, 255);
+    cfg_int('Bar alpha',        'BarsAlpha', 0, 255);
     cfg_check('Draw background panel', 'BGDisplay');
     if (settings.BGDisplay) then
-        cfg_slider('Background alpha', 'BGAlpha', 0, 255);
+        cfg_int('Background alpha', 'BGAlpha', 0, 255);
     end
     if (font_scale_ok) then cfg_float('Font scale', 'FontScale', 0.5, 3.0); end
 end
@@ -2013,7 +1976,7 @@ local function tab_stats()
                    'Crit rate',               'DisplayCritRate', 220);
     cfg_check_pair('Zone accuracy',           'DisplayZoneAcc',
                    'Treasure Hunter tier',    'DisplayTH',       220);
-    W.tip('Its own TH cell. With Stat grid off: shown after Last, and hidden when Last is off.');
+    W.hover('Its own TH cell. With Stat grid off: shown after Last, and hidden when Last is off.');
     if (settings.DisplayLast) then
         imgui.Indent();
         cfg_check('Last: include swing count, e.g. "Last: 2547 (4)"', 'LastShowHits');
@@ -2023,7 +1986,7 @@ local function tab_stats()
     W.section('Format');
     -- stored as GlyphLabels
     cfg_check('Short prefixes  ("M 999" instead of "Max: 999")', 'GlyphLabels');
-    W.tip(
+    W.hover(
         'Off: "Max: 999   Last: 2547   Acc: 92%   Crit: 8%"\n'
      .. 'On:  "M 999   L 2547   A 92%   C 8%"\n'
      .. 'Single-letter labels save room when the chart is narrow.');
@@ -2046,7 +2009,7 @@ local function tab_effects()
         set_setting('AdditionalEffectSingleBar', single[1]);
         if (single[1]) then set_setting('AdditionalEffectStackBars', false); end
     end
-    W.tip('Additional effects: enspells, TH procs, aftermath damage, etc.');
+    W.hover('Additional effects: enspells, TH procs, aftermath damage, etc.');
     if (not settings.AdditionalEffectSingleBar) then
         cfg_check('Stack AE damage as a second bar', 'AdditionalEffectStackBars');
     end
@@ -2058,7 +2021,7 @@ local function tab_pet()
     if (cfg_int('X##petpos', 'PetChartStartX', 0, 8000)) then apply_chart_pos(); end
     if (cfg_int('Y##petpos', 'PetChartStartY', 0, 8000)) then apply_chart_pos(); end
     cfg_int('Width##pet',  'PetChartWidth',  20, 2000);
-    W.tip('Minimum: the chart widens to fit its stats and WS lines. Height follows the WS lines shown.');
+    W.hover('Minimum: the chart widens to fit its stats and WS lines. Height follows the WS lines shown.');
     cfg_int('Height##pet', 'PetChartHeight', 4,  400);
     cfg_int('Bars##pet',   'PetChartBars', 1, 100);
     cfg_int('Weaponskill lines##pet', 'PetWeaponskillCount', 1, 20);
@@ -2066,13 +2029,13 @@ end
 
 local function tab_footer()
     if (imgui.Button('Demo data')) then demo(); end
-    W.tip('Fills the AAEV windows with made-up hits, to see the layout.');
+    W.hover('Fills the AAEV windows with made-up hits, to see the layout.');
     imgui.SameLine();
     if (W.confirm('Reset zone accuracy', 'aaev_zone_reset')) then zone_reset(); end
-    W.tip('Clears the hit / miss / crit counts kept for this zone.');
+    W.hover('Clears the hit / miss / crit counts kept for this zone.');
     imgui.SameLine();
     if (W.confirm('Reset AAEV defaults', 'aaev_reset')) then M.reset_defaults(); end
-    W.tip('Every AAEV page goes back to its defaults (positions too). Other pages are kept.');
+    W.hover('Every AAEV page goes back to its defaults (positions too). Other pages are kept.');
 end
 
 -- Settings window pages (gui.lua lists them under AAEV).

@@ -26,11 +26,7 @@ local sh = { pick = 1, msg = nil, P = nil, drop = { false }, files = nil, at = 0
 local name_buf = {};
 
 local function int_slider(label, t, key, lo, hi, after)
-    local v = { t[key] };
-    local changed = imgui.SliderFloat(label, v, lo, hi, '%.0f', ImGuiSliderFlags_AlwaysClamp);
-    if (changed) then t[key] = math.floor(v[1] + 0.5); if (after) then after(); end end
-    if (W.released(changed)) then save(); rebind(); end
-    local n = W.slider_menu(label, t[key], lo, hi, nil, true);
+    local n = W.number(label, t[key], lo, hi, { int = true });
     if (n ~= nil) then t[key] = n; if (after) then after(); end save(); rebind(); end
 end
 
@@ -40,10 +36,7 @@ local function check(label, t, key, after)
 end
 
 local function float_slider(label, t, key, lo, hi, fmt, def)
-    local v = { tonumber(t[key]) or def };
-    if (imgui.SliderFloat(label, v, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp)) then t[key] = v[1]; end
-    if (W.released(false)) then save(); end
-    local n = W.slider_menu(label, tonumber(t[key]) or def, lo, hi, def, false);
+    local n = W.number(label, tonumber(t[key]) or def, lo, hi, { fmt = fmt, def = def });
     if (n ~= nil) then t[key] = n; save(); end
 end
 
@@ -101,20 +94,20 @@ function P.page()
         .. 'to move or swap it, hold Ctrl when dropping to copy, drop it away from every bar to clear it (locked). '
         .. 'Unlock to drag bars.');
     if (imgui.Button('Bind window')) then ui.open_library(nil, nil); end
-    W.tip('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
+    W.hover('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
         .. 'an action onto any slot. Hover an action for its details. Also /goomui hb lib.');
     imgui.SameLine();
     if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
-    W.tip('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
+    W.hover('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
     if (H.undo_count() > 0) then
         imgui.SameLine();
         if (imgui.Button(('Undo (%d)'):fmt(H.undo_count()))) then H.undo(); end
-        W.tip('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
+        W.hover('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
     end
     check('Lock position##hb_lock', S, 'locked');
     local ist = icon_status();
     if (ist.bad) then imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, ist.txt); else imgui.TextDisabled(ist.txt); end
-    W.tip('Icons folder: ' .. H.icon_dir());
+    W.hover('Icons folder: ' .. H.icon_dir());
 
     W.section('Look');
     check('Key on each slot##hb_keys', S, 'show_keys');
@@ -122,52 +115,52 @@ function P.page()
     check('Recast##hb_recast', S, 'show_recast');
     imgui.SameLine();
     check('Show empty slots##hb_empty', S, 'show_empty');
-    W.tip('Off: empty slots only while this window or the bind window is open, the bars are unlocked, a drag is on, '
+    W.hover('Off: empty slots only while this window or the bind window is open, the bars are unlocked, a drag is on, '
         .. 'or nothing is bound yet.');
     check('Cost (MP, TP, tools, items; charges always)##hb_cost', S, 'show_cost');
     check('Skillchain hints##hb_sc', S, 'sc_hints');
-    W.tip('On weapon skills (and spells while Immanence, Chain Affinity or Azure Lore is up), for your target: the skillchain it would make (chip, dim until the window opens), the '
+    W.hover('On weapon skills (and spells while Immanence, Chain Affinity or Azure Lore is up), for your target: the skillchain it would make (chip, dim until the window opens), the '
         .. 'window draining along the bottom, and a marching border on the highest-level one while you have 1000 TP. '
         .. 'Under 1000 TP weapon skills sit slightly dimmed; a gold line on top at 3000.');
     imgui.SameLine();
     check('Burst hints##hb_mb', S, 'mb_hints');
-    W.tip('After a skillchain on your target: spells of its elements that burst (elemental, dark, divine magic, '
+    W.hover('After a skillchain on your target: spells of its elements that burst (elemental, dark, divine magic, '
         .. 'elemental ninjutsu; blue magic with Burst Affinity; Cure I-VI on undead) and that you can cast now get a pulsing border in the '
         .. 'element\'s colour, and the 10 s burst window drains along the bottom.');
     local x = imgui.CalcTextSize('Labels') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
-    W.tip('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, no badges either; the '
+    W.hover('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, no badges either; the '
         .. 'name and badges show on the slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
         .. '(the refined set from scripts/refine_icons.py has none).');
     if (pick ~= nil) then S.labels = pick; save(); end
     local rpick = W.choice_row('Recast', { { 'drain', 'Drain' }, { 'clock', 'Clock' } }, S.recast_look or 'drain', 'hb_rlook', x);
-    W.tip('Drain: a dark fill sinking from the top. Clock: the dark part sweeps round clockwise from 12 o\'clock.');
+    W.hover('Drain: a dark fill sinking from the top. Clock: the dark part sweeps round clockwise from 12 o\'clock.');
     if (rpick ~= nil) then S.recast_look = rpick; save(); end
     imgui.SameLine();
     check('Pulse under 5 s##hb_rflash', S, 'recast_flash');
-    W.tip('The recast time pulses in its last 5 seconds.');
+    W.hover('The recast time pulses in its last 5 seconds.');
     check('Stat / status / element badges##hb_sub', S, 'sub_badges');
-    W.tip('Bottom left of actions that share one picture: STR, ACC, HAS ... (Boost-, Gain-, Absorb-, Indi-, Geo-, etudes), '
+    W.hover('Bottom left of actions that share one picture: STR, ACC, HAS ... (Boost-, Gain-, Absorb-, Indi-, Geo-, etudes), '
         .. 'SLP, PSN ... (Bar- and -na spells), and a dot in the element\'s colour (storms, carols, threnodies, helixes, '
         .. 'spirits, maneuvers, shots, spikes, Bar- / En- spells, runes).');
     check('Sharp item pictures##hb_isharp', S, 'item_sharp');
-    W.tip('The game\'s item picture is 32 px: drawn at a whole-number size (32, 64 ...) it stays sharp; off, it fills '
+    W.hover('The game\'s item picture is 32 px: drawn at a whole-number size (32, 64 ...) it stays sharp; off, it fills '
         .. 'the slot (blurred).');
     check('Slot details on hover##hb_tips', S, 'slot_tips');
-    W.tip('Cost, cast / recast, why it is greyed (not on this job, status effect, no MP / tools / charges), its lines, key and layer.');
+    W.hover('Cost, cast / recast, why it is greyed (not on this job, status effect, no MP / tools / charges), its lines, key and layer.');
     check('Hide in cutscenes##hb_hideev', S, 'hide_event');
-    W.tip('Bars hidden during events (cutscenes, NPC dialogue) and while the game\'s interface is hidden; the crossbar '
+    W.hover('Bars hidden during events (cutscenes, NPC dialogue) and while the game\'s interface is hidden; the crossbar '
         .. 'leaves the controller to the game meanwhile. Shown while this window is open.');
 
     W.section('Storage and macros');
     imgui.TextDisabled('Layers: Palette > Sub job > Main job > All jobs');
-    W.tip('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
+    W.hover('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
         .. '(WAR) on that subjob only; palettes belong to the main job and cover both.');
     check('A new macro stops running ones##hb_int', S, 'interrupt');
-    W.tip('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
+    W.hover('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
     check('Replace the game\'s macros##hb_native', S, 'replace_native', function () nomacro.set(S.replace_native); rebind(); end);
-    W.tip('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
+    W.hover('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
         .. 'macros (keys no slot uses do nothing).');
     if (S.replace_native) then imgui.TextDisabled('Game macro bars: ' .. nomacro.status); end
 
@@ -176,7 +169,7 @@ function P.page()
     local nbox = boxpick.draw('hb');
     if (not hb_confirm_all) then
         if (nbox > 0 and imgui.Button(('Copy hotbar layout to %d character(s)##hb_all'):fmt(nbox))) then hb_confirm_all = true; end
-        W.tip('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to the ticked '
+        W.hover('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to the ticked '
             .. 'characters\' folders in config/addons/goomui/. Their actions and macros stay their own. Logged-in boxes '
             .. 'pick it up within 2 s. The ticks are shared with Settings > All characters.');
     else
@@ -191,13 +184,13 @@ function P.page()
         imgui.TextDisabled(('Job layouts (%s):'):fmt(ctx))
         imgui.SameLine()
         if (imgui.Button(('Save %s layout##hb_jsave'):fmt(ctx))) then M.job_save() end
-        W.tip('This main job\'s actions on every bar (palettes, pet and sub job layers) and the macros they use, into a file every '
+        W.hover('This main job\'s actions on every bar (palettes, pet and sub job layers) and the macros they use, into a file every '
             .. 'character can load (config/addons/goomui/hotbar_jobs/). Saving again replaces it.')
         if (saved ~= nil) then
             imgui.SameLine()
             if (not hb_confirm_load) then
                 if (imgui.Button(('Load %s layout##hb_jload'):fmt(ctx))) then hb_confirm_load = true; end
-                W.tip(('Saved by %s, %s. Puts its actions on this character\'s bars (Undo puts back these).'):fmt(
+                W.hover(('Saved by %s, %s. Puts its actions on this character\'s bars (Undo puts back these).'):fmt(
                     tostring(saved.by or '?'), os.date('%Y-%m-%d %H:%M', tonumber(saved.at) or 0)))
             else
                 if (imgui.Button('Yes, load##hb_jload_yes')) then hb_confirm_load = false; M.job_load(); end
@@ -220,33 +213,33 @@ function P.page()
             imgui.EndCombo()
         end
         imgui.PopItemWidth()
-        W.tip('What to share: this main job\'s whole layout (every bar), or one bar\'s palette or layer. Actions go by '
+        W.hover('What to share: this main job\'s whole layout (every bar), or one bar\'s palette or layer. Actions go by '
             .. 'their id, so any character with goomui (or GoomSwap\'s app) reads them; shared macros go with them.')
         imgui.SameLine()
         if (imgui.Button('Copy text##hb_sh_copy')) then sh.msg = M.share_out(ch[sh.pick], false) end
-        W.tip('Copies a text (starts GOOMHB1:) to paste in chat, Discord ...')
+        W.hover('Copies a text (starts GOOMHB1:) to paste in chat, Discord ...')
         imgui.SameLine()
         if (imgui.Button('Save file##hb_sh_file')) then sh.msg = M.share_out(ch[sh.pick], true) end
-        W.tip('A .txt in config/addons/goomui/hotbar_share/.')
+        W.hover('A .txt in config/addons/goomui/hotbar_share/.')
         imgui.TextDisabled('Import a share:')
         imgui.SameLine()
         if (imgui.Button('Paste##hb_sh_paste')) then sh.P, sh.msg = M.share_read(imgui.GetClipboardText() or '') end
-        W.tip('Reads a share text you copied. Shows what it holds first; nothing changes until Import.')
+        W.hover('Reads a share text you copied. Shows what it holds first; nothing changes until Import.')
         local now = os.clock()
         if (sh.files == nil or now - sh.at > 2) then sh.files, sh.at = M.share_files(), now end
         for i, f in ipairs(sh.files) do
             imgui.SameLine()
             if (imgui.Button(f:gsub('%.txt$', '') .. '##hb_sh_f' .. i)) then sh.P, sh.msg = M.share_read(M.share_file_text(f)) end
-            W.tip('config/addons/goomui/hotbar_share/' .. f)
+            W.hover('config/addons/goomui/hotbar_share/' .. f)
         end
         if (sh.msg ~= nil) then imgui.TextWrapped(sh.msg) end
         if (sh.P ~= nil) then
             imgui.Checkbox('Leave out what I can\'t use##hb_sh_drop', sh.drop)
-            W.tip('Spells not learned or not castable by that job; job abilities this job does not have (checked only '
+            W.hover('Spells not learned or not castable by that job; job abilities this job does not have (checked only '
                 .. 'while you are on that job). Off: they go in greyed.')
             imgui.SameLine()
             if (imgui.Button('Import##hb_sh_in')) then sh.msg = M.share_in(sh.P, sh.drop[1]); sh.P = nil end
-            W.tip('Into the share\'s job, on your bars of the same kind (by name, else in order). Each layer it has '
+            W.hover('Into the share\'s job, on your bars of the same kind (by name, else in order). Each layer it has '
                 .. 'replaces yours on that bar; a palette of the same name is replaced, others added. Undo puts it back.')
             imgui.SameLine()
             if (imgui.Button('Cancel##hb_sh_no')) then sh.P, sh.msg = nil, nil end
@@ -258,7 +251,7 @@ function P.page()
         imgui.SameLine();
         if (imgui.Button(w[2] .. '##hb_imp_' .. w[1])) then hb_import_msg = M.import_thorny(w[1]); end
     end
-    W.tip('This character\'s bindings from tHotBar (keys: onto the goomui slot with the same key) or tCrossBar (onto '
+    W.hover('This character\'s bindings from tHotBar (keys: onto the goomui slot with the same key) or tCrossBar (onto '
         .. 'the first crossbar): all jobs, each job and each palette. They replace what is on those slots; Undo puts it back.');
     if (hb_import_msg ~= nil) then imgui.TextWrapped(hb_import_msg); end
 
@@ -276,23 +269,23 @@ function P.page()
         imgui.PopItemWidth();
         if (b.cross) then
             check('On', b, 'on');
-            W.tip('Hold L2 / R2 (or both, or double tap) and press a dpad or face button. Holding L2 + L1 / R2 + R1 '
+            W.hover('Hold L2 / R2 (or both, or double tap) and press a dpad or face button. Holding L2 + L1 / R2 + R1 '
                 .. 'switches palette. Only the first crossbar that is on takes the controller.');
             local lx = imgui.CalcTextSize('Controller') + imgui.GetFontSize() * 2;
             local opts = {};
             for _, k in ipairs(pad.ORDER) do opts[#opts + 1] = { k, pad.DEVICES[k].name }; end
             local p2 = W.choice_row('Controller', opts, b.device, 'hb_dev' .. b.id, lx);
             if (p2 ~= nil) then b.device = p2; save(); end
-            W.tip('DualSense works for most DirectInput pads, Xbox for most XInput pads (as in tCrossBar).');
+            W.hover('DualSense works for most DirectInput pads, Xbox for most XInput pads (as in tCrossBar).');
             p2 = W.choice_row('When idle', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } }, b.idle or 'show', 'hb_idle' .. b.id, lx);
             if (p2 ~= nil) then b.idle = p2; save(); end
             check('Double tap sets (L2 x2, R2 x2)', b, 'dbl_tap');
             check('R2 > L2 set', b, 'priority');
-            W.tip('On: holding R2 then L2 is its own set. Off: it shows the L2 > R2 set.');
+            W.hover('On: holding R2 then L2 is its own set. Off: it shows the L2 > R2 set.');
             check('Triggers to the game in inventory / bank', b, 'inv_pass');
             float_slider('Double tap time', b, 'tap', 0.1, 1.5, '%.2f s', 0.4);
             float_slider('Bind mode hold', b, 'bind_hold', 0.3, 3.0, '%.1f s', 1.0);
-            W.tip('Hold both combo buttons and both palette buttons this long to turn bind mode on / off. In bind mode a '
+            W.hover('Hold both combo buttons and both palette buttons this long to turn bind mode on / off. In bind mode a '
                 .. 'combo + button opens the library for that slot; with the library open the dpad moves, confirm '
                 .. 'binds, cancel closes, the category button switches category.');
             if (pad.bind_mode()) then
@@ -310,18 +303,18 @@ function P.page()
             check('Vertical', b, 'vertical');
             imgui.SameLine();
             check('Default keys', b, 'keyrows', rebind);
-            W.tip('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (keybinds) wins.');
+            W.hover('Row 1: 1-0, row 2: Ctrl, 3: Alt, 4: Shift, 5: Win. A slot\'s own key (keybinds) wins.');
             int_slider('Rows', b, 'rows', 1, 12);
             int_slider('Columns', b, 'cols', 1, 12);
             local lx = imgui.CalcTextSize('Out of combat') + imgui.GetFontSize() * 2;
             local p2 = W.choice_row('Out of combat', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } },
                 b.calm or 'show', 'hb_calm' .. b.id, lx);
             if (p2 ~= nil) then b.calm = (p2 ~= 'show') and p2 or nil; save(); end
-            W.tip('While you are not engaged. Its keys work either way; hidden, it shows while /goomui or the bind '
+            W.hover('While you are not engaged. Its keys work either way; hidden, it shows while /goomui or the bind '
                 .. 'window is open or the bars are unlocked.');
         end
         float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
-        W.tip('Slots, gaps and text together. 1.00 = 44 px slots.');
+        W.hover('Slots, gaps and text together. 1.00 = 44 px slots.');
         int_slider('Gap', b, 'gap', 0, 20);
 
         -- palettes (this job)
@@ -337,10 +330,10 @@ function P.page()
             js.last, js.pal = js.pal, #js.pals;
             save();
         end
-        W.tip(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
+        W.hover(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
             :fmt(b.id, b.id));
         check(('Palette follows weapon##hb_wpal%d'):fmt(b.id), b, 'wpal');
-        W.tip('When your main weapon changes type, this bar takes the palette given that type (the ticks under the '
+        W.hover('When your main weapon changes type, this bar takes the palette given that type (the ticks under the '
             .. 'palette name), else the one named after it: Sword, Dagger, Great Katana (or GK), Great Sword (GS), '
             .. 'Great Axe (GA), Polearm, Scythe, Katana, Axe, Club, Staff, Hand-to-Hand (H2H; also with no weapon). '
             .. 'Neither: it stays as it is.');
@@ -351,6 +344,7 @@ function P.page()
         imgui.PopItemWidth();
         if (b.wpal) then   -- weapon types this palette is for (any name)
             local p = js.pals[js.pal];
+            imgui.BeginGroup();
             imgui.TextDisabled('For:');
             for n, w in ipairs(H.WPN) do
                 if (n == 1 or n % 6 ~= 1) then imgui.SameLine(); end
@@ -365,7 +359,8 @@ function P.page()
                     save();
                 end
             end
-            W.tip('The weapon types this palette is for (ticks beat names). A type ticked on two palettes: the first.');
+            imgui.EndGroup();
+            W.hover('The weapon types this palette is for (ticks beat names). A type ticked on two palettes: the first.');
         end
         if (#js.pals > 1) then
             imgui.SameLine();

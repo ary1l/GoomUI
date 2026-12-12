@@ -53,20 +53,9 @@ local function check(c, alias, label, key, hook)
     end
 end
 
--- SliderFloat for ints too (format %.0f + floor): no reliance on SliderInt.
 local function slider(c, alias, label, key, lo, hi, fmt, is_int, hook)
-    local v = { c[key] };
-    local changed = imgui.SliderFloat(label, v, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp);
-    if (changed) then
-        local n = v[1];
-        if (is_int) then n = math.floor(n + 0.5); end
-        if (n < lo) then n = lo; elseif (n > hi) then n = hi; end
-        c[key] = n;
-        if (hook) then hook(key); end
-    end
-    if (W.released(changed)) then settings.save(alias); end
     local d = G.DEF and G.DEF[alias] and G.DEF[alias][key];
-    local n = W.slider_menu(label, c[key], lo, hi, (type(d) == 'number') and d or nil, is_int);
+    local n = W.number(label, c[key], lo, hi, { int = is_int, fmt = fmt, def = (type(d) == 'number') and d or nil });
     if (n ~= nil) then
         c[key] = n;
         if (hook) then hook(key); end
@@ -74,18 +63,11 @@ local function slider(c, alias, label, key, lo, hi, fmt, is_int, hook)
     end
 end
 
--- InputInt typed into cfg live; clamp + save once on release.
 local function edit_int(c, defaults, label, key, lo, hi)
-    local v = { c[key] };
-    local changed = imgui.InputInt(label, v);
-    if (changed) then c[key] = v[1]; end
-    if (not W.released(changed)) then return false; end
-
-    local n = c[key];
-    if (type(n) ~= 'number') then n = defaults[key]; end
-    if (n < lo) then n = lo; elseif (n > hi) then n = hi; end
-    c[key] = n;
-    return true;
+    local d = defaults[key];
+    local n = W.number(label, c[key], lo, hi, { int = true, def = (type(d) == 'number') and d or nil });
+    if (n ~= nil) then c[key] = n; end
+    return n ~= nil;
 end
 
 -- defaults into c, but not the keys keep names (a table, or a function: true = keep); tables copied, so later edits
@@ -135,13 +117,13 @@ local SPLIT_ITEMS = { { 'pet', 'Pet HP bar' }, { 'sub', 'Sub-target' }, { 'cast'
 local function page_bar(c, bar)
     W.section('Panels');
     check(c, 'bar', 'Single bar', 'single_bar');
-    W.tip('Only the target panel: no pet, sub-target, cast, JA or menu panel.');
+    W.hover('Only the target panel: no pet, sub-target, cast, JA or menu panel.');
     check(c, 'bar', 'Own pet HP bar', 'show_pet');
     check(c, 'bar', 'JA flash bar', 'show_jabar');
     check(c, 'bar', 'Menu recast info', 'show_menuinfo');
     local pick = W.choice_row('Extra panels stack', STACK_ITEMS, c.stack or 'auto', 'thud_stack',
         label_col('Extra panels stack'));
-    W.tip('Auto: above the target panel, or under it when they would not all fit above the bar.');
+    W.hover('Auto: above the target panel, or under it when they would not all fit above the bar.');
     if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
 
     W.section('Detached panels', 'Own place and width, out of the stack. Unlock the position (below) to drag each '
@@ -161,7 +143,7 @@ local function page_bar(c, bar)
             if (edit_int(c, bar.defaults, 'X##thud_sx_' .. k, k .. '_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
             if (edit_int(c, bar.defaults, 'Y##thud_sy_' .. k, k .. '_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
             if (edit_int(c, bar.defaults, 'Width##thud_sw_' .. k, k .. '_w', 0, 800)) then settings.save('bar'); end
-            W.tip('0: the target bar\'s width. Else 100 - 800.');
+            W.hover('0: the target bar\'s width. Else 100 - 800.');
             imgui.Unindent();
         end
     end
@@ -169,26 +151,26 @@ local function page_bar(c, bar)
     W.section('Target');
     check(c, 'bar', 'Distance', 'show_distance');
     check(c, 'bar', 'Height offset', 'show_height');
-    W.tip('+ = target above you.');
+    W.hover('+ = target above you.');
     check(c, 'bar', 'Range colours account for hitbox size', 'dynamic_range');
-    W.tip('Off: fixed 22 / 30 yalm colour cuts.');
+    W.hover('Off: fixed 22 / 30 yalm colour cuts.');
     slider(c, 'bar', 'Hold finished cast / JA (s)##thud_linger', 'cast_linger', 0.5, 6.0, '%.1f', false);
 
     W.section('Mob debuffs');
     check(c, 'bar', 'Show debuffs on the targeted mob', 'show_debuffs');
     check(c, 'bar', 'Below the HP bar', 'debuffs_below');
-    W.tip('Off: above the HP bar. Other panels still stack up.');
+    W.hover('Off: above the HP bar. Other panels still stack up.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
 
     W.section('Mob marks');
     check(c, 'bar', 'Treasure Hunter on the name line', 'show_th');
-    W.tip('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
+    W.hover('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
         .. 'GoomSwap\'s /th is on or you are THF.');
     check(c, 'bar', 'Skillchain and burst window', 'show_sc');
-    W.tip('Own panel right above the target panel: the last skillchain on that mob, its level, step, burst elements '
+    W.hover('Own panel right above the target panel: the last skillchain on that mob, its level, step, burst elements '
         .. 'and the 10 s burst window left. Another weapon skill on it ends the window.');
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
-    W.tip('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
+    W.hover('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
 
     W.section('Position and size', 'Pixels.');
@@ -197,7 +179,7 @@ local function page_bar(c, bar)
         c.locked = lk[1];
         if (c.locked) then settings.save('bar'); else bar.force_handle(); end
     end
-    W.tip('Uncheck to drag the bar.');
+    W.hover('Uncheck to drag the bar.');
     if (edit_int(c, bar.defaults, 'X##thud_pos', 'pos_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
     if (edit_int(c, bar.defaults, 'Y##thud_pos', 'pos_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
     local w_done = edit_int(c, bar.defaults, 'Width##thud_bw',  'bar_width',  100, 800);
@@ -211,7 +193,7 @@ local function page_bar(c, bar)
         bar.set_cfg(c);
         settings.save('bar');
     end
-    W.tip('This page only: Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
+    W.hover('This page only: Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -284,19 +266,19 @@ local function page_content(c, m)
     imgui.PopTextWrapPos();
     W.section('Odyssey (Sheol)');
     check(c, 'bar', 'Odyssey resistances', 'show_sheol');
-    W.tip('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
+    W.hover('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
         .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
         .. 'Joke lands, red: it cannot). '
         .. 'Community-sourced data, not exact.');
     if (m ~= nil) then
         check(m, 'minimap', 'Sheol floor pictures on the minimap##gui_map_sheol', 'sheol');
-        W.tip('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with goomui), conflux and translocator labels '
+        W.hover('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with goomui), conflux and translocator labels '
             .. 'included, lined up with the zone so the dots sit on them. Off: the floor drawn from the zone\'s own mesh.');
     end
 
     W.section('Sortie');
     check(c, 'bar', 'Sortie radar', 'show_sortie');
-    W.tip('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
+    W.hover('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
         .. 'Drag to move. Wrong index: /goomui sortie index <A-H> <nm|bitzer> <n>');
     do
         local sortie = require('modules/sortie');
@@ -306,22 +288,22 @@ local function page_content(c, m)
         if (imgui.SmallButton('Where am I##sortie_where')) then
             print(chat.header(addon.name):append(chat.message(sortie.command({ nil, nil, 'where' }) or '')));
         end
-        W.tip('Prints your position and the nearest warp spot: send it if the radar shows the wrong sector.');
+        W.hover('Prints your position and the nearest warp spot: send it if the radar shows the wrong sector.');
         imgui.TextDisabled('Set by hand:');
         for _, k in ipairs({ 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Boss' }) do
             imgui.SameLine();
             if (imgui.SmallButton(k .. '##sortie_set')) then sortie.command({ nil, nil, k }); end
         end
-        W.tip('Only when it shows the wrong sector: it moves on by itself at the next warp.');
+        W.hover('Only when it shows the wrong sector: it moves on by itself at the next warp.');
     end
 
     W.section('Treasure pool');
     check(c, 'bar', 'Treasure pool window', 'show_pool');
-    W.tip('Lots and passes per member. Shown while the pool has items.');
+    W.hover('Lots and passes per member. Shown while the pool has items.');
     check(c, 'bar', 'One-line summary by the party list', 'pool_dock');
-    W.tip('Click the summary for the full window. Off: window only.');
+    W.hover('Click the summary for the full window. Off: window only.');
     check(c, 'bar', 'Lotting here makes my other characters pass', 'pool_mine');
-    W.tip('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
+    W.hover('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
         .. 'and zone pass that item. Needs MultiSend and goomui on each. Once only: /goomui pool mine');
 end
 
@@ -336,16 +318,16 @@ local function page_ring(c, ring)
     slider(c, 'ring', 'Scale##thud_scale', 'scale', 0.1, 8.0, '%.2f', false, hook);
     if (W.advanced('ring')) then
         check(c, 'ring', 'Flip arrow heading', 'flip', hook);
-        W.tip('Use if the arrow points the wrong way.');
+        W.hover('Use if the arrow points the wrong way.');
         slider(c, 'ring', 'Slices##thud_slices', 'slices', 8, 128, '%.0f', true, hook);
-        W.tip('Segments in a ring: more = rounder, a little more work each frame.');
+        W.hover('Segments in a ring: more = rounder, a little more work each frame.');
         W.advanced_end();
     end
 
     W.section('Range fill', 'In range the ring is lightly filled; out of range it is an empty outline.');
     check(c, 'ring', 'Fill when in range', 'range', hook);
     check(c, 'ring', 'Add both hitboxes', 'range_hitbox', hook);
-    W.tip('So a big NM reads correctly.');
+    W.hover('So a big NM reads correctly.');
     check(c, 'ring', 'Fill GEO rings too', 'range_geo', hook);
     slider(c, 'ring', 'Base range##thud_rbase', 'range_base', 1.0, 50.0, '%.1f', false, hook);
     slider(c, 'ring', 'Fill strength##thud_rfill', 'range_fill', 0.02, 0.60, '%.2f', false, hook);
@@ -359,7 +341,7 @@ local function page_ring(c, ring)
         ring.set_cfg(c);
         settings.save('ring');
     end
-    W.tip('Cursor and GEO settings are kept.');
+    W.hover('Cursor and GEO settings are kept.');
 end
 
 local CURSOR_STYLE_NAMES = { gem = 'Gem', flat = 'Flat', hollow = 'Hollow', crystal = 'Crystal' };
@@ -376,19 +358,19 @@ local function page_cursor(c, ring)
     local pick = W.choice_row('Style', cursor_items, c.cursor_style, 'gui_cstyle', label_col('Style'));
     if (pick ~= nil) then c.cursor_style = pick; settings.save('ring'); end
     cursor_colour(c, ring, 'Colour##thud_ccol', 'cursor_color');
-    W.tip('Your held target. Target kind: the ring colours.');
+    W.hover('Your held target. Target kind: the ring colours.');
     cursor_colour(c, ring, 'Sub-target colour##thud_csub', 'cursor_sub');
-    W.tip('The target you are picking (<st>), and item / <stnpc> / <stpc> picks.');
+    W.hover('The target you are picking (<st>), and item / <stnpc> / <stpc> picks.');
     slider(c, 'ring', 'Size##thud_csize', 'cursor_size', 0.5, 3.0, '%.2f', false);
     slider(c, 'ring', 'Lift over players##thud_clift', 'cursor_lift', 0, 40, '%.0f px', true);
-    W.tip('Clears the master level stars on their nameplate.');
+    W.hover('Clears the master level stars on their nameplate.');
     check(c, 'ring', 'Float', 'cursor_float');
-    W.tip('Drifts up and down.');
+    W.hover('Drifts up and down.');
     check(c, 'ring', 'Spin (crystal)', 'cursor_spin');
 
     W.section('All characters');
     if (W.confirm('Apply cursor to all characters', 'gui_cursor_all')) then ring.cursor_apply_all(); end
-    W.tip('Sends these cursor settings to every character with /mss (MultiSend).');
+    W.hover('Sends these cursor settings to every character with /mss (MultiSend).');
 end
 
 local function page_geo(c, ring)
@@ -402,11 +384,11 @@ local function page_geo(c, ring)
     check(c, 'ring', 'Ring party in buff bubbles', 'geo_buffs', hook);
     check(c, 'ring', 'Cure on ally tags that ally\'s mobs', 'geo_cure', hook);
     slider(c, 'ring', 'Bubble radius##thud_grad', 'geo_radius', 1.0, 40.0, '%.1f', false, hook);
-    W.tip('Base Geo- / Indi- bubble radius in yalms.');
+    W.hover('Base Geo- / Indi- bubble radius in yalms.');
     if (W.advanced('geo')) then
         slider(c, 'ring', 'Max rings##thud_gcap', 'geo_cap', 1, 50, '%.0f', true, hook);
         slider(c, 'ring', 'Scan radius##thud_gscan', 'geo_scan', 5.0, 60.0, '%.0f', false, hook);
-        W.tip('Yalms around the luopan to consider.');
+        W.hover('Yalms around the luopan to consider.');
         slider(c, 'ring', 'GEO slices##thud_gslices', 'geo_slices', 8, 96, '%.0f', true, hook);
         W.advanced_end();
     end
@@ -502,29 +484,21 @@ local function page_look()
     if (imgui.Checkbox('Frame##gui_frame', fr) and G.on_look ~= nil) then
         G.on_look(theme.shape, theme.texture, fr[1]);
     end
-    W.tip('An outline in a lighter shade of the fill colour, the fill inset.');
+    W.hover('An outline in a lighter shade of the fill colour, the fill inset.');
     W.row_label('Rounding', x);
-    local br = { theme.bar_round or -1 };
-    local br_changed = imgui.SliderFloat('##gui_bar_round', br, -1, 12, (br[1] < 0) and 'shape' or '%.0f px',
-        ImGuiSliderFlags_AlwaysClamp);
-    if (br_changed and G.on_bar_round ~= nil) then G.on_bar_round(math.floor(br[1] + 0.5), false); end
-    if (W.released(br_changed) and G.on_bar_round ~= nil) then G.on_bar_round(theme.bar_round or -1, true); end
-    local brn = W.slider_menu('gui_bar_round', theme.bar_round or -1, -1, 12, nil, true); -- (Shape: the button beside it)
+    local brn = W.number('##gui_bar_round', theme.bar_round or -1, -1, 12,
+        { int = true, show = function(n) return (n < 0) and 'shape' or ('%d px'):format(n); end });
     if (brn ~= nil and G.on_bar_round ~= nil) then G.on_bar_round(brn, true); end
     imgui.SameLine();
     if (imgui.Button('Shape##gui_bar_round_reset') and G.on_bar_round ~= nil) then G.on_bar_round(-1, true); end
-    W.tip('Bar corner radius. Shape (far left): the shape\'s own (Soft / Glass 2 px, Flat square). '
+    W.hover('Bar corner radius. Shape (far left): the shape\'s own (Soft / Glass 2 px, Flat square). '
         .. 'Not with Frame. Target bar panels (HP, cast, menu, skillchain) and the party list (Shape: its bars stay square).');
 
     W.section('Panels', 'Target / cast / JA / menu panels and the AAEV plate.');
     pick = W.choice_row('Style', look_items.panel, theme.panel_style, 'gui_panel', x);
     if (pick ~= nil and G.on_panel ~= nil) then G.on_panel(pick, theme.panel_alpha); end
     W.row_label('Opacity', x);
-    local op = { theme.panel_alpha };
-    if (imgui.SliderFloat('##gui_panel_alpha', op, 0.25, 2.0, '%.2f') and G.on_panel ~= nil) then
-        G.on_panel(theme.panel_style, op[1]);
-    end
-    local opn = W.slider_menu('gui_panel_alpha', theme.panel_alpha, 0.25, 2.0, nil, false);
+    local opn = W.number('##gui_panel_alpha', theme.panel_alpha, 0.25, 2.0, { fmt = '%.2f' });
     if (opn ~= nil and G.on_panel ~= nil) then G.on_panel(theme.panel_style, opn); end
     local pc = (G.panel_cfg ~= nil) and G.panel_cfg() or nil;
     if (pc ~= nil) then
@@ -534,7 +508,7 @@ local function page_look()
             imgui.SetCursorPosX(x);
             local on = { pc[on_key] == true };
             if (imgui.Checkbox(label .. '##gui_' .. on_key, on)) then pc[on_key] = on[1]; extra(true); end
-            W.tip(tip);
+            W.hover(tip);
             if (pc[on_key]) then
                 local c = (type(pc[col_key]) == 'table') and pc[col_key] or def;
                 local v = { c[1] or def[1], c[2] or def[2], c[3] or def[3], 1.0 };
@@ -551,11 +525,7 @@ local function page_look()
             'A border round every panel, in this colour.');
         local function num(label, key, lo, hi, def)
             W.row_label(label, x);
-            local v = { tonumber(pc[key]) or def };
-            local changed = imgui.SliderFloat('##gui_' .. key, v, lo, hi, '%.0f', ImGuiSliderFlags_AlwaysClamp);
-            if (changed) then pc[key] = math.floor(v[1] + 0.5); extra(false); end
-            if (W.released(changed)) then extra(true); end
-            local n = W.slider_menu('gui_' .. key, pc[key], lo, hi, def, true);
+            local n = W.number('##gui_' .. key, tonumber(pc[key]) or def, lo, hi, { int = true, def = def });
             if (n ~= nil) then pc[key] = n; extra(true); end
         end
         if (pc.panel_border) then num('Border px', 'panel_border_w', 1, 4, 1); end
@@ -563,7 +533,8 @@ local function page_look()
         imgui.SetCursorPosX(x);
         local st = { pc.panel_stripe ~= false };
         if (imgui.Checkbox('Kind stripe##gui_panel_stripe', st)) then pc.panel_stripe = st[1]; extra(true); end
-        W.tip('The coloured bar on a panel\'s left edge.');
+        W.hover('The coloured bar on a panel\'s left edge.');
+        imgui.BeginGroup();
         W.row_label('Apply to', x);
         -- wraps under the first box when the row is full (as W.choice_row)
         local avail = imgui.GetContentRegionAvail();
@@ -585,21 +556,15 @@ local function page_look()
             local v = { theme.panel_fx[m[1]] == true };
             if (imgui.Checkbox(m[2] .. '##gui_' .. key, v)) then pc[key] = v[1]; extra(true); end
         end
-        W.tip('Windows that take Own colour, Border and Rounding. Off: their usual plate '
+        imgui.EndGroup();
+        W.hover('Windows that take Own colour, Border and Rounding. Off: their usual plate '
             .. '(the party list: none).');
     end
 
     W.section('UI scale', 'Text and sizes of every goomui window. Also: /goomui scale <0.5-3>. '
         .. 'Party lists keep their own scale on top of this.');
-    -- Applied on release: this window scales too, so a live drag would move the slider under the mouse.
     W.row_label('Scale', x);
-    if (G.scale_edit == nil) then G.scale_edit = { theme.ui_scale }; end
-    local sc_changed = imgui.SliderFloat('##gui_ui_scale', G.scale_edit, 0.5, 3.0, '%.2f', ImGuiSliderFlags_AlwaysClamp);
-    local sc_done = W.released(sc_changed);
-    local sc_active = (imgui.IsItemActive ~= nil) and imgui.IsItemActive() or false;
-    if (not sc_active) and (not sc_done) then G.scale_edit[1] = theme.ui_scale; end
-    if (sc_done and G.on_scale ~= nil) then G.on_scale(G.scale_edit[1]); end
-    local scn = W.slider_menu('gui_ui_scale', theme.ui_scale, 0.5, 3.0, 1.0, false);
+    local scn = W.number('##gui_ui_scale', theme.ui_scale, 0.5, 3.0, { fmt = '%.2f', def = 1.0 });
     if (scn ~= nil and G.on_scale ~= nil) then G.on_scale(scn); end
     imgui.SameLine();
     if (imgui.Button('1x##gui_ui_scale_reset') and G.on_scale ~= nil) then G.on_scale(1.0); end
@@ -610,7 +575,7 @@ local function page_look()
             theme.current or theme.DEFAULT, theme.shape, theme.texture, theme.frame and 'on' or 'off', theme.panel_style,
             theme.panel_alpha));
     end
-    W.tip('Sends preset, bar look and panel style to every character with /mss (MultiSend). '
+    W.hover('Sends preset, bar look and panel style to every character with /mss (MultiSend). '
         .. 'Each saves it in its own bar.lua.');
 
     -- copy this character's settings files to the ticked characters (main and alts can differ: tick only some)
@@ -635,7 +600,7 @@ local function page_look()
     if (not G.confirm_all) then
         if (nbox > 0 and npart > 0) then
             if (imgui.Button(('Copy to %d character(s)##gui_all'):fmt(nbox))) then G.confirm_all = true; end
-            W.tip('The ticked parts of this character\'s settings over the ticked characters\' (their files in '
+            W.hover('The ticked parts of this character\'s settings over the ticked characters\' (their files in '
                 .. 'config/addons/goomui/). Logged-in boxes reload via /mss. Hotbars: Hotbars page.');
         end
     else
@@ -652,10 +617,10 @@ local function page_look()
     if (G.on_starter ~= nil) then
         imgui.TextDisabled('Starter (new characters begin with it):');
         if (W.confirm('Save this character as starter', 'gui_starter_save')) then G.on_starter('save'); end
-        W.tip('Every page of this character becomes what new characters on this PC start with (starter.lua).');
+        W.hover('Every page of this character becomes what new characters on this PC start with (starter.lua).');
         imgui.SameLine();
         if (W.confirm('Put starter here', 'gui_starter_apply')) then G.on_starter('apply'); end
-        W.tip('The starter over this character\'s settings; its old files go to its backup folder.');
+        W.hover('The starter over this character\'s settings; its old files go to its backup folder.');
     end
 
     -- the other way: another character's ticked parts over this one's
@@ -676,7 +641,7 @@ local function page_look()
     if (G.copy_src ~= nil and npart > 0) then
         imgui.SameLine();
         if (W.confirm('Copy here', 'gui_from_go')) then G.on_copy_from(G.copy_src, parts); end
-        W.tip('The ticked parts (above) of that character\'s settings over this character\'s. Undo cannot bring them back.');
+        W.hover('The ticked parts (above) of that character\'s settings over this character\'s. Undo cannot bring them back.');
     end
 end
 
@@ -693,7 +658,7 @@ local function page_party(party, c)
     end
     check(c, 'bar', "Hide the game's party list##gui_hide_party", 'hide_game_party');
     check(c, 'bar', "Hide the game's spell cost box##gui_hide_cast", 'hide_game_castinfo');
-    W.tip('MP cost / Next box the game shows by its party list while a spell or ability list is open. '
+    W.hover('MP cost / Next box the game shows by its party list while a spell or ability list is open. '
         .. 'goomui\'s Menu recast info (Target bar page) shows the same.');
     local other = hidegame.castinfo_mismatch();
     if (other ~= nil) then
@@ -701,9 +666,9 @@ local function page_party(party, c)
     end
     check(c, 'bar', "Hide the game's alliance lists##gui_hide_ally", 'hide_game_alliance');
     check(c, 'bar', "Hide the game's target frame##gui_hide_target", 'hide_game_target');
-    W.tip("The game's target arrow goes with it (goomui's cursor takes its place).");
+    W.hover("The game's target arrow goes with it (goomui's cursor takes its place).");
     check(c, 'bar', "Hide the game's status icons##gui_hide_status", 'hide_game_status');
-    W.tip('Your own buffs and debuffs the game draws (goomui\'s party list shows them on your row). '
+    W.hover('Your own buffs and debuffs the game draws (goomui\'s party list shows them on your row). '
         .. 'Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.');
     if (not hidegame.icons_found()) then
         imgui.TextColored(WARN, 'Status icons not found (statustimers loaded, or this client): does nothing.');
@@ -725,17 +690,17 @@ local function page_map(c)
     check(c, 'minimap', 'Lock position##gui_map_lock', 'lock');
     slider(c, 'minimap', 'Size##gui_map_size', 'size', 120, 600, '%.0f px', true);
     slider(c, 'minimap', 'Zoom in a new zone##gui_map_zoom', 'zoom', 1, 8, 'x%.2f');
-    W.tip('Zones you zoomed in keep their own zoom.');
+    W.hover('Zones you zoomed in keep their own zoom.');
     local pick = W.choice_row('Grid edge', EDGES, c.edges, 'gui_map_edges', fs * 7);
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
-    W.tip('Map edge: the map\'s own lettered border pinned to the sides (XIUI+ style), about as thick as the text '
+    W.hover('Map edge: the map\'s own lettered border pinned to the sides (XIUI+ style), about as thick as the text '
         .. 'so its letters read. None: the map only.');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
-    W.tip('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
+    W.hover('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
     slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
     check(c, 'minimap', 'Full colour art for the older maps##gui_map_art', 'art', function () map_cmd('reload'); end);
-    W.tip('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 110 maps its DATs keep at '
+    W.hover('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 110 maps its DATs keep at '
         .. '256 colours: Bastok, Windurst, Jeuno, the older fields and dungeons. Off: those maps from their DATs, cleaned.');
 
     W.section('Dots');
@@ -743,28 +708,28 @@ local function page_map(c)
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Alliance##gui_map_ally', 'alliance');
     check(c, 'minimap', 'Players##gui_map_pcs', 'pcs');
-    W.tip('Other players within 120 yalms, not in your party or alliance: small light grey dots, under NPCs and '
+    W.hover('Other players within 120 yalms, not in your party or alliance: small light grey dots, under NPCs and '
         .. 'monsters.');
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Pet##gui_map_pet', 'pet');
     check(c, 'minimap', 'NPCs##gui_map_npcs', 'npcs');
     imgui.SameLine(fs * 9);
     check(c, 'minimap', 'Monsters##gui_map_mobs', 'mobs');
-    W.tip('Yellow: unclaimed. Red: claimed by your party or alliance. Pink: claimed by others.');
+    W.hover('Yellow: unclaimed. Red: claimed by your party or alliance. Pink: claimed by others.');
     check(c, 'minimap', 'Target ring##gui_map_target', 'target');
 
     W.section('Floors');
     check(c, 'minimap', 'Ask the game which floor you are on##gui_map_floors', 'floors');
-    W.tip('Calls one of the game\'s own functions (XIUI+ method). Picks the map in zones with several maps, and '
+    W.hover('Calls one of the game\'s own functions (XIUI+ method). Picks the map in zones with several maps, and '
         .. 'tells spots a zone\'s one map leaves out (Reisenjima\'s Domain Invasion area). If goomui ever reports a '
         .. 'crash during "minimap: floor lookup", switch this off: zones with several maps then show no map.');
     if (imgui.Button('Map details (only you see them)##gui_map_info')) then map_cmd('info'); end
-    W.tip('Writes the minimap\'s details to your own chat log: map table, floor lookup, zone, maps, your position. '
+    W.hover('Writes the minimap\'s details to your own chat log: map table, floor lookup, zone, maps, your position. '
         .. 'Only on your screen: nothing is sent to party, linkshell or anyone. For a bug report. '
         .. 'Also: /goomui map info.');
     imgui.SameLine();
     if (imgui.Button('Reload map images##gui_map_reload')) then map_cmd('reload'); end
-    W.tip('Reads the map pictures again (after adding or changing an XIPivot map pack). Also: /goomui map reload.');
+    W.hover('Reads the map pictures again (after adding or changing an XIPivot map pack). Also: /goomui map reload.');
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -781,7 +746,7 @@ local function page_chat(c)
         end
         settings.save('bar');
     end
-    W.tip('This character. The first time, its old SimpleLog settings are brought over. Changes here are saved '
+    W.hover('This character. The first time, its old SimpleLog settings are brought over. Changes here are saved '
         .. 'at once; Look > All characters copies them to others (part: Battle log). /bmod opens this page.');
     if (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running()) then
         local i = (G.chat_page >= 1 and G.chat_page <= #chatpage.TABS) and G.chat_page or 1;
@@ -799,7 +764,7 @@ local function page_aaev(c, aaev)
         aaev.set_enabled(on[1]);
     end
     if (not c.enabled) then
-        W.tip('Off: no 0x028 parsing, no chart.');
+        W.hover('Off: no 0x028 parsing, no chart.');
         return;
     end
     local pages = aaev.CONFIG_PAGES;
@@ -835,7 +800,7 @@ local function buff_picker(c, timers)
     local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_buff_mode or 'all', 'tm_bmode', x);
     if (pick ~= nil) then c.timers_buff_mode = pick; settings.save('bar'); end
-    W.tip('All but hidden: tick a buff to hide it. Only ticked: only ticked buffs show. The kind ticks above still apply.');
+    W.hover('All but hidden: tick a buff to hide it. Only ticked: only ticked buffs show. The kind ticks above still apply.');
     local only = c.timers_buff_mode == 'only';
     local key = only and 'timers_buff_only' or 'timers_buff_hide';
     local list = c[key] or '|';
@@ -884,7 +849,7 @@ local function page_timers(c, bar)
         .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
     check(c, 'bar', 'On##tm_on', 'timers_on');
     check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
-    W.tip('Uncheck, then drag the buff list and the debuff strip.');
+    W.hover('Uncheck, then drag the buff list and the debuff strip.');
     W.section('Buffs shown');
     local ncol, cw = grid_cols();
     local cx = imgui.GetCursorPosX();
@@ -898,15 +863,15 @@ local function page_timers(c, bar)
     slider(c, 'bar', 'Amber at (s)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.section('Debuffs on you');
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
-    W.tip('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
+    W.hover('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
     slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
     W.section('Recasts');
     check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
-    W.tip('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
+    W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
         .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
     check(c, 'bar', 'Spells (picked)##tm_rcs', 'timers_rc_spells');
-    W.tip('Only the spells ticked below are tracked.');
+    W.hover('Only the spells ticked below are tracked.');
     if (c.timers_rc_spells == true) then
         imgui.PushItemWidth(imgui.GetFontSize() * 12);
         imgui.InputText('Search##tm_rcsq', rc_spell_q, 48);
@@ -945,13 +910,13 @@ local function page_timers(c, bar)
     end
     slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
-    W.tip('0: gone as soon as it is back.');
+    W.hover('0: gone as soon as it is back.');
     check(c, 'bar', 'SP abilities##tm_rcsp', 'timers_rc_sp');
     imgui.SameLine();
     check(c, 'bar', 'Job abilities##tm_rcja', 'timers_rc_ja');
     imgui.SameLine();
     check(c, 'bar', 'Pet commands##tm_rcpet', 'timers_rc_pet');
-    W.tip('Pet commands: Blood Pact Rage / Ward, Ready / Sic, Reward, Call Beast, Call Wyvern, Spirit Link, '
+    W.hover('Pet commands: Blood Pact Rage / Ward, Ready / Sic, Reward, Call Beast, Call Wyvern, Spirit Link, '
         .. 'Deep Breathing, Steady Wing, Activate, Repair, Deploy, Deactivate, Retrieve.');
     local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
     local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_rc_mode or 'all', 'tm_rcmode', x);
@@ -986,7 +951,7 @@ local function page_timers(c, bar)
         bar.set_cfg(c);
         settings.save('bar');
     end
-    W.tip('This page only (positions too). Other pages are kept.');
+    W.hover('This page only (positions too). Other pages are kept.');
 end
 
 local PAGES = {
@@ -1025,7 +990,7 @@ local function nav(aaev, aaev_on, chat_on)
     if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_find', 'Search', G.q, 48);
     else imgui.InputText('##gui_find', G.q, 48); end
     imgui.PopItemWidth();
-    W.tip('Type part of an option\'s name (e.g. sortie, scale, hide): click a result to go to it.');
+    W.hover('Type part of an option\'s name (e.g. sortie, scale, hide): click a result to go to it.');
     imgui.Dummy({ 0, fs * 0.2 });
     for _, p in ipairs(PAGES) do
         if (imgui.Selectable(p[2] .. '##gui_nav_' .. p[1], G.page == p[1])) then G.page, G.q[1] = p[1], ''; end
@@ -1140,11 +1105,11 @@ local function welcome(cfg, ring, aaev, party)
             if (imgui.Button((party.in_setup() and 'Done moving##wl_move' or 'Move the party list##wl_move'))) then
                 party.toggle_setup();
             end
-            W.tip('Drag boxes show where the lists go. Click again to save.');
+            W.hover('Drag boxes show where the lists go. Click again to save.');
             imgui.SameLine();
         end
         if (imgui.Button('All settings##wl_all')) then G.open[1] = true; end
-        W.tip('The target bar and hotbars move from their pages (unlock, then drag).');
+        W.hover('The target bar and hotbars move from their pages (unlock, then drag).');
 
         imgui.Dummy({ 0, fs * 0.4 });
         if (imgui.Button('Done##wl_done', { fs * 6, 0 })) then G.welcome[1] = false; end
@@ -1181,7 +1146,7 @@ function G.render(cfg, bar, ring, aaev, party)
         imgui.TextDisabled('Settings for');
         imgui.SameLine();
         imgui.Text(char_label());
-        W.tip('Saved per character, in config/addons/goomui/' .. char_folder() .. '/');
+        W.hover('Saved per character, in config/addons/goomui/' .. char_folder() .. '/');
         -- Undo / Redo: the last 30 saved changes (party list and hotbars not included)
         imgui.SameLine(0, fs * 1.5);
         if (undo.can_undo()) then
@@ -1191,7 +1156,7 @@ function G.render(cfg, bar, ring, aaev, party)
         if (undo.can_redo()) then
             if (imgui.SmallButton('Redo##gui_redo')) then undo.redo(); end
         else imgui.TextDisabled('Redo'); end
-        W.tip('Undo / redo your last changes on these pages (up to 30). Party list and hotbar changes are not included.');
+        W.hover('Undo / redo your last changes on these pages (up to 30). Party list and hotbar changes are not included.');
         if (G.report ~= nil) then -- the bug, at the header's right end
             imgui.SameLine(0, 0);
             local avail = imgui.GetContentRegionAvail();
