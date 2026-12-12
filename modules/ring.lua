@@ -214,6 +214,8 @@ local tr = {
     vh      = 0,
     hub     = 0.0,
     span    = 0.0,
+    fk      = 0.0,      -- fade: 1 - REAR_FADE while fading, else 0 (set_hub)
+    fspan   = 1.0,      -- fade: span while fading, else 1 (no divide by 0)
     debug   = false,
     gcos    = { },
     gsin    = { },
@@ -306,15 +308,11 @@ end
 ----------------------------------------------------------------------------------------------------
 local scale_alpha = theme.scale_alpha;
 
+-- No branch: whether this ring fades is picked once in set_hub (tr.fk 0: 1.0 exactly, as before). The 'fade off'
+-- test here got a side trace that aborted (JIT error 34, ~255 per 20 s in /goomui perf).
 local function fade(dist)
-    if (not cfg.fade or tr.span <= 0.0) then
-        return 1.0;
-    end
-
-    local t = (dist - tr.hub) / tr.span;
-    t = math.min(math.max(t, 0.0), 1.0);    -- min/max: no branch, so no side trace (see ground_ring)
-
-    return 1.0 - (1.0 - REAR_FADE) * math.sqrt(t);
+    local t = math.min(math.max((dist - tr.hub) / tr.fspan, 0.0), 1.0);
+    return 1.0 - tr.fk * math.sqrt(t);
 end
 
 local function update_matrices()
@@ -824,6 +822,8 @@ local function set_hub(x, h, z, radius)
     else
         tr.span = 0.0;
     end
+    local on = cfg.fade and tr.span > 0.0;
+    tr.fk, tr.fspan = on and (1.0 - REAR_FADE) or 0.0, on and tr.span or 1.0;
 end
 
 -- Pass 'fill' runs under normal alpha blending, pass 'band' under additive, so
@@ -2417,6 +2417,9 @@ local function draw_crystal(bx, by, s, c, ang)
         vert(x + r, y, 0.0, 1.0, clear); vert(x, y + k, 0.0, 1.0, w); vert(x, y - k, 0.0, 1.0, w);
     end
 end
+-- Runs once a frame (12 faces): interpreted. Its per-face 'facing you' test got a side trace that aborted (JIT
+-- error 34, ~240 per 20 s in /goomui perf); jit.off: no trace starts in it (as head_offset, cursor_anchor).
+if (jit ~= nil and jit.off ~= nil) then jit.off(draw_crystal); end
 
 local function draw_cursor(index, key, raise)
     if (index == nil or index == 0) then return; end
