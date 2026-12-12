@@ -1896,7 +1896,6 @@ end
 -- setup / config (/goomui or /gui)
 -------------------------------------------------------------------------------
 local dragInit  = {};
-local filterBuf = { '' };
 local fontBuf   = { '' };
 
 local function screenSize()
@@ -1965,18 +1964,8 @@ local function ensurePositions()
     clampLists();
 end
 
-local function filtersToString()
-    local ids = {};
-    for id, on in pairs(S.filters) do
-        if (on == true) then ids[#ids + 1] = tonumber(id); end
-    end
-    table.sort(ids);
-    return table.concat(ids, ',');
-end
-
 -- Text fields on the Party list page start from the saved values.
 local function syncBufs()
-    filterBuf[1] = filtersToString();
     fontBuf[1] = S.font;
 end
 
@@ -1997,6 +1986,63 @@ local function setSetup(on)
         settings.save();
         say('Saved.');
     end
+end
+
+-- Buffs to hide (or, Only ticked, the only ones shown): picked by name, saved as S.filters ids as before
+local pick_q, all_status = { '' }, nil;
+local function statuses()
+    if (all_status ~= nil) then return all_status; end
+    all_status = {};
+    local rm = AshitaCore:GetResourceManager();
+    for id = 1, 1023 do
+        local n = rm:GetString('buffs.names', id);
+        if (n ~= nil and n ~= '' and n ~= '.' and n ~= '(None)') then
+            all_status[#all_status + 1] = { id = id, name = n, low = n:lower() };
+        end
+    end
+    table.sort(all_status, function (a, b) if (a.low ~= b.low) then return a.low < b.low; end return a.id < b.id; end);
+    return all_status;
+end
+local function filtered(id) return S.filters[id] == true or S.filters[tostring(id)] == true; end
+
+local function filter_picker()
+    local fs = imgui.GetFontSize();
+    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } },
+        S.whitelist and 'only' or 'all', 'pl_wl', imgui.CalcTextSize('Show') + fs * 2);
+    if (pick ~= nil) then S.whitelist = (pick == 'only'); rederiveAll(); settings.save(); end
+    W.hover('All but hidden: tick a buff or debuff to hide it. Only ticked: only ticked ones show.');
+    imgui.PushItemWidth(fs * 12);
+    imgui.InputText('Search##pl_fq', pick_q, 48);
+    imgui.PopItemWidth();
+    imgui.SameLine();
+    imgui.TextDisabled(S.whitelist and 'Tick to show' or 'Tick to hide');
+    local q = (pick_q[1] or ''):lower();
+    imgui.BeginChild('##pl_fl', { 0, fs * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+    local shown = 0;
+    local function row(e, on)
+        shown = shown + 1;
+        local v = { on };
+        if (imgui.Checkbox(e.name .. '##pl_f_' .. e.id, v)) then
+            S.filters[e.id], S.filters[tostring(e.id)] = v[1] or nil, nil;
+            rederiveAll();
+            settings.save();
+        end
+        if (DEBUFF[e.id]) then imgui.SameLine(); imgui.TextDisabled('Debuff'); end
+    end
+    -- ticked first, then (searching) every other one
+    for _, e in ipairs(statuses()) do
+        if (filtered(e.id) and (q == '' or e.low:find(q, 1, true))) then row(e, true); end
+    end
+    if (q ~= '') then
+        for _, e in ipairs(statuses()) do
+            if (not filtered(e.id) and e.low:find(q, 1, true)) then
+                if (shown >= 300) then imgui.TextDisabled('... type more to narrow'); break; end
+                row(e, false);
+            end
+        end
+    end
+    if (shown == 0) then imgui.TextDisabled((q == '') and 'Type a buff or debuff name to find it.' or 'Nothing by that name.'); end
+    imgui.EndChild();
 end
 
 -- Options (drawn on the settings window's Party list page): every change saves this character's settings.lua.
@@ -2202,15 +2248,7 @@ function M.draw_options()
     if (S.buffGap == nil) then S.buffGap = 6; end
     sliderI('Gap to the list##pl_bgap', S, 'buffGap', 0, 60);
     W.hover('Raise it if big text overlaps the icons.');
-    changed = imgui.InputText('Filter IDs##pl_filter', filterBuf, 512);
-    if (changed) then
-        S.filters = T{ };
-        for id in filterBuf[1]:gmatch('%d+') do S.filters[tonumber(id)] = true; end
-        rederiveAll();
-    end
-    if (W.released(changed)) then settings.save(); end
-    W.hover('Buff IDs, comma separated. These are hidden; with Whitelist on, only these are shown.');
-    check('Whitelist', 'whitelist', rederiveAll);
+    filter_picker();
     check('Timers on hover', 'buffTips');
     W.hover('Hover a buff icon: name (#id), time left. Exact for you and crew boxes; others estimated (~).');
 
