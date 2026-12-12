@@ -989,10 +989,17 @@ local function item_count(id) item_scan(os.clock()); return IC.all[id] or 0; end
 -- amnesia 16, impairment 261 stop job abilities, weapon skills and pet commands.
 ------------------------------------------------------------
 local PS = { t = -1, buffs = {}, main = 0, mainlv = 0, sub = 0, sublv = 0, no_all = false, no_ma = false, no_ja = false };
+-- Player / party objects, fetched once per frame (render's now: one os.clock a frame): each Get is a new 31 B object
+-- (/goomui perf bench, in game), and refresh ran them for every slot it updated. Not kept past the frame.
+local FM = { at = -1, pl = nil, pt = nil };
+local function frame_mgrs(now)
+    if (FM.at ~= now) then FM.at, FM.pl, FM.pt = now, mm:GetPlayer(), mm:GetParty(); end
+    return FM.pl, FM.pt;
+end
 local function pstate(now)
     if (now - PS.t < 0.2) then return PS; end
     PS.t = now;
-    local pl, pt = mm:GetPlayer(), mm:GetParty();
+    local pl, pt = frame_mgrs(now);
     local b = PS.buffs;
     for k in pairs(b) do b[k] = nil; end
     if (pl ~= nil) then
@@ -1130,7 +1137,7 @@ end
 local function refresh(bd, i, now)
     if (now - i.t < ((i.kind == 'item') and 1.0 or 0.2)) then return; end
     i.t = now;
-    local pl, pt = mm:GetPlayer(), mm:GetParty();
+    local pl, pt = frame_mgrs(now);
     local res = i.res;
     local ps = pstate(now);
     i.rem, i.full, i.cost, i.cost_ok, i.ready, i.charges, i.why, i.cost_mp = 0, 0, '', true, false, nil, nil, false;
