@@ -131,10 +131,8 @@ function W.advanced(id)
 end
 function W.advanced_end() imgui.TreePop(); end
 
--- '(?)' after the last item, text in a wrapped tooltip.
-function W.tip(text)
-    imgui.SameLine();
-    imgui.TextDisabled('(?)');
+-- Wrapped tooltip while the last item is hovered (no marker).
+function W.hover(text)
     if (imgui.IsItemHovered()) then
         imgui.BeginTooltip();
         imgui.PushTextWrapPos(imgui.GetFontSize() * 28);
@@ -142,6 +140,13 @@ function W.tip(text)
         imgui.PopTextWrapPos();
         imgui.EndTooltip();
     end
+end
+
+-- '(?)' after the last item, text in a wrapped tooltip.
+function W.tip(text)
+    imgui.SameLine();
+    imgui.TextDisabled('(?)');
+    W.hover(text);
 end
 
 -- Commit an edit on release where the binding has IsItemDeactivatedAfterEdit, else on every change.

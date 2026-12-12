@@ -298,6 +298,18 @@ function M.use_scheme(co, from, groups)
     M.save('colors');
     M.show_colours(co, groups);
 end
+-- this character's colours as other characters' battle log colours (root: '...\goomui\', dirs: folder -> true).
+-- Returns how many were written.
+function M.copy_colours(co, root, dirs)
+    local t, n = T{ }, 0;
+    for k, v in pairs(co) do if (type(v) == 'number') then t[k] = v; end end
+    for dir in pairs(dirs) do
+        local d = ('%s%s\\chatlog\\'):fmt(root, dir);
+        ashita.fs.create_directory(d);
+        if (write(d .. 'chat_colors.lua', t)) then n = n + 1; end
+    end
+    return n;
+end
 -- a line per group in chat: each row's name in its colour
 function M.show_colours(co, groups)
     for _, g in ipairs(groups or { }) do

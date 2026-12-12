@@ -7,6 +7,7 @@
 require('common');
 local imgui = require('imgui');
 local W     = require('modules/widgets');
+local boxpick = require('modules/boxpick');
 
 local P = { TABS = { 'Messages', 'Filters', 'Colours' } };
 
@@ -183,10 +184,10 @@ local function picker(co)
         set_colour(co, pick.key, 0, pick.label);
         imgui.CloseCurrentPopup();
     end
-    W.tip('No colour of its own: the line keeps the colour the game gives it.');
+    W.hover('No colour of its own: the line keeps the colour the game gives it.');
     imgui.SameLine();
     if (imgui.Button('Show every colour in chat##cl_pkt')) then cl.colour_test(); end
-    W.tip('Every number below, each in its colour, in your chat log: find the one you want there.');
+    W.hover('Every number below, each in its colour, in your chat log: find the one you want there.');
     pick.list = pick.list or cl.colour_list();
     local bw = { fs * 2.4, 0 };
     for i, n in ipairs(pick.list) do
@@ -208,7 +209,7 @@ local function schemes(co)
     local list = { BUILT_IN[1], BUILT_IN[2] };
     for _, n in ipairs(names) do list[#list + 1] = n; end
     if (sch.sel > #list) then sch.sel = 1; end
-    W.section('Schemes', 'A whole set of colours at once. Your own are saved for every character.');
+    W.section('Schemes');
     imgui.SetNextItemWidth(fs * 14);
     if (imgui.BeginCombo('##cl_sch', list[sch.sel])) then
         for i, n in ipairs(list) do
@@ -217,6 +218,7 @@ local function schemes(co)
         end
         imgui.EndCombo();
     end
+    W.hover('A whole set of colours at once. Your own are saved for every character.');
     imgui.SameLine();
     if (imgui.Button('Use##cl_schuse')) then
         local from;
@@ -227,7 +229,7 @@ local function schemes(co)
         else from = own[list[sch.sel]] or { }; end
         cl.use_scheme(co, from, GROUPS);
     end
-    W.tip('Puts this scheme on this character\'s colours (saved at once) and shows them in chat.');
+    W.hover('Puts this scheme on this character\'s colours (saved at once) and shows them in chat.');
     if (sch.sel > 2) then
         imgui.SameLine();
         if (W.confirm('Delete', 'cl_schdel')) then cl.delete_scheme(list[sch.sel]); sch.sel = 1; end
@@ -245,40 +247,111 @@ local function schemes(co)
             for i, n in ipairs(nn) do if (n == nm) then sch.sel = i + 2; end end
         end
     end
-    W.tip('Saves the colours below as a scheme (same name: replaced), to use on any character.');
+    W.hover('Saves these colours as a scheme (same name: replaced), to use on any character.');
+end
+
+-- Colour code: 'GOOMCOL1:' then each key of GROUPS, in order, as two base-36 digits (0-508)
+local CODE, B36 = 'GOOMCOL1:', '0123456789abcdefghijklmnopqrstuvwxyz';
+local KEYS = { };
+for _, g in ipairs(GROUPS) do for _, r in ipairs(g[2]) do KEYS[#KEYS + 1] = r[1]; end end
+
+local function code_of(co)
+    local out = { CODE };
+    for _, k in ipairs(KEYS) do
+        local n = math.floor(tonumber(co[k]) or 0);
+        if (n < 0 or n > 508) then n = 0; end
+        local hi, lo = math.floor(n / 36) + 1, n % 36 + 1;
+        out[#out + 1] = B36:sub(hi, hi) .. B36:sub(lo, lo);
+    end
+    return table.concat(out);
+end
+
+-- key -> number, or nil when the text is not a whole colour code
+local function code_read(text)
+    local body = (text or ''):match('GOOMCOL1:(%w+)');
+    if (body == nil or #body ~= #KEYS * 2) then return nil; end
+    local t = { };
+    for i, k in ipairs(KEYS) do
+        local n = tonumber(body:sub(i * 2 - 1, i * 2), 36);
+        if (n == nil or n > 508) then return nil; end
+        t[k] = n;
+    end
+    return t;
+end
+
+local share = { msg = nil };
+local function sharing(co)
+    if (imgui.Button('Copy code##cl_ccode')) then
+        imgui.SetClipboardText(code_of(co));
+        share.msg = 'Code copied: paste it to a friend or another character.';
+    end
+    W.hover('These colours as a short code, on your clipboard.');
+    imgui.SameLine();
+    if (imgui.Button('Paste code##cl_pcode')) then
+        local t = code_read(imgui.GetClipboardText());
+        if (t == nil) then share.msg = 'Your clipboard has no colour code (it starts GOOMCOL1:).';
+        else cl.use_scheme(co, t, GROUPS); share.msg = 'Colours set from the code and shown in chat.'; end
+    end
+    W.hover('Sets this character\'s colours from a code on your clipboard (saved at once).');
+    imgui.SameLine();
+    if (imgui.Button('Copy to character...##cl_cto')) then share.open = true; end
+    W.hover('These colours onto your other characters.');
+    if (share.msg ~= nil) then imgui.TextDisabled(share.msg); end
+end
+
+local function copy_popup(co)
+    if (share.open) then imgui.OpenPopup('##cl_copyto'); share.open = false; end
+    if (not imgui.BeginPopup('##cl_copyto')) then return; end
+    imgui.Text('Copy these colours to:');
+    local n = boxpick.draw('cl_col');
+    imgui.TextDisabled('Logged-in characters reload them (needs MultiSend); the rest use them when they log in.');
+    if (n > 0 and imgui.Button(('Copy to %d##cl_cgo'):fmt(n))) then
+        local root = boxpick.where();
+        local dirs = boxpick.targets();
+        local done = (root ~= nil) and cl.copy_colours(co, root, dirs) or 0;
+        AshitaCore:GetChatManager():QueueCommand(-1, '/mso /goomui reloadcfg');
+        share.msg = ('Colours copied to %d character(s).'):fmt(done);
+        imgui.CloseCurrentPopup();
+    end
+    imgui.EndPopup();
 end
 
 local function tab_colours(co)
     local fs = imgui.GetFontSize();
     imgui.PushTextWrapPos(0);
-    imgui.TextDisabled('The game decides what each colour number looks like, so colours show only in your chat log, '
-        .. 'not here. Click a number to change it: a sample line shows in chat.');
+    imgui.TextDisabled('The game draws these colours, so they show only in your chat log. Click a number to change it.');
     imgui.PopTextWrapPos();
     if (imgui.Button('Show mine in chat##cl_cmine')) then cl.show_colours(co, GROUPS); end
-    W.tip('Each group below, each name in its colour, in your chat log.');
+    W.hover('Each group below, each name in its colour, in your chat log.');
     imgui.SameLine();
     if (imgui.Button('Show every colour in chat##cl_ctest')) then cl.colour_test(); end
-    W.tip('Every number you can pick, each in its colour, in your chat log.');
+    W.hover('Every number you can pick, each in its colour, in your chat log.');
+    sharing(co);
     schemes(co);
 
-    local x, bw = fs * 9, { fs * 4, 0 };
+    W.section('Colours');
+    local x, bw = fs * 10, { fs * 4, 0 };
     for gi, g in ipairs(GROUPS) do
-        W.section(g[1]);
-        for _, r in ipairs(g[2]) do
-            local n = tonumber(co[r[1]]) or 0;
-            W.row_label(r[2], x);
-            if (imgui.Button(((n == 0) and 'Game\'s' or tostring(n)) .. '##cl_c_' .. r[1], bw)) then
-                pick.key, pick.label = r[1], g[1] .. ': ' .. r[2];
-                imgui.OpenPopup('##cl_pick');
+        if (imgui.TreeNode(g[1] .. '##cl_g' .. gi)) then
+            for _, r in ipairs(g[2]) do
+                local n = tonumber(co[r[1]]) or 0;
+                W.row_label(r[2], x);
+                if (imgui.Button(((n == 0) and 'Game\'s' or tostring(n)) .. '##cl_c_' .. r[1], bw)) then
+                    pick.key, pick.label, pick.open = r[1], g[1] .. ': ' .. r[2], true;
+                end
+                W.hover((n == 0) and 'The game\'s own colour. Click to pick one.' or ('Colour ' .. n .. '. Click to pick another.'));
+                imgui.SameLine();
+                if (imgui.SmallButton('Sample##cl_cs_' .. r[1])) then cl.sample(n, g[1] .. ': ' .. r[2]); end
+                W.hover('A line in this colour in your chat log.');
             end
-            W.tip((n == 0) and 'The game\'s own colour. Click to pick one.' or ('Colour ' .. n .. '. Click to pick another.'));
-            imgui.SameLine();
-            if (imgui.SmallButton('Sample##cl_cs_' .. r[1])) then cl.sample(n, g[1] .. ': ' .. r[2]); end
-            W.tip('A line in this colour in your chat log.');
+            if (imgui.SmallButton('Show this group in chat##cl_cg' .. gi)) then cl.show_colours(co, { g }); end
+            imgui.TreePop();
         end
-        if (imgui.SmallButton('Show this group in chat##cl_cg' .. gi)) then cl.show_colours(co, { g }); end
     end
+    -- (opened here, outside the tree nodes: a popup's id includes the id stack it is opened from)
+    if (pick.open) then imgui.OpenPopup('##cl_pick'); pick.open = false; end
     picker(co);
+    copy_popup(co);
 end
 
 ----------------------------------------------------------------------------------------------------
