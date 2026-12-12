@@ -169,21 +169,25 @@ local GROUPS = {
 
 -- Colour numbers that are one of the game's own Font Colors settings (Windower's chat colour list, libs/chat/colors.lua:
 -- 0x1F n, as SimpleLog writes 1-255), so they look like that setting does in the player's own game.
+-- { number, 'same as' name, the setting in the game's Font Colors options }
 local NAMED = {
-    { 1, 'Say', 'Chat > Immediate vicinity (Say)' }, { 2, 'Shout', 'Chat > Wide area (Shout)' },
-    { 3, 'Yell', 'Chat > Extremely wide area (Yell)' }, { 4, 'Tell', 'Chat > Tell target only (Tell)' },
-    { 5, 'Party', 'Chat > All party members (Party)' }, { 6, 'Linkshell', 'Chat > Linkshell group (Linkshell)' },
-    { 7, 'Emote', 'Chat > Emotes' }, { 17, 'Message', 'Chat > Messages' }, { 142, 'NPC', 'Chat > NPC Conversations' },
-    { 30, 'You heal', 'For Self > HP/MP you recover' }, { 28, 'You lose HP', 'For Self > HP/MP you lose' },
+    { 1, 'Say text', 'Chat > Immediate vicinity (Say)' }, { 2, 'Shout text', 'Chat > Wide area (Shout)' },
+    { 3, 'Yell text', 'Chat > Extremely wide area (Yell)' }, { 4, 'Tell text', 'Chat > Tell target only (Tell)' },
+    { 5, 'Party text', 'Chat > All party members (Party)' }, { 6, 'Linkshell text', 'Chat > Linkshell group' },
+    { 7, 'Emote text', 'Chat > Emotes' }, { 17, 'Message text', 'Chat > Messages' },
+    { 142, 'NPC text', 'Chat > NPC Conversations' },
+    { 30, 'Your healing', 'For Self > HP/MP you recover' }, { 28, 'Your HP loss', 'For Self > HP/MP you lose' },
     { 56, 'Your buffs', 'For Self > Beneficial effects you are granted' },
     { 57, 'Your debuffs', 'For Self > Detrimental effects you receive' },
-    { 59, 'You resist', 'For Self > Effects you resist' }, { 29, 'You evade', 'For Self > Actions you evade' },
-    { 22, 'Others heal', 'For Others > HP/MP others recover' }, { 20, 'Others lose HP', 'For Others > HP/MP others lose' },
+    { 59, 'Your resists', 'For Self > Effects you resist' }, { 29, 'Your evades', 'For Self > Actions you evade' },
+    { 22, 'Others\' healing', 'For Others > HP/MP others recover' },
+    { 20, 'Others\' HP loss', 'For Others > HP/MP others lose' },
     { 60, 'Others\' buffs', 'For Others > Beneficial effects others are granted' },
     { 61, 'Others\' debuffs', 'For Others > Detrimental effects others receive' },
-    { 63, 'Others resist', 'For Others > Effects others resist' }, { 21, 'Others evade', 'For Others > Actions others evade' },
-    { 8, 'Call for help', 'System > Calls for help' }, { 50, 'Battle', 'System > Standard battle messages' },
-    { 121, 'System', 'System > Basic system messages' },
+    { 63, 'Others\' resists', 'For Others > Effects others resist' },
+    { 21, 'Others\' evades', 'For Others > Actions others evade' },
+    { 8, 'Calls for help', 'System > Calls for help' }, { 50, 'Battle text', 'System > Standard battle messages' },
+    { 121, 'System text', 'System > Basic system messages' },
 };
 local NAME_OF = { };
 for _, e in ipairs(NAMED) do NAME_OF[e[1]] = e; end
@@ -194,44 +198,53 @@ local function member(i)
     return (ok and type(n) == 'string' and n ~= '') and n or nil;
 end
 
--- each row's example line: { text, colour key or nil } pieces (the row's own key is the part it colours)
+-- each row's short example: { text, colour key or nil } pieces (the row's own key is the part it colours)
 local function example(key)
     local me = member(0) or 'You';
     local slot = (key:match('^p%d$') and 0) or (key:match('^al%d$') and 6) or (key:match('^a2%d$') and 12) or nil;
     if (slot ~= nil) then
         local d = tonumber(key:sub(-1));
-        local who = member(slot + d) or ((slot == 0) and ('Member ' .. (d + 1)) or ('Alliance member ' .. (d + 1)));
-        if (key == 'p0') then who = me; end
-        return { { who, key }, { ' hits the Goblin for 120.' } };
+        local who = (key == 'p0') and me or member(slot + d) or ('Member ' .. (d + 1));
+        return { { who, key }, { ' hits for 120' } };
     end
     local E = {
-        other = { { 'Someone', 'other' }, { ' hits the Crab for 35.' } },
-        mob = { { 'The ' }, { 'Goblin', 'mob' }, { ' hits ' }, { me, 'p0' }, { ' for 30.' } },
-        mydmg = { { me, 'p0' }, { ' hits the Goblin for ' }, { '120', 'mydmg' }, { '.' } },
-        partydmg = { { member(1) or 'Member 2', 'p1' }, { ' hits the Goblin for ' }, { '98', 'partydmg' }, { '.' } },
-        allydmg = { { member(6) or 'Alliance member 1', 'al0' }, { ' hits the Goblin for ' }, { '87', 'allydmg' }, { '.' } },
-        otherdmg = { { 'Someone', 'other' }, { ' hits the Crab for ' }, { '35', 'otherdmg' }, { '.' } },
-        mobdmg = { { 'The ' }, { 'Goblin', 'mob' }, { ' hits ' }, { me, 'p0' }, { ' for ' }, { '30', 'mobdmg' }, { '.' } },
-        spellcol = { { me, 'p0' }, { ' casts ' }, { 'Fire IV', 'spellcol' }, { ' on the Goblin.' } },
-        mobspellcol = { { 'The ' }, { 'Goblin', 'mob' }, { ' casts ' }, { 'Blizzard', 'mobspellcol' }, { '.' } },
-        abilcol = { { me, 'p0' }, { ' uses ' }, { 'Provoke', 'abilcol' }, { '.' } },
-        wscol = { { me, 'p0' }, { ' uses ' }, { 'Savage Blade', 'wscol' }, { '.' } },
-        mobwscol = { { 'The ' }, { 'Goblin', 'mob' }, { ' uses ' }, { 'Goblin Rush', 'mobwscol' }, { '.' } },
-        statuscol = { { me, 'p0' }, { ' gains the effect of ' }, { 'Protect', 'statuscol' }, { '.' } },
-        enfeebcol = { { 'The ' }, { 'Goblin', 'mob' }, { ' receives the effect of ' }, { 'Paralysis', 'enfeebcol' }, { '.' } },
-        itemcol = { { me, 'p0' }, { ' uses a ' }, { 'Hi-Potion', 'itemcol' }, { '.' } },
+        other = { { 'Someone', 'other' }, { ' hits for 35' } },
+        mob = { { 'Goblin', 'mob' }, { ' hits you for 30' } },
+        mydmg = { { me, 'p0' }, { ' hits for ' }, { '120', 'mydmg' } },
+        partydmg = { { member(1) or 'Member 2', 'p1' }, { ' hits for ' }, { '98', 'partydmg' } },
+        allydmg = { { member(6) or 'Member 1', 'al0' }, { ' hits for ' }, { '87', 'allydmg' } },
+        otherdmg = { { 'Someone', 'other' }, { ' hits for ' }, { '35', 'otherdmg' } },
+        mobdmg = { { 'Goblin', 'mob' }, { ' hits you for ' }, { '30', 'mobdmg' } },
+        spellcol = { { me, 'p0' }, { ' casts ' }, { 'Fire IV', 'spellcol' } },
+        mobspellcol = { { 'Goblin', 'mob' }, { ' casts ' }, { 'Blizzard', 'mobspellcol' } },
+        abilcol = { { me, 'p0' }, { ' uses ' }, { 'Provoke', 'abilcol' } },
+        wscol = { { me, 'p0' }, { ' uses ' }, { 'Savage Blade', 'wscol' } },
+        mobwscol = { { 'Goblin', 'mob' }, { ' uses ' }, { 'Goblin Rush', 'mobwscol' } },
+        statuscol = { { me, 'p0' }, { ' gains ' }, { 'Protect', 'statuscol' } },
+        enfeebcol = { { 'Goblin', 'mob' }, { ' gets ' }, { 'Paralysis', 'enfeebcol' } },
+        itemcol = { { me, 'p0' }, { ' uses ' }, { 'Hi-Potion', 'itemcol' } },
     };
     return E[key] or { { key, key } };
 end
 
--- the example in this window: the row's own part in the accent colour (the game's colours can't be drawn here)
-local function draw_example(key, line)
-    local acc = W.accent();
+-- the example in this window: the part the row colours in plain text, underlined, the rest dim. (Its real colour
+-- can't be drawn here: the game decides it. An underline says which part without pretending to be the colour.)
+local UNDER = nil;
+local function draw_example(keys, line)
+    local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
+    UNDER = UNDER or imgui.GetColorU32({ 0.85, 0.85, 0.85, 0.9 });
     imgui.AlignTextToFramePadding();
     imgui.BeginGroup();
     for i, piece in ipairs(line) do
         if (i > 1) then imgui.SameLine(0, 0); end
-        if (piece[2] == key) then imgui.TextColored(acc, piece[1]); else imgui.TextDisabled(piece[1]); end
+        if (piece[2] ~= nil and keys[piece[2]]) then
+            local x, y = imgui.GetCursorScreenPos();
+            imgui.Text(piece[1]);
+            local yy = y + (fh + fs) / 2;
+            imgui.GetWindowDrawList():AddLine({ x, yy }, { x + (imgui.CalcTextSize(piece[1]) or 0), yy }, UNDER, 1);
+        else
+            imgui.TextDisabled(piece[1]);
+        end
     end
     imgui.EndGroup();
 end
@@ -245,35 +258,47 @@ local function chat_example(co, line)
     AshitaCore:GetChatManager():AddChatMessage(6, false, table.concat(out));
 end
 
+-- a colour button's label: 'Game's own', '7 (same as Emote text)', '204'; nil: a group's rows differ
 local function colour_name(n)
+    if (n == nil) then return 'Mixed'; end
     if (n == 0) then return 'Game\'s own'; end
     local e = NAME_OF[n];
-    return (e ~= nil) and ('%d  %s'):fmt(n, e[2]) or tostring(n);
+    return (e ~= nil) and ('%d (same as %s)'):fmt(n, e[2]) or tostring(n);
+end
+local function colour_tip(n)
+    if (n == nil) then return 'Its rows have different colours. Click to give them all one.'; end
+    if (n == 0) then return 'The game\'s own colour for the line. Click to pick one.'; end
+    local e = NAME_OF[n];
+    if (e ~= nil) then
+        return ('Colour %d: looks like your %s, as set in the game\'s Font Colors options (%s). Click to pick another.')
+            :fmt(n, e[2]:lower(), e[3]);
+    end
+    return ('Colour %d. Click to pick another.'):fmt(n);
 end
 
-local function set_colour(co, key, n, line)
-    co[key] = n;
+-- rows: { key = true } being set; lines: their examples, printed in chat after a pick
+local function set_colour(co, rows, n, lines)
+    for k in pairs(rows) do co[k] = n; end
     cl.save('colors');
-    chat_example(co, line);
+    for _, l in ipairs(lines) do chat_example(co, l); end
 end
 
--- under the open row: one click on a colour sets it and prints the row's example in chat in that colour
-local function picker(co, key, line)
+-- under the open row: one click on a colour sets it and prints the example(s) in chat in that colour
+local function picker(co, rows, cur, lines)
     local fs = imgui.GetFontSize();
-    local cur = tonumber(co[key]) or 0;
     imgui.Indent(fs);
-    imgui.TextDisabled('Your game\'s own Font Colors settings (these look as you have set them in the game):');
+    imgui.TextDisabled('Same as one of your game\'s text colours (Font Colors options):');
     local avail, used = imgui.GetContentRegionAvail(), 0;
     for i, e in ipairs(NAMED) do
         local w = W.button_w(e[2]);
         if (i > 1 and used + w + fs * 0.2 <= avail) then imgui.SameLine(0, fs * 0.2); used = used + fs * 0.2;
         else used = 0; end
         used = used + w;
-        if (W.choice(e[2], e[1] == cur, 'cl_pn' .. e[1])) then set_colour(co, key, e[1], line); end
+        if (W.choice(e[2], e[1] == cur, 'cl_pn' .. e[1])) then set_colour(co, rows, e[1], lines); end
         W.hover(('Colour %d: the game\'s Font Colors > %s.'):fmt(e[1], e[3]));
     end
     imgui.TextDisabled('Other colours (only your chat log can show them):');
-    if (W.choice('Game\'s own', cur == 0, 'cl_pk0')) then set_colour(co, key, 0, line); end
+    if (W.choice('Game\'s own', cur == 0, 'cl_pk0')) then set_colour(co, rows, 0, lines); end
     W.hover('No colour of its own: the part keeps the colour the game gives the line.');
     imgui.SameLine();
     if (imgui.Button('Show every number in chat##cl_pkt')) then cl.colour_test(); end
@@ -282,8 +307,8 @@ local function picker(co, key, line)
     local bw = { fs * 2.4, 0 };
     for i, n in ipairs(pick.list) do
         if ((i - 1) % 14 ~= 0) then imgui.SameLine(0, fs * 0.2); end
-        if (W.choice(tostring(n), n == cur, 'cl_pk' .. n, bw)) then set_colour(co, key, n, line); end
-        if (NAME_OF[n] ~= nil) then W.hover(('Your game\'s Font Colors > %s.'):fmt(NAME_OF[n][3])); end
+        if (W.choice(tostring(n), n == cur, 'cl_pk' .. n, bw)) then set_colour(co, rows, n, lines); end
+        if (NAME_OF[n] ~= nil) then W.hover(('Same as your %s.'):fmt(NAME_OF[n][2]:lower())); end
     end
     if (imgui.Button('Done##cl_pdone')) then pick.key = nil; end
     imgui.Unindent(fs);
@@ -406,45 +431,56 @@ local function copy_popup(co)
     imgui.EndPopup();
 end
 
+local INTRO = 'Each row shows a short example; the underlined part takes that colour. The game draws the colours, so '
+    .. 'only your chat log can show them: each colour you click prints the example there. Numbers marked "same as" look '
+    .. 'like that text in your game (its Font Colors options).';
+
+-- one row: label, colour button (opens the picker under it), example. id: pick key; rows: keys it sets
+local function colour_row(co, id, label, rows, line, lines, x, bw)
+    local n = nil;
+    for k in pairs(rows) do
+        local v = tonumber(co[k]) or 0;
+        if (n == nil) then n = v; elseif (n ~= v) then n = false; break; end
+    end
+    if (n == false) then n = nil; end
+    W.row_label(label, x);
+    if (W.choice(colour_name(n), pick.key == id, 'cl_c_' .. id, bw)) then pick.key = (pick.key ~= id) and id or nil; end
+    W.hover(colour_tip(n));
+    imgui.SameLine();
+    draw_example(rows, line);
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to see this in chat in its colours.'); end
+    if (imgui.IsItemClicked ~= nil and imgui.IsItemClicked()) then for _, l in ipairs(lines) do chat_example(co, l); end end
+    if (pick.key == id) then picker(co, rows, n, lines); end
+end
+
 local opened = false;   -- (the first group starts open)
 local function tab_colours(co)
     local fs = imgui.GetFontSize();
-    imgui.PushTextWrapPos(0);
-    imgui.TextDisabled('Each line is an example: the highlighted part takes that row\'s colour. The game draws the '
-        .. 'colours, so only your chat log shows them: each colour you click prints the line there.');
-    imgui.PopTextWrapPos();
+    imgui.TextDisabled('How colours work');
+    W.hover(INTRO);
+    imgui.SameLine();
+    if (imgui.SmallButton('Show all in chat##cl_cmine')) then
+        for _, g in ipairs(GROUPS) do for _, r in ipairs(g[2]) do chat_example(co, example(r[1])); end end
+    end
+    W.hover('Every example below in your chat log, in its colours.');
 
-    local x, bw = fs * 8, { fs * 7.5, 0 };
+    local x, bw = fs * 8, { fs * 12, 0 };
     for gi, g in ipairs(GROUPS) do
         if (not opened and gi == 1 and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); opened = true; end
         if (imgui.TreeNode(g[1] .. '##cl_g' .. gi)) then
-            for _, r in ipairs(g[2]) do
-                local n = tonumber(co[r[1]]) or 0;
-                local line = example(r[1]);
-                W.row_label(r[2], x);
-                if (W.choice(colour_name(n), pick.key == r[1], 'cl_c_' .. r[1], bw)) then
-                    pick.key = (pick.key ~= r[1]) and r[1] or nil;
-                end
-                W.hover('Click to pick its colour.');
-                imgui.SameLine();
-                draw_example(r[1], line);
-                if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to see this line in chat in its colours.'); end
-                if (imgui.IsItemClicked ~= nil and imgui.IsItemClicked()) then chat_example(co, line); end
-                if (pick.key == r[1]) then picker(co, r[1], line); end
-            end
-            if (imgui.SmallButton('Show this group in chat##cl_cg' .. gi)) then
-                for _, r in ipairs(g[2]) do chat_example(co, example(r[1])); end
+            local rows, lines = { }, { };
+            for _, r in ipairs(g[2]) do rows[r[1]] = true; lines[#lines + 1] = example(r[1]); end
+            colour_row(co, 'g' .. gi, 'All', rows, lines[1], lines, x, bw);
+            local each = (gi <= 3) and 'Set each member' or 'Set each one';
+            if (imgui.TreeNode(each .. '##cl_ge' .. gi)) then
+                for i, r in ipairs(g[2]) do colour_row(co, r[1], r[2], { [r[1]] = true }, lines[i], { lines[i] }, x, bw); end
+                imgui.TreePop();
             end
             imgui.TreePop();
         end
     end
 
     W.section('Share and save');
-    if (imgui.Button('Show all in chat##cl_cmine')) then
-        for _, g in ipairs(GROUPS) do for _, r in ipairs(g[2]) do chat_example(co, example(r[1])); end end
-    end
-    W.hover('Every example line above in your chat log, in its colours.');
-    imgui.SameLine();
     sharing(co);
     schemes(co);
     copy_popup(co);
