@@ -179,3 +179,15 @@ the vanish addon is loaded it does nothing (`/addon unload vanish`); the first t
 | `/vanish list` / `/vanish clear` | both lists / empty the active mode's list |
 | `/vanish off` / `/vanish on` | pause (shows everyone it hid) / resume; picking a mode resumes too |
 | `/bind <key> /vanish cycle` | a key that swaps the modes (Ashita's /bind) |
+
+## Autojoin
+
+On when Settings > Autojoin > Use Autojoin is ticked. While the autojoin addon is loaded it does nothing
+(`/addon unload autojoin`); the first time, that addon's lists are brought over.
+
+| Command | |
+|---|---|
+| `/autojoin` (or `/aj`) | open the Autojoin page |
+| `/autojoin mode <join\|decline\|ask>` | invites from anyone not on a list |
+| `/autojoin join <name>` / `decline <name>` / `ask <name>` | always do that for them (moves them off the other lists) |
+| `/autojoin remove <name>` / `/autojoin list` | take them off / show the lists |

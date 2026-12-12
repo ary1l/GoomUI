@@ -31,6 +31,7 @@ local COPY_PARTS = {
     { 'chatlog', 'Battle log##cp_chat', { true }, 'chatlog folder: the battle log\'s settings, filters and colours.' },
     { 'roe', 'RoE##cp_roe', { true }, 'roe.lua: RoE profiles, keep list and options.' },
     { 'vanish', 'Vanish##cp_vanish', { true }, 'vanish.lua: Vanish mode, blacklist and whitelist.' },
+    { 'autojoin', 'Autojoin##cp_autojoin', { true }, 'autojoin.lua: who is joined, declined or asked.' },
 };
 
 local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };
@@ -1020,6 +1021,7 @@ local PAGES = {
     { 'chat',   'Battle log' },
     { 'roe',    'RoE' },
     { 'vanish', 'Vanish' },
+    { 'autojoin', 'Autojoin' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1256,6 +1258,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'chat') then page_chat(bar_cfg);
         elseif (p == 'roe' and G.roe ~= nil) then G.roe.page();
         elseif (p == 'vanish' and G.vanish ~= nil) then G.vanish.page();
+        elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         end
         imgui.PopItemWidth();
         imgui.EndChild();

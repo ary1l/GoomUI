@@ -22,6 +22,7 @@ local SRC = {
     { 'chatpage.lua', { tab_messages = { 'chat', 1 }, tab_filters = { 'chat', 2 }, tab_colours = { 'chat', 3 }, schemes = { 'chat', 3 } } },
     { 'roe.lua', { page = { 'roe' } } },
     { 'vanish.lua', { page = { 'vanish' } } },
+    { 'autojoin.lua', { page = { 'autojoin' } } },
 };
 
 -- calls whose first text is a label (section: a heading, the jump target)

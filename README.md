@@ -24,6 +24,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Battle log:** SimpleLog (Battlemod) inside goomui: battle lines condensed, filters and colours (Settings > Battle log, `/bmod`).
 - **RoE:** Records of Eminence profiles, keep list, find by name (Settings > RoE, `/roe`).
 - **Vanish:** hide other players' models on your screen, by blacklist or whitelist (Settings > Vanish, `/vanish`).
+- **Autojoin:** join or decline party invites by name, or for anyone (Settings > Autojoin, `/autojoin`).
 - **Einherjar:** `/ejenter <chamber>` reserves, hands every alliance member a lamp and enters; each box takes lamp
   trades by itself. Also `/ejenter`, `/ejlamps`, `/ejexit`.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shape × texture × frame, panels, UI scale 0.5–3;
@@ -32,7 +33,7 @@ and an auto-attack chart, in one look, saved per character.
   `starter.lua`, scaled to the screen ([details](docs/settings.md#starter-settings)).
 - **GoomSwap** (optional): shared colours and job colours; a box's weapon and modes on hover; `/th` shows your TH tag.
 
-Battle log, RoE, Vanish and AAEV are off until turned on in Settings. Unload simplelog, roe, vanish, einherjar, targethud and
+Battle log, RoE, Vanish, Autojoin and AAEV are off until turned on in Settings. Unload simplelog, roe, vanish, autojoin, einherjar, targethud and
 customtarget if you had them: goomui does their jobs.
 
 ## Install
