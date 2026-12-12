@@ -456,7 +456,9 @@ end
 
 -- What an import would do on S (nothing changed): R for Z.apply and Z.report.
 function Z.plan(S, P, env)
-    local R = { P = P, items = {}, flagged = {}, gone = {}, nobar = {}, outside = 0, cmds = 0, n = 0 }
+    -- (groups: the flagged by reason, { why, names } in the order met; cmdList: the slots with their own lines, 'name (bar n)')
+    local R = { P = P, items = {}, flagged = {}, gone = {}, nobar = {}, outside = 0, cmds = 0, n = 0, groups = {}, cmdList = {} }
+    local byWhy = {}
     local taken = {}
     local function target(pb)
         local cross = pb.cross == true
@@ -489,8 +491,16 @@ function Z.plan(S, P, env)
                         else
                             o[tostring(n)] = { v = v, why = why }
                             R.n = R.n + 1
-                            if v.kind == 'cmd' or v.macro ~= nil or own then R.cmds = R.cmds + 1 end
-                            if why ~= nil then R.flagged[#R.flagged + 1] = v.name .. ' (' .. why .. ')' end
+                            if v.kind == 'cmd' or v.macro ~= nil or own then
+                                R.cmds = R.cmds + 1
+                                R.cmdList[#R.cmdList + 1] = tostring(v.name or v.label or ((v.macro ~= nil) and 'a macro') or '?') .. ' (' .. it.bar .. ' ' .. n .. ')'
+                            end
+                            if why ~= nil then
+                                R.flagged[#R.flagged + 1] = v.name .. ' (' .. why .. ')'
+                                local g = byWhy[why]
+                                if g == nil then g = { why = why, names = {} }; byWhy[why] = g; R.groups[#R.groups + 1] = g end
+                                g.names[#g.names + 1] = tostring(v.name)
+                            end
                         end
                     end
                 end

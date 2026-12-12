@@ -205,12 +205,16 @@ function L.share_out(c, to_file)
     f:write(text, '\n'); f:close()
     return 'Saved config/addons/goomui/hotbar_share/' .. name .. ': send the file; they put it in the same folder.'
 end
--- the share in text (a paste or a file's text): P, the line to show
+-- the share in text (a paste or a file's text): P, the line to show, and the plan (R: what the preview lists)
 function L.share_read(text)
     local P, why = share.decode(text)
     if (P == nil) then return nil, why end
-    return P, share.describe(P) .. '. ' .. share.report(share.plan(H.store(), P, share_env()), false, false)
+    local R = share.plan(H.store(), P, share_env())
+    for _, g in ipairs(R.groups) do table.sort(g.names) end
+    table.sort(R.cmdList)
+    return P, share.describe(P) .. '. ' .. share.report(R, false, false), R
 end
+function L.share_describe(P) return share.describe(P) end
 function L.share_files()
     local out = {}
     for _, f in ipairs(ashita.fs.get_directory(share_dir(), '.*\\.txt') or {}) do out[#out + 1] = f end

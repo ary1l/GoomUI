@@ -18,7 +18,40 @@ local function save() H.save(); end
 local function rebind() H.rebind(); end
 local hb_confirm_all, hb_confirm_load = false, false;
 local hb_import_msg = nil;   -- the last import's result
-local sh = { pick = 1, msg = nil, P = nil, drop = { false }, files = nil, at = 0 };   -- Share with friends
+local sh = { pick = 1, msg = nil, P = nil, R = nil, drop = { false }, files = nil, at = 0 };   -- Share with friends
+-- a share read (P, the line, R): its preview, or why it could not be read
+local function share_pick(P, line, R)
+    if (P == nil) then sh.P, sh.R, sh.msg = nil, nil, line; else sh.P, sh.R, sh.msg = P, R, nil; end
+end
+-- the preview: what it is, how many go in, then what you can't use by reason (a colour each), then the slots with
+-- their own command lines in the warning colour
+local AMBER, RED, VIOLET = { 1.0, 0.72, 0.3, 1.0 }, { 1.0, 0.42, 0.38, 1.0 }, { 0.78, 0.62, 1.0, 1.0 };
+local function why_colour(why)
+    if (why:find('^not learned')) then return W.accent(); end
+    if (why:find('^not a ')) then return RED; end
+    if (why:find('^not on your')) then return VIOLET; end
+    return AMBER;
+end
+local function share_preview(P, R)
+    imgui.PushTextWrapPos(0);
+    imgui.Text(M.share_describe(P));
+    imgui.TextDisabled(('%d slot(s) to put in.'):format(R.n));
+    if (#R.groups > 0) then
+        imgui.TextDisabled(('%d you can\'t use (greyed, or left out with the box below):'):format(#R.flagged));
+        for _, g in ipairs(R.groups) do
+            imgui.TextColored(why_colour(g.why), ('- %s%s (%d): %s'):format(g.why:sub(1, 1):upper(), g.why:sub(2),
+                #g.names, table.concat(g.names, ', ')));
+        end
+    end
+    if (#R.gone > 0) then imgui.TextDisabled(('%d left out: %s'):format(#R.gone, table.concat(R.gone, ', '))); end
+    if (#R.nobar > 0) then imgui.TextDisabled('No bar here for: ' .. table.concat(R.nobar, ', ')); end
+    if (R.outside > 0) then imgui.TextDisabled(('%d past the end of your bars.'):format(R.outside)); end
+    if (R.cmds > 0) then
+        imgui.TextColored(AMBER, ('%d slot(s) run their own command lines or macros: read them before you use them: %s')
+            :format(R.cmds, table.concat(R.cmdList, ', ')));
+    end
+    imgui.PopTextWrapPos();
+end
 
 ------------------------------------------------------------
 -- SETTINGS PAGE (modules/gui.lua: Hotbars)
@@ -219,7 +252,7 @@ local function page_all_chars()
         W.hover('A .txt in config/addons/goomui/hotbar_share/.')
         imgui.TextDisabled('Import a share:')
         imgui.SameLine()
-        if (imgui.Button('Paste##hb_sh_paste')) then sh.P, sh.msg = M.share_read(imgui.GetClipboardText() or '') end
+        if (imgui.Button('Paste##hb_sh_paste')) then share_pick(M.share_read(imgui.GetClipboardText() or '')) end
         W.hover('Reads a share text you copied. Shows what it holds first; nothing changes until Import.')
         local now = os.clock()
         if (sh.files == nil or now - sh.at > 2) then sh.files, sh.at = M.share_files(), now end
@@ -230,20 +263,21 @@ local function page_all_chars()
             local name = f:gsub('%.txt$', '')
             local w = (imgui.CalcTextSize(name) or 0) + fs * 1.3
             if (used + w <= avail) then imgui.SameLine(); used = used + w; else used = w; end -- (a full line: the next)
-            if (imgui.Button(name .. '##hb_sh_f' .. i)) then sh.P, sh.msg = M.share_read(M.share_file_text(f)) end
+            if (imgui.Button(name .. '##hb_sh_f' .. i)) then share_pick(M.share_read(M.share_file_text(f))) end
             W.hover('config/addons/goomui/hotbar_share/' .. f)
         end
         if (sh.msg ~= nil) then imgui.TextWrapped(sh.msg) end
+        if (sh.P ~= nil and sh.R ~= nil) then share_preview(sh.P, sh.R) end
         if (sh.P ~= nil) then
             imgui.Checkbox('Leave out what I can\'t use##hb_sh_drop', sh.drop)
             W.hover('Spells not learned or not castable by that job; job abilities this job does not have (checked only '
                 .. 'while you are on that job). Off: they go in greyed.')
             imgui.SameLine()
-            if (imgui.Button('Import##hb_sh_in')) then sh.msg = M.share_in(sh.P, sh.drop[1]); sh.P = nil end
+            if (imgui.Button('Import##hb_sh_in')) then sh.msg = M.share_in(sh.P, sh.drop[1]); sh.P, sh.R = nil, nil end
             W.hover('Into the share\'s job, on your bars of the same kind (by name, else in order). Each layer it has '
                 .. 'replaces yours on that bar; a palette of the same name is replaced, others added. Undo puts it back.')
             imgui.SameLine()
-            if (imgui.Button('Cancel##hb_sh_no')) then sh.P, sh.msg = nil, nil end
+            if (imgui.Button('Cancel##hb_sh_no')) then sh.P, sh.R, sh.msg = nil, nil, nil end
         end
     end
 
