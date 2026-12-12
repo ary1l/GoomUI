@@ -82,11 +82,16 @@ No character names, GitHub account or email.
 
 ## Credits
 
-Party: Tylas (XivParty, MIT), Tirem (Ashita port; hide-UI signatures with Velyn). Target bar: aryl (targetbar).
-Rings: Broguypal (targetring). Sortie radar: Psyn (sortieradar). Minimap: XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (AkadenTK, CC BY-SA 4.0: the full colour maps shipped in `assets/minimap`, see NOTICES.txt there); drawn maps: Xenonsmurf's FFXI Navmesh Builder (GPL-3.0, after Vulture's dat.cs); Sheol floor pictures: Marian Arlt (sheolhelper, BSD-3-Clause: `assets/sheol`, see NOTICES.txt there), placed with LandSandBoat's zone meshes (InoUno's ximeshes). Cursor placement: Jyouya (customtarget). AAEV: darkewaffle. atom0s: XiPackets,
-Ashita SDK, recast / equipmon / crosshair / hideparty / status icon patterns. Status icon hiding: Heals (statustimers). Thorny: gdifonts, LuAshitacast lookups, AbsorbMonitor
-(Absorb-TP row). Spell cost box slot: CowXIUI (cowrevenge), UIBegone (DragoHorse) research. Odyssey resistances:
-Marian Arlt / Deridjian (sheolhelper, BSD-3-Clause; data and notice in `modules/sheol.lua`).
-`modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`: XIUI (GPL-3.0; from mousseng's XITools).
-Battle log: Byrth (Battlemod), Spike2D (SimpleLog, MIT: `modules/chatlog/LICENSE`). RoE: Cair, Commandobill (roe, MIT),
-Thorny (objective names).
+- **Party list:** Tylas (XivParty, MIT); Tirem (Ashita port; hide-UI signatures with Velyn)
+- **Target bar:** aryl (targetbar). **Rings:** Broguypal (targetring). **Cursor:** Jyouya (customtarget)
+- **Sortie radar:** Psyn (sortieradar). **AAEV:** darkewaffle
+- **Minimap:** XIUI+ (Team-XIUI, GPL-3.0-or-later) research; map art Remapster (AkadenTK, CC BY-SA 4.0:
+  `assets/minimap`, see NOTICES.txt there); drawn maps: Xenonsmurf's FFXI Navmesh Builder (GPL-3.0, after Vulture's dat.cs)
+- **Sheol / Odyssey:** Marian Arlt, Deridjian (sheolhelper, BSD-3-Clause): floor pictures (`assets/sheol`, see NOTICES.txt
+  there), placed with LandSandBoat's zone meshes (InoUno's ximeshes); resistances (data and notice in `modules/sheol.lua`)
+- **Debuffs:** XIUI (GPL-3.0; from mousseng's XITools): `modules/debuffs.lua`, `mobdebuff.lua`, `mobdebuff_data.lua`
+- **Battle log:** Byrth (Battlemod), Spike2D (SimpleLog, MIT: `modules/chatlog/LICENSE`)
+- **RoE:** Cair, Commandobill (roe, MIT); Thorny (objective names)
+- **Status icons:** Heals (statustimers). **Spell cost box:** CowXIUI (cowrevenge), UIBegone (DragoHorse) research
+- **Ashita:** atom0s (XiPackets, SDK; recast, equipmon, crosshair, hideparty, status icon patterns); Thorny (gdifonts,
+  LuAshitacast lookups, AbsorbMonitor for the Absorb-TP row)
