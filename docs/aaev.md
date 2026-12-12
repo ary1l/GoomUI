@@ -16,14 +16,8 @@ AAEV > Layout, *Position*:
 
 ![The strip under the chat log, in game](aaev_strip.png)
 
-Under chat log: goomui cannot read the chat log's position, so the strip is placed from settings (AAEV > Layout):
-
-| Setting | Default |
-|---|---|
-| X, Width | -1 = auto: 0.75% and 30.2% of screen width (fits the default log at 2560x1080) |
-| Height | 15px minimum; grows to fit the font |
-| Gap to screen bottom | 1px |
-| Rounds shown, px per round | last 25 rounds, 5px each |
+Under chat log: goomui can't read where the chat log is, so place the strip with X, Width, Height and *Gap to screen
+bottom* (AAEV > Layout; X and Width -1 = auto, made for the default log at 2560x1080).
 
 Strip cells, packed left with 12px between them: `LAST <dmg> <landed>/<swings>`, `AVG`, `ACC/CRIT` (zone-wide
 accuracy / crit rate, e.g. `94/29%`), `MULTI` (DA/TA/QA), `WS <last weaponskill> <dmg>`, then MAX / TH / rounds if turned on.
@@ -44,7 +38,7 @@ MAX, rounds, TH, AVG, WS. LAST, ACC/CRIT and MULTI always stay. The pet chart (B
 | grey | nothing landed |
 | gold cap | the round had a crit |
 
-Other presets use their own family, darker to lighter with more swings: Ember orange, Ocean teal, Synth violet to pink, Aurora green to violet, Abyss blue to pink, Moss green, Frost ice blue to white, Royal purple to gold, Sakura pink, Dusk teal to sand, Citrus lime to orange, Nord blue to purple, Dracula blue to pink, Candy pastels, Toxic purple to lime and pink, Retro amber, Matrix green, Sunset purple to gold, Mocha browns, Duality blue to red, Galaxy violet to starlight, Vaporwave cyan / mint / violet / pink, Desert teal to terracotta, Gems sapphire / amethyst / ruby / amber / gold, Gameboy olive, Blood Moon reds, Crystal ice / wind / earth / lightning / fire, Mono grey; Classic blue / cyan / green / yellow / orange. See [presets](settings.md#colour-presets).
+Other presets use their own colours, darker to lighter with more swings ([presets](settings.md#colour-presets)).
 
 Off: one bar per swing (hit blue, crit gold, miss grey, counter red).
 
@@ -66,9 +60,8 @@ ACC 96% (97%)      CRIT 26%      MULTI 24/11/5%
 | `CRIT` | crit rate |
 | `MULTI` | DA / TA / QA: share of rounds where the main hand swung 2 / 3 / 4+ times |
 
-- **MULTI** (DA / TA / QA) reads the melee result `sub_kind` in 0x028 (0 main hand, 1 off hand, 2 / 3 kicks), per atom0s
-  XiPackets `world/server/0x0028`. Off hand and kicks are not counted. Weapons that occasionally attack 2-4 times
-  add main-hand swings too, so they show here.
+- **MULTI** counts main-hand swings only (no off hand or kicks). Weapons that sometimes attack 2-4 times show here
+  too.
 - Cells on / off: AAEV > Stats; MULTI: Layout (*DA / TA / QA columns*).
 - A row too wide shrinks its text (down to *MinFontScale*); cells never overlap.
 - *Stat grid* off: the older label lines.

@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Party + two alliance lists. Was goomUI 1.6.0 (based on XivParty).
+Party + two alliance lists (based on XivParty).
 
 ## Setup
 
@@ -17,16 +17,14 @@ saves right away. Hover (?) for what an option does.
   (stacked, or side by side with *Snap stacks alliances vertically* off).
 - Lists are kept fully on screen.
 
-**Game UI** (Party list page, per character): hide the game's own party list, alliance lists and target frame. Hiding the
-target frame also hides the game's target arrow, so goomui's cursor is not doubled. Same method as Ashita's
-*hideparty* addon (atom0s); unload hideparty if you use these.
-*Hide the game's spell cost box*: the MP cost / Next box the game draws by its party list while a spell or ability list
-is open (it shows through under goomui's list). Its slot is the one CowXIUI's hideparty module hides (`castinfo`, 4 bytes
-before the target frame's; the client names it `menu    subwindo`). Written only while that name checks out; otherwise
-the option says what it found there and does nothing. goomui's *Menu recast info* panel shows the same cost / recast.
-*Hide the game's status icons*: your own buffs and debuffs the game draws (goomui's list shows them on your row).
-statustimers' method (signatures by atom0s): three 2-byte code patches, undone when switched off or on unload.
-statustimers makes the same patches while loaded; the option then says it found nothing. Use one or the other.
+**Game UI** (Party list page, per character):
+
+- Hide the game's party list, alliance lists and target frame (atom0s' *hideparty* method: unload hideparty if you use
+  these). Hiding the target frame also hides the game's target arrow.
+- *Hide the game's spell cost box*: the MP cost box the game draws by its party list. goomui's *Menu recast info*
+  shows the same.
+- *Hide the game's status icons*: your own buffs the game draws (statustimers' method: use this or statustimers, not
+  both).
 
 ## A row
 
@@ -50,8 +48,7 @@ WAR55  [HP 5114 ==============]
 
 ![Alliance leader (orange name, star) who is also alliance quartermaster (teal box) (names pixelated)](party_leader_qm.png)
 
-Cast and target range are settings; the defaults come from FFXIclopedia "Distance" and are not checked against
-game data. Debuff ids: `modules/debuffs.lua`.
+Cast and target range are settings; the defaults are FFXIclopedia's ("Distance").
 
 ## Low-fi
 
@@ -70,33 +67,25 @@ member's row to see what is on cooldown.
 
 ![Hovering the PLD's row in game: abilities on cooldown (names pixelated)](crew_hover.png)
 
-- Title: name and jobs. Abilities in white, spells in grey; time left in yellow at 10 s or less.
-- **GoomSwap** on that box: one line under the title, its weapon mode (`+`: a Main / Sub / Range / Ammo pick changed),
-  then in blue each mode changed since the job loaded and each toggle on, in the bar's words (`melee acc  dt  th`).
-  Read from GoomSwap's `config/addons/luashitacast/hud/<Name>.txt` (rewritten by each box at least every 3 s; older
-  than 15 s is ignored). No GoomSwap, no line.
-- Only what is still cooling down is listed; nothing = *All ready*. No update for 5 s: *no data for Ns*.
-- Wire format `GMU1`: every box needs goomui 2.x (older goomUI boxes are not seen). Each box also sends its free
-  inventory slots and the Rare treasure pool items it holds (treasure pool window: *can't receive*).
-- Loopback only; incoming data is checked (size, item count, member name, job ids, finite seconds).
-- Boxes silent for 60 s are dropped. `/goomui crew` shows what is seen.
+- Abilities in white, spells in grey; yellow at 10 s or less. Nothing cooling down: *All ready*.
+- **GoomSwap** on that box: a line with its weapon mode and each mode or toggle changed since the job loaded.
+- Boxes need this goomui version. Silent for 60 s: dropped. `/goomui crew` shows what is seen.
+- Each box also sends its free inventory slots and the Rare items it holds, for the treasure pool's *can't receive*.
 
 ## Buff timers on hover
 
 Hover a buff icon (any row): `Name (#id)`, then time left. *Timers on hover* (Buffs section) turns it off; low-fi
 needs *Low-fi: allow hover*.
 
-The game sends timers for your own buffs only; other members' buffs come as ids (XiPackets 0x0076). So:
+The game sends timers for your own buffs only, so other members' times are estimates:
 
-| Shown | Member | From |
-|---|---|---|
-| `2:41 left` | you, crew boxes | own timers (as statustimers); crew boxes send theirs with their recasts (`B<id>=<s>`) |
-| `~2:41 left` *same cast as Name* | others | a crew box (or you) got the same buff within 2 s (same caster when known): its end time. AoE: songs, rolls, -ra |
-| `~2:41 left` *lasts 3:00* | others | the last full length seen on you / a crew box for that buff (that caster's, when seen) |
-| *gained 0:40 ago, length unknown* | others | gain seen, nothing learned for that buff yet |
-| *time unknown* | others | already on when first seen (addon load, joined, back in zone) |
+| Shown | Means |
+|---|---|
+| `2:41 left` | you, or a crew box (exact) |
+| `~2:41 left` *same cast as Name* | the same buff landed on a crew box within 2 s (songs, rolls, -ra) |
+| `~2:41 left` *lasts 3:00* | the last full length seen for that buff |
+| *gained 0:40 ago, length unknown* | no length learned yet |
+| *time unknown* | already on when first seen |
 
-- Gain time: the id showing up in 0x0076, or a spell / ability landing it (0x028, so refreshes count too). 0x028 only
-  arrives in range: a refresh out of range is missed and the estimate runs short (*should have worn off*).
-- Lengths vary with the caster's gear, merits and job points: estimates are rough. Learned lengths last until unload.
-- Every box needs this goomui version for crew timers. `/goomui bt` lists learned lengths and tracked gains.
+Lengths vary with the caster's gear, merits and job points. A refresh out of range is missed. `/goomui bt` lists what
+was learned.

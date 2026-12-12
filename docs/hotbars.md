@@ -1,0 +1,61 @@
+# Hotbars
+
+[← Back to the README](../README.md) · [Commands](commands.md#hotbars)
+
+Keyboard bars and controller crossbars, set up on Settings > Hotbars. A new character has one 4 x 10 keyboard bar.
+
+## Binding
+
+- **Bind window** (`/goomui hb lib`): click a slot, then an action, or drag an action onto any slot.
+- **Slot menu** (right-click): bind, set key, clear, test, undo.
+- **Move:** Shift-drag a slot onto another (a plain drag while Settings is open). Hold Ctrl at the drop to copy, or
+  drop it off every bar to clear it.
+- **Layers** (first found wins): pet out > palette > job > all jobs.
+- **Undo:** `/goomui hb undo`, 30 steps.
+- **GoomSuite app:** **Hotbars** on its top strip edits the same bars. goomui loads the changed file within 2 s.
+  An edit made in game at the same time is merged; a slot changed on both sides keeps the game's.
+- **From tHotBar / tCrossBar:** `/goomui hb import thotbar|tcrossbar`, or the buttons on the Hotbars page.
+
+## Crossbar (as tCrossBar)
+
+1. Settings > Hotbars > **Add crossbar**.
+2. **Controller:** *Xbox (XInput)*, *DualSense / DirectInput*, *Switch Pro* or *Stadia*. Only the first crossbar
+   that is on takes the controller.
+3. **Buttons:** remap any control; *Defaults* puts them back.
+4. Hold L2 or R2 (or both, or double tap) and press a dpad or face button. L2 + L1 / R2 + R1: previous / next
+   palette.
+5. **Bind mode:** hold L2 + R2 + L1 + R1 for 1 s, then a combo + button opens the bind window for that slot.
+6. *Replace the game's macros* hides the game's Ctrl / Alt and controller macro bars. Use this or XIUI's macro bar
+   hiding, not both.
+
+## What a slot shows
+
+- **Greyed** while it can't be used now: not learned or not for this job and level, a needed buff is down, a
+  status blocks it (silence, amnesia, sleep, ...), or its cost isn't met (MP, tools, finishing moves, runes, TP).
+- **Charges** for Stratagems, Quick Draw and Ready.
+- **Skillchain hints:** weapon skills show the skillchain they would close. Spells show them too while Immanence,
+  Chain Affinity or Azure Lore is up.
+- **Burst hints** (on by default): after a skillchain on your target, spells that burst it get a pulsing border
+  in the element's colour, with the 10 s window draining along the bottom.
+- **Badges:** the tier bottom right (II, IV, G = Geo-, I = Indi-); bottom left a stat or status and the element's
+  dot, to tell same-picture actions apart.
+- **GoomSwap modes:** the bind window's *GoomSwap* list puts a mode command on a slot (`/mset`, `/wm`, `/def` ...).
+  The slot shows the mode's value now.
+- Bars hide in cutscenes and while the game's interface is hidden (*Hide in cutscenes*). A keyboard bar can show,
+  dim or hide out of combat; its keys work either way.
+
+## Palette follows weapon
+
+A bar's setting. When your main weapon changes type, the bar takes the palette ticked for that type (the *For:* row),
+else one named after it (Sword, Dagger, GK, GS, GA, Polearm, Scythe, Katana, Axe, Club, Staff, H2H).
+
+## Icons
+
+The GoomSuite app installs goomui's own icon set. To use a tHotBar-style pack instead, refine it first:
+
+```
+python scripts/refine_icons.py <pack resources folder> <out folder>
+```
+
+(Python with Pillow and numpy.) Put the out folder's `abilities`, `spells`, `weaponskills`, `misc` and
+`skillchains` in `Ashita/config/addons/goomui/icons/`. Any icon the pack lacks comes from goomui's own set.

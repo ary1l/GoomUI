@@ -2,16 +2,11 @@
 
 [← Back to the README](../README.md)
 
-Use the settings window (`/goomui`); changes save per character as you make them. Pages are listed on the left
-(AAEV's pages appear under it once AAEV is on); hovering a page's name outlines its part on screen (party
-list, target bar, hotbars, timers, minimap, Sortie / pool windows, AAEV); hover (?) for what an option does. The window is resizable and
-scrolls; its accent colour follows the colour preset.
+`/goomui` opens Settings; changes save per character as you make them. Hover a page's name to outline its part on
+screen, and (?) for what an option does. Right-click a slider to type a value or reset it.
 
-First time on a PC (after login): a short *Welcome* window (colours, what to show, text size, moving the party
-list); delete `config/addons/goomui/welcome.txt` to see it again.
-
-Sliders: right-click one to type an exact value (Enter or *Set*) or go back to its *Default*; Ctrl+click types
-the value in the slider itself.
+The first time on a PC, a short *Welcome* window helps with colours, text size and moving the party list. Delete
+`config/addons/goomui/welcome.txt` to see it again.
 
 ## Files
 
@@ -19,11 +14,14 @@ Per character, `Ashita/config/addons/goomui/<Name>_<id>/` (before login: `.../go
 
 | File | Module |
 |---|---|
-| `settings.lua` | party list (the same file goomUI 1.6 used) |
-| `bar.lua` | target bar |
+| `settings.lua` | party list |
+| `bar.lua` | target bar, look, and which parts are on |
 | `ring.lua` | rings and GEO |
 | `aaev.lua` | AAEV |
 | `minimap.lua` | minimap |
+| `hotbar.lua` | hotbars |
+| `roe.lua` | RoE profiles |
+| `chatlog\` | battle log (SimpleLog's files) |
 
 ## Starter settings
 
@@ -37,11 +35,8 @@ scaled to your screen. A character that already has its files keeps them.
   position and the UI scale. Left out (each character keeps its own): map zooms per zone, the import flags, Sortie
   index fixes, *pool mine*, low-fi mode and the crew port. New characters on that PC start with it at once; to share
   it, put the file in the other player's `addons/goomui` folder.
-- **Scaled to your screen** (the game's window resolution): the UI scale times your screen's height / the saved
-  screen's height (0.5–3), so goomui takes the same share of the screen's height. Windows keep to the side of the
-  screen they were on (left, middle or right third; top, middle or bottom): on a screen of the same shape every
-  position scales with the resolution, on a wider or narrower one windows at the sides stay at the sides. Each window
-  stays on screen. The party lists move as one.
+- **Scaled to your screen:** goomui takes the same share of your screen's height as on the saved screen, and
+  windows keep to the side they were on.
 - **Use it on a character that has files:** `/goomui starter apply`. Its old files are copied to
   `<Name>_<id>/backup/` first.
 - `/goomui starter`: the starter in use, the screen it was saved on and its scale on this screen.
@@ -97,16 +92,14 @@ Look page, one button each with a swatch strip:
 
 Try them in game without the window: `/goomui look next`, `/goomui look prev`, `/goomui look <preset>`.
 
-Applies at once to the target bar, cast / menu bars, party list and AAEV chart; saved per character in `bar.lua`
-as `theme`. Panel tints, stripes, plates and text do not change. AAEV can use its own colours instead: AAEV >
-Layout, *goomui colours* off (the `Color*` values in `aaev.lua`).
+Applies to the target, cast and menu bars, the party list and the AAEV chart (AAEV > Layout > *goomui colours* off
+keeps AAEV's own).
 
 ![The Look page in game: presets with their colours, bar look, panels](look_tab.png)
 
 ## Bar look
 
-Look page, *Bar look*: three independent choices, any colour preset. Saved in `bar.lua` as `bar_style`,
-`bar_texture`, `bar_frame`.
+Look page, *Bar look*: three choices, with any colour preset.
 
 ![Texture (rows) x shape (columns), and Soft with a frame](styles.png)
 
@@ -116,15 +109,11 @@ Look page, *Bar look*: three independent choices, any colour preset. Saved in `b
 | **Texture** | None · Segmented: 10 blocks · Striped: thin dark ribs · Quarters: marks at 25 / 50 / 75% · Scanline: dark line every 2px · Fade: fill darkens toward the empty end |
 | **Frame** | on: hollow 1px outline in the fill colour, fill inset 2px |
 
-Commands: `/goomui look shape soft|flat|glass`, `/goomui look texture none|segmented|striped|quarters|scanline|fade`,
-`/goomui look frame [on|off]`. Applies to the target, cast, menu and party bars; the AAEV chart keeps its own bars.
-Characters saved with a 2.0 style keep it: Segmented → Soft + Segmented, Striped → Flat + Striped,
-Outline → Flat + Frame.
+Applies to the target, cast, menu and party bars; the AAEV chart keeps its own bars.
 
 ## Panels
 
-Look page, *Panels*: the plates behind the target, cast, JA and menu panels and the AAEV chart. Saved in `bar.lua` as
-`panel_style` and `panel_alpha`.
+Look page, *Panels*: the plates behind the target, cast, JA and menu panels and the AAEV chart.
 
 ![Tinted, Dark, Clear, Framed](panels.png)
 
@@ -135,12 +124,9 @@ Look page, *Panels*: the plates behind the target, cast, JA and menu panels and 
 | **Clear** | faint neutral plate (no kind tint); the kind stripe stays |
 | **Framed** | tinted, with a 1px frame in the kind colour |
 
-*Opacity* (0.25 - 2) scales the plate. Commands: `/goomui look panel tinted|dark|clear|framed`,
-`/goomui look opacity <0.25-2>`. The kind stripe shows unless *Kind stripe* is off (Look > Panels).
+*Opacity* (0.25 - 2) scales the plate. *Kind stripe* turns the coloured stripe on or off.
 
 ### UI scale
 
-*Scale* (0.5 - 3, Look page) multiplies the text and pixel sizes of every goomui window: target / cast / menu
-panels, debuff icons, AAEV chart, treasure pool, party lists and the settings window. Settings stay in scale-1
-pixels. Party lists keep their own per-list scale on top of it. Applied when the slider is released; *1x* resets.
-Command: `/goomui scale <0.5-3>`. Other addons' text is not affected.
+*Scale* (0.5 - 3, Look page, or `/goomui scale`) sizes every goomui window and its text. Party lists keep their own
+scale on top of it. *1x* resets.
