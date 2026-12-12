@@ -594,7 +594,7 @@ end
 H.slot_binding = slot_binding;
 
 function H.assign(b, n, entry, where)
-    local t = layer(b, where or 'pal');
+    local t = layer(b, where or 'job');
     if (t == nil) then return false; end
     t[tostring(n)] = entry;
     save();

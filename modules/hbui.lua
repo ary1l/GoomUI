@@ -64,8 +64,9 @@ function U.layer_name(where)
 end
 
 local function scope_items()
-    local t = { { 'pal', 'Palette' }, { 'job', 'Main job (' .. H.ctx_key() .. ')' } };
+    local t = { { 'job', 'Main job (' .. H.ctx_key() .. ')' } };   -- the default; palettes are extras over it
     if (H.sub_key() ~= nil) then t[#t + 1] = { 'sub', 'Sub job (' .. H.sub_key() .. ')' }; end
+    t[#t + 1] = { 'pal', 'Palette' };
     t[#t + 1] = { 'all', 'All jobs' };
     if (H.pet() ~= nil) then t[#t + 1] = { 'pet', 'Pet (' .. H.pet() .. ')' }; end
     return t;
@@ -477,14 +478,14 @@ end
 local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
     { 'gs', 'GoomSwap' } };
 -- cat / mine / scope / matype / wstype / target stay as picked until changed (picking a slot does not change them)
-local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust', wstype = 'all', target = 'auto',
+local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'job', search = { '' }, matype = 'notrust', wstype = 'all', target = 'auto',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
 local PRI = { pet = 5, pal = 4, sub = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
 
 function U.library_open() return lib.open; end
 function U.target() return lib.open and lib.b or nil, lib.n; end
-function U.scope() return scope_ok(lib.scope) and lib.scope or 'pal'; end
+function U.scope() return scope_ok(lib.scope) and lib.scope or 'job'; end
 
 -- (re)load the right-hand side from the slot as it is now
 local function load_ed()
@@ -976,12 +977,13 @@ local function draw_bind_window()
         if (s ~= nil) then lib.scope = s; end
         W.tip('Layers, top wins: Pet (only while it is out), Palette (this palette), Sub job (this main/sub, e.g. '
             .. 'WAR/SAM: every palette), Main job (WAR with any subjob, every palette), All jobs. A main job change '
-            .. 'shows on every subjob unless that subjob has its own action on the slot.');
+            .. 'shows on every subjob unless that subjob has its own action on the slot. Main job is the default; '
+            .. 'palettes are extras (switch: /goomui hb pal).');
         local tg = W.choice_row('Target', TARGET_OPTS, lib.target, 'hbl_tgt', lw);
         if (tg ~= nil) then lib.target = tg; end
         W.tip('Target for new binds. Auto: <t>, or <me> for actions that only target you. Self-only actions always keep <me>.');
-        if (lib.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: saving to Palette.'); end
-        if (lib.scope == 'sub' and H.sub_key() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No subjob: saving to Palette.'); end
+        if (lib.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: saving to Main job.'); end
+        if (lib.scope == 'sub' and H.sub_key() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No subjob: saving to Main job.'); end
         local foot = imgui.GetFrameHeightWithSpacing();
         local avail = imgui.GetContentRegionAvail() or 600;
         local leftw = math.floor(avail * 0.58);
