@@ -24,6 +24,7 @@ local SRC = {
     { 'vanish.lua', { page = { 'vanish' } } },
     { 'autojoin.lua', { page = { 'autojoin' } } },
     { 'tourist.lua', { page = { 'tourist' } } },
+    { 'hivemind.lua', { page = { 'hivemind' } } },
 };
 
 -- calls whose first text is a label (section: a heading, the jump target)

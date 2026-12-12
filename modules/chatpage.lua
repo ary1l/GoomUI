@@ -318,9 +318,9 @@ end
 -- A click sets it, prints the example in chat in it, and closes.
 local SECTIONS = { { 'Chat', 'Chat' }, { 'For Self', 'Yours' }, { 'For Others', 'Others\'' }, { 'System', 'System' } };
 local NAMED_W = nil;
-local function picker(co, rows, cur, lines, id)
+local function picker(cur, on_pick)
     local fs = imgui.GetFontSize();
-    local function take(n) set_colour(co, rows, n, lines, id); imgui.CloseCurrentPopup(); end
+    local function take(n) on_pick(n); imgui.CloseCurrentPopup(); end
     if (NAMED_W == nil) then
         NAMED_W = 0;
         for _, e in ipairs(NAMED) do NAMED_W = math.max(NAMED_W, imgui.CalcTextSize(e[2]) or 0); end
@@ -343,11 +343,12 @@ local function picker(co, rows, cur, lines, id)
     swatch(0);
     if (imgui.Selectable('Game\'s own##cl_pk0', cur == 0, 0, { NAMED_W, 0 })) then take(0); end
     W.hover('No colour of its own: the part keeps the colour the game gives the line.');
+    if (pick.list == nil or #pick.list == 0) then pick.list = cl.colour_list(); end
+    if (#pick.list == 0) then return; end   -- the list is the battle log's: none until it has run
     imgui.SameLine(0, fs);
     imgui.Checkbox('More colours##cl_pmore', pick.more);
     W.hover('Every other colour. They don\'t follow your game\'s options.');
     if (not pick.more[1]) then return; end
-    pick.list = pick.list or cl.colour_list();
     if (pal.ok()) then
         local s, dl = math.floor(fs * 1.2), imgui.GetWindowDrawList();
         for i, n in ipairs(pick.list) do
@@ -551,7 +552,7 @@ local function colour_row(co, id, label, rows, line, lines, indent)
             imgui.TextDisabled('shown in your chat log');
         end
         if (imgui.BeginPopup(pid)) then
-            picker(co, rows, n, lines, id);
+            picker(n, function (v) set_colour(co, rows, v, lines, id); end);
             imgui.EndPopup();
         end
     end;
@@ -599,6 +600,20 @@ local function tab_colours(co)
     imgui.SameLine();
     sharing(co);
     copy_popup(co);
+end
+
+-- for other pages (Hivemind): swatch, colour name and its picker; on_pick(n) gets the number picked
+-- (numbers as the battle log's: 0 the game's own; text in it: modules/chatlog.lua colour_text)
+function P.colour_button(id, cur, width, on_pick)
+    cl = cl or require('modules/chatlog');
+    local pid = '##cl_xpick_' .. id;
+    swatch(cur);
+    if (imgui.Selectable(colour_name(cur) .. '##cl_x_' .. id, false, 0, { width, 0 })) then imgui.OpenPopup(pid); end
+    W.hover(colour_tip(cur));
+    if (imgui.BeginPopup(pid)) then
+        picker(cur, on_pick);
+        imgui.EndPopup();
+    end
 end
 
 ----------------------------------------------------------------------------------------------------

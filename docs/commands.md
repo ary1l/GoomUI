@@ -202,3 +202,15 @@ On when Settings > Tourist > Use Tourist is ticked. While the tourist addon is l
 | `/tourist` | open the Tourist page |
 | `/tourist small` / `fadein` / `sd` / `static` | switch that option |
 | `/tourist test <zone id>` / `/tourist test` | show that zone's picture / hide it |
+
+## Hivemind
+
+On when Settings > Hivemind > Use Hivemind is ticked, on each character. While the hivemind addon is loaded it does
+nothing (`/addon unload hivemind`); characters on the addon and on goomui still hear each other.
+
+| Command | |
+|---|---|
+| `/hivemind` or `/hm` | open the Hivemind page |
+| `/hm tells` / `linkshell` / `own` / `plain` `[on\|off]` | switch that option |
+| `/hm status` | who is online |
+| `/hm diag` / `/hm diag on\|off` | counters / a trace of every chat line in and out |

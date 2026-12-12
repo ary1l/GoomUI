@@ -33,6 +33,7 @@ local COPY_PARTS = {
     { 'vanish', 'Vanish##cp_vanish', { true }, 'vanish.lua: Vanish mode, blacklist and whitelist.' },
     { 'autojoin', 'Autojoin##cp_autojoin', { true }, 'autojoin.lua: who is joined, declined or asked.' },
     { 'tourist', 'Tourist##cp_tourist', { true }, 'tourist.lua: picture size and options.' },
+    { 'hivemind', 'Hivemind##cp_hivemind', { true }, 'hivemind.lua: what is relayed and its colours.' },
 };
 
 local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };
@@ -1024,6 +1025,7 @@ local PAGES = {
     { 'vanish', 'Vanish' },
     { 'autojoin', 'Autojoin' },
     { 'tourist', 'Tourist' },
+    { 'hivemind', 'Hivemind' },
 };
 local nav_w = { fs = nil, w = 0 };
 
@@ -1262,6 +1264,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'vanish' and G.vanish ~= nil) then G.vanish.page();
         elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
+        elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
         end
         imgui.PopItemWidth();
         imgui.EndChild();
