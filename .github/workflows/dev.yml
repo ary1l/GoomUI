@@ -28,7 +28,10 @@ jobs:
           case "$ch" in dev) out=builds ;; alpha) out=builds-alpha ;; *) echo "not dev or alpha: $ch" >&2; exit 1 ;; esac
           base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
           if [ -z "$base" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
-          v="$base.$GITHUB_RUN_NUMBER"
+          n=$GITHUB_RUN_NUMBER
+          # (GoomSuite's private dev repos count from 1000: their builds stay newer than the public repos' old ones)
+          case "$GITHUB_REPOSITORY" in GoomSuite/*) n=$((n + 1000)) ;; esac
+          v="$base.$n"
           # notes: every change since that release (its tag), newest first
           { echo "Changes since $base:"; git log --no-merges --format='- %s' "$base..HEAD" 2>/dev/null | sed 's/ Co-Authored-By:.*//' | head -40; } > /tmp/notes.md
           # the tag points at a commit (on no branch) with this version in goomui.lua: its source zip is the build
@@ -44,7 +47,9 @@ jobs:
           # link). Not on Releases.
           zip=goomui-$ch-$v.zip
           git archive --format=zip --prefix=goomui/ -o "/tmp/$zip" HEAD
-          url="https://raw.githubusercontent.com/ary1l/goomui/$out/$zip"
+          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$out/$zip"
+          # GoomSuite's private dev repos: the app reads them through the API with the tester key
+          case "$GITHUB_REPOSITORY" in GoomSuite/*) url="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/$zip?ref=$out" ;; esac
           mkdir /tmp/db && cp "/tmp/$zip" /tmp/db/
           jq -n --arg v "$v" --rawfile body /tmp/notes.md --arg url "$url" \
             '{tag_name: "dev-build", name: $v, body: $body, assets: [{browser_download_url: $url}]}' > /tmp/db/release.json
