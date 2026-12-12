@@ -2,7 +2,7 @@
 * goomui: hotbar set-up windows (modules/hotbar.lua draws and runs the bars).
 *   Action library: stays open; pick a slot (click it, or a combo + button in controller bind mode), then click an
 *     action, or drag one onto any slot. Yours (known / carried) or All; abilities, weapon skills, spells, items,
-*     shared macros. Saves to the palette, the job, all jobs or the pet that is out.
+*     shared macros. Saves to the palette, the sub job, the main job, all jobs or the pet out.
 *   Slot editor: lines, target, label, icon, key, layer; a shared macro is edited once for every slot using it.
 *   Icon picker: the pack's pictures by folder, named from their ids.
 *   Keybinds: every key of a bar, with conflicts (another goomui slot: red; bound by something else in Ashita: amber).
@@ -57,17 +57,24 @@ end
 
 function U.layer_name(where)
     if (where == 'pet') then return 'pet ' .. (H.pet() or '?'); end
-    if (where == 'job') then return H.ctx_key() .. ', all palettes'; end
+    if (where == 'job') then return 'main job ' .. H.ctx_key() .. ', all subjobs and palettes'; end
+    if (where == 'sub') then return 'sub job ' .. (H.sub_key() or '?') .. ', all palettes'; end
     if (where == 'all') then return 'all jobs'; end
     return 'palette';
 end
 
 local function scope_items()
-    local t = { { 'pal', 'Palette' }, { 'job', 'Job (' .. H.ctx_key() .. ')' }, { 'all', 'All jobs' } };
+    local t = { { 'pal', 'Palette' }, { 'job', 'Main job (' .. H.ctx_key() .. ')' } };
+    if (H.sub_key() ~= nil) then t[#t + 1] = { 'sub', 'Sub job (' .. H.sub_key() .. ')' }; end
+    t[#t + 1] = { 'all', 'All jobs' };
     if (H.pet() ~= nil) then t[#t + 1] = { 'pet', 'Pet (' .. H.pet() .. ')' }; end
     return t;
 end
-local function scope_ok(s) return s ~= 'pet' or H.pet() ~= nil; end
+local function scope_ok(s)
+    if (s == 'pet') then return H.pet() ~= nil; end
+    if (s == 'sub') then return H.sub_key() ~= nil; end
+    return true;
+end
 
 ------------------------------------------------------------
 -- ACTION LISTS
@@ -467,7 +474,7 @@ local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells
 local lib = { open = false, b = nil, n = nil, cat = 'ja', mine = true, scope = 'pal', search = { '' }, matype = 'notrust', wstype = 'all',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
 local ed = nil;   -- the picked slot as loaded: { b, n, where, macro | kind, id, name, lines, orig, label, icon }
-local PRI = { pet = 4, pal = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
+local PRI = { pet = 5, pal = 4, sub = 3, job = 2, all = 1 };   -- which layer wins (hotbar.lua slot_raw order)
 
 function U.library_open() return lib.open; end
 function U.target() return lib.open and lib.b or nil, lib.n; end
@@ -925,9 +932,11 @@ local function draw_bind_window()
         local lw = imgui.CalcTextSize('Save to') + imgui.GetFontSize() * 2;
         local s = W.choice_row('Save to', scope_items(), U.scope(), 'hbl_scope', lw);
         if (s ~= nil) then lib.scope = s; end
-        W.tip('Palette: this palette only. Job: every palette of this job (a palette slot wins over it). '
-            .. 'All jobs: under everything. Pet: only while this pet is out, over everything.');
+        W.tip('Layers, top wins: Pet (only while it is out), Palette (this palette), Sub job (this main/sub, e.g. '
+            .. 'WAR/SAM: every palette), Main job (WAR with any subjob, every palette), All jobs. A main job change '
+            .. 'shows on every subjob unless that subjob has its own action on the slot.');
         if (lib.scope == 'pet' and H.pet() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No pet out: saving to Palette.'); end
+        if (lib.scope == 'sub' and H.sub_key() == nil) then imgui.TextColored({ 1, 0.6, 0.3, 1 }, 'No subjob: saving to Palette.'); end
         local foot = imgui.GetFrameHeightWithSpacing();
         local avail = imgui.GetContentRegionAvail() or 600;
         local leftw = math.floor(avail * 0.58);

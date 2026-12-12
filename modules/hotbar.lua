@@ -1,8 +1,8 @@
 --[[
 * goomui: hotbars and the controller crossbar. Any number of named bars, any rows x columns, horizontal or vertical.
-* What a slot holds is looked up in layers: the pet that is out (pet-aware slots), the current palette, the job (all of
-* its palettes), then all jobs. The job is the main job, or main/sub when per-subjob storage is on (a new main/sub
-* layout starts as a copy of the main job's). A slot holds an action, a command, or a shared macro (edit the macro
+* What a slot holds is looked up in layers: the pet that is out (pet-aware slots), the current palette, the sub job
+* (main/sub: only its own slots), the main job (all of its palettes and subjobs), then all jobs. Palettes and pet
+* layers belong to the main job. A slot holds an action, a command, or a shared macro (edit the macro
 * once and every slot using it follows). Icons from config/addons/goomui/icons (tHotBar-style pack), else the shipped assets/icons, or the item's own
 * picture; recast drain, cost, key, press flash; greyed (never crossed out) while not usable. Any action can be
 * bound, known or not: the game decides when it is sent (Imperator without the sword on).
@@ -86,7 +86,6 @@ local function defaults()
     return {
         locked = true, show_keys = true, show_cost = true, show_recast = true, recast_look = 'drain', recast_flash = true, show_empty = false, sc_hints = true, mb_hints = true,
         labels = 'goomui',   -- goomui: art + text strip; hover: art, name over the slot under the mouse; none: art only; pack: the icon's own label strip
-        subjob = false,      -- layouts per main/sub job
         interrupt = false,   -- a new macro stops the ones still running
         replace_native = false,
         sub_badges = true,   -- STR / SLP / element dot on actions that share a picture
@@ -95,9 +94,9 @@ local function defaults()
         hide_event = true,   -- bars hidden in events (cutscenes, NPC talk) and with the interface hidden
         next_id = 2, next_macro = 1,
         bars = { new_bar(1, 'Main', 4, 10, true) },
-        binds = {},          -- binds[ctx][bar id] = { pal, pals = { { name, slots } }, slots (job layer), pets = { [pet] = { slots } } }
+        binds = {},          -- binds[main][bar id] = { pal, pals = { { name, slots } }, slots (main job layer), pets = { [pet] = { slots } } }
         macros = {},         -- macros['id'] = { id, name, lines, label, icon }
-    };                       -- binds.ALL[bar id] = { slots = {...} }
+    };                       -- binds.ALL[bar id] = { slots = {...} }; binds['WAR/SAM'][bar id] = { slots } (sub job layer)
 end
 
 local S = defaults();
@@ -207,6 +206,97 @@ local function save()
     f:close();
 end
 
+-- Layouts per subjob (before the sub job layer): binds['WAR/SAM'] held a whole copy of WAR's layout (palettes,
+-- pets). Now palettes and pets belong to the main job and 'WAR/SAM' keeps only the slots it changes. Each old store:
+-- written whole to hotbar_subjob_backup.lua first. With the old toggle off they were not shown: dropped. On: slots
+-- that differ from WAR's stay as the sub job layer, palettes not in WAR's (by name) join WAR's ('Name (SAM)' when
+-- WAR has one of that name with other slots), pet slots WAR lacks join WAR's. No main job store yet: the first
+-- subjob's (by name) becomes it. Returns true when something changed.
+local function migrate_subjobs(t)
+    local function copy(v)
+        if (type(v) ~= 'table') then return v; end
+        local o = {};
+        for k, x in pairs(v) do o[k] = copy(x); end
+        return o;
+    end
+    local function same(a, b) return ser_text(a) == ser_text(b); end
+    local keys = {};
+    for k, bs in pairs(t.binds) do
+        if (type(k) == 'string' and k:find('/', 1, true) and type(bs) == 'table') then
+            for _, js in pairs(bs) do
+                if (type(js) == 'table' and (js.pals ~= nil or js.pets ~= nil or js.pal ~= nil)) then keys[#keys + 1] = k; break; end
+            end
+        end
+    end
+    if (#keys == 0) then
+        if (t.subjob ~= nil) then t.subjob = nil; return true; end
+        return false;
+    end
+    table.sort(keys);
+    local back = {};
+    for _, k in ipairs(keys) do back[k] = copy(t.binds[k]); end
+    local out = { '-- goomui: per-subjob layouts as they were before the sub job layer (not read by goomui)\nreturn ' };
+    ser(back, '', out);
+    out[#out + 1] = ';\n';
+    local f = io.open(settings.settings_path() .. 'hotbar_subjob_backup.lua', 'a');
+    if (f ~= nil) then f:write(table.concat(out)); f:close(); end
+    local shown = (t.subjob == true);
+    for _, k in ipairs(keys) do
+        local main, sub = k:match('^([^/]+)/(.+)$');
+        local bs = t.binds[k];
+        local nb = {};
+        for id, js in pairs(bs) do
+            if (type(js) == 'table' and (js.pals ~= nil or js.pets ~= nil or js.pal ~= nil)) then
+                if (shown) then
+                    t.binds[main] = t.binds[main] or {};
+                    local m = t.binds[main][id];
+                    if (type(m) ~= 'table') then
+                        t.binds[main][id] = { pal = js.pal, pals = js.pals, slots = js.slots, pets = js.pets };
+                    else
+                        m.slots = (type(m.slots) == 'table') and m.slots or {};
+                        m.pals = (type(m.pals) == 'table') and m.pals or {};
+                        m.pets = (type(m.pets) == 'table') and m.pets or {};
+                        local ns = {};
+                        for key, v in pairs(type(js.slots) == 'table' and js.slots or {}) do
+                            if (not same(v, m.slots[key])) then ns[key] = v; end
+                        end
+                        if (next(ns) ~= nil) then nb[id] = { slots = ns }; end
+                        for _, sp in ipairs(type(js.pals) == 'table' and js.pals or {}) do
+                            if (type(sp) == 'table' and type(sp.name) == 'string') then
+                                local hit = nil;
+                                for _, mp in ipairs(m.pals) do
+                                    if (type(mp.name) == 'string' and mp.name:lower() == sp.name:lower()) then hit = mp; break; end
+                                end
+                                if (hit == nil) then m.pals[#m.pals + 1] = sp;
+                                elseif (not same(hit.slots, sp.slots)) then
+                                    local nm, dup = sp.name .. ' (' .. sub .. ')', false;
+                                    for _, mp in ipairs(m.pals) do if (mp.name == nm) then dup = true; break; end end
+                                    if (not dup) then sp.name = nm; m.pals[#m.pals + 1] = sp; end
+                                end
+                            end
+                        end
+                        for pet, pv in pairs(type(js.pets) == 'table' and js.pets or {}) do
+                            local mp = m.pets[pet];
+                            if (type(mp) ~= 'table') then m.pets[pet] = pv;
+                            elseif (type(pv) == 'table' and type(pv.slots) == 'table') then
+                                mp.slots = (type(mp.slots) == 'table') and mp.slots or {};
+                                for key, v in pairs(pv.slots) do if (mp.slots[key] == nil) then mp.slots[key] = v; end end
+                            end
+                        end
+                    end
+                end
+            elseif (type(js) == 'table') then
+                nb[id] = js;   -- already a sub job layer
+            end
+        end
+        t.binds[k] = (next(nb) ~= nil) and nb or nil;
+    end
+    t.subjob = nil;
+    print(chat.header(addon.name):append(chat.message('Hotbars: per-subjob layouts moved to the Sub job layer (old ones '
+        .. 'kept in hotbar_subjob_backup.lua).')));
+    return true;
+end
+
 local function load_file()
     local p = file_path();
     loaded_path = p;
@@ -225,8 +315,10 @@ local function load_file()
     if (type(t.binds) ~= 'table') then t.binds = {}; end
     if (type(t.macros) ~= 'table') then t.macros = {}; end
     for _, b in ipairs(t.bars) do if (b.size == 48) then b.size = 44; end end   -- 48 was the default for a while (size has no setting; Scale does)
+    local moved = migrate_subjobs(t);
     S = t;
     undo.last, undo.list = content_text(), {};
+    if (moved) then save(); end
 end
 
 -- Puts back the slots and macros from before the last change; false when there is nothing to undo.
@@ -358,7 +450,7 @@ function H.set_key(b, n, k)
 end
 
 ------------------------------------------------------------
--- BINDINGS: pet > palette > job > all jobs
+-- BINDINGS: pet > palette > sub job > main job > all jobs
 ------------------------------------------------------------
 -- per-frame state (frame = render count: the job key is read once a frame)
 local F = { sid = 0, best = 0, pet = nil, hid = false, hid_t = 0, frame = 0, mb = nil, mb_left = 0, fight = false };
@@ -369,25 +461,19 @@ local function abbr(j)
 end
 H.abbr = abbr;
 
-local function main_abbr()
-    local pl = mm:GetPlayer();
-    return abbr(pl and pl:GetMainJob() or 0) or 'NONE';
-end
-
--- storage key for the current job: 'WAR', or 'WAR/SAM' with per-subjob storage
+-- storage key for the current job: the main job ('WAR'); its palettes, job layer and pet layers live there
 local function ctx_key()
-    if (F.ctx_f == F.frame and F.ctx_sub == S.subjob) then return F.ctx; end
-    local main, k = main_abbr();
-    if (not S.subjob) then k = main;
-    else
-        local pl = mm:GetPlayer();
-        local sub = abbr(pl and pl:GetSubJob() or 0);
-        k = sub and (main .. '/' .. sub) or main;
-    end
-    F.ctx, F.ctx_f, F.ctx_sub = k, F.frame, S.subjob;
-    return k;
+    if (F.ctx_f == F.frame) then return F.ctx; end
+    local pl = mm:GetPlayer();
+    local main = abbr(pl and pl:GetMainJob() or 0) or 'NONE';
+    local sub = abbr(pl and pl:GetSubJob() or 0);
+    F.ctx, F.sub, F.ctx_f = main, sub and (main .. '/' .. sub) or nil, F.frame;
+    return main;
 end
 H.ctx_key = ctx_key;
+-- the sub job layer's key: 'WAR/SAM' (nil: no subjob)
+local function sub_key() ctx_key(); return F.sub; end
+H.sub_key = sub_key;
 
 local function deep_copy(t)
     if (type(t) ~= 'table') then return t; end
@@ -397,16 +483,14 @@ local function deep_copy(t)
 end
 H.deep_copy = deep_copy;
 
+-- binds[main job][bar id] = { pal, pals, slots (main job layer), pets }
 local function job_store(b, ctx)
     ctx = ctx or ctx_key();
     S.binds[ctx] = S.binds[ctx] or {};
     local id = tostring(b.id);
     local js = S.binds[ctx][id];
     if (js == nil) then
-        -- a new main/sub layout starts as a copy of the main job's
-        local main = ctx:match('^([^/]+)/');
-        local from = main and S.binds[main] and S.binds[main][id];
-        js = from and deep_copy(from) or { pal = 1, pals = { { name = 'Base', slots = {} } } };
+        js = { pal = 1, pals = { { name = 'Base', slots = {} } } };
         S.binds[ctx][id] = js;
     end
     if (type(js.pals) ~= 'table' or #js.pals == 0) then js.pals = { { name = 'Base', slots = {} } }; end
@@ -416,6 +500,19 @@ local function job_store(b, ctx)
     return js;
 end
 M.job_store, H.job_store = job_store, job_store;
+
+-- binds['WAR/SAM'][bar id] = { slots } : the sub job layer, over the main job, under the palette
+local function sub_store(b, sk)
+    sk = sk or sub_key();
+    if (sk == nil) then return nil; end
+    S.binds[sk] = S.binds[sk] or {};
+    local id = tostring(b.id);
+    local ss = S.binds[sk][id];
+    if (type(ss) ~= 'table') then ss = { slots = {} }; S.binds[sk][id] = ss; end
+    if (type(ss.slots) ~= 'table') then ss.slots = {}; end
+    return ss;
+end
+H.sub_store = sub_store;
 
 local function all_store(b)
     S.binds.ALL = S.binds.ALL or {};
@@ -440,9 +537,13 @@ local function read_pet()
 end
 function H.pet() return F.pet; end
 
--- The slots table a layer writes to: 'pet' (the pet out now), 'pal', 'job', 'all'.
+-- The slots table a layer writes to: 'pet' (the pet out now), 'pal', 'sub' (main/sub), 'job' (main job), 'all'.
 local function layer(b, where)
     if (where == 'all') then return all_store(b).slots; end
+    if (where == 'sub') then
+        local ss = sub_store(b);
+        return ss and ss.slots or nil;
+    end
     local js = job_store(b);
     if (where == 'job') then return js.slots; end
     if (where == 'pet') then
@@ -465,6 +566,11 @@ local function slot_raw(b, n)
     local p = js.pals[js.pal];
     local v = p and p.slots[key];
     if (v ~= nil) then return v, 'pal'; end
+    local sk = sub_key();
+    local sb = sk and S.binds[sk];
+    local ss = sb and sb[tostring(b.id)];
+    v = ss and ss.slots and ss.slots[key];
+    if (v ~= nil) then return v, 'sub'; end
     v = js.slots[key];
     if (v ~= nil) then return v, 'job'; end
     v = all_store(b).slots[key];

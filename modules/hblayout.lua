@@ -40,8 +40,8 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
     print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
 end
 
--- Saved job layouts: one shared file per job (config/addons/goomui/hotbar_jobs/<JOB>.lua, WAR_SAM with per-subjob
--- storage) with that job's actions on each bar (palettes, pet layers) and the macros they use. Save writes this
+-- Saved job layouts: one shared file per main job (config/addons/goomui/hotbar_jobs/<JOB>.lua) with that job's
+-- actions on each bar (palettes, pet layers, its sub job layers in subs[SUB]) and the macros they use. Save writes this
 -- character's; Load puts the file's in this character's bars of the same id (else the same name), macros as new ones.
 local function jobs_dir()
     local root = settings.settings_path():match('^(.*\\)[^\\]+\\$') or settings.settings_path()
@@ -71,15 +71,27 @@ function L.job_save()
     local ctx = H.ctx_key()
     local out = { ctx = ctx, by = (mm:GetParty() and mm:GetParty():GetMemberName(0)) or '?', at = os.time(),
         bars = {}, names = {}, macros = {} }
+    local function take(js) walk_macros(js, function (v)
+        local m = S.macros[tostring(v.macro)]
+        if (m ~= nil) then out.macros[tostring(v.macro)] = H.deep_copy(m) end
+    end) end
     for _, b in ipairs(S.bars) do
-        local js = S.binds[ctx] and S.binds[ctx][tostring(b.id)]
+        local id = tostring(b.id)
+        local js = S.binds[ctx] and S.binds[ctx][id]
         if (js ~= nil) then
-            out.bars[tostring(b.id)] = H.deep_copy(js)
-            out.names[tostring(b.id)] = b.name
-            walk_macros(js, function (v)
-                local m = S.macros[tostring(v.macro)]
-                if (m ~= nil) then out.macros[tostring(v.macro)] = H.deep_copy(m) end
-            end)
+            out.bars[id] = H.deep_copy(js)
+            out.names[id] = b.name
+            take(js)
+        end
+        for k, bs in pairs(S.binds) do   -- its sub job layers
+            local sub = type(k) == 'string' and k:match('^' .. ctx .. '/(.+)$')
+            if (sub ~= nil and type(bs) == 'table' and bs[id] ~= nil) then
+                out.subs = out.subs or {}
+                out.subs[sub] = out.subs[sub] or {}
+                out.subs[sub][id] = H.deep_copy(bs[id])
+                out.names[id] = b.name
+                take(bs[id])
+            end
         end
     end
     if (next(out.bars) == nil) then say_hb('Nothing to save: no actions on ' .. ctx .. ' yet.', true); return end
@@ -108,22 +120,26 @@ function L.job_load()
         S.macros[tostring(id)] = nm
         remap[tostring(old)] = id
     end
-    S.binds[ctx] = S.binds[ctx] or {}
+    local function bar_of(id)
+        for _, b in ipairs(S.bars) do if (tostring(b.id) == id) then return b; end end
+        for _, b in ipairs(S.bars) do if (b.name == (t.names or {})[id]) then return b; end end
+        return nil
+    end
+    local function put(key, id, js)
+        local bar = bar_of(id)
+        if (bar == nil) then return false end
+        local c = H.deep_copy(js)
+        walk_macros(c, function (v) v.macro = remap[tostring(v.macro)] or v.macro end)
+        S.binds[key] = S.binds[key] or {}
+        S.binds[key][tostring(bar.id)] = c
+        return true
+    end
     local n, miss = 0, {}
     for id, js in pairs(t.bars) do
-        local bar = nil
-        for _, b in ipairs(S.bars) do if (tostring(b.id) == id) then bar = b; break; end end
-        if (bar == nil) then
-            for _, b in ipairs(S.bars) do if (b.name == (t.names or {})[id]) then bar = b; break; end end
-        end
-        if (bar ~= nil) then
-            local c = H.deep_copy(js)
-            walk_macros(c, function (v) v.macro = remap[tostring(v.macro)] or v.macro end)
-            S.binds[ctx][tostring(bar.id)] = c
-            n = n + 1
-        else
-            miss[#miss + 1] = tostring((t.names or {})[id] or id)
-        end
+        if (put(ctx, id, js)) then n = n + 1; else miss[#miss + 1] = tostring((t.names or {})[id] or id) end
+    end
+    for sub, bs in pairs(type(t.subs) == 'table' and t.subs or {}) do
+        for id, ss in pairs(bs) do put(ctx .. '/' .. sub, id, ss) end
     end
     H.save()
     pcall(H.rebind)

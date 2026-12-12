@@ -160,8 +160,9 @@ function P.page()
         .. 'leaves the controller to the game meanwhile. Shown while this window is open.');
 
     W.section('Storage and macros');
-    check('Layouts per subjob##hb_sub', S, 'subjob');
-    W.tip('On: WAR/SAM and WAR/NIN keep their own layouts (a new one starts as a copy of WAR\'s). Off: one per main job.');
+    imgui.TextDisabled('Layers: Palette > Sub job > Main job > All jobs');
+    W.tip('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
+        .. '(WAR) on that subjob only; palettes belong to the main job and cover both.');
     check('A new macro stops running ones##hb_int', S, 'interrupt');
     W.tip('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
     check('Replace the game\'s macros##hb_native', S, 'replace_native', function () nomacro.set(S.replace_native); rebind(); end);
@@ -189,7 +190,7 @@ function P.page()
         imgui.TextDisabled(('Job layouts (%s):'):fmt(ctx))
         imgui.SameLine()
         if (imgui.Button(('Save %s layout##hb_jsave'):fmt(ctx))) then M.job_save() end
-        W.tip('This job\'s actions on every bar (palettes, pet layers) and the macros they use, into a file every '
+        W.tip('This main job\'s actions on every bar (palettes, pet and sub job layers) and the macros they use, into a file every '
             .. 'character can load (config/addons/goomui/hotbar_jobs/). Saving again replaces it.')
         if (saved ~= nil) then
             imgui.SameLine()

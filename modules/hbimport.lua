@@ -109,12 +109,8 @@ local function import_thorny(which)
         local t = ab and tb_read(dir .. ab .. '.lua') or nil;
         if (t ~= nil) then
             files[#files + 1] = ab;
-            -- tHotBar keeps one layout a main job: it goes to that job and to each of its main/sub layouts made
-            -- so far (Layouts per subjob: those are shown, not the main job's)
+            -- tHotBar keeps one layout a main job: it goes to the main job (sub job layers stay over it)
             local ctxs = { ab };
-            for k in pairs(S.binds) do
-                if (type(k) == 'string' and k:sub(1, #ab + 1) == ab .. '/') then ctxs[#ctxs + 1] = k; end
-            end
             put(function (b)
                 local out = {};
                 for _, c in ipairs(ctxs) do out[#out + 1] = H.job_store(b, c).slots; end
