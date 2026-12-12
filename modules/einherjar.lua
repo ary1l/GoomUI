@@ -487,14 +487,14 @@ function EJ.command(cmd, arg)
         1, 0, 0, 0, 0, 0, 0, 0, 0, 0, s.slot, 0, 0, 0, 0, 0, 0, 0, 0, 0, idx, 1)
     say('/ejenter: ' .. ((s.kind == 'register') and 'reserving ' or 'entering ') .. EJ.chambers[s.chamber][1] .. ' (gate ' .. s.gate .. ')')
 end
-ashita.events.register('packet_in', 'goomui_einherjar_packet', on_packet)
-ashita.events.register('command', 'goomui_einherjar_command', function(e)
+ashita.events.register('packet_in', 'goomui_einherjar_packet', require('modules/report').wrap('Einherjar packets', on_packet))
+ashita.events.register('command', 'goomui_einherjar_command', require('modules/report').wrap('Einherjar command', function(e)
     local args = e.command:args()
     local cmd = (args[1] ~= nil) and string.lower(args[1]) or ''
     if (cmd == '/ejenter') or (cmd == '/ejlamps') or (cmd == '/ejexit') then
         e.blocked = true
         EJ.command(string.sub(cmd, 2), args[2])
     end
-end)
+end))
 
 return { };

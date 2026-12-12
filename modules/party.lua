@@ -2281,9 +2281,9 @@ local function packet_in(e)
         BT.zoned(ashita.time.get_tick64() / 1000);
     end
 end
-ashita.events.register('packet_in', 'goomui_packet_in', function (e)
+ashita.events.register('packet_in', 'goomui_packet_in', require('modules/report').wrap('Party packets', function (e)
     packet_in(e);
-end);
+end));
 
 local function present()
     local now = ashita.time.get_tick64();
@@ -2316,13 +2316,13 @@ local function present()
 end
 -- Whole frame guarded (hover tip, setup window): an error is printed with its Lua stack instead of
 -- Ashita unloading goomui.
-ashita.events.register('d3d_present', 'goomui_present', function ()
+ashita.events.register('d3d_present', 'goomui_present', require('modules/report').wrap('Party list', function ()
     crumb.begin('party list');
     theme.scale_begin();
     local ok, err = xpcall(present, debug.traceback);
     theme.scale_end();
     crumb.done();
     if (not ok) then reportErr('frame', err); end
-end);
+end));
 
 return M;

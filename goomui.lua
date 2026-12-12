@@ -316,11 +316,12 @@ local function starter_command(a)
     end
 end
 
-ashita.events.register('load', 'thud_load', function ()
+ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     local crashed = crumb.report();
     if (crashed ~= nil) then
         print(chat.header(addon.name):append(chat.error(
             ('Last time goomui was unloaded by a crash during: %s. Please report this line.'):fmt(crashed))));
+        report.error('Crash (goomui unloaded)', 'during: ' .. crashed);
     end
     bar.init();
     starter.apply('bar', bar.defaults);
@@ -415,7 +416,7 @@ ashita.events.register('load', 'thud_load', function ()
     settings.register('aaev', 'thud_aaev_switch', adopt_aaev);
     settings.register('minimap', 'thud_map_switch', adopt_map);
     settings.register('roe', 'thud_roe_switch', roe.set_cfg);
-end);
+end, true));
 
 ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
@@ -538,7 +539,7 @@ ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', 
 -- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the
 -- files): config\addons\goomui\running\<Name>.txt, written once per character logged in (checked every 2 s).
 local running = { t = 0, name = nil, loaded = os.time() };
-ashita.events.register('d3d_present', 'thud_running', function ()
+ashita.events.register('d3d_present', 'thud_running', report.wrap('Version file', function ()
     local now = os.clock();
     if (now < running.t) then return; end
     running.t = now + 2;
@@ -555,7 +556,7 @@ ashita.events.register('d3d_present', 'thud_running', function ()
     f:write(('version %s\nloaded %d\n'):fmt(addon.version, running.loaded));
     f:close();
     running.name = name;
-end);
+end));
 
 -- /goomui look ...: preset by name or next / prev; shape / texture / frame.
 local function look_command(a, b, args)
@@ -637,7 +638,7 @@ if (TEST_BUILD) then
     }) do HELP[#HELP + 1] = l; end
 end
 
-ashita.events.register('command', 'thud_command', function (e)
+ashita.events.register('command', 'thud_command', report.wrap('Command', function (e)
     local args = e.command:args();
     if (#args == 0) then return; end
     local c = args[1]:lower();
@@ -704,4 +705,4 @@ ashita.events.register('command', 'thud_command', function (e)
     else
         for _, line in ipairs(HELP) do say(line); end
     end
-end);
+end));

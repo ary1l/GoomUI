@@ -4,6 +4,9 @@
 * GoomSuite's report relay (a Cloudflare Worker that opens an issue on GitHub: no account, no email). Character names,
 * the Windows user name and the Ashita folder are left out. Sent by Windows' own curl.exe (no window), checked each
 * frame; nothing waits on it.
+* Crash files: each new error (where + its first line) is also written, as the report would send it, to
+* config\addons\goomui\crash\goomui-<date>-<time>.txt (the newest 10 kept), for when /goomui bug can't be used;
+* GoomSwap's app offers to send new ones.
 ]]--
 
 require('common');
@@ -21,10 +24,6 @@ local CATS = { 'Interface', 'Combat', 'Targeting', 'Movement / map', 'Hotbars', 
 
 -- the last errors goomui printed (goomui.lua's guarded handlers), newest first
 local errors = { };
-function R.error(where, text)
-    table.insert(errors, 1, { at = os.date('%H:%M:%S'), where = tostring(where), text = tostring(text) });
-    if (#errors > 8) then errors[#errors] = nil; end
-end
 
 local state_fn = nil;   -- goomui.lua: what's on, as lines
 function R.set_state(fn) state_fn = fn; end
@@ -78,6 +77,57 @@ local function capture()
         end
     end
     return scrub(table.concat(out, '\n'));
+end
+
+-- each new error: in the list the report sends, and as a crash file (once per where + first line)
+local CRASH = AshitaCore:GetInstallPath() .. 'config\\addons\\goomui\\crash\\';
+local saved = { };
+local function save_crash()
+    ashita.fs.create_directory(CRASH);
+    local name = os.date('goomui-%Y%m%d-%H%M%S');
+    local n = 1;
+    while (ashita.fs.exists(CRASH .. name .. '.txt')) do n = n + 1; name = os.date('goomui-%Y%m%d-%H%M%S-') .. n; end
+    local f = io.open(CRASH .. name .. '.txt', 'w');
+    if (f == nil) then return nil; end
+    f:write(capture(), '\n');
+    f:close();
+    local list = ashita.fs.get_directory(CRASH, '^goomui-.*\\.txt$') or { };
+    table.sort(list);
+    for i = 1, #list - 10 do os.remove(CRASH .. list[i]); end
+    local idx = io.open(CRASH .. 'list.txt', 'w');   -- the kept names, for GoomSuite's app
+    if (idx ~= nil) then idx:write(table.concat(list, '\n', math.max(1, #list - 9)), '\n'); idx:close(); end
+    return name .. '.txt';
+end
+function R.error(where, text)
+    where, text = tostring(where), tostring(text);
+    table.insert(errors, 1, { at = os.date('%H:%M:%S'), where = where, text = text });
+    if (#errors > 8) then errors[#errors] = nil; end
+    local key = where .. '\n' .. text:match('[^\n]*');
+    if (saved[key]) then return; end
+    saved[key] = true;
+    local ok, name = pcall(save_crash);
+    if (ok and name ~= nil) then
+        print(chat.header(addon.name):append(chat.message(('Saved for the developer: config\\addons\\goomui\\crash\\%s '
+            .. '(/goomui bug or the GoomSuite app sends it).'):fmt(name))));
+    end
+end
+
+-- an event callback that keeps running after an error: each new error printed once and kept (R.error). again:
+-- the error is raised again after that, as before (for load: a half-done load should still fail)
+local function trace(err) return debug.traceback(tostring(err), 1); end
+function R.wrap(label, fn, again)
+    local said = { };
+    local function after(ok, ...)
+        if (ok) then return ...; end
+        local err = tostring((...));
+        if (again) then R.error(label, err); error(err, 0); end
+        local first = err:match('[^\n]*');
+        if (said[first]) then return; end
+        said[first] = true;
+        print(chat.header(addon.name):append(chat.error(('%s: %s'):fmt(label, (first:gsub('^.-[\\/]addons[\\/]', ''))))));
+        R.error(label, err);
+    end
+    return function (...) return after(xpcall(fn, trace, ...)); end
 end
 
 -- the press: the moment now, the window open

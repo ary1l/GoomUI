@@ -256,7 +256,7 @@ local function capture_end(key)
     if (key ~= nil) then H.set_key(c.b, c.n, key); else H.rebind(); end
 end
 
-ashita.events.register('key_data', 'goomui_hbui_key', function (e)
+ashita.events.register('key_data', 'goomui_hbui_key', require('modules/report').wrap('Hotbar keys', function (e)
     if (cap == nil) then return; end
     e.blocked = true;
     local m = MOD[e.key];
@@ -273,7 +273,7 @@ ashita.events.register('key_data', 'goomui_hbui_key', function (e)
     if (cap.mods.win) then p = p .. '@'; end
     if (cap.mods.apps) then p = p .. '#'; end
     cap.done = p .. name;
-end);
+end));
 
 local function draw_capture()
     if (cap == nil) then return; end

@@ -319,7 +319,7 @@ function P.set(c, callbacks)
     end
 end
 
-ashita.events.register('xinput_button', 'goomui_pad_x', function (e) handle(e, true); end);
-ashita.events.register('dinput_button', 'goomui_pad_d', function (e) handle(e, false); end);
+ashita.events.register('xinput_button', 'goomui_pad_x', require('modules/report').wrap('Controller', function (e) handle(e, true); end));
+ashita.events.register('dinput_button', 'goomui_pad_d', require('modules/report').wrap('Controller', function (e) handle(e, false); end));
 
 return P;

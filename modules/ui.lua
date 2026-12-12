@@ -60,8 +60,8 @@ function U.menu()
     return ((ashita.memory.read_string(p + 0x46, 16) or ''):gsub('%z', ''));
 end
 
-ashita.events.register('mouse', 'goomui_ui_mouse', function (e)
+ashita.events.register('mouse', 'goomui_ui_mouse', require('modules/report').wrap('Mouse', function (e)
     if (e.message == 512) then U.mouse_x, U.mouse_y = e.x, e.y; end
-end);
+end));
 
 return U;

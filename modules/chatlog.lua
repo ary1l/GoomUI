@@ -8,8 +8,8 @@
 *                  (gStatus, gProfileFilter, get_spell ...) stay out of _G
 *   settings ..... config/addons/goomui/<Name>_<id>/chatlog/ (goomui's Copy settings carries them); the first time,
 *                  the character's old config/addons/simplelog/<Name>_<id>/ files are copied in
-*   events ....... registered on start, unregistered on stop; each call guarded (an error is printed once, the
-*                  rest of goomui goes on)
+*   events ....... registered on start, unregistered on stop; each call guarded by report.wrap (printed once, a crash
+*                  file saved, the rest of goomui goes on)
 *
 * Not done here (SimpleLog does it on Ashita 4.3+): addon_feature.use_packet_chunks, as it would change how goomui's
 * own packet events arrive.
@@ -23,7 +23,6 @@ local GOOM = addon.name;
 local DIR = ('%s\\modules\\chatlog\\'):fmt(addon.path);
 local E = nil;      -- SimpleLog's environment, made on first start
 local on = false;
-local warned = { };
 
 local function make_env()
     local env = { };
@@ -83,15 +82,7 @@ local function boot(env)
     env.gProfileColor = nil;
 end
 
-local function guarded(name, fn)
-    return function (e)
-        local ok, err = pcall(fn, e);
-        if (not ok and not warned[name]) then
-            warned[name] = true;
-            print(chat.header(GOOM):append(chat.error(('Battle log (%s): %s'):fmt(name, tostring(err)))));
-        end
-    end
-end
+local function guarded(name, fn) return require('modules/report').wrap('Battle log (' .. name .. ')', fn); end
 
 local EVENTS = {
     { 'text_in', 'goomui_chatlog_text', function (e) E.gTextHandlers.HandleIncomingText(e); end },

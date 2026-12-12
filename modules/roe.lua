@@ -374,8 +374,9 @@ end
 ----------------------------------------------------------------------------------------------------
 function R.start()
     if (on) then return; end
-    ashita.events.register('packet_in', 'goomui_roe_in', packet_in);
-    ashita.events.register('command', 'goomui_roe_cmd', command);
+    local report = require('modules/report');
+    ashita.events.register('packet_in', 'goomui_roe_in', report.wrap('Records of Eminence packets', packet_in));
+    ashita.events.register('command', 'goomui_roe_cmd', report.wrap('Records of Eminence command', command));
     on = true;
     import();
 end
