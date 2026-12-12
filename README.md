@@ -21,7 +21,7 @@ and an auto-attack chart, in one look, saved per character.
   GEO bubbles and who is inside.
 - **AAEV** ([details](docs/aaev.md)): auto-attack chart: per round, accuracy, crit, DA / TA / QA, WS, TH; pet chart.
 - **Hotbars:** keyboard bars with icons, recasts and skillchain / burst hints; edited in game or in GoomSuite.exe.
-- **Battle log:** SimpleLog (Battlemod) inside goomui: battle lines condensed, filters and colours (Settings > Battle log, `/slog`).
+- **Battle log:** SimpleLog (Battlemod) inside goomui: battle lines condensed, filters and colours (Settings > Battle log, `/bmod`).
 - **RoE:** Records of Eminence profiles, keep list, find by name (Settings > RoE, `/roe`).
 - **Einherjar:** `/ejenter <chamber>` reserves, hands every alliance member a lamp and enters; each box takes lamp
   trades by itself. Also `/ejenter`, `/ejlamps`, `/ejexit`.

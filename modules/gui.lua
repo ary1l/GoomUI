@@ -786,7 +786,7 @@ local function page_chat(c)
         settings.save('bar');
     end
     W.tip('This character. The first time, its old SimpleLog settings are brought over. Changes here are saved '
-        .. 'at once; Look > All characters copies them to others (part: Battle log). /slog opens this page.');
+        .. 'at once; Look > All characters copies them to others (part: Battle log). /bmod opens this page.');
     if (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running()) then
         local i = (G.chat_page >= 1 and G.chat_page <= #chatpage.TABS) and G.chat_page or 1;
         W.section(chatpage.TABS[i]);

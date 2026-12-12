@@ -2,13 +2,13 @@ local commands = {}
 
 commands.HandleCommand = function(e)
     local args = e.command:args();
-    if (#args == 0 or not args[1]:any('/simplelog', '/slog')) then
+    if (#args == 0 or not args[1]:any('/bmod')) then
         return;
     end
 
     e.blocked = true
 
-    if (#args == 1 and args[1]:any('/simplelog', '/slog')) then
+    if (#args == 1 and args[1]:any('/bmod')) then
         gConfig.toggle_menu(1)
     end
     if (#args == 2 and args[2]:any('build_msg')) then

@@ -172,7 +172,7 @@ On when Settings > Battle log > Use the battle log is ticked (unload the simplel
 
 | Command | |
 |---|---|
-| `/slog` (`/simplelog`) | opens Settings > Battle log |
+| `/bmod` | opens Settings > Battle log |
 
 ## RoE
 

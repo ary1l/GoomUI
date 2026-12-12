@@ -384,7 +384,7 @@ ashita.events.register('load', 'thud_load', function ()
     gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.on_starter = starter_command;
     gui.chatlog = chatlog;  -- Battle log page
-    chatlog.on_open = function () gui.show_page('chat'); end   -- /slog
+    chatlog.on_open = function () gui.show_page('chat'); end   -- /bmod
     gui.roe = roe;          -- RoE page
     roe.on_open = function () gui.show_page('roe'); end        -- /roe
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)

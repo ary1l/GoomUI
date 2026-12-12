@@ -1,6 +1,6 @@
 --[[
 * goomui battle log: SimpleLog (Battlemod by Byrth, ported to Ashita by Spike2D, MIT: modules/chatlog/LICENSE), sped up,
-* inside goomui. Off until turned on (Settings > Battle log); /slog (/simplelog) opens that page.
+* inside goomui. Off until turned on (Settings > Battle log); /bmod opens that page.
 *
 *   files ........ modules/chatlog/ (SimpleLog's lib/, configuration / filters / colors defaults), loaded on first use
 *   settings UI .. goomui's own page (modules/chatpage.lua); SimpleLog's window (lib/ui.lua) is not used
@@ -76,7 +76,7 @@ local function boot(env)
     env.gTextHandlers = req('lib\\texthandlers');
     env.gPacketHandlers = req('lib\\packethandlers');
     env.gActionHandlers = req('lib\\actionhandlers');
-    -- /slog: goomui's Battle log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
+    -- /bmod: goomui's Battle log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
     env.gConfig = { toggle_menu = function (t) if (t == 1 and M.on_open ~= nil) then M.on_open(); end end };
     env.gProfileSettings = nil;
     env.gProfileFilter = nil;
