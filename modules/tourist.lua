@@ -410,8 +410,8 @@ function TR.page()
     local dir = TR.picture_dir();
     if (dir == nil) then
         imgui.TextColored(W.accent(), 'No pictures found.');
-        W.hover('Put the tourist addon\'s data folder (large and small) in addons\\goomui\\assets\\tourist, or keep the '
-            .. 'tourist addon\'s folder: its pictures are used from there.');
+        W.hover('Tick Tourist pictures on the GoomSuite app\'s Home: they download from Bryenne\'s own tourist '
+            .. 'repository into addons\\goomui\\assets\\tourist. A tourist addon folder\'s pictures are used too.');
     else
         imgui.TextDisabled('Pictures: ' .. ((dir:find('goomui', 1, true) ~= nil) and 'goomui assets' or 'the tourist addon\'s folder'));
         W.hover(dir .. '\\. Your own pictures: ' .. dir .. '\\custom\\<zone id>.png (or jpg, bmp, tga, dds).');

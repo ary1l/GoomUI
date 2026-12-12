@@ -34,6 +34,7 @@ local COPY_PARTS = {
     { 'autojoin', 'Autojoin##cp_autojoin', { true }, 'autojoin.lua: who is joined, declined or asked.' },
     { 'tourist', 'Tourist##cp_tourist', { true }, 'tourist.lua: picture size and options.' },
     { 'hivemind', 'Hivemind##cp_hivemind', { true }, 'hivemind.lua: what is relayed and its colours.' },
+    { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
 local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };

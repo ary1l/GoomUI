@@ -214,3 +214,14 @@ nothing (`/addon unload hivemind`); characters on the addon and on goomui still 
 | `/hm tells` / `linkshell` / `own` / `plain` `[on\|off]` | switch that option |
 | `/hm status` | who is online |
 | `/hm diag` / `/hm diag on\|off` | counters / a trace of every chat line in and out |
+
+## ZoneLines
+
+On when Settings > ZoneLines > Use ZoneLines is ticked, on each character. While the zonelines addon is loaded it does
+nothing (`/addon unload zonelines`). The first time, the addon's settings for this character are brought over.
+
+| Command | |
+|---|---|
+| `/zl` (or `/zonelines`) | open the ZoneLines page |
+| `/zl show` / `hide` | all markers on / off |
+| `/zl help` | every command |

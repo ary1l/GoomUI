@@ -48,7 +48,7 @@ local roe      = require('modules/roe');      -- RoE profiles: the roe addon ins
 local vanish   = require('modules/vanish');   -- Vanish: hides other players (Broguypal's addon; off until turned on)
 local autojoin = require('modules/autojoin'); -- Autojoin: answers party invites (off until turned on)
 local tourist  = require('modules/tourist');  -- Tourist: the next zone's picture (Bryenne's addon; off until turned on)
-local zonelines = require('modules/zonelines'); -- loads the ZoneLines addon with goomui (off until turned on)
+local zonelines = require('modules/zonelines'); -- ZoneLines: zone exits, warps and ship times (SQLCommit's addon; off until turned on)
 local hivemind = require('modules/hivemind'); -- Hivemind: tells and linkshell lines between your characters (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
@@ -215,7 +215,7 @@ local function adopt_map(s)
 end
 
 -- Every settings file this addon writes per character (settings = party list).
-local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe', 'vanish', 'autojoin', 'tourist', 'hivemind' };
+local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe', 'vanish', 'autojoin', 'tourist', 'hivemind', 'zonelines' };
 
 -- The battle log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
 local function copy_chatlog(root, from, to)
@@ -341,6 +341,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     undo.init({ bar = function () return cfg.bar; end, ring = function () return cfg.ring; end,
         aaev = function () return cfg.aaev; end, minimap = function () return cfg.map; end },
         { bar = adopt_bar, ring = adopt_ring, aaev = adopt_aaev, minimap = adopt_map });
+    zonelines.set_cfg(settings.load(zonelines.defaults, 'zonelines'));   -- (before the bar: it starts ZoneLines)
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
@@ -423,6 +424,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.hivemind = hivemind;
     gui.zonelines = zonelines;
     hivemind.on_open = function () gui.show_page('hivemind'); end  -- /hivemind
+    zonelines.on_open = function () gui.show_page('zonelines'); end  -- /zl
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
     local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
     gui.want_welcome = not ashita.fs.exists(welcome_file);
@@ -443,6 +445,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     settings.register('autojoin', 'thud_autojoin_switch', autojoin.set_cfg);
     settings.register('tourist', 'thud_tourist_switch', tourist.set_cfg);
     settings.register('hivemind', 'thud_hivemind_switch', hivemind.set_cfg);
+    settings.register('zonelines', 'thud_zonelines_switch', zonelines.set_cfg);
 end, true));
 
 ashita.events.register('unload', 'thud_unload', function ()
@@ -450,6 +453,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(vanish.unload);  -- shows everyone it hid
     pcall(tourist.unload); -- its picture
     pcall(hivemind.unload); -- tells the other characters this one left
+    pcall(zonelines.unload); -- its fonts, textures, crests and signs
     pcall(sortie.unload);  -- ends NM tracking
     pcall(minimap.unload); -- frees the map textures
     bar.unload();
