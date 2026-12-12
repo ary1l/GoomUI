@@ -140,22 +140,27 @@ function W.warn(text, dim)
     imgui.PopTextWrapPos();
 end
 
--- Items that wrap onto more lines at the window's edge (a row of names): f = W.flow_start() where the first one goes,
--- then W.flow(f, text) before each, text its visible label. Wrapped lines start where the first one did.
-function W.flow_start()
-    return { x = imgui.GetCursorPosX(), avail = imgui.GetContentRegionAvail() or 400, used = 0 };
-end
-function W.flow(f, text)
+-- A list of names (Vanish, Autojoin): 'Title (n)', then a bordered box about 5 rows tall that scrolls past that,
+-- each name with Remove on its right. Returns the name whose Remove was pressed, or nil. names: as saved (lower case).
+local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
+function W.name_list(id, title, names, tip)
     local fs = imgui.GetFontSize();
-    local w, sp = (imgui.CalcTextSize(text) or 0) + fs, fs * 0.5;   -- (fs: the button's padding, with room to spare)
-    if (f.used == 0) then f.used = w; return; end
-    if (f.used + sp + w <= f.avail) then
-        imgui.SameLine(0, sp);
-        f.used = f.used + sp + w;
-    else
-        imgui.SetCursorPosX(f.x);
-        f.used = w;
+    imgui.Text(('%s (%d)'):fmt(title, #names));
+    if (tip ~= nil) then W.hover(tip); end
+    if (#names == 0) then imgui.SameLine(); imgui.TextDisabled('nobody yet'); return nil; end
+    local row = fs * 1.45;
+    local w = math.min(imgui.GetContentRegionAvail() or fs * 20, fs * 20);
+    local gone = nil;
+    imgui.BeginChild('##nl_' .. id, { w, math.min(#names, 5) * row + fs * 0.6 }, BORDER);
+    local rx = (imgui.GetContentRegionAvail() or w) - (imgui.CalcTextSize('Remove') or 0) - fs * 0.6;
+    for _, n in ipairs(names) do
+        imgui.AlignTextToFramePadding();
+        imgui.Text((n:gsub('^%l', string.upper)));
+        imgui.SameLine(math.max(rx, fs * 8));
+        if (imgui.SmallButton('Remove##nl_' .. id .. n)) then gone = n; end
     end
+    imgui.EndChild();
+    return gone;
 end
 
 -- Wrapped tooltip while the last item is hovered (after a short delay where the build has one). Skipped while a

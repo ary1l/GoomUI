@@ -354,14 +354,6 @@ local WHY_UI = { ['not a name'] = 'Not a character name.', you = 'That is you: y
 local function list_box(key, title, tip, buf)
     local fs = imgui.GetFontSize();
     W.section(title, tip);
-    if (#cfg[key] == 0) then imgui.TextDisabled('Nobody yet.'); end
-    local gone = nil;
-    for _, n in ipairs(cfg[key]) do
-        if (imgui.SmallButton('Remove##van_rm_' .. key .. n)) then gone = n; end
-        imgui.SameLine();
-        imgui.Text((n:gsub('^%l', string.upper)));
-    end
-    if (gone ~= nil) then V.remove(key, gone); end
     imgui.PushItemWidth(fs * 10);
     if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##van_in_' .. key, 'name', buf, 24);
     else imgui.InputText('##van_in_' .. key, buf, 24); end
@@ -381,6 +373,8 @@ local function list_box(key, title, tip, buf)
         W.hover('Target another player (not you), and a button to add them shows here.');
     end
     if (ui.msg ~= nil and ui.msg[1] == key) then imgui.TextDisabled(ui.msg[2]); end
+    local gone = W.name_list('van_' .. key, title, cfg[key]);
+    if (gone ~= nil) then V.remove(key, gone); end
 end
 
 function V.page()

@@ -250,14 +250,7 @@ function A.page()
     if (ui.msg ~= nil) then imgui.TextDisabled(ui.msg); end
     local gone = nil;
     for _, k in ipairs(LISTS) do
-        W.row_label(title(k), fs * 6);
-        if (#cfg[k] == 0) then imgui.TextDisabled('Nobody'); end
-        local f = W.flow_start();
-        for _, n in ipairs(cfg[k]) do
-            W.flow(f, title(n) .. ' x');
-            if (imgui.SmallButton(title(n) .. ' x##aj_rm_' .. k .. n)) then gone = n; end
-            W.hover('Click to take ' .. title(n) .. ' off.');
-        end
+        gone = W.name_list('aj_' .. k, title(k), cfg[k], LIST_TIP[k]) or gone;
     end
     if (gone ~= nil) then A.remove(gone); end
 end
