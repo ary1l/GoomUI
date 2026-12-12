@@ -154,7 +154,8 @@ local function ipc_read()
     if (head - last > SLOTS) then last = head - SLOTS; end
     for s = last + 1, head do
         local slot = ipc.shm.slots[(s - 1) % SLOTS];
-        if (slot.seq == s and slot.len > 0) then n = n + 1; rx[n] = ffi.string(slot.data, slot.len); end
+        -- (len is another program's word: never past the slot)
+        if (slot.seq == s and slot.len > 0) then n = n + 1; rx[n] = ffi.string(slot.data, math.min(slot.len, SLOT_MAX)); end
     end
     ipc.last = head;
     C.ReleaseMutex(ipc.mtx);
