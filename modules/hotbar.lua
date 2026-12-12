@@ -180,6 +180,19 @@ end
 H.parse_text = parse_text;
 
 local function save()
+    -- hotbar.lua is there but did not read when loaded (cut short, a bad edit): never write defaults over it
+    if (disk.broken) then
+        local cur = read_text(file_path());
+        if (cur ~= nil and cur ~= '') then
+            if (not disk.warned) then
+                disk.warned = true;
+                print(chat.header(addon.name):append(chat.error('Hotbars: hotbar.lua does not read, so changes are not '
+                    .. 'saved. Fix or delete it, then /addon reload goomui.')));
+            end
+            return;
+        end
+        disk.broken = false;   -- the file is gone: saving makes a new one
+    end
     -- changed outside goomui since goomui read it (the app wrote it, not yet seen by the 2 s check): merged, so
     -- neither side's change is lost (a file that does not read whole is left to the check)
     local txt = read_text(file_path());
@@ -301,6 +314,7 @@ local function load_file()
     local p = file_path();
     loaded_path = p;
     disk.text = read_text(p);
+    disk.broken, disk.warned = false, false;
     local fn = loadfile(p);
     local t = nil;
     if (fn ~= nil) then
@@ -309,7 +323,11 @@ local function load_file()
         if (ok and type(r) == 'table') then t = r; end
     end
     local d = defaults();
-    if (t == nil) then S = d; return; end
+    if (t == nil) then
+        S = d;
+        disk.broken = (disk.text ~= nil and disk.text ~= '');   -- save() leaves such a file alone
+        return;
+    end
     for k, v in pairs(d) do if (t[k] == nil) then t[k] = v; end end
     if (type(t.bars) ~= 'table') then t.bars = d.bars; end
     if (type(t.binds) ~= 'table') then t.binds = {}; end

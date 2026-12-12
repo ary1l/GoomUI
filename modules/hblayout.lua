@@ -26,7 +26,14 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
     for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
         if (dir ~= src and dir:match('^%a+_%d+$') and (targets == nil or targets[dir])) then
             local fp = ('%s%s\\hotbar.lua'):fmt(root, dir);
-            local theirs = H.parse_text(H.read_text(fp)) or { };
+            local txt = H.read_text(fp);
+            local theirs = H.parse_text(txt);
+            if (theirs == nil and txt ~= nil and txt ~= '') then
+                -- their file is there but does not read (being written, cut short, a bad edit): never wipe their binds
+                print(chat.header(addon.name):append(chat.error(('Hotbar layout not copied to %s: its hotbar.lua does not read.'):fmt(dir))));
+                goto next_dir;
+            end
+            theirs = theirs or { };
             local t = H.deep_copy(S);   -- (was parse_text(ser_text(S)): no "return", so it read nil and the copy failed)
             t.binds, t.macros = theirs.binds or { }, theirs.macros or { };
             t.next_macro = theirs.next_macro or 1;
@@ -37,6 +44,7 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
             local f = io.open(fp, 'w');
             if (f ~= nil) then f:write(table.concat(out)); f:close(); n = n + 1; end
         end
+        ::next_dir::
     end
     print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
 end
