@@ -599,9 +599,8 @@ local function page_look()
     W.hover('Sends preset, bar look and panel style to every character with /mss (MultiSend). '
         .. 'Each saves it in its own bar.lua.');
 
-    -- copy this character's settings files to the ticked characters (main and alts can differ: tick only some)
-    imgui.TextDisabled('Copy settings to:');
-    local nbox = boxpick.draw('gui');
+    -- copy parts of this character's settings to or from other characters on this PC
+    W.section('Copy settings', 'Between this character and your others on this PC: tick the parts, then copy to or from.');
     imgui.TextDisabled('Parts:');
     do  -- wraps when the row is full (as Apply to)
         local avail, fs, used = imgui.GetContentRegionAvail(), imgui.GetFontSize(), 0;
@@ -618,6 +617,11 @@ local function page_look()
     end
     local parts, npart = {}, 0;
     for _, p in ipairs(COPY_PARTS) do if (p[3][1]) then parts[p[1]] = true; npart = npart + 1; end end
+    if (npart == 0) then imgui.TextDisabled('Tick at least one part to copy.'); end
+
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
+    imgui.TextDisabled('To these characters:');
+    local nbox = boxpick.draw('gui');
     if (not G.confirm_all) then
         if (nbox > 0 and npart > 0) then
             if (imgui.Button(('Copy to %d character(s)##gui_all'):fmt(nbox))) then G.confirm_all = true; end
@@ -634,35 +638,38 @@ local function page_look()
         if (imgui.Button('Cancel##gui_all_no')) then G.confirm_all = false; end
     end
 
+    -- the other way: another character's ticked parts over this one's
+    if (G.other_chars ~= nil) then
+        local now = os.clock();
+        if (G.chars == nil or now - (G.chars_at or 0) > 5) then G.chars, G.chars_at = G.other_chars(), now; end
+        local has = false;
+        for _, d in ipairs(G.chars) do if (d == G.copy_src) then has = true; end end
+        if (not has) then G.copy_src = nil; end
+        imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
+        imgui.AlignTextToFramePadding();
+        imgui.TextDisabled('From:');
+        imgui.SameLine();
+        if (imgui.BeginCombo('##gui_from', G.copy_src or 'pick a character')) then
+            for _, d in ipairs(G.chars) do
+                if (imgui.Selectable(d .. '##gui_from_' .. d, d == G.copy_src)) then G.copy_src = d; end
+            end
+            imgui.EndCombo();
+        end
+        if (G.copy_src ~= nil and npart > 0) then
+            imgui.SameLine();
+            if (W.confirm('Copy here', 'gui_from_go')) then G.on_copy_from(G.copy_src, parts); end
+            W.hover('The ticked parts (above) of that character\'s settings over this character\'s. Undo cannot bring them back.');
+        end
+    end
+
     -- the starter: the settings new characters on this PC begin with (/goomui starter)
     if (G.on_starter ~= nil) then
-        imgui.TextDisabled('Starter (new characters begin with it):');
+        W.section('Starter', 'The settings new characters on this PC begin with. Also: /goomui starter');
         if (W.confirm('Save this character as starter', 'gui_starter_save')) then G.on_starter('save'); end
         W.hover('Every page of this character becomes what new characters on this PC start with (starter.lua).');
         imgui.SameLine();
         if (W.confirm('Put starter here', 'gui_starter_apply')) then G.on_starter('apply'); end
         W.hover('The starter over this character\'s settings; its old files go to its backup folder.');
-    end
-
-    -- the other way: another character's ticked parts over this one's
-    if (G.other_chars == nil) then return; end
-    local now = os.clock();
-    if (G.chars == nil or now - (G.chars_at or 0) > 5) then G.chars, G.chars_at = G.other_chars(), now; end
-    local has = false;
-    for _, d in ipairs(G.chars) do if (d == G.copy_src) then has = true; end end
-    if (not has) then G.copy_src = nil; end
-    imgui.TextDisabled('Copy settings from:');
-    imgui.SameLine();
-    if (imgui.BeginCombo('##gui_from', G.copy_src or 'pick a character')) then
-        for _, d in ipairs(G.chars) do
-            if (imgui.Selectable(d .. '##gui_from_' .. d, d == G.copy_src)) then G.copy_src = d; end
-        end
-        imgui.EndCombo();
-    end
-    if (G.copy_src ~= nil and npart > 0) then
-        imgui.SameLine();
-        if (W.confirm('Copy here', 'gui_from_go')) then G.on_copy_from(G.copy_src, parts); end
-        W.hover('The ticked parts (above) of that character\'s settings over this character\'s. Undo cannot bring them back.');
     end
 end
 
