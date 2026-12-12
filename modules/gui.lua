@@ -15,6 +15,7 @@ local W        = require('modules/widgets');
 local timers   = require('modules/timers');   -- recast filter list (names seen this session)
 local chat     = require('chat');
 local boxpick  = require('modules/boxpick');   -- which characters a copy goes to
+local guifind  = require('modules/guifind');   -- the search box: where each option is
 
 -- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
@@ -26,7 +27,7 @@ local COPY_PARTS = {
     { 'aaev', 'AAEV##cp_aaev', { true }, 'aaev.lua.' },
 };
 
-local G = { open = { false }, page = 'look', aaev_page = 1 };
+local G = { open = { false }, page = 'look', aaev_page = 1, q = { '' } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -857,13 +858,19 @@ local function nav(aaev, aaev_on)
     imgui.PopStyleColor(1);
     imgui.Dummy({ 0, fs * 0.2 });
     imgui.Indent(fs * 0.5);
+    imgui.PushItemWidth(-fs * 0.5);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_find', 'Search', G.q, 48);
+    else imgui.InputText('##gui_find', G.q, 48); end
+    imgui.PopItemWidth();
+    W.tip('Type part of an option\'s name (e.g. sortie, scale, hide): click a result to go to it.');
+    imgui.Dummy({ 0, fs * 0.2 });
     for _, p in ipairs(PAGES) do
-        if (imgui.Selectable(p[2] .. '##gui_nav_' .. p[1], G.page == p[1])) then G.page = p[1]; end
+        if (imgui.Selectable(p[2] .. '##gui_nav_' .. p[1], G.page == p[1])) then G.page, G.q[1] = p[1], ''; end
         if (p[1] == 'aaev' and aaev_on) then
             imgui.Indent(fs);
             for i, n in ipairs(pages) do
                 if (imgui.Selectable(n .. '##gui_nav_aaev' .. i, G.page == 'aaev' and G.aaev_page == i)) then
-                    G.page, G.aaev_page = 'aaev', i;
+                    G.page, G.aaev_page, G.q[1] = 'aaev', i, '';
                 end
             end
             imgui.Unindent(fs);
@@ -871,6 +878,35 @@ local function nav(aaev, aaev_on)
     end
     imgui.Unindent(fs * 0.5);
     imgui.EndChild();
+end
+
+-- search results (the body, while the box holds 2+ letters): label, then page > section; a click goes there
+local function page_name(id, sub)
+    for _, p in ipairs(PAGES) do
+        if (p[1] == id) then
+            return (sub ~= nil) and (p[2] .. ' > ' .. (G.aaev_names[sub] or '')) or p[2];
+        end
+    end
+    return id;
+end
+local function find_results(party)
+    local q = G.q[1] or '';
+    local res = guifind.find(q, 60, page_name);
+    if (#res == 0) then
+        imgui.TextDisabled(('Nothing called "%s". Try one word, e.g. ring, sortie, scale.'):format(q));
+        return;
+    end
+    for i, r in ipairs(res) do
+        if (r[3] ~= 'party' or party ~= nil) then
+            if (imgui.Selectable(r[1] .. '##gui_find_' .. i)) then
+                G.page, G.q[1] = r[3], '';
+                if (r[4] ~= nil) then G.aaev_page = r[4]; end
+                if (r[5] ~= nil) then W.jump(r[5]); end
+            end
+            imgui.SameLine();
+            imgui.TextDisabled(page_name(r[3], r[4]) .. ((r[5] ~= nil and r[5] ~= r[1]) and (' > ' .. r[5]) or ''));
+        end
+    end
 end
 
 function G.toggle() G.open[1] = not G.open[1]; end
@@ -906,7 +942,9 @@ function G.render(cfg, bar, ring, aaev, party)
         imgui.BeginChild('##gui_body', { 0, 0 });
         imgui.PushItemWidth(fs * 14);
         local p = G.page;
-        if (p == 'look') then page_look();
+        G.aaev_names = aaev.CONFIG_PAGES;
+        if (#(G.q[1] or '') >= 2) then find_results(party);
+        elseif (p == 'look') then page_look();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
         elseif (p == 'content') then page_content(bar_cfg, cfg.map);

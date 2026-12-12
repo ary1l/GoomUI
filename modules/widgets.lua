@@ -110,9 +110,15 @@ function W.accent() return colours().accent; end
 function W.nav_bg() return colours().nav_bg; end
 
 -- Section title: accent text (optional '(?)' tip) over a separator, a little space above.
+-- settings search: the section to scroll to on its page (once) and to light up for 1.5 s
+local jump = { title = nil, till = 0 };
+function W.jump(title) jump.title, jump.till = title, os.clock() + 1.5; end
+
 function W.section(title, tip)
     imgui.Dummy({ 0, imgui.GetFontSize() * 0.35 });
-    imgui.TextColored(colours().head, title);
+    local lit = (jump.title == title) and (os.clock() < jump.till);
+    imgui.TextColored(lit and colours().accent or colours().head, title);
+    if (lit and jump.till - os.clock() > 1.4) then imgui.SetScrollHereY(0.1); end
     if (tip ~= nil) then W.tip(tip); end
     imgui.Separator();
 end
