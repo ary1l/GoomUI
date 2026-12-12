@@ -1,3 +1,6 @@
 Trust portraits (assets/icons/spells, 42 trusts): from XIVHotbar by Akirane, images/icons/custom/trusts
 (https://github.com/Akirane/XIVHotbar), resized 40 -> 64 px.
 Dark Carol / Dark Carol II (spells 445, 453), Frost Breath (abilities 647): FFXIV icons Dark Mind 003076 / Freeze 002653 (via xivapi.com), in the frame of spells/204.png.
+Elemental / Enfeebling / Dark magic, BLM and SMN icons (189: spells and abilities): Vincerno xiui-icons (GPL-3.0,
+https://github.com/Vincerno/xiui-icons), resized 76 -> 64 px; baked tier numerals and Absorb stat labels painted out
+(goomui draws its own badges); the "clean version" pictures used where Vincerno ships them (not Thunder IV: it has one).
