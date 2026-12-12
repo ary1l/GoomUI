@@ -232,6 +232,38 @@ local function apply_all(targets, parts)
     say(('Copied %s settings to %d character(s). Logged-in boxes reload via /mss.'):fmt(src, n));
 end
 
+-- The other character folders (<Name>_<id>) under config/addons/goomui/, sorted.
+local function other_chars()
+    local src = char_folder();
+    local root = ('%s\\config\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), addon.name);
+    local out = { };
+    for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
+        if (dir ~= src and dir:match('^%a+_%d+$')) then out[#out + 1] = dir; end
+    end
+    table.sort(out);
+    return out;
+end
+
+-- Copies another character's files (folder from, parts: alias -> true) over this character's, then reloads them.
+local function copy_from(from, parts)
+    local me = char_folder();
+    if (me == 'defaults') then say('Log in first: nothing to copy into.'); return; end
+    local root = ('%s\\config\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), addon.name);
+    local n = 0;
+    for _, a in ipairs(ALIASES) do
+        if (parts[a]) then
+            local f = io.open(('%s%s\\%s.lua'):fmt(root, from, a), 'rb');
+            local body = f and f:read('*a');
+            if (f) then f:close(); end
+            if (body ~= nil and body ~= '') then
+                local o = io.open(('%s%s.lua'):fmt(settings.settings_path(), a), 'wb');
+                if (o ~= nil) then o:write(body); o:close(); n = n + 1; settings.reload(a); end
+            end
+        end
+    end
+    say((n > 0) and ('Copied %d part(s) from %s.'):fmt(n, from) or ('%s has none of those parts saved.'):fmt(from));
+end
+
 local function reload_all()
     for _, a in ipairs(ALIASES) do settings.reload(a); end
 end
@@ -320,6 +352,7 @@ ashita.events.register('load', 'thud_load', function ()
         if (save) then settings.save('bar'); end
     end
     gui.on_apply_all = apply_all;
+    gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.hotbar = hotbar;   -- Hotbars page
 
     hotbar.set_bar(bar);   -- recast helpers

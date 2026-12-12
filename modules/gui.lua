@@ -632,6 +632,27 @@ local function page_look()
         imgui.SameLine();
         if (imgui.Button('Cancel##gui_all_no')) then G.confirm_all = false; end
     end
+
+    -- the other way: another character's ticked parts over this one's
+    if (G.other_chars == nil) then return; end
+    local now = os.clock();
+    if (G.chars == nil or now - (G.chars_at or 0) > 5) then G.chars, G.chars_at = G.other_chars(), now; end
+    local has = false;
+    for _, d in ipairs(G.chars) do if (d == G.copy_src) then has = true; end end
+    if (not has) then G.copy_src = nil; end
+    imgui.TextDisabled('Copy settings from:');
+    imgui.SameLine();
+    if (imgui.BeginCombo('##gui_from', G.copy_src or 'pick a character')) then
+        for _, d in ipairs(G.chars) do
+            if (imgui.Selectable(d .. '##gui_from_' .. d, d == G.copy_src)) then G.copy_src = d; end
+        end
+        imgui.EndCombo();
+    end
+    if (G.copy_src ~= nil and npart > 0) then
+        imgui.SameLine();
+        if (W.confirm('Copy here', 'gui_from_go')) then G.on_copy_from(G.copy_src, parts); end
+        W.tip('The ticked parts (above) of that character\'s settings over this character\'s. Undo cannot bring them back.');
+    end
 end
 
 ----------------------------------------------------------------------------------------------------
