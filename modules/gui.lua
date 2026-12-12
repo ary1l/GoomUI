@@ -332,12 +332,16 @@ local function page_ring(c, ring)
     W.section('Target ring');
     check(c, 'ring', 'Target rings', 'enabled', hook);
     check(c, 'ring', 'Facing arrow', 'arrow', hook);
-    check(c, 'ring', 'Flip arrow heading', 'flip', hook);
-    W.tip('Use if the arrow points the wrong way.');
     check(c, 'ring', 'Runes', 'runes', hook);
     check(c, 'ring', 'Rear fade', 'fade', hook);
     slider(c, 'ring', 'Scale##thud_scale', 'scale', 0.1, 8.0, '%.2f', false, hook);
-    slider(c, 'ring', 'Slices##thud_slices', 'slices', 8, 128, '%.0f', true, hook);
+    if (W.advanced('ring')) then
+        check(c, 'ring', 'Flip arrow heading', 'flip', hook);
+        W.tip('Use if the arrow points the wrong way.');
+        slider(c, 'ring', 'Slices##thud_slices', 'slices', 8, 128, '%.0f', true, hook);
+        W.tip('Segments in a ring: more = rounder, a little more work each frame.');
+        W.advanced_end();
+    end
 
     W.section('Range fill', 'In range the ring is lightly filled; out of range it is an empty outline.');
     check(c, 'ring', 'Fill when in range', 'range', hook);
@@ -400,10 +404,13 @@ local function page_geo(c, ring)
     check(c, 'ring', 'Cure on ally tags that ally\'s mobs', 'geo_cure', hook);
     slider(c, 'ring', 'Bubble radius##thud_grad', 'geo_radius', 1.0, 40.0, '%.1f', false, hook);
     W.tip('Base Geo- / Indi- bubble radius in yalms.');
-    slider(c, 'ring', 'Max rings##thud_gcap', 'geo_cap', 1, 50, '%.0f', true, hook);
-    slider(c, 'ring', 'Scan radius##thud_gscan', 'geo_scan', 5.0, 60.0, '%.0f', false, hook);
-    W.tip('Yalms around the luopan to consider.');
-    slider(c, 'ring', 'GEO slices##thud_gslices', 'geo_slices', 8, 96, '%.0f', true, hook);
+    if (W.advanced('geo')) then
+        slider(c, 'ring', 'Max rings##thud_gcap', 'geo_cap', 1, 50, '%.0f', true, hook);
+        slider(c, 'ring', 'Scan radius##thud_gscan', 'geo_scan', 5.0, 60.0, '%.0f', false, hook);
+        W.tip('Yalms around the luopan to consider.');
+        slider(c, 'ring', 'GEO slices##thud_gslices', 'geo_slices', 8, 96, '%.0f', true, hook);
+        W.advanced_end();
+    end
 
     W.section('Status');
     imgui.TextDisabled((ring.geo_status():gsub(' | ', '\n')));

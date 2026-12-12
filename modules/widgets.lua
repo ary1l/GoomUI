@@ -123,6 +123,14 @@ function W.section(title, tip)
     imgui.Separator();
 end
 
+-- 'Advanced' fold for options rarely changed: if (W.advanced(id)) then ... W.advanced_end(); end.
+-- Opens on its own while a search jump is live (the option looked for may be inside).
+function W.advanced(id)
+    if (os.clock() < jump.till and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); end
+    return imgui.TreeNode('Advanced##adv_' .. id);
+end
+function W.advanced_end() imgui.TreePop(); end
+
 -- '(?)' after the last item, text in a wrapped tooltip.
 function W.tip(text)
     imgui.SameLine();
