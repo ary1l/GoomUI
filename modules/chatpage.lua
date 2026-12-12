@@ -8,6 +8,9 @@ require('common');
 local imgui = require('imgui');
 local W     = require('modules/widgets');
 local boxpick = require('modules/boxpick');
+local pal   = require('modules/chatpal');
+local theme = require('modules/theme');
+local DL    = theme.DL;
 
 local P = { TABS = { 'Messages', 'Filters', 'Colours' } };
 
@@ -156,9 +159,9 @@ local GROUPS = {
     { 'Your party', { { 'p0', 'You' }, { 'p1', 'Member 2' }, { 'p2', 'Member 3' }, { 'p3', 'Member 4' },
         { 'p4', 'Member 5' }, { 'p5', 'Member 6' } } },
     { 'Alliance: second party', { { 'al0', 'Member 1' }, { 'al1', 'Member 2' }, { 'al2', 'Member 3' },
-        { 'al3', 'Member 4' }, { 'al4', 'Member 5' }, { 'al5', 'Member 6' } } },
+        { 'al3', 'Member 4' }, { 'al4', 'Member 5' }, { 'al5', 'Member 6' } }, 'Alliance 2' },
     { 'Alliance: third party', { { 'a20', 'Member 1' }, { 'a21', 'Member 2' }, { 'a22', 'Member 3' },
-        { 'a23', 'Member 4' }, { 'a24', 'Member 5' }, { 'a25', 'Member 6' } } },
+        { 'a23', 'Member 4' }, { 'a24', 'Member 5' }, { 'a25', 'Member 6' } }, 'Alliance 3' },
     { 'Others', { { 'other', 'Other players' }, { 'mob', 'Monsters' } } },
     { 'Damage', { { 'mydmg', 'Yours' }, { 'partydmg', 'Party' }, { 'allydmg', 'Alliance' }, { 'otherdmg', 'Others' },
         { 'mobdmg', 'Monsters' } } },
@@ -227,21 +230,27 @@ local function example(key)
     return E[key] or { { key, key } };
 end
 
--- the example in this window: the part the row colours in plain text, underlined, the rest dim. (Its real colour
--- can't be drawn here: the game decides it. An underline says which part without pretending to be the colour.)
+-- the example in this window: with the game's colours read (modules/chatpal), each coloured part in its real colour;
+-- else the part the row colours plain and underlined, the rest dim (no made-up colour)
 local UNDER = nil;
-local function draw_example(keys, line)
-    local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
+local function draw_example(keys, line, co)
+    local fs, lh = imgui.GetFontSize(), imgui.GetFontSize();
     UNDER = UNDER or imgui.GetColorU32({ 0.85, 0.85, 0.85, 0.9 });
-    imgui.AlignTextToFramePadding();
+    local real = pal.ok();
     imgui.BeginGroup();
     for i, piece in ipairs(line) do
         if (i > 1) then imgui.SameLine(0, 0); end
-        if (piece[2] ~= nil and keys[piece[2]]) then
+        local k = piece[2];
+        local c = (k ~= nil) and real and pal.rgb(tonumber(co[k]) or 0) or nil;
+        if (c ~= nil) then
+            imgui.TextColored({ c[1] / 255, c[2] / 255, c[3] / 255, 1.0 }, piece[1]);
+        elseif (k ~= nil and (real or keys[k])) then
             local x, y = imgui.GetCursorScreenPos();
             imgui.Text(piece[1]);
-            local yy = y + (fh + fs) / 2;
-            imgui.GetWindowDrawList():AddLine({ x, yy }, { x + (imgui.CalcTextSize(piece[1]) or 0), yy }, UNDER, 1);
+            if (not real and keys[k]) then
+                local yy = y + (lh + fs) / 2;
+                imgui.GetWindowDrawList():AddLine({ x, yy }, { x + (imgui.CalcTextSize(piece[1]) or 0), yy }, UNDER, 1);
+            end
         else
             imgui.TextDisabled(piece[1]);
         end
@@ -258,7 +267,7 @@ local function chat_example(co, line)
     AshitaCore:GetChatManager():AddChatMessage(6, false, table.concat(out));
 end
 
--- a row's colour, by name: 'Emote text', 'Colour 204', 'Game's own'; 'Mixed': a group's rows differ (n nil)
+-- a colour by name: 'Emote text', 'Colour 204', 'Game's own'; 'Mixed': a group's rows differ (n nil)
 local function colour_name(n)
     if (n == nil) then return 'Mixed'; end
     if (n == 0) then return 'Game\'s own'; end
@@ -270,13 +279,30 @@ local function colour_tip(n)
     if (n == 0) then return 'The game\'s own colour for the line. Click to pick one.'; end
     local e = NAME_OF[n];
     if (e ~= nil) then
-        return ('Looks like your %s in game (Font Colors > %s; colour %d). Click to pick another.')
-            :fmt(e[2]:lower(), e[3], n);
+        return ('Your game\'s %s colour (Font Colors > %s; colour %d). Click to pick another.'):fmt(e[2]:lower(), e[3], n);
     end
     return ('Colour %d. Click to pick another.'):fmt(n);
 end
 
--- the row just picked: 'Shown in chat' beside it for a few seconds
+-- a small square in colour n's real colour, then the cursor after it. Room is kept when n has none (Game's own,
+-- Mixed) so names line up; nothing at all when the game's colours could not be read.
+local function swatch(n)
+    if (not pal.ok()) then return; end
+    local fs, lh = imgui.GetFontSize(), imgui.GetFontSize();
+    local s = math.floor(fs * 0.8);
+    local c = pal.rgb(n or 0);
+    if (c ~= nil) then
+        local x, y = imgui.GetCursorScreenPos();
+        local y0 = y + math.floor((lh - s) / 2);
+        local dl = imgui.GetWindowDrawList();
+        DL.AddRectFilled(dl, { x, y0 }, { x + s, y0 + s }, theme.u32(c[1], c[2], c[3], 255), 2.0);
+        DL.AddRect(dl, { x, y0 }, { x + s, y0 + s }, theme.u32(0, 0, 0, 140), 2.0, 0, 1);
+    end
+    imgui.Dummy({ s, lh });
+    imgui.SameLine(0, fs * 0.4);
+end
+
+-- the row just picked: 'shown in chat' beside it for a few seconds
 local shown = { id = nil, t = 0 };
 
 -- rows: { key = true } being set; lines: their examples, printed in chat at once in the new colour
@@ -288,7 +314,8 @@ local function set_colour(co, rows, n, lines, id)
 end
 
 -- the picker, a popup by the row: the game's named text colours (in the Font Colors groups), Game's own, and
--- behind More colours every other number. A click sets it, prints the example in chat in it, and closes.
+-- behind More colours every other one (a grid of squares when the game's colours were read, else numbers).
+-- A click sets it, prints the example in chat in it, and closes.
 local SECTIONS = { { 'Chat', 'Chat' }, { 'For Self', 'Yours' }, { 'For Others', 'Others\'' }, { 'System', 'System' } };
 local NAMED_W = nil;
 local function picker(co, rows, cur, lines, id)
@@ -296,87 +323,54 @@ local function picker(co, rows, cur, lines, id)
     local function take(n) set_colour(co, rows, n, lines, id); imgui.CloseCurrentPopup(); end
     if (NAMED_W == nil) then
         NAMED_W = 0;
-        for _, e in ipairs(NAMED) do NAMED_W = math.max(NAMED_W, W.button_w(e[2])); end
+        for _, e in ipairs(NAMED) do NAMED_W = math.max(NAMED_W, imgui.CalcTextSize(e[2]) or 0); end
+        NAMED_W = NAMED_W + fs;
     end
-    imgui.TextDisabled('Looks like this text in your game:');
     for _, sec in ipairs(SECTIONS) do
         imgui.TextDisabled(sec[2]);
         local k = 0;
         for _, e in ipairs(NAMED) do
             if (e[3]:sub(1, #sec[1] + 2) == sec[1] .. ' >') then
-                if (k % 3 ~= 0) then imgui.SameLine(0, fs * 0.2); end
+                if (k % 3 ~= 0) then imgui.SameLine(0, fs * 0.6); end
                 k = k + 1;
-                if (W.choice(e[2], e[1] == cur, 'cl_pn' .. e[1], { NAMED_W, 0 })) then take(e[1]); end
-                W.hover(('Colour %d: your game\'s Font Colors > %s.'):fmt(e[1], e[3]));
+                swatch(e[1]);
+                if (imgui.Selectable(e[2] .. '##cl_pn' .. e[1], e[1] == cur, 0, { NAMED_W, 0 })) then take(e[1]); end
+                W.hover(('Your game\'s Font Colors > %s (colour %d).'):fmt(e[3], e[1]));
             end
         end
     end
     imgui.Separator();
-    if (W.choice('Game\'s own', cur == 0, 'cl_pk0')) then take(0); end
+    swatch(0);
+    if (imgui.Selectable('Game\'s own##cl_pk0', cur == 0, 0, { NAMED_W, 0 })) then take(0); end
     W.hover('No colour of its own: the part keeps the colour the game gives the line.');
-    imgui.SameLine();
+    imgui.SameLine(0, fs);
     imgui.Checkbox('More colours##cl_pmore', pick.more);
-    W.hover('Every other colour number. They don\'t follow your game\'s options; only your chat log shows them.');
+    W.hover('Every other colour. They don\'t follow your game\'s options.');
     if (not pick.more[1]) then return; end
-    if (imgui.Button('Show every number in chat##cl_pkt')) then cl.colour_test(); end
-    W.hover('Every number below, each in its colour, in your chat log.');
     pick.list = pick.list or cl.colour_list();
-    local bw = { fs * 2.4, 0 };
-    for i, n in ipairs(pick.list) do
-        if ((i - 1) % 14 ~= 0) then imgui.SameLine(0, fs * 0.2); end
-        if (W.choice(tostring(n), n == cur, 'cl_pk' .. n, bw)) then take(n); end
-        if (NAME_OF[n] ~= nil) then W.hover(('Same as your %s.'):fmt(NAME_OF[n][2]:lower())); end
-    end
-end
-
--- Schemes: built in first, then the player's own (every character)
-local BUILT_IN = { 'SimpleLog\'s colours', 'Game\'s own (no colours)' };
-local sch = { sel = 1, name = nil };
-local function schemes(co)
-    local fs = imgui.GetFontSize();
-    local own, names = cl.schemes();
-    local list = { BUILT_IN[1], BUILT_IN[2] };
-    for _, n in ipairs(names) do list[#list + 1] = n; end
-    if (sch.sel > #list) then sch.sel = 1; end
-    W.section('Schemes');
-    imgui.SetNextItemWidth(fs * 14);
-    if (imgui.BeginCombo('##cl_sch', list[sch.sel])) then
-        for i, n in ipairs(list) do
-            if (i == 3) then imgui.Separator(); end
-            if (imgui.Selectable(n .. '##cl_sch' .. i, i == sch.sel)) then sch.sel = i; end
+    if (pal.ok()) then
+        local s, dl = math.floor(fs * 1.2), imgui.GetWindowDrawList();
+        for i, n in ipairs(pick.list) do
+            if ((i - 1) % 20 ~= 0) then imgui.SameLine(0, 2); end
+            local x, y = imgui.GetCursorScreenPos();
+            if (imgui.InvisibleButton('##cl_pk' .. n, { s, s })) then take(n); end
+            local c = pal.rgb(n) or { 255, 255, 255 };
+            DL.AddRectFilled(dl, { x, y }, { x + s, y + s }, theme.u32(c[1], c[2], c[3], 255), 2.0);
+            if (n == cur or imgui.IsItemHovered()) then
+                DL.AddRect(dl, { x - 1, y - 1 }, { x + s + 1, y + s + 1 }, theme.u32(255, 255, 255, 255), 2.0, 0, 2);
+            end
+            W.hover(NAME_OF[n] and ('Colour %d: same as your %s.'):fmt(n, NAME_OF[n][2]:lower()) or ('Colour %d'):fmt(n));
         end
-        imgui.EndCombo();
-    end
-    W.hover('A whole set of colours at once. Your own are saved for every character.');
-    imgui.SameLine();
-    if (imgui.Button('Use##cl_schuse')) then
-        local from;
-        if (sch.sel == 1) then from = cl.default_colours();
-        elseif (sch.sel == 2) then
-            from = { };
-            for k in pairs(co) do from[k] = 0; end
-        else from = own[list[sch.sel]] or { }; end
-        cl.use_scheme(co, from, GROUPS);
-    end
-    W.hover('Puts this scheme on this character\'s colours (saved at once) and shows them in chat.');
-    if (sch.sel > 2) then
-        imgui.SameLine();
-        if (W.confirm('Delete', 'cl_schdel')) then cl.delete_scheme(list[sch.sel]); sch.sel = 1; end
-    end
-    sch.name = sch.name or { '' };
-    imgui.SetNextItemWidth(fs * 14);
-    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##cl_schname', 'name for your colours', sch.name, 32);
-    else imgui.InputText('##cl_schname', sch.name, 32); end
-    imgui.SameLine();
-    local nm = (sch.name[1] or ''):gsub('^%s+', ''):gsub('%s+$', '');
-    if (imgui.Button('Save mine as##cl_schsave') and nm ~= '' and nm ~= BUILT_IN[1] and nm ~= BUILT_IN[2]) then
-        if (cl.save_scheme(nm, co)) then
-            sch.name[1] = '';
-            local _, nn = cl.schemes();
-            for i, n in ipairs(nn) do if (n == nm) then sch.sel = i + 2; end end
+    else
+        if (imgui.Button('Show every number in chat##cl_pkt')) then cl.colour_test(); end
+        W.hover('Every number below, each in its colour, in your chat log.');
+        local bw = { fs * 2.4, 0 };
+        for i, n in ipairs(pick.list) do
+            if ((i - 1) % 14 ~= 0) then imgui.SameLine(0, fs * 0.2); end
+            if (W.choice(tostring(n), n == cur, 'cl_pk' .. n, bw)) then take(n); end
+            if (NAME_OF[n] ~= nil) then W.hover(('Same as your %s.'):fmt(NAME_OF[n][2]:lower())); end
         end
     end
-    W.hover('Saves these colours as a scheme (same name: replaced), to use on any character.');
 end
 
 -- Colour code: 'GOOMCOL1:' then each key of GROUPS, in order, as two base-36 digits (0-508)
@@ -445,63 +439,165 @@ local function copy_popup(co)
     imgui.EndPopup();
 end
 
--- one row: label, colour button (its picker pops up by it), example (click: shown in chat). id: the row;
--- rows: keys it sets
-local function colour_row(co, id, label, rows, line, lines, x, bw)
+-- Presets: built in first, then the player's own (saved for every character). One click puts it on.
+local function preset_of(name, co)
+    local from = cl.default_colours();
+    if (name == 'party') then
+        local t = { };
+        for k, v in pairs(from) do t[k] = v; end
+        for i = 0, 5 do t['p' .. i], t['al' .. i], t['a2' .. i] = 5, 6, 6; end
+        return t;
+    elseif (name == 'none') then
+        local t = { };
+        for _, k in ipairs(KEYS) do t[k] = 0; end
+        return t;
+    end
+    return from;
+end
+local BUILT_IN = {
+    { 'simplelog', 'SimpleLog\'s', 'Each party and alliance member a colour of their own (SimpleLog\'s colours).' },
+    { 'party', 'One per party', 'Your party in your party text colour, both alliance parties in your linkshell text '
+        .. 'colour; the rest as SimpleLog\'s.' },
+    { 'none', 'Game\'s own', 'No colours: every line as the game colours it.' },
+};
+local sch = { name = { '' }, del = nil };
+local function same(co, t)
+    for _, k in ipairs(KEYS) do if ((tonumber(co[k]) or 0) ~= (tonumber(t[k]) or 0)) then return false; end end
+    return true;
+end
+local function presets(co)
+    local fs = imgui.GetFontSize();
+    local own, names = cl.schemes();
+    for i, b in ipairs(BUILT_IN) do
+        if (i > 1) then imgui.SameLine(0, fs * 0.35); end
+        local t = preset_of(b[1], co);
+        if (W.choice(b[2], same(co, t), 'cl_pre_' .. b[1])) then cl.use_scheme(co, t, GROUPS); end
+        W.hover(b[3] .. '\nSaved at once and shown in your chat log.');
+    end
+    if (#names > 0) then imgui.TextDisabled('Yours'); end
+    local avail, used = imgui.GetContentRegionAvail(), 0;
+    for _, n in ipairs(names) do
+        local w = W.button_w(n);
+        if (used + w <= avail - fs * 3) then imgui.SameLine(0, fs * 0.35); used = used + fs * 0.35;
+        else used = 0; end
+        used = used + w;
+        if (W.choice(n, same(co, own[n] or { }), 'cl_pre_own_' .. n)) then cl.use_scheme(co, own[n] or { }, GROUPS); end
+        W.hover('Yours (every character). Right-click to delete it.');
+        if (imgui.IsItemHovered() and imgui.IsMouseClicked(1)) then sch.del = n; imgui.OpenPopup('##cl_predel'); end
+    end
+    if (imgui.BeginPopup('##cl_predel')) then
+        if (sch.del ~= nil and imgui.Selectable('Delete ' .. sch.del .. '##cl_predel_go')) then
+            cl.delete_scheme(sch.del); sch.del = nil;
+        end
+        imgui.EndPopup();
+    end
+    imgui.SetNextItemWidth(fs * 12);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##cl_schname', 'name', sch.name, 32);
+    else imgui.InputText('##cl_schname', sch.name, 32); end
+    imgui.SameLine(0, fs * 0.35);
+    local nm = (sch.name[1] or ''):gsub('^%s+', ''):gsub('%s+$', '');
+    if (imgui.Button('Save mine as a preset##cl_schsave') and nm ~= '') then
+        if (cl.save_scheme(nm, co)) then sch.name[1] = ''; end
+    end
+    W.hover('These colours as a preset of your own (same name: replaced), for any character.');
+end
+
+-- the rows: one per group (its colour for every row in it); Each opens that group's own rows under it
+local each = { };
+local COLS = nil;   -- { who, each, colour, example } x positions and the colour column's width (from the font)
+local function columns()
+    local fs = imgui.GetFontSize();
+    local who = 0;
+    for _, g in ipairs(GROUPS) do
+        who = math.max(who, imgui.CalcTextSize(g[3] or g[1]) or 0);
+        for _, r in ipairs(g[2]) do who = math.max(who, (imgui.CalcTextSize(r[2]) or 0) + fs); end
+    end
+    local cw = 0;
+    for _, e in ipairs(NAMED) do cw = math.max(cw, imgui.CalcTextSize(e[2]) or 0); end
+    cw = cw + fs * 1.6;
+    local ex = who + fs * 4.5;
+    COLS = { each = who + fs * 0.8, colour = ex, w = cw, example = ex + cw + fs };
+end
+
+-- one row: who, colour (its picker pops up by it), example (click: shown in chat). id: the row; rows: keys it sets
+local function colour_row(co, id, label, rows, line, lines, indent)
+    local fs = imgui.GetFontSize();
     local n = nil;
     for k in pairs(rows) do
         local v = tonumber(co[k]) or 0;
         if (n == nil) then n = v; elseif (n ~= v) then n = false; break; end
     end
     if (n == false) then n = nil; end
-    local pid = '##cl_pick_' .. id;
-    W.row_label(label, x);
-    if (imgui.Button(colour_name(n) .. '##cl_c_' .. id, bw)) then imgui.OpenPopup(pid); end
-    W.hover(colour_tip(n));
-    imgui.SameLine();
-    draw_example(rows, line);
-    if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to see this in chat in its colours.'); end
-    if (imgui.IsItemClicked ~= nil and imgui.IsItemClicked()) then
-        for _, l in ipairs(lines) do chat_example(co, l); end
-        shown.id, shown.t = id, os.clock();
-    end
-    if (shown.id == id and os.clock() - shown.t < 4) then
-        imgui.SameLine();
-        imgui.TextDisabled('< shown in your chat log');
-    end
-    if (imgui.BeginPopup(pid)) then
-        picker(co, rows, n, lines, id);
-        imgui.EndPopup();
-    end
+    if (indent) then imgui.Indent(fs); end
+    imgui.Text(label);
+    if (indent) then imgui.Unindent(fs); end
+    return n, function ()
+        local pid = '##cl_pick_' .. id;
+        imgui.SameLine(COLS.colour);
+        swatch(n);
+        if (imgui.Selectable(colour_name(n) .. '##cl_c_' .. id, false, 0, { COLS.w - (pal.ok() and fs * 1.2 or 0), 0 })) then
+            imgui.OpenPopup(pid);
+        end
+        W.hover(colour_tip(n));
+        imgui.SameLine(COLS.example);
+        draw_example(rows, line, co);
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to see this in your chat log.'); end
+        if (imgui.IsItemClicked ~= nil and imgui.IsItemClicked()) then
+            for _, l in ipairs(lines) do chat_example(co, l); end
+            shown.id, shown.t = id, os.clock();
+        end
+        if (shown.id == id and os.clock() - shown.t < 4) then
+            imgui.SameLine(0, fs);
+            imgui.TextDisabled('shown in your chat log');
+        end
+        if (imgui.BeginPopup(pid)) then
+            picker(co, rows, n, lines, id);
+            imgui.EndPopup();
+        end
+    end;
 end
 
-local opened = false;   -- (the first group starts open)
 local function tab_colours(co)
     local fs = imgui.GetFontSize();
-    local x, bw = fs * 8, { fs * 12, 0 };
+    W.section('Presets', 'One click sets every colour below, saved at once, and shows them in your chat log.');
+    presets(co);
+
+    W.section('Who gets which colour', pal.ok()
+        and 'The colours are your game\'s own, as it shows them. Click a colour to change it.'
+        or 'Your game\'s colours could not be read here, so they are named, not shown: each one you pick prints the '
+            .. 'example in your chat log in that colour.');
+    columns();
+    imgui.TextDisabled('Who');
+    imgui.SameLine(COLS.colour); imgui.TextDisabled('Colour');
+    imgui.SameLine(COLS.example); imgui.TextDisabled('Example');
     for gi, g in ipairs(GROUPS) do
-        if (not opened and gi == 1 and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); opened = true; end
-        if (imgui.TreeNode(g[1] .. '##cl_g' .. gi)) then
-            local rows, lines = { }, { };
-            for _, r in ipairs(g[2]) do rows[r[1]] = true; lines[#lines + 1] = example(r[1]); end
-            colour_row(co, 'g' .. gi, 'All', rows, lines[1], lines, x, bw);
-            local each = (gi <= 3) and 'Set each member' or 'Set each one';
-            if (imgui.TreeNode(each .. '##cl_ge' .. gi)) then
-                for i, r in ipairs(g[2]) do colour_row(co, r[1], r[2], { [r[1]] = true }, lines[i], { lines[i] }, x, bw); end
-                imgui.TreePop();
+        local rows, lines = { }, { };
+        for _, r in ipairs(g[2]) do rows[r[1]] = true; lines[#lines + 1] = example(r[1]); end
+        local _, rest = colour_row(co, 'g' .. gi, g[3] or g[1], rows, lines[1], lines, false);
+        imgui.SameLine(COLS.each);
+        if (imgui.SmallButton((each[gi] and 'Hide' or 'Each') .. '##cl_ge' .. gi)) then each[gi] = not each[gi]; end
+        W.hover(each[gi] and 'One colour for all of them again shown as one row (their colours stay).'
+            or ('A colour for each of them: %s.'):fmt((function ()
+                local t = { };
+                for _, r in ipairs(g[2]) do t[#t + 1] = r[2]; end
+                return table.concat(t, ', ');
+            end)()));
+        rest();
+        if (each[gi]) then
+            for i, r in ipairs(g[2]) do
+                local _, f = colour_row(co, r[1], r[2], { [r[1]] = true }, lines[i], { lines[i] }, true);
+                f();
             end
-            imgui.TreePop();
         end
     end
 
-    W.section('Share and save');
+    W.section('Share');
     if (imgui.Button('Show all in chat##cl_cmine')) then
         for _, g in ipairs(GROUPS) do for _, r in ipairs(g[2]) do chat_example(co, example(r[1])); end end
     end
-    W.hover('Every example above in your chat log, in its colours (the game draws them, so only the chat log can).');
+    W.hover('Every example above in your chat log, in its colours.');
     imgui.SameLine();
     sharing(co);
-    schemes(co);
     copy_popup(co);
 end
 
