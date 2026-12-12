@@ -380,7 +380,41 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Settings > RoE
 ----------------------------------------------------------------------------------------------------
-local ui = { name = { '' }, q = { '' }, res = nil, rq = nil };
+local ui = { name = { '' }, q = { '' }, hide_done = { true }, only_set = { false }, sel = { }, prof = 1,
+    list = nil, key = nil };
+local SHOW = 300;   -- rows listed at once (type to narrow)
+
+-- the objectives the search box and filters leave: { id } sorted by id (rebuilt when they change)
+local function filtered()
+    local q = (ui.q[1] or ''):lower();
+    local key = ('%s|%s|%s'):fmt(q, tostring(ui.hide_done[1]), tostring(ui.only_set[1]));
+    if (ui.key == key and ui.list ~= nil) then return ui.list; end
+    local want = { };
+    for w in q:gmatch('%S+') do want[#want + 1] = w; end
+    local out = { };
+    for id, name in pairs(mapping()) do
+        local n, ok = name:lower(), true;
+        for _, w in ipairs(want) do
+            if (not n:find(w, 1, true) and tostring(id) ~= w) then ok = false; break; end
+        end
+        if (ok) then out[#out + 1] = id; end
+    end
+    table.sort(out);
+    ui.list, ui.key = out, key;
+    return out;
+end
+local function state(id)
+    if (done[id]) then return 'done'; end
+    if (active[id] ~= nil) then return ('set, %d'):fmt(active[id]); end
+    if (auto(id)) then return 'game sets it'; end
+    return nil;
+end
+local function selected()
+    local out = { };
+    for id in pairs(ui.sel) do out[#out + 1] = id; end
+    table.sort(out);
+    return out;
+end
 
 function R.page()
     local fs = imgui.GetFontSize();
@@ -395,6 +429,7 @@ function R.page()
     W.tip('This character. The first time, its roe addon profiles are brought over. Also /roe (commands: /roe help).');
     if (not on or cfg == nil) then return; end
 
+    -- set now
     W.section('Set now');
     if (not seen) then
         imgui.TextDisabled('Not read yet: open the game\'s Records of Eminence list once.');
@@ -413,35 +448,132 @@ function R.page()
             imgui.SameLine();
             imgui.Text(name_of(id));
             imgui.SameLine();
-            imgui.TextDisabled(('%d  (%d)'):fmt(active[id], id));
+            imgui.TextDisabled(('%d pts'):fmt(active[id]));
         end
         if (imgui.Button('Remove no-progress ones##roe_unset')) then R.unset(nil); end
-        W.tip('Every set objective with no points yet (with points too when "also ones with progress" is on). Kept '
-            .. 'ones stay.');
+        W.tip('Every set objective with no points yet (with points too when "Also ones with progress" is on). Kept '
+            .. 'ones (ticked) stay.');
     end
 
-    W.section('Profiles');
+    -- every objective: search, pick, set or put in a profile
+    W.section('Objectives', 'Click rows to pick them, then set them now or put them in a profile. Search: every word '
+        .. 'in the name (or an id).');
+    imgui.PushItemWidth(fs * 14);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##roe_q', 'search, e.g. vanquish', ui.q, 48);
+    else imgui.InputText('##roe_q', ui.q, 48); end
+    imgui.PopItemWidth();
+    imgui.SameLine();
+    imgui.Checkbox('Hide done##roe_hd', ui.hide_done);
+    imgui.SameLine();
+    imgui.Checkbox('Only set##roe_os', ui.only_set);
+    local list = filtered();
+    imgui.BeginChild('##roe_list', { 0, fs * 16 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+    local shown, col = 0, imgui.GetContentRegionAvail() - fs * 7;
+    for _, id in ipairs(list) do
+        local st = state(id);
+        if ((ui.hide_done[1] and done[id]) or (ui.only_set[1] and active[id] == nil)) then goto skip; end
+        shown = shown + 1;
+        if (shown > SHOW) then break; end
+        if (imgui.Selectable(name_of(id) .. '##roe_o' .. id, ui.sel[id] == true)) then
+            ui.sel[id] = (not ui.sel[id]) or nil;
+        end
+        imgui.SameLine(col);
+        imgui.TextDisabled(st or tostring(id));
+        ::skip::
+    end
+    if (shown == 0) then imgui.TextDisabled('Nothing matches.'); end
+    if (shown > SHOW) then imgui.TextDisabled('More: type to narrow.'); end
+    imgui.EndChild();
+
+    local pick = selected();
+    imgui.Text(('%d picked'):fmt(#pick));
+    imgui.SameLine();
+    if (imgui.Button(('Set now##roe_pset'))) then
+        local n = 0;
+        for _, id in ipairs(pick) do
+            if (free() > 0 and accept(id)) then n = n + 1; end
+        end
+        say(('Setting %d of %d picked (%d slots were free).'):fmt(n, #pick, n + free()));
+    end
+    W.tip('Done ones, set ones and ones the game sets are skipped; stops when the 30 slots are full.');
+    imgui.SameLine();
+    if (imgui.Button('Remove##roe_prem')) then for _, id in ipairs(pick) do cancel(id); end end
+    imgui.SameLine();
+    if (imgui.Button('Unpick all##roe_pclr')) then ui.sel = { }; end
+
     local names_l = { };
     for k in pairs(cfg.profiles) do names_l[#names_l + 1] = k; end
     table.sort(names_l);
-    if (#names_l == 0) then imgui.TextDisabled('None yet: save what is set now.'); end
-    for _, n in ipairs(names_l) do
-        if (imgui.Button('Set##roe_set_' .. n)) then R.set_profile(n); end
+    if (#names_l > 0) then
+        ui.prof = math.min(ui.prof, #names_l);
+        imgui.PushItemWidth(fs * 10);
+        if (imgui.BeginCombo('##roe_pto', names_l[ui.prof])) then
+            for i, n in ipairs(names_l) do
+                if (imgui.Selectable(n .. '##roe_pto' .. i, i == ui.prof)) then ui.prof = i; end
+            end
+            imgui.EndCombo();
+        end
+        imgui.PopItemWidth();
         imgui.SameLine();
-        if (imgui.Button('Unset##roe_uns_' .. n)) then R.unset(n); end
-        imgui.SameLine();
-        imgui.Text(n);
-        imgui.SameLine();
-        imgui.TextDisabled(('%d objectives'):fmt(#cfg.profiles[n]));
-        imgui.SameLine();
-        if (W.confirm('Delete', 'roe_del_' .. n)) then cfg.profiles[n] = nil; settings.save('roe'); end
+        if (imgui.Button('Add picked to it##roe_padd')) then
+            local prof, n = cfg.profiles[names_l[ui.prof]], 0;
+            for _, id in ipairs(pick) do
+                if (not list_has(prof, id)) then prof[#prof + 1] = id; n = n + 1; end
+            end
+            table.sort(prof);
+            settings.save('roe');
+            say(('Added %d to "%s".'):fmt(n, names_l[ui.prof]));
+        end
     end
     imgui.PushItemWidth(fs * 10);
     imgui.InputText('##roe_name', ui.name, 32);
     imgui.PopItemWidth();
     imgui.SameLine();
-    if (imgui.Button('Save what is set now##roe_save')) then R.save_profile(ui.name[1]); ui.name[1] = ''; end
-    W.tip('A profile with that name is replaced.');
+    if (imgui.Button('New profile from picked##roe_pnew')) then
+        local n = (ui.name[1] or ''):lower():gsub('^%s+', ''):gsub('%s+$', '');
+        if (n == '' or #pick == 0) then err('Pick objectives and type a name first.');
+        else
+            cfg.profiles[n] = pick;
+            settings.save('roe');
+            say(('Saved %d objectives as "%s".'):fmt(#pick, n));
+            ui.name[1] = '';
+        end
+    end
+    W.tip('Type a name in the box first. A profile with that name is replaced.');
+
+    -- profiles: set, unset, open to see / take out objectives
+    W.section('Profiles');
+    if (#names_l == 0) then imgui.TextDisabled('None yet: pick objectives above, or save what is set now.'); end
+    for _, n in ipairs(names_l) do
+        local prof = cfg.profiles[n];
+        if (imgui.Button('Set##roe_set_' .. n)) then R.set_profile(n); end
+        imgui.SameLine();
+        if (imgui.Button('Unset##roe_uns_' .. n)) then R.unset(n); end
+        imgui.SameLine();
+        local open = imgui.TreeNode(('%s (%d)##roe_tn_%s'):fmt(n, #prof, n));
+        imgui.SameLine();
+        if (W.confirm('Delete', 'roe_del_' .. n)) then cfg.profiles[n] = nil; settings.save('roe'); end
+        if (open) then
+            for i = #prof, 1, -1 do
+                local id = prof[#prof - i + 1];
+                if (id ~= nil) then
+                    if (imgui.SmallButton(' x ##roe_px_' .. n .. id)) then
+                        for j = #prof, 1, -1 do if (prof[j] == id) then table.remove(prof, j); end end
+                        settings.save('roe');
+                    else
+                        imgui.SameLine();
+                        imgui.Text(name_of(id));
+                        imgui.SameLine();
+                        imgui.TextDisabled(state(id) or tostring(id));
+                    end
+                end
+            end
+            if (#prof == 0) then imgui.TextDisabled('Empty: add picked objectives to it above.'); end
+            imgui.TreePop();
+        end
+    end
+    if (seen and imgui.Button('Save what is set now as##roe_save')) then R.save_profile(ui.name[1]); ui.name[1] = ''; end
+    if (seen) then W.tip('Uses the name in the box above.'); end
 
     W.section('When setting a profile');
     local function opt(label, key)
@@ -452,26 +584,6 @@ function R.page()
     opt('Also ones with progress##roe_clearprog', 'clearprogress');
     opt('Remove all others first##roe_clearall', 'clearall');
     W.tip('Kept ones always stay.');
-
-    W.section('Find and set');
-    imgui.PushItemWidth(fs * 14);
-    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##roe_q', 'e.g. vanquish, crystal', ui.q, 48);
-    else imgui.InputText('##roe_q', ui.q, 48); end
-    imgui.PopItemWidth();
-    local q = ui.q[1] or '';
-    if (#q >= 3) then
-        if (ui.rq ~= q) then ui.rq, ui.res = q, find(q); end
-        for i = 1, math.min(12, #ui.res) do
-            local r = ui.res[i];
-            if (done[r.id] or active[r.id] ~= nil or auto(r.id) or free() <= 0) then imgui.TextDisabled(' + ');
-            elseif (imgui.SmallButton(' + ##roe_add' .. r.id)) then R.add(r.id); end
-            imgui.SameLine();
-            imgui.Text(r.name);
-            imgui.SameLine();
-            imgui.TextDisabled(done[r.id] and 'done' or ((active[r.id] ~= nil) and 'set' or tostring(r.id)));
-        end
-        if (#ui.res > 12) then imgui.TextDisabled(('%d more: add words.'):fmt(#ui.res - 12)); end
-    end
 end
 
 return R;
