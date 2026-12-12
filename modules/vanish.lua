@@ -3,10 +3,15 @@
 * BSD 3-Clause, github.com/Broguypal/Addons; its notice is at the end of this header), inside goomui.
 * Off until turned on (Settings > Vanish; key vanish_on in bar.lua). /vanish (or /van) and its commands as before.
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/vanish.lua (alias 'vanish'): mode, blacklist, whitelist.
+*   settings ..... config/addons/goomui/<Name>_<id>/vanish.lua (alias 'vanish'): mode, blacklist, whitelist. The
+*                  first time, the character's config/addons/vanish/<Name>_<id>/settings.lua (the Ashita port's
+*                  comma-separated lists) is brought over.
 *   how .......... as the addon's native module: on every player entity (Type 0, not you), bit 0x1000 of
-*                  Render.Flags1 (entity +0x124; Ashita SDK ffxi/entity.h) hides the model. Only that bit, and only on
-*                  entities this module set it on, is ever cleared again. Nothing is sent and no packet is read.
+*                  Render.Flags1 (entity +0x124; Ashita SDK ffxi/entity.h) hides the model. As the Ashita port: the
+*                  bit is owned only when this module set it from clear (by server id and name), only owned bits are
+*                  cleared again, and ownership is dropped on a zone or character change. Nothing is sent and no
+*                  packet is read. Party and alliance members count only when in this zone with a matching id.
+*   addon ........ while the standalone vanish addon is loaded, this does nothing (/addon unload vanish).
 *   modes ........ vanish: the blacklist is hidden. vanishga: only the whitelist, your party and alliance are drawn.
 *
 * Copyright © 2026 Broguypal
@@ -50,17 +55,17 @@ V.defaults = T{
     mode      = 'vanish',     -- vanish or vanishga
     blacklist = T{ },         -- lower-case names: hidden in Vanish mode
     whitelist = T{ },         -- lower-case names: drawn in Vanishga mode (with your party and alliance)
+    imported  = false,        -- the vanish addon's settings were looked for
 };
 
 local HIDE_BIT = 0x1000;      -- Render.Flags1 (as the addon)
-local MAX_INDEX = 0x900;      -- entity indices swept (as the addon)
-local REFRESH = 0.25;         -- seconds between full sweeps (the addon's list refresh); listed players each frame
+local MAX_INDEX = 0x8FF;      -- last entity index swept (as the addon)
 local cfg, bar_cfg = nil, nil;
-local on = false;
-local hidden = { };           -- index -> true: this module set the bit
-local players = { };          -- { index }: player entities found by the last full sweep
-local exempt = { };           -- index -> true: you, your party and alliance
-local last = 0;
+local on, paused = false, false;   -- paused: /vanish off or Pause (not saved)
+local owned = { };            -- index -> { id, name }: this module set the bit
+local session = nil;          -- 'server id:zone' of you: a change drops ownership
+local addon_on, addon_at = false, -10;   -- the standalone vanish addon is loaded (looked at once a second)
+local black, white, lists_of = { }, { }, nil;
 
 local function say(m) print(chat.header('vanish'):append(chat.message(m))); end
 
@@ -77,92 +82,120 @@ local function list_key(which)
     if (which == 'blacklist' or which == 'whitelist') then return which; end
     return (cfg and cfg.mode == 'vanishga') and 'whitelist' or 'blacklist';
 end
+local function lists_changed() lists_of = nil; end
 
 ----------------------------------------------------------------------------------------------------
--- hiding
+-- hiding (the Ashita port's engine)
 ----------------------------------------------------------------------------------------------------
-local function apply(ent, i, hide)
+local function clear_bit(ent, i)
     local f = ent:GetRenderFlags1(i) or 0;
-    if (hide) then
-        if (bit.band(f, HIDE_BIT) == 0) then ent:SetRenderFlags1(i, bit.bor(f, HIDE_BIT)); end
-        hidden[i] = true;
-    elseif (hidden[i]) then
-        if (bit.band(f, HIDE_BIT) ~= 0) then ent:SetRenderFlags1(i, bit.band(f, bit.bnot(HIDE_BIT))); end
-        hidden[i] = nil;
-    end
+    if (bit.band(f, HIDE_BIT) ~= 0) then ent:SetRenderFlags1(i, bit.band(f, bit.bnot(HIDE_BIT))); end
 end
 
+-- shows everyone this module hid that is still the same entity
 local function restore_all()
     local ent = AshitaCore:GetMemoryManager():GetEntity();
-    for i in pairs(hidden) do
-        if (ent:GetRawEntity(i) ~= nil) then apply(ent, i, false); end
-        hidden[i] = nil;
+    for i, o in pairs(owned) do
+        if (ent:GetServerId(i) == o.id and ent:GetName(i) == o.name) then clear_bit(ent, i); end
     end
+    owned = { };
 end
 
-local function refresh_exempt()
-    exempt = { };
-    local party = AshitaCore:GetMemoryManager():GetParty();
-    for m = 0, 17 do
-        if (party:GetMemberIsActive(m) ~= 0) then
-            local idx = party:GetMemberTargetIndex(m) or 0;
-            if (idx > 0) then exempt[idx] = true; end
-        end
-    end
-end
-
-local function hide_of(ent, i, black, white)
-    if (exempt[i]) then return false; end
-    local name = (ent:GetName(i) or ''):lower();
-    if (cfg.mode == 'vanishga') then return name == '' or not white[name]; end
-    return name ~= '' and black[name] == true;
-end
-
--- every frame: the players found by the last sweep; every REFRESH s: a full sweep (new players, zone, party)
-local function tick()
-    if (cfg == nil) then return; end
-    local ent = AshitaCore:GetMemoryManager():GetEntity();
-    local black, white = set_of(cfg.blacklist), set_of(cfg.whitelist);
+local function standalone()
     local now = os.clock();
-    if (now - last >= REFRESH) then
-        last = now;
-        refresh_exempt();
-        players = { };
-        for i = 1, MAX_INDEX - 1 do
-            if (ent:GetRawEntity(i) == nil) then
-                hidden[i] = nil;
-            elseif (ent:GetType(i) == 0) then
-                players[#players + 1] = i;
-            elseif (hidden[i]) then
-                apply(ent, i, false);
-            end
+    if (now - addon_at >= 1) then
+        addon_at = now;
+        local ok, r = pcall(function () return AddonManager:IsLoaded('vanish'); end);
+        addon_on = ok and r == true;
+    end
+    return addon_on;
+end
+
+local function tick()
+    if (cfg == nil or paused) then return; end
+    if (standalone()) then if (next(owned) ~= nil) then restore_all(); end return; end
+    local mm = AshitaCore:GetMemoryManager();
+    local ent, party = mm:GetEntity(), mm:GetParty();
+    -- you, by index and server id (both, or nothing yet: a zone line)
+    local me, myid = party:GetMemberTargetIndex(0), party:GetMemberServerId(0);
+    if (me == nil or me == 0 or myid == nil or myid == 0 or ent:GetServerId(me) ~= myid) then owned = { }; return; end
+    local zone = party:GetMemberZone(0);
+    local key = tostring(myid) .. ':' .. tostring(zone);
+    if (session ~= key) then owned, session = { }, key; end
+    local exempt = { [me] = true };
+    for m = 1, 17 do
+        if (party:GetMemberIsActive(m) ~= 0) then
+            local i, id = party:GetMemberTargetIndex(m), party:GetMemberServerId(m);
+            if (i ~= nil and i > 0 and id ~= nil and id ~= 0 and party:GetMemberZone(m) == zone
+                and ent:GetServerId(i) == id) then exempt[i] = true; end
         end
     end
-    for _, i in ipairs(players) do
-        if (ent:GetRawEntity(i) ~= nil) then apply(ent, i, hide_of(ent, i, black, white)); end
+    if (lists_of ~= cfg) then black, white, lists_of = set_of(cfg.blacklist), set_of(cfg.whitelist), cfg; end
+    local vanishga = (cfg.mode == 'vanishga');
+    for i = 1, MAX_INDEX do
+        local id = ent:GetServerId(i);
+        if (id ~= nil and id ~= 0) then
+            local name = ent:GetName(i) or '';
+            local o = owned[i];
+            if (o ~= nil and (o.id ~= id or o.name ~= name)) then owned[i] = nil; o = nil; end
+            local hide = false;
+            if (not exempt[i] and ent:GetType(i) == 0) then
+                local k = name:lower();
+                if (vanishga) then hide = not white[k]; else hide = black[k] == true; end
+            end
+            if (hide) then
+                local f = ent:GetRenderFlags1(i) or 0;
+                if (bit.band(f, HIDE_BIT) == 0) then
+                    ent:SetRenderFlags1(i, bit.bor(f, HIDE_BIT));
+                    owned[i] = { id = id, name = name };
+                end
+            elseif (o ~= nil) then
+                clear_bit(ent, i);
+                owned[i] = nil;
+            end
+        else
+            owned[i] = nil;
+        end
     end
 end
 
 function V.hidden_count()
     local n = 0;
-    for _ in pairs(hidden) do n = n + 1; end
+    for _ in pairs(owned) do n = n + 1; end
     return n;
+end
+function V.paused() return paused; end
+function V.addon_loaded() return addon_on; end
+function V.pause(p)
+    paused = p;
+    if (p) then pcall(restore_all); end
 end
 
 ----------------------------------------------------------------------------------------------------
 -- lists, mode
 ----------------------------------------------------------------------------------------------------
+local function my_name()
+    local n = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
+    return (n or ''):lower();
+end
+
 function V.set_mode(m)
     if (cfg == nil or (m ~= 'vanish' and m ~= 'vanishga')) then return; end
     cfg.mode = m;
+    paused = false;   -- (as the port: picking a mode resumes)
     settings.save('vanish');
 end
+-- returns true, or false and why
 function V.add(which, name)
     local key = list_key(which);
     name = (name or ''):gsub('^%s+', ''):gsub('%s+$', ''):lower();
-    if (cfg == nil or name == '' or has(cfg[key], name)) then return false; end
+    if (cfg == nil) then return false, 'not loaded'; end
+    if (not name:match('^[a-z][a-z%-]*$')) then return false, 'not a name'; end
+    if (key == 'blacklist' and name == my_name()) then return false, 'you'; end
+    if (has(cfg[key], name)) then return false, 'already'; end
     cfg[key][#cfg[key] + 1] = name;
     table.sort(cfg[key]);
+    lists_changed();
     settings.save('vanish');
     return true;
 end
@@ -172,6 +205,7 @@ function V.remove(which, name)
     for i, n in ipairs(cfg[key]) do
         if (n == (name or ''):lower()) then
             table.remove(cfg[key], i);
+            lists_changed();
             settings.save('vanish');
             return true;
         end
@@ -182,6 +216,7 @@ function V.clear(which)
     local key = list_key(which);
     if (cfg == nil) then return; end
     cfg[key] = T{ };
+    lists_changed();
     settings.save('vanish');
 end
 
@@ -189,24 +224,66 @@ end
 function V.target_name()
     local t = AshitaCore:GetMemoryManager():GetTarget();
     local i = t and t:GetTargetIndex(0) or 0;
-    if (i == 0 or exempt[i]) then return nil; end
+    if (i == 0) then return nil; end
     local ent = AshitaCore:GetMemoryManager():GetEntity();
-    if (ent:GetRawEntity(i) == nil or ent:GetType(i) ~= 0) then return nil; end
+    if (ent:GetServerId(i) == 0 or ent:GetType(i) ~= 0) then return nil; end
     local n = ent:GetName(i);
-    return (n ~= nil and n ~= '') and n or nil;
+    if (n == nil or n == '' or n:lower() == my_name()) then return nil; end
+    return n;
+end
+
+-- the first time per character: the standalone addon's lists and mode (Ashita port: comma-separated strings)
+local function import()
+    if (cfg == nil or cfg.imported) then return; end
+    local folder = settings.settings_path():match('([^\\]+)\\+$');
+    if (folder == nil or folder == 'defaults') then return; end
+    cfg.imported = true;
+    local path = ('%sconfig\\addons\\vanish\\%s\\settings.lua'):fmt(AshitaCore:GetInstallPath(), folder);
+    if (ashita.fs.exists(path)) then
+        local fn = loadfile(path);
+        local ok, old = false, nil;
+        if (fn ~= nil) then ok, old = pcall(fn); end
+        if (ok and type(old) == 'table') then
+            local n = 0;
+            for _, key in ipairs({ 'blacklist', 'whitelist' }) do
+                for name in tostring(old[key] or ''):gmatch('[^,]+') do
+                    name = name:match('^%s*(.-)%s*$'):lower();
+                    if (name:match('^[a-z][a-z%-]*$') and not has(cfg[key], name)) then
+                        cfg[key][#cfg[key] + 1] = name;
+                        n = n + 1;
+                    end
+                end
+                table.sort(cfg[key]);
+            end
+            if (old.mode == 'vanish' or old.mode == 'vanishga') then cfg.mode = old.mode; end
+            lists_changed();
+            say(('%d name(s) brought over from the vanish addon.'):fmt(n));
+        end
+    end
+    settings.save('vanish');
 end
 
 ----------------------------------------------------------------------------------------------------
--- /vanish, /van (the addon's commands)
+-- /vanish, /van (the addon's commands, and the port's on / off)
 ----------------------------------------------------------------------------------------------------
 local HELP = {
-    '/vanish (or /van): open the Vanish page.  vanish | vanishga | cycle: the mode.',
+    '/vanish (or /van): open the Vanish page.  vanish | vanishga | cycle: the mode.  off | on: pause / resume.',
     'add <name> | remove <name>: the active mode\'s list.  blacklist add|remove <name>, whitelist add|remove <name>.',
     'list: both lists.  clear: empty the active mode\'s list.  To bind a key: /bind <key> /vanish cycle',
 };
+local WHY = { ['not a name'] = 'is not a character name', you = 'is you: you always stay drawn',
+    already = 'is already on' };
 local function mode_line()
     return (cfg.mode == 'vanishga') and 'Vanishga mode: only the whitelist, your party and your alliance are drawn.'
         or 'Vanish mode: everyone on the blacklist is hidden.';
+end
+local function edit(key, act, name)
+    if (act == 'add') then
+        local ok, why = V.add(key, name);
+        say(ok and ('%s added to the %s.'):fmt(name, key) or ('%s %s.'):fmt(name, WHY[why] or why));
+    else
+        say(('%s %s the %s.'):fmt(name, V.remove(key, name) and 'removed from' or 'is not on', key));
+    end
 end
 local function command(e)
     local a = e.command:args();
@@ -217,17 +294,14 @@ local function command(e)
     if (sub == nil) then if (V.on_open ~= nil) then V.on_open(); end
     elseif (sub == 'vanish' or sub == 'vanishga') then V.set_mode(sub); say(mode_line());
     elseif (sub == 'cycle') then V.set_mode((cfg.mode == 'vanish') and 'vanishga' or 'vanish'); say(mode_line());
-    elseif ((sub == 'add' or sub == 'remove') and a[3]) then
-        local key = list_key(nil);
-        local ok = (sub == 'add') and V.add(key, a[3]) or V.remove(key, a[3]);
-        say(('%s %s the %s.'):fmt(a[3], ok and ((sub == 'add') and 'added to' or 'removed from')
-            or ((sub == 'add') and 'is already on' or 'is not on'), key));
-    elseif ((sub == 'blacklist' or sub == 'whitelist') and a[3] and a[4]) then
-        local add = a[3]:lower() == 'add';
-        local ok = add and V.add(sub, a[4]) or V.remove(sub, a[4]);
-        say(('%s %s the %s.'):fmt(a[4], ok and (add and 'added to' or 'removed from')
-            or (add and 'is already on' or 'is not on'), sub));
+    elseif (sub == 'off' or sub == 'on') then
+        V.pause(sub == 'off');
+        say(paused and 'Paused: everyone it hid is shown. /vanish on resumes.' or mode_line());
+    elseif ((sub == 'add' or sub == 'remove') and a[3]) then edit(list_key(nil), sub, a[3]);
+    elseif ((sub == 'blacklist' or sub == 'whitelist') and (a[3] == 'add' or a[3] == 'remove') and a[4]) then
+        edit(sub, a[3], a[4]);
     elseif (sub == 'list') then
+        say(mode_line() .. (paused and ' (paused)' or ''));
         say('Blacklist: ' .. ((#cfg.blacklist > 0) and table.concat(cfg.blacklist, ', ') or '(empty)'));
         say('Whitelist: ' .. ((#cfg.whitelist > 0) and table.concat(cfg.whitelist, ', ') or '(empty)'));
     elseif (sub == 'clear') then V.clear(nil); say(('The %s is empty.'):fmt(list_key(nil)));
@@ -244,7 +318,9 @@ function V.start()
     local report = require('modules/report');
     ashita.events.register('d3d_present', 'goomui_vanish', report.wrap('Vanish', tick));
     ashita.events.register('command', 'goomui_vanish_cmd', report.wrap('Vanish command', command));
-    on, last = true, 0;
+    on, paused, session, addon_at = true, false, nil, -10;
+    import();
+    if (standalone()) then say('The vanish addon is loaded: /addon unload vanish, and this takes over.'); end
 end
 function V.stop()
     if (not on) then return; end
@@ -258,8 +334,10 @@ V.unload = V.stop;
 
 -- the vanish settings table (load and character switch); bar: goomui's bar table (vanish_on)
 function V.set_cfg(s)
-    cfg = s;
-    if (on) then pcall(restore_all); last = 0; end
+    if (on) then pcall(restore_all); end
+    cfg, session = s, nil;
+    lists_changed();
+    if (on) then import(); end
 end
 function V.set_bar(b)
     bar_cfg = b;
@@ -269,7 +347,9 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Settings > Vanish
 ----------------------------------------------------------------------------------------------------
-local ui = { black = { '' }, white = { '' } };
+local ui = { black = { '' }, white = { '' }, msg = nil };
+local WHY_UI = { ['not a name'] = 'Not a character name.', you = 'That is you: you always stay drawn.',
+    already = 'Already on the list.' };
 
 -- one list: its names with Remove, then a name box with Add and Add target
 local function list_box(key, title, tip, buf)
@@ -288,7 +368,10 @@ local function list_box(key, title, tip, buf)
     else imgui.InputText('##van_in_' .. key, buf, 24); end
     imgui.PopItemWidth();
     imgui.SameLine();
-    if (imgui.Button('Add##van_add_' .. key) and V.add(key, buf[1])) then buf[1] = ''; end
+    if (imgui.Button('Add##van_add_' .. key)) then
+        local ok, why = V.add(key, buf[1]);
+        if (ok) then buf[1], ui.msg = '', nil; else ui.msg = { key, WHY_UI[why] or why }; end
+    end
     imgui.SameLine();
     local t = V.target_name();
     if (t ~= nil) then
@@ -296,8 +379,9 @@ local function list_box(key, title, tip, buf)
         W.hover('Your target.');
     else
         imgui.TextDisabled('or target a player');
-        W.hover('Target another player (not you or your party), and a button to add them shows here.');
+        W.hover('Target another player (not you), and a button to add them shows here.');
     end
+    if (ui.msg ~= nil and ui.msg[1] == key) then imgui.TextDisabled(ui.msg[2]); end
 end
 
 function V.page()
@@ -310,10 +394,19 @@ function V.page()
         V.set_bar(bar_cfg);
         settings.save('bar');
     end
-    W.hover('This character. Also /vanish (or /van); /vanish help lists its commands.');
+    W.hover('This character. Also /vanish (or /van); /vanish help lists its commands. The first time, the vanish '
+        .. 'addon\'s lists for this character are brought over.');
     if (not on or cfg == nil) then return; end
     imgui.SameLine();
-    imgui.TextDisabled(('Hiding %d now'):fmt(V.hidden_count()));
+    if (V.addon_loaded()) then
+        imgui.TextColored(W.accent(), 'The vanish addon is loaded: /addon unload vanish');
+        W.hover('While it is loaded this does nothing, so the two never fight over the same players.');
+    else
+        if (imgui.Button((paused and 'Resume' or 'Pause') .. '##van_pause')) then V.pause(not paused); end
+        W.hover('Until you resume, pick a mode or reload: shows everyone it hid. Also /vanish off and /vanish on.');
+        imgui.SameLine();
+        imgui.TextDisabled(paused and 'Paused' or ('Hiding %d now'):fmt(V.hidden_count()));
+    end
     local pick = W.choice_row('Mode', { { 'vanish', 'Hide the blacklist' }, { 'vanishga', 'Show only the whitelist' } },
         cfg.mode, 'van_mode', fs * 4);
     W.hover('Hide the blacklist: Vanish mode. Show only the whitelist: Vanishga mode, which also draws your party and '

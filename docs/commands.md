@@ -167,8 +167,8 @@ the game sends the list (open Records of Eminence once after login).
 
 ## Vanish
 
-On when Settings > Vanish > Use Vanish is ticked (unload the vanish addon). Hides other players' models on your screen
-only; nothing is sent.
+On when Settings > Vanish > Use Vanish is ticked. Hides other players' models on your screen only; nothing is sent. While
+the vanish addon is loaded it does nothing (`/addon unload vanish`); the first time, that addon's lists are brought over.
 
 | Command | |
 |---|---|
@@ -177,4 +177,5 @@ only; nothing is sent.
 | `/vanish add <name>` / `/vanish remove <name>` | the active mode's list |
 | `/vanish blacklist <add\|remove> <name>` / `/vanish whitelist <add\|remove> <name>` | either list from either mode |
 | `/vanish list` / `/vanish clear` | both lists / empty the active mode's list |
+| `/vanish off` / `/vanish on` | pause (shows everyone it hid) / resume; picking a mode resumes too |
 | `/bind <key> /vanish cycle` | a key that swaps the modes (Ashita's /bind) |
