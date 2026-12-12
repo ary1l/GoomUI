@@ -12,7 +12,7 @@ and an auto-attack chart, in one look, saved per character.
 - **Target bar** ([details](docs/bar.md)): target, sub-target and pet; the mob's debuffs with timers; TH; skillchain
   burst window; Odyssey resistances; cast and recast bars.
 - **Treasure pool:** summary by the party list, click for lots; `/goomui pool mine` lots here, your others pass.
-- **Sortie radar** ([details](docs/bar.md#sortie-radar)), **Minimap** (test, [details](docs/minimap.md)).
+- **Sortie radar** ([details](docs/bar.md#sortie-radar)), **Minimap** ([details](docs/minimap.md)).
 - **Rings, cursor, GEO bubbles** ([details](docs/ring.md)) and **AAEV**, an auto-attack chart ([details](docs/aaev.md)).
 - **Hotbars** ([details](docs/hotbars.md)): keyboard and controller bars with recasts and skillchain / burst hints;
   edit in game or in the GoomSuite app.

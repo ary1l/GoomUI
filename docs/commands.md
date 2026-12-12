@@ -45,7 +45,7 @@
 | `/goomui sortie index <A-H> <nm\|bitzer> <n>` | this character's index for that NM / Bitzer (Bitzer: E-H) |
 | `/goomui sortie index <A-H> <nm\|bitzer> reset` | back to the built-in index |
 
-## Minimap (test build)
+## Minimap
 
 | Command | Does |
 |---|---|

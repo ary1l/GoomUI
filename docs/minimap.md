@@ -1,6 +1,6 @@
-# Minimap (test build)
+# Minimap
 
-[← Back to the README](../README.md) · [Commands](commands.md#minimap-test-build)
+[← Back to the README](../README.md) · [Commands](commands.md#minimap)
 
 The zone's map with dots, in a small window. Settings > *Minimap*. Unload atom0s' Minimap plugin while you use it.
 
