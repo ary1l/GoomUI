@@ -32,7 +32,7 @@ and an auto-attack chart, in one look, saved per character.
   (`/goomui aaev on`); the shipped starter turns it on.
 - **Chat log:** SimpleLog (Byrth's Battlemod, ported to Ashita by Spike2D, MIT: `modules/chatlog/LICENSE`), sped up,
   inside goomui: battle messages condensed to one line, filters and colours. Off by default: `/gui` > Chat log
-  (unload the simplelog addon first); `/slog` opens its filters and colours. Settings per character, the first time
+  (unload the simplelog addon first); its Messages, Filters and Colours pages are under it (`/slog` opens them). Settings per character, the first time
   brought over from SimpleLog's, and copied to others with goomui's Copy settings.
 - **Einherjar** (Hazhalm Testing Grounds): `/ejenter <chamber>` reserves with the Smoldering Lamp, hands a Glowing
   Lamp to every alliance member within 6 yalms and enters (others: `/mso /ejenter`); `/ejenter`, `/ejlamps`,

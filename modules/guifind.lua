@@ -18,6 +18,7 @@ local SRC = {
     { 'hbpage.lua', { page = { 'hotbar' } } },
     { 'aaev.lua', { tab_display = { 'aaev', 1 }, tab_layout = { 'aaev', 2 }, tab_stats = { 'aaev', 3 },
         tab_weaponskills = { 'aaev', 4 }, tab_effects = { 'aaev', 5 }, tab_pet = { 'aaev', 6 } } },
+    { 'chatpage.lua', { tab_messages = { 'chat', 1 }, tab_filters = { 'chat', 2 }, tab_colours = { 'chat', 3 } } },
 };
 
 -- calls whose first text is a label (section: a heading, the jump target)

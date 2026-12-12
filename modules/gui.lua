@@ -18,6 +18,7 @@ local boxpick  = require('modules/boxpick');   -- which characters a copy goes t
 local guifind  = require('modules/guifind');   -- the search box: where each option is
 local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
 local hilite   = require('modules/hilite');    -- hover preview: a page's name outlines its part on screen
+local chatpage = require('modules/chatpage');  -- Chat log page: the chat log's messages, filters, colours
 
 -- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
@@ -30,7 +31,7 @@ local COPY_PARTS = {
     { 'chatlog', 'Chat log##cp_chat', { true }, 'chatlog folder: the chat log\'s settings, filters and colours.' },
 };
 
-local G = { open = { false }, page = 'look', aaev_page = 1, q = { '' } };
+local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -775,11 +776,12 @@ local function page_chat(c)
         end
         settings.save('bar');
     end
-    W.tip('This character. The first time, its old SimpleLog settings are brought over.');
+    W.tip('This character. The first time, its old SimpleLog settings are brought over. Changes here are saved '
+        .. 'at once; Look > All characters copies them to others (part: Chat log). /slog opens this page.');
     if (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running()) then
-        if (imgui.Button('Filters and colours##gui_chat_open')) then G.chatlog.open_window(); end
-        W.tip('SimpleLog\'s own window (also /slog). Its Save Changes saves for this character; Look > All '
-            .. 'characters copies them to others (part: Chat log).');
+        local i = (G.chat_page >= 1 and G.chat_page <= #chatpage.TABS) and G.chat_page or 1;
+        W.section(chatpage.TABS[i]);
+        chatpage.draw(i, G.chatlog);
     end
 end
 
@@ -932,7 +934,7 @@ local PAGES = {
 };
 local nav_w = { fs = nil, w = 0 };
 
-local function nav(aaev, aaev_on)
+local function nav(aaev, aaev_on, chat_on)
     local fs = imgui.GetFontSize();
     local pages = aaev.CONFIG_PAGES;
     if (nav_w.fs ~= fs) then
@@ -966,6 +968,15 @@ local function nav(aaev, aaev_on)
             end
             imgui.Unindent(fs);
         end
+        if (p[1] == 'chat' and chat_on) then
+            imgui.Indent(fs);
+            for i, n in ipairs(chatpage.TABS) do
+                if (imgui.Selectable(n .. '##gui_nav_chat' .. i, G.page == 'chat' and G.chat_page == i)) then
+                    G.page, G.chat_page, G.q[1] = 'chat', i, '';
+                end
+            end
+            imgui.Unindent(fs);
+        end
     end
     imgui.Unindent(fs * 0.5);
     imgui.EndChild();
@@ -975,7 +986,8 @@ end
 local function page_name(id, sub)
     for _, p in ipairs(PAGES) do
         if (p[1] == id) then
-            return (sub ~= nil) and (p[2] .. ' > ' .. (G.aaev_names[sub] or '')) or p[2];
+            local names = (id == 'chat') and chatpage.TABS or G.aaev_names;
+            return (sub ~= nil) and (p[2] .. ' > ' .. (names[sub] or '')) or p[2];
         end
     end
     return id;
@@ -991,7 +1003,9 @@ local function find_results(party)
         if (r[3] ~= 'party' or party ~= nil) then
             if (imgui.Selectable(r[1] .. '##gui_find_' .. i)) then
                 G.page, G.q[1] = r[3], '';
-                if (r[4] ~= nil) then G.aaev_page = r[4]; end
+                if (r[4] ~= nil) then
+                    if (r[3] == 'chat') then G.chat_page = r[4]; else G.aaev_page = r[4]; end
+                end
                 if (r[5] ~= nil) then W.jump(r[5]); end
             end
             imgui.SameLine();
@@ -1107,7 +1121,7 @@ function G.render(cfg, bar, ring, aaev, party)
         else imgui.TextDisabled('Redo'); end
         W.tip('Undo / redo your last changes on these pages (up to 30). Party list and hotbar changes are not included.');
 
-        nav(aaev, aaev_cfg.enabled == true);
+        nav(aaev, aaev_cfg.enabled == true, bar_cfg.chatlog_on == true and G.chatlog ~= nil and G.chatlog.running());
         imgui.SameLine(0, fs);
         imgui.BeginChild('##gui_body', { 0, 0 });
         imgui.PushItemWidth(fs * 14);

@@ -381,6 +381,7 @@ ashita.events.register('load', 'thud_load', function ()
     gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.on_starter = starter_command;
     gui.chatlog = chatlog;  -- Chat log page
+    chatlog.on_open = function () gui.show_page('chat'); end   -- /slog
     -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
     local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
     gui.want_welcome = not ashita.fs.exists(welcome_file);

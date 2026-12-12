@@ -1,8 +1,9 @@
 --[[
 * goomui chat log: SimpleLog (Battlemod by Byrth, ported to Ashita by Spike2D, MIT: modules/chatlog/LICENSE), sped up,
-* inside goomui. Off until turned on (Settings > Chat log); /slog (/simplelog) opens its own settings window.
+* inside goomui. Off until turned on (Settings > Chat log); /slog (/simplelog) opens that page.
 *
 *   files ........ modules/chatlog/ (SimpleLog's lib/, configuration / filters / colors defaults), loaded on first use
+*   settings UI .. goomui's own page (modules/chatpage.lua); SimpleLog's window (lib/ui.lua) is not used
 *   globals ...... SimpleLog's code runs in its own environment table (E, falling back to _G): its many globals
 *                  (gStatus, gProfileFilter, get_spell ...) stay out of _G
 *   settings ..... config/addons/goomui/<Name>_<id>/chatlog/ (goomui's Copy settings carries them); the first time,
@@ -75,7 +76,8 @@ local function boot(env)
     env.gTextHandlers = req('lib\\texthandlers');
     env.gPacketHandlers = req('lib\\packethandlers');
     env.gActionHandlers = req('lib\\actionhandlers');
-    env.gConfig = req('lib\\ui');
+    -- /slog: goomui's Chat log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
+    env.gConfig = { toggle_menu = function (t) if (t == 1 and M.on_open ~= nil) then M.on_open(); end end };
     env.gProfileSettings = nil;
     env.gProfileFilter = nil;
     env.gProfileColor = nil;
@@ -96,10 +98,6 @@ local EVENTS = {
     { 'packet_in', 'goomui_chatlog_pin', function (e) E.gPacketHandlers.HandleIncomingPacket(e); end },
     { 'packet_out', 'goomui_chatlog_pout', function (e) E.gPacketHandlers.HandleOutgoingPacket(e); end },
     { 'command', 'goomui_chatlog_cmd', function (e) E.gCommandHandlers.HandleCommand(e); end },
-    { 'd3d_present', 'goomui_chatlog_ui', function ()
-        E.gConfig.render_config(E.gConfig.state.toggle_menu);
-        E.gConfig.toggle_menu(0);
-    end },
 };
 
 function M.start()
@@ -132,9 +130,128 @@ function M.reload()
     if (on and E ~= nil) then guarded('reload', function () E.gStatus.AutoLoadProfile(); end)(); end
 end
 
--- SimpleLog's own settings window (/slog)
-function M.open_window()
-    if (on and E ~= nil) then AshitaCore:GetChatManager():QueueCommand(-1, '/slog'); end
+----------------------------------------------------------------------------------------------------
+-- Settings for goomui's Chat log page (modules/chatpage.lua). Each change is saved at once.
+----------------------------------------------------------------------------------------------------
+-- settings (mode / lang), filters, colours, SimpleLog's status (folder, job, filter file); nil when not running
+function M.data()
+    if (not on or E == nil or E.gProfileSettings == nil) then return nil; end
+    return E.gProfileSettings, E.gProfileFilter, E.gProfileColor, E.gStatus;
+end
+
+-- a table as Lua text, keys sorted (T{ } so SimpleLog's T methods work on what it loads)
+local function ser(v, ind, out)
+    local tv = type(v);
+    if (tv == 'table') then
+        local keys = { };
+        for k in pairs(v) do keys[#keys + 1] = k; end
+        table.sort(keys, function (a, b) return tostring(a) < tostring(b); end);
+        out[#out + 1] = 'T{\n';
+        for _, k in ipairs(keys) do
+            local key = (type(k) == 'string' and k:match('^[%a_][%w_]*$')) and k or ('[%s]'):fmt(type(k) == 'string' and ('%q'):fmt(k) or tostring(k));
+            out[#out + 1] = ind .. '    ' .. key .. ' = ';
+            ser(v[k], ind .. '    ', out);
+            out[#out + 1] = ',\n';
+        end
+        out[#out + 1] = ind .. '}';
+    elseif (tv == 'string') then
+        out[#out + 1] = ('%q'):fmt(v);
+    else
+        out[#out + 1] = tostring(v);
+    end
+end
+
+local function write(path, tbl)
+    local out = { '-- goomui chat log (SimpleLog format)\nreturn ' };
+    ser(tbl, '', out);
+    out[#out + 1] = ';\n';
+    local f = io.open(path, 'w');
+    if (f == nil) then return false; end
+    f:write(table.concat(out));
+    f:close();
+    return true;
+end
+
+local FILES = { settings = 'config.lua', colors = 'chat_colors.lua' };
+
+-- what: 'settings' | 'filters' | 'colors'. Not when SimpleLog fell back on its built-in defaults (a file did not
+-- load): those would overwrite the character's file.
+function M.save(what)
+    local s, fl, co, st = M.data();
+    if (s == nil or E.static_config or st.SettingsFolder == nil) then return false; end
+    E.gFileTools.CreateDirectories(st.SettingsFolder);
+    if (what == 'filters') then
+        return write(st.SettingsFolder .. (st.CurrentFilters or 'default_filters.lua'), fl);
+    end
+    return write(st.SettingsFolder .. FILES[what], (what == 'colors') and co or s);
+end
+
+function M.saving_off() return E ~= nil and E.static_config == true; end
+
+-- this job's filter file name (e.g. COR.lua)
+function M.job_file()
+    local _, _, _, st = M.data();
+    if (st == nil) then return nil; end
+    return ('%s.lua'):fmt(AshitaCore:GetResourceManager():GetString('jobs.names_abbr', st.PlayerJob) or '?');
+end
+
+-- filters for this job only (on: the current filters copied to <JOB>.lua; off: that file removed, back to the
+-- default filters)
+function M.set_job_filters(want)
+    local _, fl, _, st = M.data();
+    local name = M.job_file();
+    if (fl == nil or name == nil or st.SettingsFolder == nil) then return; end
+    local path = st.SettingsFolder .. name;
+    if (want) then
+        if (write(path, fl)) then st.CurrentFilters = name; end
+    else
+        os.remove(path);
+        st.LoadFilters();
+    end
+end
+
+-- the colour as SimpleLog writes it (lib/functions.lua ColorIt): 256-508 = 0x1E (n - 254, 4 shown as 3), 1-255 =
+-- 0x1F n, 0 = the game's own colour
+function M.colour_text(n, text)
+    n = tonumber(n) or 0;
+    if (n >= 256 and n < 509) then
+        n = n - 254;
+        if (n == 4) then n = 3; end
+        return chat.color1(n, text);
+    elseif (n > 0) then
+        return chat.color2(n, text);
+    end
+    return text;
+end
+
+-- a line in the chat log in that colour (FFXI's chat colours come from the game client: only the chat log shows them)
+function M.sample(n, label)
+    AshitaCore:GetChatManager():AddChatMessage(6, false,
+        ('Chat log colour %s: %s'):fmt(tostring(n), M.colour_text(n, label .. ' sample text')));
+end
+
+-- the colours SimpleLog's colour test lists (1-262, less repeats / unusable ones: lib/constants.lua)
+function M.colour_list()
+    if (E == nil) then return { }; end
+    local out = { };
+    for n = 1, 262 do
+        if (not E.color_redundant:contains(n) and not E.black_colors:contains(n)) then out[#out + 1] = n; end
+    end
+    return out;
+end
+
+-- every colour from that list in the chat log, 16 to a line (SimpleLog's Color Test)
+function M.colour_test()
+    local line, k = { }, 0;
+    for _, n in ipairs(M.colour_list()) do
+        line[#line + 1] = M.colour_text(n, ('%03d'):fmt(n));
+        k = k + 1;
+        if (k == 16) then
+            AshitaCore:GetChatManager():AddChatMessage(6, false, table.concat(line, ' '));
+            line, k = { }, 0;
+        end
+    end
+    if (k > 0) then AshitaCore:GetChatManager():AddChatMessage(6, false, table.concat(line, ' ')); end
 end
 
 return M;
