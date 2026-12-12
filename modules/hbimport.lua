@@ -96,24 +96,44 @@ local function import_thorny(which)
         for key, v in pairs(binds) do
             local b, n = spot(key);
             local e = (b ~= nil) and tb_entry(v) or nil;
-            if (e ~= nil) then slots_of(b)[tostring(n)] = e; set = set + 1; else miss = miss + 1; end
+            if (e ~= nil) then
+                for _, slots in ipairs(slots_of(b)) do slots[tostring(n)] = H.deep_copy(e); end
+                set = set + 1;
+            else miss = miss + 1; end
         end
     end
     local g = tb_read(dir .. 'globals.lua');
-    if (g ~= nil) then files[#files + 1] = 'all jobs'; put(function (b) return H.all_store(b).slots; end, g); end
+    if (g ~= nil) then files[#files + 1] = 'all jobs'; put(function (b) return { H.all_store(b).slots }; end, g); end
     for j = 1, 22 do
         local ab = H.abbr(j);
         local t = ab and tb_read(dir .. ab .. '.lua') or nil;
         if (t ~= nil) then
             files[#files + 1] = ab;
-            put(function (b) return H.job_store(b, ab).slots; end, t.Default);
+            -- tHotBar keeps one layout a main job: it goes to that job and to each of its main/sub layouts made
+            -- so far (Layouts per subjob: those are shown, not the main job's)
+            local ctxs = { ab };
+            for k in pairs(S.binds) do
+                if (type(k) == 'string' and k:sub(1, #ab + 1) == ab .. '/') then ctxs[#ctxs + 1] = k; end
+            end
+            put(function (b)
+                local out = {};
+                for _, c in ipairs(ctxs) do out[#out + 1] = H.job_store(b, c).slots; end
+                return out;
+            end, t.Default);
             for _, p in ipairs(type(t.Palettes) == 'table' and t.Palettes or {}) do
                 local pname = (type(p) == 'table' and type(p.Name) == 'string' and p.Name ~= '') and p.Name or 'Base';
                 put(function (b)
-                    local js = H.job_store(b, ab);
-                    for _, q in ipairs(js.pals) do if (q.name:lower() == pname:lower()) then return q.slots; end end
-                    js.pals[#js.pals + 1] = { name = pname, slots = {} };
-                    return js.pals[#js.pals].slots;
+                    local out = {};
+                    for _, c in ipairs(ctxs) do
+                        local js, found = H.job_store(b, c), nil;
+                        for _, q in ipairs(js.pals) do if (q.name:lower() == pname:lower()) then found = q; break; end end
+                        if (found == nil) then
+                            found = { name = pname, slots = {} };
+                            js.pals[#js.pals + 1] = found;
+                        end
+                        out[#out + 1] = found.slots;
+                    end
+                    return out;
                 end, p.Bindings);
             end
         end
