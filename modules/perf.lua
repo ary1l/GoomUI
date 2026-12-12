@@ -135,15 +135,34 @@ local function bench_run()
     say(('goomui bench: Lua memory per call (%d calls each, collector stopped)'):format(N));
     -- Does a method looked up on one draw list act on the list it is given? (the background list's
     -- GetClipRectMin, called with the foreground list after a clip rect pushed on that one only)
-    pcall(function ()
-        local fg, bg = imgui.GetForegroundDrawList(), imgui.GetBackgroundDrawList();
-        fg:PushClipRect({ 3, 5 }, { 7, 9 }, false);
-        local ok, r = pcall(bg.GetClipRectMin, fg);
-        fg:PopClipRect();
-        local x = ok and r ~= nil and (r.x or r[1]) or nil;
-        say(('  kept method on another list: %s (clip min x %s, 3 = right list)'):format(
-            (x == 3) and 'WORKS' or 'NO', tostring(ok and x or r)));
+    local ok, err = pcall(function ()
+        local fg = imgui.GetForegroundDrawList();
+        local bg = (imgui.GetBackgroundDrawList ~= nil) and imgui.GetBackgroundDrawList() or nil;
+        say(('  lists: foreground %s, background %s'):format(tostring(fg), tostring(bg)));
+        -- what a looked-up method carries (C closure upvalues): the list itself would make it one list's only
+        local function ups(f)
+            local o = {};
+            for i = 1, 8 do
+                local nm, v = debug.getupvalue(f, i);
+                if (nm == nil) then break; end
+                o[#o + 1] = ('%s=%s'):format(type(v), tostring(v));
+            end
+            return table.concat(o, ' '), #o;
+        end
+        local u1, n1 = ups(fg.AddRectFilled);
+        say(('  fg.AddRectFilled carries %d: %s'):format(n1, u1));
+        if (bg ~= nil) then
+            local u2 = ups(bg.AddRectFilled);
+            say(('  bg.AddRectFilled carries the same: %s'):format(tostring(u1 == u2)));
+            fg:PushClipRect({ 3, 5 }, { 7, 9 }, false);
+            local ok2, r = pcall(bg.GetClipRectMin, fg);
+            fg:PopClipRect();
+            local x = ok2 and (type(r) == 'table' or type(r) == 'userdata') and (r.x or r[1]) or nil;
+            say(('  kept method on another list: %s (got %s; 3 = the list given)'):format(
+                (x == 3) and 'WORKS' or 'NO', tostring(ok2 and x or r)));
+        end
     end);
+    if (not ok) then say('  list check failed: ' .. tostring(err)); end
     for _, t in ipairs(tests) do
         local ok = pcall(t[2]);   -- (a call this Ashita lacks: skipped)
         if (ok) then
