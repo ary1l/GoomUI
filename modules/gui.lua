@@ -1119,7 +1119,7 @@ local function welcome(cfg, ring, aaev, party)
     imgui.SetNextWindowSize({ fs * 28, 0 }, ImGuiCond_Always);
     local nc, nv = W.style_push();
     if (imgui.Begin('Welcome to goomui##gui_welcome', G.welcome, ImGuiWindowFlags_NoCollapse)) then
-        imgui.TextWrapped('A quick start. All of it (and much more) is in the settings: /gui.');
+        imgui.TextWrapped('A quick start. All of it (and much more) is in the settings: /goomui (or /gui).');
 
         W.section('Colours');
         local order, cur = theme.PRESET_ORDER, 1;
@@ -1142,6 +1142,25 @@ local function welcome(cfg, ring, aaev, party)
         if (cfg.map ~= nil) then check(cfg.map, 'minimap', 'Minimap##wl_map', 'enabled'); end
         local on = { cfg.aaev ~= nil and cfg.aaev.enabled == true };
         if (imgui.Checkbox('Auto-attack chart (AAEV)##wl_aaev', on)) then aaev.set_enabled(on[1]); end
+        local bl = { bar_cfg.chatlog_on == true };
+        if (imgui.Checkbox('Battle log (SimpleLog inside goomui)##wl_chat', bl)) then
+            bar_cfg.chatlog_on = bl[1];
+            if (G.chatlog ~= nil) then if (bl[1]) then G.chatlog.start(); else G.chatlog.stop(); end end
+            settings.save('bar');
+        end
+        W.hover('Battle messages on one line, with filters and colours. Unload the simplelog addon if you use this.');
+        local ro = { bar_cfg.roe_on == true };
+        if (imgui.Checkbox('RoE profiles (the roe addon inside goomui)##wl_roe', ro)) then
+            bar_cfg.roe_on = ro[1];
+            if (G.roe ~= nil) then G.roe.set_bar(bar_cfg); end
+            settings.save('bar');
+        end
+        W.hover('Unload the roe addon if you use this, or /roe runs twice.');
+        check(bar_cfg, 'bar', 'Odyssey resistances on the target bar##wl_sheol', 'show_sheol');
+        check(bar_cfg, 'bar', 'Sortie radar##wl_sortie', 'show_sortie');
+        check(bar_cfg, 'bar', 'Treasure pool window##wl_pool', 'show_pool');
+        if (imgui.Button('Set up hotbars##wl_hb')) then G.show_page('hotbar'); end
+        W.hover('Opens the Hotbars page: turn each bar on, bind its slots, or import your macros.');
 
         W.section('Size and place');
         imgui.TextDisabled('Text size:');
