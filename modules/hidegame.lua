@@ -21,8 +21,12 @@
 * statustimers 4.3.0202; signatures found by atom0s): three 2-byte code patches in FFXiMain.dll, made once when the
 * option is switched on. Switched off (or goomui unloaded), each patch is undone only while it still reads as goomui
 * wrote it. statustimers makes the same patches while loaded: the signatures are then not found and the option says so.
+* The bytes goomui replaced are kept in config\addons\goomui\icons_patch.txt until undone, so when goomui stopped
+* without undoing them (Ashita unloads an addon after an error), the next load finds its own patches and takes them
+* back over instead of reporting the signatures missing. The file is only trusted where the patched bytes still read.
 --]]
 
+local bit = require('bit');
 local M = {};
 
 -- hideparty.lua: main party (+0x19) and target (+0x23) frames; alliance frames (+0x01, +0x07).
@@ -104,18 +108,53 @@ local function show_cast()
     cast.prim, cast.obj = 0, 0;
 end
 
--- Patch all three sites, or none when one is not found. True when patched.
+local function patch_file() return AshitaCore:GetInstallPath() .. 'config\\addons\\goomui\\icons_patch.txt'; end
+
+-- the signature as it reads once patched (its first 2 bytes are the ones written)
+local function patched_sig(p)
+    return ('%02X%02X'):format(bit.band(p[2], 0xFF), bit.rshift(p[2], 8)) .. p[1]:sub(5);
+end
+
+-- goomui's own patches from an earlier load, still in place: { at, old } from icons_patch.txt, or nil
+local function own_patches()
+    local f = io.open(patch_file(), 'r');
+    if (f == nil) then return nil; end
+    local at, old = {}, {};
+    for line in f:lines() do
+        local a, o = line:match('^(%d+) (%d+)$');
+        if (a ~= nil) then at[#at + 1], old[#old + 1] = tonumber(a), tonumber(o); end
+    end
+    f:close();
+    if (#at ~= #ICON_PATCH) then return nil; end
+    for i, p in ipairs(ICON_PATCH) do
+        if ((ashita.memory.find('FFXiMain.dll', 0, patched_sig(p), 0, 0) or 0) ~= at[i]
+            or ashita.memory.read_uint16(at[i]) ~= p[2]) then return nil; end
+    end
+    return { at = at, old = old };
+end
+
+-- Patch all three sites, or none when one is not found. True when patched (or goomui's patches were still there).
 local function icons_hide()
     local at = {};
     for i, p in ipairs(ICON_PATCH) do
         at[i] = ashita.memory.find('FFXiMain.dll', 0, p[1], 0, 0) or 0;
-        if (at[i] == 0) then return false; end
+        if (at[i] == 0) then
+            local own = own_patches();
+            if (own == nil) then return false; end
+            icons.at, icons.old = own.at, own.old;
+            return true;
+        end
     end
     for i, p in ipairs(ICON_PATCH) do
         icons.old[i] = ashita.memory.read_uint16(at[i]);
         ashita.memory.write_uint16(at[i], p[2]);
     end
     icons.at = at;
+    local f = io.open(patch_file(), 'w');
+    if (f ~= nil) then
+        for i = 1, #at do f:write(('%d %d\n'):format(at[i], icons.old[i])); end
+        f:close();
+    end
     return true;
 end
 
@@ -128,6 +167,7 @@ local function icons_show()
         end
     end
     icons.at, icons.old = {}, {};
+    os.remove(patch_file());
 end
 
 -- name -> the frames it covers
@@ -150,8 +190,10 @@ function M.apply(cfg)
         if (icons.on == nil) then
             icons.on = icons_hide();
             if (not icons.on) then
-                warn('icons', "Hide the game's status icons does nothing: not found (statustimers loaded? it hides them "
-                    .. 'too: unload one of the two). /gui > Party list > Game UI.');
+                local ok, st = pcall(function () return AddonManager:IsLoaded('statustimers'); end);
+                warn('icons', (ok and st == true)
+                    and "Hide the game's status icons: statustimers already hides them. Unload one of the two."
+                    or "Hide the game's status icons does nothing: the game code it changes was not found.");
             end
         end
     elseif (icons.on ~= nil) then

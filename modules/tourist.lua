@@ -351,27 +351,24 @@ function TR.start()
             table.insert(rect_map[v.id], v);
         end
     end
-    local report = require('modules/report');
-    ashita.events.register('packet_out', 'goomui_tourist_out', report.wrap('Tourist packets', packet_out));
-    ashita.events.register('packet_in', 'goomui_tourist_in', report.wrap('Tourist packets', packet_in));
-    ashita.events.register('d3d_present', 'goomui_tourist', report.wrap('Tourist', present));
-    ashita.events.register('command', 'goomui_tourist_cmd', report.wrap('Tourist command', command));
     on, addon_at, dir_cache = true, -10, nil;
     import();
     if (standalone()) then say('The tourist addon is loaded: /addon unload tourist, and this takes over.'); end
 end
 function TR.stop()
     if (not on) then return; end
-    for _, ev in ipairs({ { 'packet_out', 'goomui_tourist_out' }, { 'packet_in', 'goomui_tourist_in' },
-        { 'd3d_present', 'goomui_tourist' }, { 'command', 'goomui_tourist_cmd' } }) do
-        ashita.events.unregister(ev[1], ev[2]);
-    end
     on = false;
     st.test = false;
     pcall(destroy_ui);
 end
 function TR.running() return on; end
 TR.unload = TR.stop;
+
+local report = require('modules/report');
+report.hook('packet_out', 'goomui_tourist_out', 'Tourist packets', packet_out, TR.running);
+report.hook('packet_in', 'goomui_tourist_in', 'Tourist packets', packet_in, TR.running);
+report.hook('d3d_present', 'goomui_tourist', 'Tourist', present, TR.running);
+report.hook('command', 'goomui_tourist_cmd', 'Tourist command', command, TR.running);
 
 function TR.set_cfg(s)
     cfg = s;
@@ -407,8 +404,7 @@ function TR.page()
         .. 'brought over.');
     if (not on or cfg == nil) then return; end
     if (TR.addon_loaded()) then
-        imgui.SameLine();
-        imgui.TextColored(W.accent(), 'The tourist addon is loaded: /addon unload tourist');
+        W.warn('The tourist addon is loaded: /addon unload tourist');
         W.hover('While it is loaded this does nothing, so two pictures never show.');
     end
     local dir = TR.picture_dir();

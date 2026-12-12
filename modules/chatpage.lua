@@ -516,8 +516,16 @@ local function columns()
     local cw = 0;
     for _, e in ipairs(NAMED) do cw = math.max(cw, imgui.CalcTextSize(e[2]) or 0); end
     cw = cw + fs * 1.6;
-    local ex = who + fs * 4.5;
-    COLS = { each = who + fs * 0.8, colour = ex, w = cw, example = ex + cw + fs };
+    local ex = who + fs * 2.2 + math.max(imgui.CalcTextSize('Each') or 0, imgui.CalcTextSize('Hide') or 0);
+    COLS = { each = who + fs * 0.8, colour = ex, w = cw, example = ex + cw + fs,
+        right = imgui.GetCursorPosX() + (imgui.GetContentRegionAvail() or 600) };
+end
+
+-- an example's width, to put it under its colour when the window is too narrow for it beside
+local function line_w(line)
+    local w = 0;
+    for _, piece in ipairs(line) do w = w + (imgui.CalcTextSize(piece[1]) or 0); end
+    return w;
 end
 
 -- one row: who, colour (its picker pops up by it), example (click: shown in chat). id: the row; rows: keys it sets
@@ -540,7 +548,9 @@ local function colour_row(co, id, label, rows, line, lines, indent)
             imgui.OpenPopup(pid);
         end
         W.hover(colour_tip(n));
-        imgui.SameLine(COLS.example);
+        local ends = COLS.example + line_w(line);
+        if (ends <= COLS.right) then imgui.SameLine(COLS.example);
+        else imgui.SetCursorPosX(COLS.colour); ends = COLS.colour + line_w(line); end
         draw_example(rows, line, co);
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to see this in your chat log.'); end
         if (imgui.IsItemClicked ~= nil and imgui.IsItemClicked()) then
@@ -548,7 +558,8 @@ local function colour_row(co, id, label, rows, line, lines, indent)
             shown.id, shown.t = id, os.clock();
         end
         if (shown.id == id and os.clock() - shown.t < 4) then
-            imgui.SameLine(0, fs);
+            if (ends + fs + (imgui.CalcTextSize('shown in your chat log') or 0) <= COLS.right) then imgui.SameLine(0, fs);
+            else imgui.SetCursorPosX(COLS.colour); end
             imgui.TextDisabled('shown in your chat log');
         end
         if (imgui.BeginPopup(pid)) then

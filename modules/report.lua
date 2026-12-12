@@ -130,6 +130,21 @@ function R.wrap(label, fn, again)
     return function (...) return after(xpcall(fn, trace, ...)); end
 end
 
+-- A module's event handler, registered once when the module is required (goomui's own load) and run only while
+-- running() is true. A module turned on from its page is inside d3d_present, and registering a d3d_present
+-- handler there can make Ashita call a nil handler and unload goomui. A d3d_present handler that fails is
+-- reported once and stops until goomui is reloaded, so one module's error never takes the rest down.
+function R.hook(event, alias, label, fn, running)
+    local broken, done = false, false;
+    local w = R.wrap(label, function (...) done = false; fn(...); done = true; end);
+    local every = (event == 'd3d_present');
+    ashita.events.register(event, alias, function (...)
+        if (broken or not running()) then return; end
+        w(...);
+        if (every and not done) then broken = true; end
+    end);
+end
+
 -- the press: the moment now, the window open
 function R.open()
     ui.snap, ui.at = capture(), os.date('%H:%M:%S');

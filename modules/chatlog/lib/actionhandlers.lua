@@ -64,7 +64,7 @@ actionhandlers.parse_action_packet = function(act)
 
     if not act.action then
         if gProfileSettings.mode.show_debug_messages then
-            print(chat.header('SimpleLog') .. chat.error("Received a packet with no action message."))
+            print(chat.header('goomLog') .. chat.error("Received a packet with no action message."))
         end
         return act
     end
@@ -373,7 +373,7 @@ actionhandlers.parse_action_packet = function(act)
                     msg = UTF8toSJIS:UTF8_to_SJIS_str_cnv(msg)
                 end
                 if not gProfileColor[act.actor.owner or act.actor.type] then
-                    gFuncs.Error('SimpleLog error, missing filter:'..tostring(act.actor.owner)..' '..tostring(act.actor.type))
+                    gFuncs.Error('Missing filter: '..tostring(act.actor.owner)..' '..tostring(act.actor.type))
                 end
                 if m.fields.status then numb = m.status else numb = gActionHandlers.PrefSuf((m.message == 674 and m.add_effect_param or m.cparam or m.param), m.message,act.actor.damage, col) end
 

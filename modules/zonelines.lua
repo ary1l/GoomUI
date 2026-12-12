@@ -41,7 +41,7 @@ function Z.page()
     W.section('ZoneLines', 'Zone exits, portals, ship times and more drawn in the world and on /map (SQLCommit\'s '
         .. 'ZoneLines addon). Its options are in its own window.');
     if (not installed()) then
-        imgui.TextColored(W.accent(), 'ZoneLines is not installed: addons\\zonelines\\zonelines.lua was not found.');
+        W.warn('ZoneLines is not installed: addons\\zonelines\\zonelines.lua was not found.');
         return;
     end
     local v = { bar_cfg ~= nil and bar_cfg.zonelines_on == true };

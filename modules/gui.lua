@@ -703,7 +703,7 @@ local function page_party(party, c)
     W.hover('Your own buffs and debuffs the game draws (goomui\'s party list shows them on your row). '
         .. 'Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.');
     if (not hidegame.icons_found()) then
-        imgui.TextColored(WARN, 'Status icons not found (statustimers loaded, or this client): does nothing.');
+        imgui.TextColored(WARN, 'The game code this changes was not found: does nothing.');
     end
 end
 

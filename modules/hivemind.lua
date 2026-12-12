@@ -396,22 +396,13 @@ end
 ----------------------------------------------------------------------------------------------------
 function H.start()
     if (on) then return; end
-    local report = require('modules/report');
     if (not ipc_open()) then oops(('Shared memory could not be opened (error %d): nothing is relayed.'):fmt(ipc.err or 0)); end
-    ashita.events.register('d3d_present', 'goomui_hm_tick', report.wrap('Hivemind', tick));
-    ashita.events.register('packet_in', 'goomui_hm_in', report.wrap('Hivemind packets', packet_in));
-    ashita.events.register('packet_out', 'goomui_hm_out', report.wrap('Hivemind packets', packet_out));
-    ashita.events.register('command', 'goomui_hm_cmd', report.wrap('Hivemind command', command));
     on, addon_at = true, -10;
     import();
     if (standalone()) then say('The hivemind addon is loaded: /addon unload hivemind, and this takes over.'); end
 end
 function H.stop()
     if (not on) then return; end
-    for _, ev in ipairs({ { 'd3d_present', 'goomui_hm_tick' }, { 'packet_in', 'goomui_hm_in' },
-        { 'packet_out', 'goomui_hm_out' }, { 'command', 'goomui_hm_cmd' } }) do
-        ashita.events.unregister(ev[1], ev[2]);
-    end
     if (st.me ~= nil and ipc.ok and not standalone()) then send('bye', '', ''); end
     ipc_close();
     st.me, st.roster = nil, { };
@@ -419,6 +410,12 @@ function H.stop()
 end
 function H.running() return on; end
 function H.unload() H.stop(); end
+
+local report = require('modules/report');
+report.hook('d3d_present', 'goomui_hm_tick', 'Hivemind', tick, H.running);
+report.hook('packet_in', 'goomui_hm_in', 'Hivemind packets', packet_in, H.running);
+report.hook('packet_out', 'goomui_hm_out', 'Hivemind packets', packet_out, H.running);
+report.hook('command', 'goomui_hm_cmd', 'Hivemind command', command, H.running);
 
 -- the hivemind settings table (load and character switch); bar: goomui's bar table (hivemind_on)
 function H.set_cfg(s)
@@ -458,14 +455,13 @@ function H.page()
         .. 'addon\'s settings for this character are brought over.');
     if (not on or cfg == nil) then return; end
     if (H.addon_loaded()) then
-        imgui.SameLine();
-        imgui.TextColored(W.accent(), 'The hivemind addon is loaded: /addon unload hivemind');
+        W.warn('The hivemind addon is loaded: /addon unload hivemind');
         W.hover('While it is loaded this does nothing, so a line is never relayed twice.');
     elseif (not ipc.ok) then
-        imgui.TextColored(W.accent(), ('Could not open the shared memory (error %d): nothing is relayed.'):fmt(ipc.err or 0));
+        W.warn(('Could not open the shared memory (error %d): nothing is relayed.'):fmt(ipc.err or 0));
     else
         local l = H.online();
-        imgui.TextDisabled(('Online: %s'):fmt(table.concat(l, ', ')));
+        W.warn(('Online: %s'):fmt(table.concat(l, ', ')), true);
         W.hover('Characters heard from in the last ' .. cfg.online_timeout .. ' seconds, and this one.');
     end
 

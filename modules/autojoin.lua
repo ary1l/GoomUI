@@ -227,8 +227,7 @@ function A.page()
         .. 'autojoin addon\'s lists for this character are brought over.');
     if (not on or cfg == nil) then return; end
     if (A.addon_loaded()) then
-        imgui.SameLine();
-        imgui.TextColored(W.accent(), 'The autojoin addon is loaded: /addon unload autojoin');
+        W.warn('The autojoin addon is loaded: /addon unload autojoin');
         W.hover('While it is loaded this does nothing, so an invite is never answered twice.');
     end
     local pick = W.choice_row('Anyone else', { { 'join', 'Join' }, { 'decline', 'Decline' }, { 'ask', 'Ask me' } },
@@ -253,8 +252,9 @@ function A.page()
     for _, k in ipairs(LISTS) do
         W.row_label(title(k), fs * 6);
         if (#cfg[k] == 0) then imgui.TextDisabled('Nobody'); end
-        for i, n in ipairs(cfg[k]) do
-            if (i > 1) then imgui.SameLine(); end
+        local f = W.flow_start();
+        for _, n in ipairs(cfg[k]) do
+            W.flow(f, title(n) .. ' x');
             if (imgui.SmallButton(title(n) .. ' x##aj_rm_' .. k .. n)) then gone = n; end
             W.hover('Click to take ' .. title(n) .. ' off.');
         end

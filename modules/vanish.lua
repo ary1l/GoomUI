@@ -315,22 +315,21 @@ end
 ----------------------------------------------------------------------------------------------------
 function V.start()
     if (on) then return; end
-    local report = require('modules/report');
-    ashita.events.register('d3d_present', 'goomui_vanish', report.wrap('Vanish', tick));
-    ashita.events.register('command', 'goomui_vanish_cmd', report.wrap('Vanish command', command));
     on, paused, session, addon_at = true, false, nil, -10;
     import();
     if (standalone()) then say('The vanish addon is loaded: /addon unload vanish, and this takes over.'); end
 end
 function V.stop()
     if (not on) then return; end
-    ashita.events.unregister('d3d_present', 'goomui_vanish');
-    ashita.events.unregister('command', 'goomui_vanish_cmd');
     on = false;
     pcall(restore_all);
 end
 function V.running() return on; end
 V.unload = V.stop;
+
+local report = require('modules/report');
+report.hook('d3d_present', 'goomui_vanish', 'Vanish', tick, V.running);
+report.hook('command', 'goomui_vanish_cmd', 'Vanish command', command, V.running);
 
 -- the vanish settings table (load and character switch); bar: goomui's bar table (vanish_on)
 function V.set_cfg(s)
@@ -397,11 +396,11 @@ function V.page()
     W.hover('This character. Also /vanish (or /van); /vanish help lists its commands. The first time, the vanish '
         .. 'addon\'s lists for this character are brought over.');
     if (not on or cfg == nil) then return; end
-    imgui.SameLine();
     if (V.addon_loaded()) then
-        imgui.TextColored(W.accent(), 'The vanish addon is loaded: /addon unload vanish');
+        W.warn('The vanish addon is loaded: /addon unload vanish');
         W.hover('While it is loaded this does nothing, so the two never fight over the same players.');
     else
+        imgui.SameLine();
         if (imgui.Button((paused and 'Resume' or 'Pause') .. '##van_pause')) then V.pause(not paused); end
         W.hover('Until you resume, pick a mode or reload: shows everyone it hid. Also /vanish off and /vanish on.');
         imgui.SameLine();

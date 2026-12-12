@@ -29,7 +29,7 @@ status.Import = function()
 	for _, f in ipairs(ashita.fs.get_directory(old, '.*\\.lua') or {}) do
 		if gFileTools.CopyFile(old .. f, dir .. f, false) == true then n = n + 1; end
 	end
-	if n > 0 then print(chat.header('goomui') .. chat.message(('Chat log: %d SimpleLog file(s) brought over.'):fmt(n))); end
+	if n > 0 then print(chat.header('goomLog') .. chat.message(('%d SimpleLog file(s) brought over.'):fmt(n))); end
 end
 
 status.AutoLoadProfile = function()
@@ -44,15 +44,15 @@ end
 local function TryLoadFile(path)
     local success, loadError = loadfile(path);
 	if not success then
-		print(chat.header('SimpleLog') .. chat.error('Failed to load file: ') .. chat.color1(2, path));
-		print(chat.header('SimpleLog') .. chat.error(loadError));
+		print(chat.header('goomLog') .. chat.error('Failed to load file: ') .. chat.color1(2, path));
+		print(chat.header('goomLog') .. chat.error(loadError));
 		return;
 	end
 	
     local result, output = pcall(success);
     if not result then
-		print(chat.header('SimpleLog') .. chat.error('Failed to execute file: ') .. chat.color1(2, path));
-		print(chat.header('SimpleLog') .. chat.error(loadError));
+		print(chat.header('goomLog') .. chat.error('Failed to execute file: ') .. chat.color1(2, path));
+		print(chat.header('goomLog') .. chat.error(loadError));
         return;
     end
 
@@ -71,12 +71,11 @@ status.LoadConfiguration = function()
 		-- Attempt to load settings.
 		local config = TryLoadFile(configPath);
 		if config then
-			print(chat.header('SimpleLog') .. chat.message('Loaded configuration file: ') .. chat.color1(2, configPath:match("[^\\]*.$")));
 			gProfileSettings = config;
 			return;
 		end
 
-		print(chat.header('SimpleLog') .. chat.error("Could not load default configuration file. Saving will be disabled."));
+		print(chat.header('goomLog') .. chat.error("Could not load default configuration file. Saving will be disabled."));
 	end
 	
 	-- Fall back on defaults..
@@ -95,7 +94,6 @@ status.LoadFilters = function()
 			if filters then
 				gProfileFilter = filters;
 				local shortFileName = jobFilterPath:match("[^\\]*.$")
-				print(chat.header('SimpleLog') .. chat.message('Loaded job filters: ') .. chat.color1(2, shortFileName));
 				gStatus.CurrentFilters = shortFileName
 				return;
 			end
@@ -112,12 +110,11 @@ status.LoadFilters = function()
 		if filters then
 			gProfileFilter = filters;
 			local shortFileName = defaultFilterPath:match("[^\\]*.$")
-			print(chat.header('SimpleLog') .. chat.message('Loaded filters: ') .. chat.color1(2, shortFileName));
 			gStatus.CurrentFilters = shortFileName
 			return;
 		end
 		
-		print(chat.header('SimpleLog') .. chat.error("Could not load default filters. Saving will be disabled."));
+		print(chat.header('goomLog') .. chat.error("Could not load default filters. Saving will be disabled."));
 	end
 	
 	-- Fall back on defaults..
@@ -138,12 +135,11 @@ status.LoadColors = function()
 		-- Attempt to load color file.
 		local colors = TryLoadFile(colorsPath);
 		if colors then
-			print(chat.header('SimpleLog') .. chat.message('Loaded colors file: ') .. chat.color1(2, colorsPath:match("[^\\]*.$")));
 			gProfileColor = colors;
 			return;
 		end
 
-		print(chat.header('SimpleLog') .. chat.error("Could not load default colors file. Saving will be disabled."));
+		print(chat.header('goomLog') .. chat.error("Could not load default colors file. Saving will be disabled."));
 	end
 	
 	-- Fall back on defaults..

@@ -609,7 +609,7 @@ local SendDelayedMessage = function (color, msg)
 end
 
 local Error = function(text)
-    print(chat.header('SimpleLog') .. chat.error(text));
+    print(chat.header('goomLog') .. chat.error(text));
 end
 
 local GetPartyType = function(actor_id)

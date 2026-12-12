@@ -17,13 +17,13 @@ commands.HandleCommand = function(e)
             local success_jp, loadError_jp = loadfile((SL_DIR .. 'lib\\res\\action_messages_jp.lua'));
 
             if not success_en then
-                print(chat.header('SimpleLog') .. chat.error(loadError_en));
+                print(chat.header('goomLog') .. chat.error(loadError_en));
                 return
             end
             local en_msg_file = success_en()
 
             if not success_jp then
-                print(chat.header('SimpleLog') .. chat.error(loadError_jp));
+                print(chat.header('goomLog') .. chat.error(loadError_jp));
                 return
             end
             local jp_msg_file = success_jp()
@@ -57,7 +57,7 @@ commands.HandleCommand = function(e)
             file:write('')
             file:close()
         else
-            print(chat.header('SimpleLog') .. chat.error('Disabled.'))
+            print(chat.header('goomLog') .. chat.error('Disabled.'))
         end
     end
 end

@@ -133,6 +133,31 @@ function W.advanced(id)
 end
 function W.advanced_end() imgui.TreePop(); end
 
+-- A warning on its own line, wrapped at the window's edge (dim: grey, else the accent colour).
+function W.warn(text, dim)
+    imgui.PushTextWrapPos(0);
+    if (dim) then imgui.TextDisabled(text); else imgui.TextColored(W.accent(), text); end
+    imgui.PopTextWrapPos();
+end
+
+-- Items that wrap onto more lines at the window's edge (a row of names): f = W.flow_start() where the first one goes,
+-- then W.flow(f, text) before each, text its visible label. Wrapped lines start where the first one did.
+function W.flow_start()
+    return { x = imgui.GetCursorPosX(), avail = imgui.GetContentRegionAvail() or 400, used = 0 };
+end
+function W.flow(f, text)
+    local fs = imgui.GetFontSize();
+    local w, sp = (imgui.CalcTextSize(text) or 0) + fs, fs * 0.5;   -- (fs: the button's padding, with room to spare)
+    if (f.used == 0) then f.used = w; return; end
+    if (f.used + sp + w <= f.avail) then
+        imgui.SameLine(0, sp);
+        f.used = f.used + sp + w;
+    else
+        imgui.SetCursorPosX(f.x);
+        f.used = w;
+    end
+end
+
 -- Wrapped tooltip while the last item is hovered (after a short delay where the build has one). Skipped while a
 -- number box is hovered: its own tip (range, default) shows instead.
 local box_hot = false;

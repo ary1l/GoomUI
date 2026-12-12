@@ -97,7 +97,7 @@ function M.start()
         local env = make_env();
         local ok, err = pcall(boot, env);
         if (not ok) then
-            print(chat.header(GOOM):append(chat.error('Battle log did not load: ' .. tostring(err))));
+            print(chat.header('goomLog'):append(chat.error('Did not load: ' .. tostring(err))));
             return false;
         end
         E = env;
