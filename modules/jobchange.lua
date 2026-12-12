@@ -11,8 +11,9 @@
 *                  GP_CLI_COMMAND_ACTION, 28 bytes: UniqueNo 0x04, ActIndex 0x08, ActionID 0x0A = 0 (talk); the
 *                  mog menu it opens (in 0x002E GP_SERV_COMMAND_OPENMOGMENU) is blocked once, as the addon.
 *   steps ........ the addon's fewest-changes plan (a temporary job, NIN DNC WAR MNK WHM BLM RDM THF, when the job
-*                  wanted is the other slot's). Each step waits for the change to land (in 0x001B: mjob_no at 0x08,
-*                  sjob_no at 0x0B, and the player's own jobs; Thorny), 6 s at most, instead of a fixed sleep.
+*                  wanted is the other slot's). Each step waits for the change to land, 6 s at most, instead of a
+*                  fixed sleep: the server's in 0x001B (mjob_no at 0x08, sjob_no at 0x0B; Thorny) is seen first, then
+*                  the client's own jobs (player memory, updated after the packet is handled) are waited for too.
 *
 * Copyright © 2017, Sammeh of Quetzalcoatl
 * All rights reserved.
@@ -62,8 +63,8 @@ local seen = { };            -- jobs from the last 0x001B: { main, sub }
 local last = '';             -- the last line said (shown on the page)
 local ids = nil;             -- 'war' -> 1 ...
 
-local function say(m) last = m; print(chat.header('jobchange'):append(chat.message(m))); end
-local function oops(m) last = m; print(chat.header('jobchange'):append(chat.error(m))); end
+local function say(m) last = m; print(chat.header('goomui'):append(chat.message('Job Change: ' .. m))); end
+local function oops(m) last = m; print(chat.header('goomui'):append(chat.error('Job Change: ' .. m))); end
 
 local function res() return AshitaCore:GetResourceManager(); end
 local function abbr(id) return res():GetString('jobs.names_abbr', id) or ('#' .. tostring(id)); end
@@ -193,10 +194,15 @@ function J.change(main, sub, reset)
     end
 end
 
-local function step_done(s)
+-- done once the client shows it (memory is written after the packet event, so the packet alone is too early);
+-- if the server said so but the client still shows the old job a second later, that counts too
+local function step_done(s, now)
     local m, sb = jobs_now();
-    if (s[2]) then return m == s[1] or seen.main == s[1]; end
-    return sb == s[1] or seen.sub == s[1];
+    local mem = s[2] and (m == s[1]) or ((not s[2]) and sb == s[1]);
+    if (mem) then return true; end
+    local pkt = s[2] and (seen.main == s[1]) or ((not s[2]) and seen.sub == s[1]);
+    if (pkt and seen.at ~= nil and now - seen.at > 1) then return true; end
+    return false;
 end
 
 local function tick()
@@ -205,7 +211,7 @@ local function tick()
     if (now < run.at) then return; end
     local s = run.steps[run.i];
     if (s ~= nil and not s.sent_at) then return; end
-    if (s ~= nil and not step_done(s)) then
+    if (s ~= nil and not step_done(s, now)) then
         if (now - s.sent_at > STEP_WAIT) then
             oops(('The %s job change to %s did not go through.'):fmt(s[2] and 'main' or 'sub', abbr(s[1])));
             run = nil;
@@ -216,6 +222,9 @@ local function tick()
     s = run.steps[run.i];
     if (s == nil) then
         local m, sb = jobs_now();
+        for _, st in ipairs(run.steps) do   -- (the last step for each slot is what it ends on)
+            if (st[2]) then m = st[1]; else sb = st[1]; end
+        end
         say(('Now %s/%s.'):fmt(abbr(m), abbr(sb)));
         run = nil;
         return;
@@ -233,7 +242,7 @@ local function packet_in(e)
     if (e.id == 0x000A) then
         mog = (struct.unpack('I', e.data, 0x80 + 1) == 1);   -- LoginState 1: SAVE_LOGIN_STATE_MYROOM
     elseif (e.id == 0x001B) then
-        seen = { main = struct.unpack('B', e.data, 0x08 + 1), sub = struct.unpack('B', e.data, 0x0B + 1) };
+        seen = { main = struct.unpack('B', e.data, 0x08 + 1), sub = struct.unpack('B', e.data, 0x0B + 1), at = os.clock() };
     elseif (e.id == 0x002E and run ~= nil and run.poked) then
         run.poked = false;
         e.blocked = true;   -- the moogle's menu: not opened (the addon does the same)

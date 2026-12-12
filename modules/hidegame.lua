@@ -140,8 +140,14 @@ local function icons_hide()
         at[i] = ashita.memory.find('FFXiMain.dll', 0, p[1], 0, 0) or 0;
         if (at[i] == 0) then
             local own = own_patches();
-            if (own == nil) then return false; end
-            icons.at, icons.old = own.at, own.old;
+            if (own ~= nil) then icons.at, icons.old = own.at, own.old; return true; end
+            -- All three already read as patched (an earlier goomui before the record above, or statustimers, left
+            -- them): the icons are hidden, which is what was asked. Their old bytes are not known, so they stay
+            -- hidden until the game restarts even if this is switched off.
+            for _, q in ipairs(ICON_PATCH) do
+                if ((ashita.memory.find('FFXiMain.dll', 0, patched_sig(q), 0, 0) or 0) == 0) then return false; end
+            end
+            icons.at, icons.old, icons.kept = {}, {}, true;
             return true;
         end
     end
@@ -189,12 +195,7 @@ function M.apply(cfg)
     if (cfg.hide_game_status == true) then
         if (icons.on == nil) then
             icons.on = icons_hide();
-            if (not icons.on) then
-                local ok, st = pcall(function () return AddonManager:IsLoaded('statustimers'); end);
-                warn('icons', (ok and st == true)
-                    and "Hide the game's status icons: statustimers already hides them. Unload one of the two."
-                    or "Hide the game's status icons does nothing: the game code it changes was not found.");
-            end
+            -- (not found: said on the Party list page, not in chat on every load)
         end
     elseif (icons.on ~= nil) then
         if (icons.on) then icons_show(); end
@@ -235,8 +236,10 @@ function M.available() return ptrs ~= false; end
 -- The menu name found where the spell cost box should be, when it was another one (the option then does nothing).
 function M.castinfo_mismatch() return cast.seen; end
 
--- False when the status icon signatures were not found (statustimers loaded, or this client build).
+-- False when the status icon signatures were not found (this client build).
 function M.icons_found() return icons.on ~= false; end
+-- True when the icons were already hidden by an earlier patch goomui cannot undo (back after a game restart).
+function M.icons_kept() return icons.kept == true; end
 
 -- /goomui menudbg: the spell cost box as read now ('none', 'other <name>', or its two flags).
 function M.cast_debug()
