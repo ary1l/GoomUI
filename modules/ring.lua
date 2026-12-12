@@ -16,6 +16,7 @@ local dupes     = require('modules/dupes'); -- resent 0x028 (modules/dupes.lua)
 local ui        = require('modules/ui');
 local crumb     = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
 local perf      = require('modules/perf');  -- /goomui perf: the parts of a frame (Rings: ...)
+local towns     = require('modules/towns'); -- GEO rings hidden in towns (geo_town)
 local dev       = d3d.get_device();
 
 -- Per-frame device calls straight through the vtable with reused out-buffers: the d3d8 library's methods
@@ -185,6 +186,7 @@ local default_settings = T{
     geo_cure    = true,     -- Cure on an ally with hate tags that ally's mobs
     geo_buffs   = true,     -- ring party members inside a buff (Geo-Regen etc) bubble
     geo_bubble  = true,     -- draw the bubble boundary itself
+    geo_town    = true,     -- hide GEO rings in towns (modules/towns.lua)
     geo_indi_jp = -1,       -- Indicolure duration JP rank from 0x08D; -1 = not seen yet
     -- Target cursor over the target's head (see Target cursor below)
     cursor       = true,
@@ -2606,7 +2608,7 @@ function M.render()
 
     local has_target = cfg.enabled and (index ~= 0 or index_sub ~= nil);
     local has_cursor = want_cursor and (index ~= 0 or first ~= nil);
-    local has_geo = (cfg.geo and (geo.count > 0 or geo.bubble_n > 0));
+    local has_geo = (cfg.geo and (geo.count > 0 or geo.bubble_n > 0)) and not (cfg.geo_town ~= false and towns.now());
     if (not has_target and not has_geo and not has_cursor) then return; end
     if (not update_matrices()) then return; end
 

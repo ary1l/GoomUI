@@ -14,6 +14,7 @@ local DL = theme.DL;
 local W       = require('modules/widgets');
 local parse_action = require('modules/action');
 local dupes   = require('modules/dupes'); -- resent 0x028
+local towns   = require('modules/towns'); -- chart hidden in towns (HideInTown)
 
 -- Ashita's ImGui (1.92.3) binding has no SetWindowFontScale: the text keeps its size and
 -- the fit logic falls back to dropping cells.
@@ -34,6 +35,7 @@ local default_settings = T{
     AdditionalEffectSingleBar = false,
     AdditionalEffectStackBars = true,
     AutoHide = true,
+    HideInTown = true,    -- no chart in towns (modules/towns.lua)
     HideDelay = 4.0,
     AlwaysShow = false,
     FixedSize = true,
@@ -1664,6 +1666,7 @@ function M.render()
     end
     ids.pid, ids.petid = p.ServerId, pet_id(p);
     poll_state(p);
+    if (settings.HideInTown ~= false and towns.now()) then return; end
 
     -- Chat strip (default): one line in the gap under the chat log.
     strip.on = (settings.Position == 'chat');
@@ -1916,6 +1919,8 @@ local function tab_display()
     end
 
     W.section('Show and hide');
+    local town = { settings.HideInTown ~= false };   -- (on unless turned off: older files lack the key)
+    if (imgui.Checkbox('Hide in towns', town)) then set_setting('HideInTown', town[1]); end
     cfg_check('Always show', 'AlwaysShow');
     W.tip('Permanent chart, ignores disengage. Auto-hide is ignored while this is on.');
     if (not settings.AlwaysShow) then

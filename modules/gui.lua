@@ -391,6 +391,8 @@ local function page_geo(c, ring)
 
     W.section('GEO bubbles');
     check(c, 'ring', 'GEO bubble rings', 'geo', hook);
+    local town = { c.geo_town ~= false };   -- (on unless turned off: older files lack the key)
+    if (imgui.Checkbox('Hide in towns##thud_gtown', town)) then c.geo_town = town[1]; hook('geo_town'); settings.save('ring'); end
     check(c, 'ring', 'Draw bubble boundary', 'geo_bubble', hook);
     check(c, 'ring', 'Ring party in buff bubbles', 'geo_buffs', hook);
     check(c, 'ring', 'Cure on ally tags that ally\'s mobs', 'geo_cure', hook);
