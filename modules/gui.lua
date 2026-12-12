@@ -621,10 +621,18 @@ local function page_look()
     imgui.TextDisabled('Copy settings to:');
     local nbox = boxpick.draw('gui');
     imgui.TextDisabled('Parts:');
-    for k, p in ipairs(COPY_PARTS) do
-        if (k > 1) then imgui.SameLine(); end
-        imgui.Checkbox(p[2], p[3]);
-        if (imgui.IsItemHovered()) then imgui.SetTooltip(p[4]); end
+    do  -- wraps when the row is full (as Apply to)
+        local avail, fs, used = imgui.GetContentRegionAvail(), imgui.GetFontSize(), 0;
+        for k, p in ipairs(COPY_PARTS) do
+            local w = (imgui.CalcTextSize((p[2]:gsub('##.*$', ''))) or 0) + imgui.GetFrameHeight() + fs * 0.35;
+            if (k > 1) then
+                if (used + fs * 0.6 + w > avail) then used = 0;
+                else imgui.SameLine(0, fs * 0.6); used = used + fs * 0.6; end
+            end
+            used = used + w;
+            imgui.Checkbox(p[2], p[3]);
+            if (imgui.IsItemHovered()) then imgui.SetTooltip(p[4]); end
+        end
     end
     local parts, npart = {}, 0;
     for _, p in ipairs(COPY_PARTS) do if (p[3][1]) then parts[p[1]] = true; npart = npart + 1; end end
