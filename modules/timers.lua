@@ -7,15 +7,13 @@
 *   own status ids + time left ...... modules/bufftimers.lua readSelf (statustimers' get_utcstamp / buff_duration)
 *   kinds ........................... modules/timerdata.lua (Windower Resources resources_data)
 *   names ........................... client resource strings 'buffs.names'
-*   icons ........................... client status icons (GetStatusIconByIndex), as modules/mobdebuff.lua
+*   icons ........................... client status icons, modules/statusicon.lua (shared)
 *   recasts: IRecast ability slots 0-31 (slot 0 = the one-hour, timer id 254 = SP2), GetAbilityByTimerId, spell
 *   timers by spell id; values in 1/60 s; full length = the highest value seen (no recast delay in client data
 *   for abilities) .................. modules/party.lua / modules/bar.lua (atom0s recast)
 --]]
 
 require('common');
-local d3d8  = require('d3d8');
-local ffi   = require('ffi');
 local bit   = require('bit');
 local imgui = require('imgui');
 local theme = require('modules/theme');
@@ -47,25 +45,7 @@ end
 ------------------------------------------------------------
 -- icons
 ------------------------------------------------------------
-local ICON_OVERRIDE = { [623] = 62 }; -- as mobdebuff.lua (XIUI)
-local icons = {};
-local function icon(id)
-    local e = icons[id];
-    if (e ~= nil) then return e or nil; end
-    icons[id] = false;
-    local dev = d3d8.get_device();
-    local res = rm:GetStatusIconByIndex(ICON_OVERRIDE[id] or id);
-    if (dev == nil or res == nil or res.Bitmap == nil or (res.ImageSize or 0) <= 0) then return nil; end
-    local tp = ffi.new('IDirect3DTexture8*[1]');
-    if (ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, res.Bitmap, res.ImageSize, 0xFFFFFFFF, 0xFFFFFFFF, 1, 0,
-        ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0xFF000000, nil, nil, tp) ~= ffi.C.S_OK) then
-        return nil;
-    end
-    local t = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
-    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)) };
-    icons[id] = e;
-    return e;
-end
+local icon = require('modules/statusicon').get; -- status icons (shared with the other module)
 
 local names = {};
 local function name_of(id)

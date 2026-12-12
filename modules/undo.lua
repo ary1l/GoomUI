@@ -98,4 +98,5 @@ function U.redo()
     undo[#undo + 1] = s;
 end
 
+U.copy = copy; -- (deep copy keeping metatables: gui.lua's resets use it too)
 return U;

@@ -90,12 +90,7 @@ end
 
 -- defaults into c, but not the keys keep names (a table, or a function: true = keep); tables copied, so later edits
 -- never change the defaults themselves
-local function copy(v)
-    if (type(v) ~= 'table') then return v; end
-    local t = {};
-    for k, x in pairs(v) do t[k] = copy(x); end
-    return setmetatable(t, getmetatable(v));
-end
+local copy = undo.copy; -- deep copy keeping metatables
 local function reset(c, defaults, keep)
     local f = (type(keep) == 'function') and keep or nil;
     for k, v in pairs(defaults) do
