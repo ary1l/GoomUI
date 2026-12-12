@@ -7,6 +7,9 @@ Use the settings window (`/goomui`); changes save per character as you make them
 list, target bar, hotbars, timers, minimap, Sortie / pool windows, AAEV); hover (?) for what an option does. The window is resizable and
 scrolls; its accent colour follows the colour preset.
 
+First time on a PC (after login): a short *Welcome* window (colours, what to show, text size, moving the party
+list); delete `config/addons/goomui/welcome.txt` to see it again.
+
 Sliders: right-click one to type an exact value (Enter or *Set*) or go back to its *Default*; Ctrl+click types
 the value in the slider itself.
 

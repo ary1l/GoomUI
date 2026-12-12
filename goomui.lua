@@ -356,6 +356,14 @@ ashita.events.register('load', 'thud_load', function ()
     hidegame.warn = function (s) print(chat.header(addon.name):append(chat.error(s))); end
     gui.on_copy_from, gui.other_chars = copy_from, other_chars;
     gui.on_starter = starter_command;
+    -- first run on this PC: the welcome window, once logged in (modules/gui.lua welcome)
+    local welcome_file = ('%s\\config\\addons\\%s\\welcome.txt'):fmt(AshitaCore:GetInstallPath(), addon.name);
+    gui.want_welcome = not ashita.fs.exists(welcome_file);
+    gui.char_ok = function () return char_folder() ~= 'defaults'; end
+    gui.on_welcome_done = function ()
+        local f = io.open(welcome_file, 'w');
+        if (f ~= nil) then f:write('shown\n'); f:close(); end
+    end
     gui.hotbar = hotbar;   -- Hotbars page
 
     hotbar.set_bar(bar);   -- recast helpers

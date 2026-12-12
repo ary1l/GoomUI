@@ -980,8 +980,76 @@ function G.toggle() G.open[1] = not G.open[1]; end
 function G.open_window() G.open[1] = true; end
 function G.show_page(name) G.page = name; G.open[1] = true; end
 
+-- First run (once per PC, after login): a short start. goomui.lua sets G.want_welcome when
+-- config/addons/goomui/welcome.txt is missing, G.char_ok (logged in), G.on_welcome_done (writes that file).
+G.welcome = { false };
+local SCALES = { 1.0, 1.25, 1.5, 2.0 };
+local function welcome(cfg, ring, aaev, party)
+    if (G.want_welcome and G.char_ok ~= nil and G.char_ok()) then G.want_welcome, G.welcome[1] = false, true; end
+    if (not G.welcome[1]) then return; end
+    local bar_cfg, ring_cfg = cfg.bar, cfg.ring;
+    if (bar_cfg == nil or ring_cfg == nil) then return; end
+    local fs = imgui.GetFontSize();
+    imgui.SetNextWindowPos({ fs * 12, fs * 8 }, ImGuiCond_FirstUseEver);
+    imgui.SetNextWindowSize({ fs * 28, 0 }, ImGuiCond_Always);
+    local nc, nv = W.style_push();
+    if (imgui.Begin('Welcome to goomui##gui_welcome', G.welcome, ImGuiWindowFlags_NoCollapse)) then
+        imgui.TextWrapped('A quick start. All of it (and much more) is in the settings: /gui.');
+
+        W.section('Colours');
+        local order, cur = theme.PRESET_ORDER, 1;
+        for i, n in ipairs(order) do if (n == theme.current) then cur = i; end end
+        if (imgui.Button(' < ##wl_prev') and G.on_theme ~= nil) then
+            G.on_theme(order[(cur - 2) % #order + 1]);
+        end
+        imgui.SameLine();
+        if (imgui.Button(' > ##wl_next') and G.on_theme ~= nil) then
+            G.on_theme(order[cur % #order + 1]);
+        end
+        imgui.SameLine();
+        imgui.Text(theme.PRESET_LABEL[order[cur]] or order[cur] or '?');
+
+        W.section('What to show');
+        check(ring_cfg, 'ring', 'Ring under your target##wl_ring', 'enabled', ring.on_change);
+        check(ring_cfg, 'ring', 'Cursor over your target##wl_cursor', 'cursor');
+        check(ring_cfg, 'ring', 'GEO bubble rings##wl_geo', 'geo', ring.on_change);
+        check(bar_cfg, 'bar', 'Timers: your buffs and recasts##wl_timers', 'timers_on');
+        if (cfg.map ~= nil) then check(cfg.map, 'minimap', 'Minimap##wl_map', 'enabled'); end
+        local on = { cfg.aaev ~= nil and cfg.aaev.enabled == true };
+        if (imgui.Checkbox('Auto-attack chart (AAEV)##wl_aaev', on)) then aaev.set_enabled(on[1]); end
+
+        W.section('Size and place');
+        imgui.TextDisabled('Text size:');
+        for _, s in ipairs(SCALES) do
+            imgui.SameLine();
+            if (W.choice(('%gx'):fmt(s), math.abs(theme.ui_scale - s) < 0.01, 'wl_scale' .. s) and G.on_scale ~= nil) then
+                G.on_scale(s);
+            end
+        end
+        if (party ~= nil) then
+            if (imgui.Button((party.in_setup() and 'Done moving##wl_move' or 'Move the party list##wl_move'))) then
+                party.toggle_setup();
+            end
+            W.tip('Drag boxes show where the lists go. Click again to save.');
+            imgui.SameLine();
+        end
+        if (imgui.Button('All settings##wl_all')) then G.open[1] = true; end
+        W.tip('The target bar and hotbars move from their pages (unlock, then drag).');
+
+        imgui.Dummy({ 0, fs * 0.4 });
+        if (imgui.Button('Done##wl_done', { fs * 6, 0 })) then G.welcome[1] = false; end
+    end
+    imgui.End();
+    W.style_pop(nc, nv);
+    if (not G.welcome[1]) then
+        if (party ~= nil and party.in_setup()) then party.toggle_setup(); end
+        if (G.on_welcome_done ~= nil) then G.on_welcome_done(); end
+    end
+end
+
 function G.render(cfg, bar, ring, aaev, party)
     hilite.draw(); -- last frame's hover: outline what the parts measured this frame (nothing when not hovered)
+    welcome(cfg, ring, aaev, party);
     local bar_cfg, ring_cfg, aaev_cfg = cfg.bar, cfg.ring, cfg.aaev;
     if (not G.open[1] or bar_cfg == nil or ring_cfg == nil or aaev_cfg == nil) then return; end
     if (G.page == 'party' and party == nil) then G.page = 'look'; end
