@@ -292,8 +292,9 @@ local function readMember(party, idx, myZone, entity)
     if (entity ~= nil) then
         if (idx == 0) then
             D.dist = 0;
-        elseif (D.inZone and D.tidx ~= 0 and entity:GetRawEntity(D.tidx) ~= nil) then
-            -- entity exists -> 0 is valid (stacked boxes). Field is squared.
+        elseif (D.inZone and D.tidx ~= 0 and D.sid ~= 0 and entity:GetServerId(D.tidx) == D.sid) then
+            -- this member's entity is loaded -> 0 is valid (stacked boxes). Field is squared.
+            -- (server id, not GetRawEntity: that makes 31 B of garbage per call, a getter none: /goomui perf bench)
             local d = math.sqrt(entity:GetDistance(D.tidx));
             D.dist = d; -- shown grey past targetRange
         end
