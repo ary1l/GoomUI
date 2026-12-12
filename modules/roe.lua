@@ -574,16 +574,24 @@ function R.page()
     W.section('Profiles');
     imgui.TextDisabled('Set on all: your other logged-in characters too. Ones not logged in are skipped.');
     if (#names_l == 0) then imgui.TextDisabled('None yet: pick objectives above, or save what is set now.'); end
+    -- name first (click to open its list), then its buttons lined up in one column
+    local bx = 0;
+    for _, n in ipairs(names_l) do
+        local w = imgui.CalcTextSize(('%s (%d)'):fmt(n, #cfg.profiles[n])) or 0;
+        if (w > bx) then bx = w; end
+    end
+    bx = imgui.GetCursorPosX() + bx + fs * 3;
     for _, n in ipairs(names_l) do
         local prof = cfg.profiles[n];
+        local open = imgui.TreeNode(('%s (%d)##roe_tn_%s'):fmt(n, #prof, n));
+        W.hover('Click to see its objectives (and take some out).');
+        imgui.SameLine(bx);
         if (imgui.Button('Set##roe_set_' .. n)) then R.set_profile(n); end
         imgui.SameLine();
         if (imgui.Button('Set on all##roe_all_' .. n) and #prof > 0) then R.set_all(prof, ('Profile "%s"'):fmt(n)); end
         W.hover(ALL_TIP);
         imgui.SameLine();
         if (imgui.Button('Unset##roe_uns_' .. n)) then R.unset(n); end
-        imgui.SameLine();
-        local open = imgui.TreeNode(('%s (%d)##roe_tn_%s'):fmt(n, #prof, n));
         imgui.SameLine();
         if (W.confirm('Delete', 'roe_del_' .. n)) then cfg.profiles[n] = nil; settings.save('roe'); end
         if (open) then
