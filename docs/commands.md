@@ -17,9 +17,9 @@
 | `/goomui look frame [on\|off]` | bar frame (no word flips it) |
 | `/goomui look panel tinted\|dark\|clear\|framed` | panel backgrounds |
 | `/goomui look opacity <0.25-2>` | panel opacity |
-| `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply to all* sends) |
+| `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply look to all characters* sends) |
 | `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
-| `/goomui applyall` | this character's settings (all but Hotbars) to every character; boxes logged in reload (MultiSend). Some characters or parts only: Settings > All characters |
+| `/goomui applyall` | this character's settings (all but Hotbars) to every character; boxes logged in reload (MultiSend). Some characters or parts only: Look > All characters |
 | `/goomui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
 | `/goomui starter save` | save this character's settings as the starter: `config/addons/goomui/starter.lua` ([details](settings.md#starter-settings)) |
 | `/goomui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
@@ -97,7 +97,7 @@
 | `/goomui cursor size <n>` | 0.5-3 |
 | `/goomui cursor lift <px>` | how much higher over players, 0-40 (clears their master level stars) |
 | `/goomui cursor float\|spin [on\|off]` | drift up and down / turn the crystal (no word: toggle) |
-| `/goomui cursor set <on\|off> <style> <colour> <sub> <size> <float> <spin> [lift]` | all at once (what *Apply to all* sends) |
+| `/goomui cursor set <on\|off> <style> <colour> <sub> <size> <float> <spin> [lift]` | all at once (what *Apply cursor to all characters* sends) |
 
 ## AAEV
 
