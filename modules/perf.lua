@@ -57,10 +57,15 @@ local jit_ok, jutil = pcall(require, 'jit.util');
 if (not jit_ok) then jutil = nil; end
 local vmdef = nil;
 do local ok, v = pcall(require, 'jit.vmdef'); if (ok) then vmdef = v; end end
-local function on_trace(what, _, func, pc, otr, oex)
+local function on_trace(what, tr, func, pc, otr, oex)
     local c = jt;
     if (c == nil) then return; end
     c[what] = (c[what] or 0) + 1;
+    -- What flushes (lj_trace.c / lj_mcode.c, LuaJIT 2.1 and moonjit 2.2.0): no free trace number (maxtrace), or
+    -- machine code out (abort error 27 'failed to allocate mcode memory': maxmcode reached, flushall follows).
+    -- Error 29 'hit mcode limit (retrying)' is a new mcode area taken, no flush.
+    if (what == 'start' and type(tr) == 'number' and tr > c.maxno) then c.maxno = tr; end
+    if (what == 'abort' and (otr == 27 or otr == 29)) then c['e' .. otr] = (c['e' .. otr] or 0) + 1; end
     if (what == 'abort') then   -- otr: the error number, oex: its argument (LuaJIT jit/dump.lua)
         local why = vmdef and vmdef.traceerr and vmdef.traceerr[otr];
         if (type(why) == 'string' and why:find('%%', 1, true)) then
@@ -85,7 +90,7 @@ local function on_trace(what, _, func, pc, otr, oex)
 end
 local function jit_begin()
     if (jit == nil or jit.attach == nil) then return; end
-    jt = { at = { }, at_n = 0, why = { } };
+    jt = { at = { }, at_n = 0, why = { }, maxno = 0 };
     pcall(jit.attach, on_trace, 'trace');
 end
 local function jit_report()
@@ -98,6 +103,8 @@ local function jit_report()
     jt = nil;
     say(('  JIT %s (%s): traces started %d, compiled %d, aborted %d, flushes %d'):format(
         tostring(jit.version), (jit.status ~= nil and jit.status()) and 'on' or 'off', c.start or 0, c.stop or 0, c.abort or 0, c.flush or 0));
+    say(('    flush causes: highest trace number %d (maxtrace 4000: goomui.lua), machine code out (error 27) %d, new mcode area (error 29) %d'):format(
+        c.maxno, c.e27 or 0, c.e29 or 0));
     local list = { };
     for loc, n in pairs(c.at) do list[#list + 1] = { loc, n }; end
     table.sort(list, function (a, b) return a[2] > b[2]; end);
