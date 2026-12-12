@@ -88,6 +88,8 @@ local next_read = 0;
 -- recasts: key ('a<id>' / 's<id>') -> { name, cat, endt, full, back (os.clock it came back) }
 local rcs, rlist = {}, {};
 local seen_rc = {};   -- name -> cat, every recast seen this session (for the filter list)
+local seen_buff = {}; -- status id -> true, every own buff with a timer seen this session (for the buff picker)
+local seen_ver = 0;   -- bumped when seen_buff grows (the picker's sorted copy is rebuilt only then)
 
 -- Pet command timer ids (Windower Resources ability_recasts.lua, as modules/bar.lua ABILITY_TIMER):
 -- Blood Pact: Rage 173, Ward 174; Ready / Sic 102, Reward 103, Call Beast 104; Call Wyvern 163, Spirit Link 162,
@@ -138,6 +140,36 @@ function M.rc_seen()
     return out;
 end
 function M.rc_listed(list, name) return listed(list, name); end
+
+-- for the settings page buff picker: { id, name, low, kind } lists. Debuffs are left out (they have their strip).
+M.KIND_LABEL = { song = 'Song', roll = 'Roll', sp = 'SP', ja = 'Job ability', magic = 'Magic', other = 'Other' };
+local function buff_entry(id)
+    local n = rm:GetString('buffs.names', id);
+    if (n == nil or n == '' or n == '.' or n == '(None)') then return nil; end
+    return { id = id, name = n, low = n:lower(), kind = KIND[id] or 'other' };
+end
+local all_buffs = nil;
+function M.buffs_all()   -- every named status id 1-1023 but debuffs, by name (read once, on the first search)
+    if (all_buffs ~= nil) then return all_buffs; end
+    all_buffs = {};
+    for id = 1, 1023 do
+        if (KIND[id] ~= 'debuff') then
+            local e = buff_entry(id);
+            if (e ~= nil) then all_buffs[#all_buffs + 1] = e; end
+        end
+    end
+    table.sort(all_buffs, function (a, b) if (a.low ~= b.low) then return a.low < b.low; end return a.id < b.id; end);
+    return all_buffs;
+end
+local seen_list, seen_list_ver = {}, -1;
+function M.buffs_seen()
+    if (seen_list_ver == seen_ver) then return seen_list; end
+    seen_list, seen_list_ver = {}, seen_ver;
+    for id in pairs(seen_buff) do local e = buff_entry(id); if (e ~= nil) then seen_list[#seen_list + 1] = e; end end
+    table.sort(seen_list, function (a, b) if (a.low ~= b.low) then return a.low < b.low; end return a.id < b.id; end);
+    return seen_list;
+end
+function M.buff_entry(id) return buff_entry(id); end
 function M.rc_toggle(list, name)
     list = (type(list) == 'string' and list ~= '') and list or '|';
     if (listed(list, name)) then return (list:gsub('|' .. name:gsub('%p', '%%%0') .. '|', '|', 1)); end
@@ -239,6 +271,7 @@ local function read(now)
         seen[id] = (seen[id] or 0) + 1;
         local key = ikey(id, seen[id]);
         local kind = KIND[id] or 'other';
+        if (s >= 0 and kind ~= 'debuff' and not seen_buff[id]) then seen_buff[id] = true; seen_ver = seen_ver + 1; end
         local it = inst[key];
         if (s >= 0) then
             if (it == nil or s > it.last + 1) then  -- new / refreshed
@@ -347,6 +380,20 @@ local function fit(name, max)
     return v;
 end
 
+-- per-buff picks: cfg.timers_buff_mode 'all' (all but hidden) / 'only' (only ticked); lists '|id|id|'
+-- (timers_buff_hide / timers_buff_only), read into a set once per list change, not per frame
+local bset_key, bset_mode, bset = nil, nil, {};
+local function buff_pick_ok(id)
+    local mode = cfg.timers_buff_mode or 'all';
+    local l = (mode == 'only') and cfg.timers_buff_only or cfg.timers_buff_hide;
+    if (l ~= bset_key or mode ~= bset_mode) then
+        bset_key, bset_mode, bset = l, mode, {};
+        if (type(l) == 'string') then for n in l:gmatch('%d+') do bset[tonumber(n)] = true; end end
+    end
+    if (mode == 'only') then return bset[id] == true; end
+    return bset[id] ~= true;
+end
+
 local SHOWN = {};
 local KEY = { song = 'timers_song', roll = 'timers_roll', sp = 'timers_sp', ja = 'timers_ja', magic = 'timers_magic',
     other = 'timers_other', debuff = 'timers_debuff' };
@@ -362,7 +409,9 @@ local function draw_buffs(now, save_fn, preview)
     end
     local shown, ns = SHOWN, 0;   -- reused each frame
     for _, r in ipairs(list) do
-        if (cfg[KEY[r.kind] or ('timers_' .. r.kind)] ~= false and r.endt ~= nil) then ns = ns + 1; shown[ns] = r; end
+        if (cfg[KEY[r.kind] or ('timers_' .. r.kind)] ~= false and r.endt ~= nil and (list ~= rows or buff_pick_ok(r.id))) then
+            ns = ns + 1; shown[ns] = r;
+        end
     end
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end

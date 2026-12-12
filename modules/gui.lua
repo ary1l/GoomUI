@@ -824,6 +824,64 @@ local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abil
     { 'magic', 'Magic buffs' }, { 'other', 'Other (food, etc.)' } };
 
 local rc_spell_q, rc_spell_known = { '' }, true;
+local buff_q = { '' };
+
+-- ticks laid out in as many columns of 11 font-widths as fit (one on a narrow window)
+local function grid_cols()
+    local fs = imgui.GetFontSize();
+    local avail = imgui.GetContentRegionAvail();
+    if (type(avail) == 'table') then avail = avail[1] or avail.x; end
+    return math.max(1, math.min(3, math.floor((tonumber(avail) or fs * 33) / (fs * 11)))), fs * 11;
+end
+
+-- Buffs shown: pick single buffs (by status id) as Recasts picks abilities
+local function buff_picker(c, timers)
+    local x = imgui.CalcTextSize('Show') + imgui.GetFontSize() * 2;
+    local pick = W.choice_row('Show', { { 'all', 'All but hidden' }, { 'only', 'Only ticked' } }, c.timers_buff_mode or 'all', 'tm_bmode', x);
+    if (pick ~= nil) then c.timers_buff_mode = pick; settings.save('bar'); end
+    W.tip('All but hidden: tick a buff to hide it. Only ticked: only ticked buffs show. The kind ticks above still apply.');
+    local only = c.timers_buff_mode == 'only';
+    local key = only and 'timers_buff_only' or 'timers_buff_hide';
+    local list = c[key] or '|';
+    imgui.PushItemWidth(imgui.GetFontSize() * 12);
+    imgui.InputText('Search##tm_bq', buff_q, 48);
+    imgui.PopItemWidth();
+    imgui.SameLine();
+    imgui.TextDisabled(only and 'Tick to show' or 'Tick to hide');
+    local q = (buff_q[1] or ''):lower();
+    imgui.BeginChild('##tm_bl', { 0, imgui.GetFontSize() * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+    local shown, done = 0, {};
+    local function row(e, on)
+        done[e.id] = true;
+        shown = shown + 1;
+        local v = { on };
+        if (imgui.Checkbox(e.name .. '##tm_b_' .. e.id, v)) then
+            c[key] = timers.rc_toggle(c[key], tostring(e.id));
+            settings.save('bar');
+        end
+        imgui.SameLine();
+        imgui.TextDisabled(timers.KIND_LABEL[e.kind] or '');
+    end
+    local function match(e) return q == '' or e.low:find(q, 1, true) ~= nil; end
+    -- ticked first, then this session's buffs, then (searching) every other buff
+    for n in list:gmatch('%d+') do
+        local e = timers.buff_entry(tonumber(n));
+        if (e ~= nil and not done[e.id] and match(e)) then row(e, true); end
+    end
+    for _, e in ipairs(timers.buffs_seen()) do
+        if (not done[e.id] and match(e)) then row(e, false); end
+    end
+    if (q ~= '') then
+        for _, e in ipairs(timers.buffs_all()) do
+            if (not done[e.id] and match(e)) then
+                if (shown >= 300) then imgui.TextDisabled('... type more to narrow'); break; end
+                row(e, false);
+            end
+        end
+    end
+    if (shown == 0) then imgui.TextDisabled((q == '') and 'Buffs you get show here. Or type a name to find one.' or 'No buff by that name.'); end
+    imgui.EndChild();
+end
 
 local function page_timers(c, bar)
     W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
@@ -832,7 +890,14 @@ local function page_timers(c, bar)
     check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
     W.tip('Uncheck, then drag the buff list and the debuff strip.');
     W.section('Buffs shown');
-    for _, k in ipairs(TIMER_KINDS) do check(c, 'bar', k[2] .. '##tm_' .. k[1], 'timers_' .. k[1]); end
+    local ncol, cw = grid_cols();
+    local cx = imgui.GetCursorPosX();
+    for i, k in ipairs(TIMER_KINDS) do
+        local col = (i - 1) % ncol;
+        if (col > 0) then imgui.SameLine(cx + cw * col); end
+        check(c, 'bar', k[2] .. '##tm_' .. k[1], 'timers_' .. k[1]);
+    end
+    buff_picker(c, timers);
     slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
     slider(c, 'bar', 'Amber at (s)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.section('Debuffs on you');
@@ -906,15 +971,16 @@ local function page_timers(c, bar)
         imgui.TextDisabled('Use an ability: it shows up here to pick.');
     else
         imgui.TextDisabled(only and 'Tick to show:' or 'Tick to hide:');
+        local ncol, cw = grid_cols();
         local col, cx = 0, imgui.GetCursorPosX();
         for _, e in ipairs(seen) do
             local v = { timers.rc_listed(c[key], e.name) };
-            if (col > 0) then imgui.SameLine(cx + imgui.GetFontSize() * 11 * col); end
+            if (col > 0) then imgui.SameLine(cx + cw * col); end
             if (imgui.Checkbox(e.name .. '##tm_rcp_' .. e.name, v)) then
                 c[key] = timers.rc_toggle(c[key], e.name);
                 settings.save('bar');
             end
-            col = (col + 1) % 3;
+            col = (col + 1) % ncol;
         end
     end
 

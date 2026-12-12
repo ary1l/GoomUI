@@ -64,6 +64,7 @@ local default_cfg = T{
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
     timers_other = false, timers_debuff = true,
+    timers_buff_mode = 'all', timers_buff_hide = '|', timers_buff_only = '|',   -- per-buff picks ('|id|' lists)
     timers_rc = true,  timers_rx = 1500, timers_ry = 250, timers_rw = 180,   -- recasts window
     timers_rc_spells = false, timers_rc_ready = 5,                          -- spells too; READY shown for n s
     timers_rc_sp = true, timers_rc_ja = true, timers_rc_pet = true,         -- recast kinds
