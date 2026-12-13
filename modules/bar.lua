@@ -1073,29 +1073,45 @@ local FLAGS_OVER = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoFoc
     ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoSavedSettings)
 local function draw_drag_handle(key, kx, ky, h, label)
     local hs = handles[key]
-    if not hs then hs = { force = true, moved = false, off = 0 }; handles[key] = hs end
+    if not hs then hs = { force = true, moved = false, off = 0, offx = 0 }; handles[key] = hs end
     local over = snap.all
     local pw = (key ~= 'main') and tonumber(cfg[key .. '_w']) or 0
     pw = (pw > 0) and (theme.px(math.max(100, math.min(800, pw))) + theme.px(16)) or rcache.win_w
     local ph = (key == 'main') and rcache.h_main or math.max(h, 18)
+    local cx, cy = tonumber(cfg[kx]) or cfg.pos_x, tonumber(cfg[ky]) or cfg.pos_y
+    local sid = SNAP_ID['##thud_' .. key]
+    local grp = snap_group(key ~= 'main' and key or nil)
+    -- Move windows: the handle lies over the whole stack its panel is in (target panel, its rows and panels above /
+    -- below), as drawn this frame; off / offx: that box's corner from the saved place
+    local box = over and snap.box(grp) or nil
     if hs.over ~= over then hs.over = over; hs.force = true end
-    if force_handle or hs.force then
-        hs.off = over and 0 or (math.max(h, 18) + 10)
-        v_pos[1], v_pos[2] = tonumber(cfg[kx]) or cfg.pos_x, (tonumber(cfg[ky]) or cfg.pos_y) + hs.off
+    if box then
+        hs.offx, hs.off = box.x - cx, box.y - cy
+        if not snap.dragging(sid) then
+            v_pos[1], v_pos[2] = box.x, box.y
+            imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
+        end
+        hs.force = false
+    elseif force_handle or hs.force then
+        hs.offx, hs.off = 0, over and 0 or (math.max(h, 18) + 10)
+        v_pos[1], v_pos[2] = cx, cy + hs.off
         imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
         hs.force = false
     end
-    -- snap: the panel's rect is what snaps (the handle under it goes along); its width as push_w gives it
-    local sid = SNAP_ID['##thud_' .. key]
+    -- snap: the panel's rect is what snaps (the handle goes along); as drawn, else from the saved place
+    local part = over and snap.rect(sid) or nil
     snap.pre(sid)
     if over then
-        v_size[1], v_size[2] = pw, math.max(ph or 0, 18)
+        v_size[1], v_size[2] = box and box.w or pw, math.max(box and box.h or ph or 0, 18)
         imgui.SetNextWindowSize(v_size, ImGuiCond_Always)
     end
     p_open[1] = true
     if imgui.Begin('##thud_handle' .. ((key == 'main') and '' or ('_' .. key)), p_open, over and FLAGS_OVER or FLAGS_MOVABLE) then
-        snap.post(sid, true, snap_group(key ~= 'main' and key or nil), tonumber(cfg[kx]) or cfg.pos_x,
-            tonumber(cfg[ky]) or cfg.pos_y, pw, ph)
+        if over and part then
+            snap.post(sid, true, grp, part.x, part.y, part.w, part.h)
+        else
+            snap.post(sid, true, grp, cx, cy, pw, ph)
+        end
         local wx, wy = imgui.GetWindowPos()
         local ww, wh = imgui.GetWindowSize()
         local dl = imgui.GetWindowDrawList()
@@ -1104,7 +1120,7 @@ local function draw_drag_handle(key, kx, ky, h, label)
             v_p2[1], v_p2[2] = wx + ww, wy + wh
             if over then
                 DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(C.HANDLE_BG, 0.35), 4.0)
-                -- outline and name on top of everything (the bar's own panels and rows would cover them)
+                -- outline on top of everything, the name just above it (the bar's own rows would cover them)
                 snap.label(wx, wy, (key == 'main') and 'target bar' or SPLIT_NAME[key], ww, wh)
             else
                 DL.AddRectFilled(dl, v_p1, v_p2, C.HANDLE_BG, 4.0)
@@ -1116,8 +1132,9 @@ local function draw_drag_handle(key, kx, ky, h, label)
             imgui.TextColored(C.HANDLE_TXT, label)
         end
 
-        local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5) - hs.off
-        if nx ~= cfg[kx] or ny ~= cfg[ky] then
+        local nx, ny = math.floor(wx - hs.offx + 0.5), math.floor(wy - hs.off + 0.5)
+        -- (over the stack: only a drag moves it; the box follows the bar, not the other way round)
+        if (not box or snap.dragging(sid)) and (nx ~= cfg[kx] or ny ~= cfg[ky]) then
             cfg[kx], cfg[ky] = nx, ny
             hs.moved = true
         end

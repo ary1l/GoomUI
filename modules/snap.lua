@@ -309,8 +309,16 @@ function S.label(x, y, text, w, h)
         V1[1], V1[2], V2[1], V2[2] = x, y, x + w, y + h;
         DL.AddRect(dl, V1, V2, theme.u32(255, 210, 60, 200), 4, 0, 1.5);
     end
-    theme.text_outlined(dl, x + 4, y + 2, theme.u32(255, 225, 120, 255), text);
+    -- just outside the top edge (under the bottom one when the window is at the screen's top), covering nothing of it
+    local lh = imgui.GetFontSize() + 2;
+    local ty = (y >= lh) and (y - lh) or (y + (h or lh) + 2);
+    theme.text_outlined(dl, x + 2, ty, theme.u32(255, 225, 120, 255), text);
 end
+
+-- a key's rect as drawn: a group's box round its members (the target bar's stack), or one window's (nil: not seen)
+function S.box(key) return rect_of(key, os.clock()); end
+-- one part's own rect as last noted (nil: not seen)
+function S.rect(id) return rects[id]; end
 
 -- Move windows on: a bar at the top centre of the screen, in front of every window while no button is held (so
 -- it never hides behind one, and never takes a drag away), saying how it works, with a Done button.
