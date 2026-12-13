@@ -174,6 +174,7 @@ local function adopt_bar(s)
     pool.set_cfg(s);       -- pool window keys live in bar.lua
     timers.set_cfg(s);     -- and goomTimers'
     sortie.set_cfg(s);     -- and the Sortie radar's
+    if (type(s.theme) == 'string' and theme.RENAMED[s.theme] ~= nil) then s.theme = theme.RENAMED[s.theme]; end -- (a replaced preset: saved under its new name next save)
     apply_theme(s.theme);
     theme.set_look(s.bar_style, s.bar_texture, s.bar_frame);
     theme.set_bar_round(s.bar_round);
@@ -608,8 +609,8 @@ local function look_command(a, b, args)
         for k, n in ipairs(order) do if (n == theme.current) then i = k; end end
         i = (a == 'next') and (i % #order + 1) or ((i - 2) % #order + 1);
         gui.on_theme(order[i]);
-    elseif (a ~= nil and theme.PRESETS[a] ~= nil) then
-        gui.on_theme(a);
+    elseif (a ~= nil and theme.known(a) ~= nil) then
+        gui.on_theme(theme.known(a));
     elseif (a == 'shape' and b ~= nil) then
         gui.on_look(b, theme.texture, theme.frame);
     elseif (a == 'texture' and b ~= nil) then
@@ -624,11 +625,11 @@ local function look_command(a, b, args)
     elseif (a == 'set' and args ~= nil and #args >= 9) then
         -- /goomui look set <preset> <shape> <texture> <frame on|off> <panel> <opacity>: all at once (Apply to all)
         local v = function (i) return args[i]:lower(); end
-        if (theme.PRESETS[v(4)] == nil or tonumber(args[9]) == nil) then
+        if (theme.known(v(4)) == nil or tonumber(args[9]) == nil) then
             say('look set <preset> <shape> <texture> <frame on|off> <panel> <opacity>');
             return;
         end
-        gui.on_theme(v(4));
+        gui.on_theme(theme.known(v(4)));
         gui.on_look(v(5), v(6), v(7) == 'on');
         gui.on_panel(v(8), tonumber(args[9]));
     elseif (a ~= nil) then

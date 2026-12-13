@@ -479,23 +479,36 @@ local function page_look()
     if (preset_w.fs ~= fs) then             -- widest preset name, re-measured when the font size changes
         local w = 0;
         for _, name in ipairs(theme.PRESET_ORDER) do
-            local tw = W.button_w(theme.PRESET_LABEL[name]);
+            local tw = imgui.CalcTextSize(theme.PRESET_LABEL[name]) or 0;
             if (tw > w) then w = tw; end
         end
         preset_w.fs, preset_w.w = fs, math.floor(w + 0.5);
     end
-    local bw, sw, gap = preset_w.w, math.max(6, math.floor(fs * 0.8)), math.floor(fs * 1.2);
-    local colw = bw + 4 + #SWATCH_KEYS * (sw + 2) - 2;
-    local avail = imgui.GetContentRegionAvail();
-    local ncol = math.max(1, math.floor((avail + gap) / (colw + gap)));
-    for i, name in ipairs(theme.PRESET_ORDER) do
-        if ((i - 1) % ncol ~= 0) then imgui.SameLine(0, gap); end
-        if (W.choice(theme.PRESET_LABEL[name], theme.current == name, 'gui_theme_' .. name, { bw, 0 })
-            and G.on_theme ~= nil) then
-            G.on_theme(name);
+    -- < [preset, a dropdown of every preset with its colours] > and the chosen one's colours
+    local sw, th = math.max(6, math.floor(fs * 0.8)), imgui.GetTextLineHeight();
+    local order, cur, at = theme.PRESET_ORDER, theme.current, 1;
+    for i, n in ipairs(order) do if (n == cur) then at = i; end end
+    if (imgui.Button(' < ##gui_theme_prev') and G.on_theme ~= nil) then G.on_theme(order[(at - 2) % #order + 1]); end
+    imgui.SameLine(0, 4);
+    imgui.PushItemWidth(preset_w.w + fs * 2.5);
+    -- (tall enough for every preset without scrolling: ImGuiComboFlags_HeightLarge, 20 rows, = 1 << 3 in imgui.h)
+    if (imgui.BeginCombo('##gui_theme', theme.PRESET_LABEL[cur] or cur or '?', ImGuiComboFlags_HeightLarge or 8)) then
+        for _, name in ipairs(order) do
+            if (imgui.Selectable(theme.PRESET_LABEL[name] .. '##gui_theme_' .. name, name == cur, 0,
+                    { preset_w.w + fs, 0 }) and G.on_theme ~= nil) then
+                G.on_theme(name);
+            end
+            imgui.SameLine(0, 4);
+            swatch_strip(theme.PRESETS[name], sw, th);
         end
-        imgui.SameLine(0, 4);
-        swatch_strip(theme.PRESETS[name], sw, fh);
+        imgui.EndCombo();
+    end
+    imgui.PopItemWidth();
+    imgui.SameLine(0, 4);
+    if (imgui.Button(' > ##gui_theme_next') and G.on_theme ~= nil) then G.on_theme(order[at % #order + 1]); end
+    if (theme.PRESETS[cur] ~= nil) then
+        imgui.SameLine(0, fs);
+        swatch_strip(theme.PRESETS[cur], sw, fh);
     end
 
     local x = label_col('Texture', 'Opacity', 'Scale', 'Rounding', 'Border px', 'Apply to');

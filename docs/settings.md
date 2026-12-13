@@ -60,40 +60,28 @@ Only keys that exist in goomui with the same type are copied. The old files are 
 
 ## Colour presets
 
-Look page, one button each with a swatch strip:
+Look page: a dropdown of the presets, each with its colours, between < and > to step through them.
 
 | Preset | Feel |
 |---|---|
 | **Vivid** (default) | saturated green HP, blue MP, purple TP, blue rounds |
-| **Ember** | amber HP, teal MP, orange rounds |
 | **Ocean** | aqua HP, blue MP, teal rounds |
-| **Synth** | neon green HP, cyan MP, magenta TP, violet-to-pink rounds |
-| **Aurora** | mint HP, blue MP, violet TP, green-cyan-violet rounds |
 | **Abyss** | deep: teal HP, indigo MP, magenta TP, blue-to-pink rounds |
 | **Moss** | earthy: olive HP, sage MP, tan TP, green rounds |
-| **Frost** | ice: white-blue HP, light blue MP, pale blue-to-white rounds |
 | **Royal** | gold HP, purple TP, purple-to-gold rounds |
-| **Sakura** | pink HP, sky MP, lilac TP, pink rounds |
 | **Dusk** | soft: sand HP, sky MP, lavender TP, muted rounds |
-| **Citrus** | lime HP, cyan MP, pink TP, lime-to-orange rounds |
 | **Nord** | arctic pastels: sage HP, frost blue MP, purple TP |
 | **Dracula** | green HP, cyan MP, purple / pink TP |
-| **Candy** | pastels: cyan HP, mint MP, pink TP |
-| **Toxic** | acid lime HP, deep purple MP, hot pink TP |
-| **Retro** | amber CRT: everything amber, low HP red |
-| **Matrix** | terminal green: everything green, low HP red |
+| **Onyx** | black-window pastels: mint HP, pale blue MP, lavender TP |
 | **Sunset** | golden HP, purple MP, pink-orange TP, purple-to-gold rounds |
-| **Mocha** | coffee browns: latte HP, cream MP, roast TP |
-| **Duality** | ice and fire: cyan HP and MP, red-orange TP, blue-to-red rounds |
 | **Galaxy** | deep space: lilac HP, violet MP, starlight TP |
-| **Vaporwave** | pink HP, cyan MP, violet TP, cyan / mint / violet / pink rounds |
-| **Desert** | sand HP, turquoise MP, terracotta TP |
 | **Gems** | emerald HP, sapphire MP, ruby TP, gem rounds |
-| **Gameboy** | four-shade olive handheld, low HP red |
-| **Blood Moon** | silver HP, dusk-blue MP, blood-red TP and rounds |
-| **Crystal** | crystal-blue HP; rounds in the elemental crystal colours (ice, wind, earth, lightning, fire) |
-| **Mono** | greys; colour only for low HP, TP 3000, crits |
+| **Blood Moon** | silver HP, dusk-blue MP, blood-red TP and rounds (softer reds) |
 | **Classic** | the old targetbar / goomUI / AAEV colours |
+| **Meeble** | Adoulin's Meebles: sage HP, rose MP, plum TP |
+| **Daifuku** | Grape Daifuku: green HP, grape MP and TP, gold rounds |
+
+The same presets as GoomSwap and its app (there, Onyx, Meeble and Daifuku also colour the windows' backgrounds). A preset that was taken out opens as the closest kept one (Ember and Desert as Sunset, Synth and Toxic as Dracula, Aurora as Ocean, Frost as Nord, Sakura and Candy as Dusk, Citrus as Vivid, Matrix and Gameboy as Moss, Duality as Abyss, Vaporwave as Galaxy, Crystal as Gems, Mono, Retro, Mocha and Obsidian as Onyx).
 
 Try them in game without the window: `/goomui look next`, `/goomui look prev`, `/goomui look <preset>`.
 
