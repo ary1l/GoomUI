@@ -309,7 +309,7 @@ function R.render()
         end
         W.hover('Goes to GoomSuite\'s private bug list, without your name or email.');
         if (ui.show) then
-            imgui.BeginChild('##rep_prev', { 0, fs * 9 }, true);
+            imgui.BeginChild('##rep_prev', { 0, fs * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
             imgui.PushTextWrapPos(0);
             imgui.TextUnformatted('About: ' .. CATS[ui.cat] .. '\n\n' .. ((text ~= '') and text or '(what you write)')
                 .. '\n\n' .. (ui.snap or ''));
