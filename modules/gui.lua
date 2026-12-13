@@ -260,9 +260,12 @@ local function tab_tb_debuffs(c, bar)
     if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
     W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
         .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
-    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.hp_0,
-        'The row\'s tint, stripe and a faint wash. Theme: the Look page preset\'s HP 0 red. Own: pick one. '
+    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
+        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
         .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
+    check(c, 'bar', 'Frame in the debuff colour##thud_selfframe', 'debuff_self_frame');
+    W.hover('A frame round the whole row in the debuff colour (Timers > Debuffs, red by default), so it reads as '
+        .. 'debuffs on you. The icons have their own frames either way.');
     if (v[1] and c.timers_on == false) then
         imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');
     end

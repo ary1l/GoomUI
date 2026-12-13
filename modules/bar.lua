@@ -61,7 +61,8 @@ local default_cfg = T{
     debuff_panel_mig = false, -- (set once: older saves moved from Theme to Panel colour)
     debuff_times  = true,    -- debuff rows: each icon's time in small text under it
     debuff_inline = true,    -- the mob's debuffs on its name line, after the name (own row only when they don't fit)
-    debuff_self_col = false, -- your debuff row colour: false = the theme's HP 0 red (a fainter wash than the mob's), else { r, g, b } 0-1
+    debuff_self_frame = true, -- your debuff row on the target bar: a frame round it in the debuff colour (Timers > Debuffs)
+    debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
     chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
@@ -1502,7 +1503,7 @@ end
 -- DRAW: HP BAR
 ------------------------------------------------------------
 -- Debuff row colours (Target bar > Debuffs > Colour): the mob's row and yours each in one colour, the theme's
--- (both HP 0 red, yours a fainter wash; each icon of yours has a red frame) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
+-- (mob: HP 0, you: its grey, 'zero'; each icon of yours has a red frame, the row too: debuff_self_frame) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
 -- shows whatever the Look page's panel style (dark / clear drop the tint). U32s rebuilt only when the colour changes.
 -- (On C: no new main-chunk local.)
 C.ROWS = { mob = {}, self = {} }
@@ -1513,7 +1514,7 @@ function C.row_colors(which)
         r = math.floor(c[1] * 255 + 0.5); g = math.floor((tonumber(c[2]) or 0) * 255 + 0.5)
         b = math.floor((tonumber(c[3]) or 0) * 255 + 0.5)
     else
-        local p = theme.P.hp_0 -- both rows: the preset's HP 0 red (yours: a fainter wash, below)
+        local p = (which == 'mob') and theme.P.hp_0 or theme.P.zero
         r, g, b = p[1], p[2], p[3]
     end
     local e = C.ROWS[which]
@@ -1522,7 +1523,7 @@ function C.row_colors(which)
         local f = math.floor
         e.panel = theme.u32(f(r * 0.15), f(g * 0.15), f(b * 0.15), 160)
         e.acc   = theme.u32(r, g, b)
-        e.wash  = theme.u32(f(r * 0.6), f(g * 0.6), f(b * 0.6), (which == 'self') and 45 or 90)
+        e.wash  = theme.u32(f(r * 0.6), f(g * 0.6), f(b * 0.6), 90)
     end
     return e
 end
@@ -1796,6 +1797,11 @@ local function draw_self_row(list, px, top)
             local ww, wh = imgui.GetWindowSize()
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
             DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
+            local fc = (cfg.debuff_self_frame ~= false) and timers_mod.accent('d') or nil
+            if fc then
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx + 0.5, wy + 0.5, wx + ww - 0.5, wy + wh - 0.5
+                DL.AddRect(dl, v_p1, v_p2, fc, 3.0, 0, 1.5)
+            end
             timers_mod.draw_self_row(dl, list, x0, y0, w, size, cfg.debuff_times ~= false)
         end
         crumb.back()
