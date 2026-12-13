@@ -193,12 +193,18 @@ local function pieces(s, base)
             end
             buf[#buf + 1] = s:sub(i, j - 1);
             i = j;
+        elseif (b == 0x81 and (s:byte(i + 1) == 0x3F or s:byte(i + 1) == 0x7C)) then
+            -- the battle log writes a space in a name as 81 3F and a hyphen as 81 7C (so the game's log won't split
+            -- the line there); the game shows them as a space and a dash
+            buf[#buf + 1] = (s:byte(i + 1) == 0x3F) and ' ' or '-';
+            i = i + 2;
         else
             -- a run of Shift-JIS: lead bytes 0x81-0x9F / 0xE0-0xFC take two bytes, 0xA1-0xDF one
             local j = i;
             while (j <= len) do
                 local c = s:byte(j);
                 if (c < 0x80 or c == 0x7F) then break; end
+                if (c == 0x81 and (s:byte(j + 1) == 0x3F or s:byte(j + 1) == 0x7C)) then break; end
                 if ((c >= 0x81 and c <= 0x9F) or (c >= 0xE0 and c <= 0xFC)) then j = j + 2; else j = j + 1; end
             end
             if (j > len + 1) then j = len + 1; end
@@ -557,7 +563,7 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                 end
                 if (cfg.glyphs and l.g ~= nil and GLYPH[l.g] ~= nil) then
                     draw_glyph(dl, l.g, ox, top + theme.px(1), fs);
-                elseif (cfg.chips) then
+                elseif (cfg.chips and l.ch ~= 'combat') then   -- combat lines: no C mark (the space stays, glyphs line up)
                     local c = CH[l.ch];
                     local cs = fs;
                     V1[1], V1[2], V2[1], V2[2] = ox, top + theme.px(1), ox + cs, top + theme.px(1) + cs;
@@ -600,10 +606,16 @@ local function draw_body(dl, x, y, w, h, fs, wn)
     end
 end
 
--- Main window's box, for AAEV's strip to sit under it (nil when off or not shown).
+-- The lower window's box (the one nearest the screen bottom), for AAEV's strip to sit under it (nil when off).
 function M.rect()
-    if (not on or not WIN[1].placed) then return nil; end
-    return cfg.x, cfg.y, cfg.w, cfg.h;
+    if (not on or hidden or cfg == nil) then return nil; end
+    local best = nil;
+    for wn = 1, 2 do
+        local ws = WIN[wn];
+        if (ws.placed and (best == nil or cfg[ws.y] + cfg[ws.h] > cfg[best.y] + cfg[best.h])) then best = ws; end
+    end
+    if (best == nil) then return nil; end
+    return cfg[best.x], cfg[best.y], cfg[best.w], cfg[best.h];
 end
 
 local function render_win(wn)
@@ -808,6 +820,12 @@ function M.page()
                 if (n ~= nil) then cfg[f[2]] = n; ws.placed = false; save(); end
             end
         end
+        if (imgui.SmallButton('Swap the two windows##gc_swap')) then
+            cfg.x, cfg.x2, cfg.y, cfg.y2, cfg.w, cfg.w2, cfg.h, cfg.h2 = cfg.x2, cfg.x, cfg.y2, cfg.y, cfg.w2, cfg.w, cfg.h2, cfg.h;
+            WIN[1].placed, WIN[2].placed = false, false;
+            save();
+        end
+        W.hover('Window 1 goes where window 2 is and the other way round; the tabs stay in their windows.');
         imgui.TextDisabled('Max lines above sets both windows\' height when not 0.');
         imgui.TreePop();
     end
