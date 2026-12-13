@@ -171,6 +171,12 @@ end
 
 local function adopt_bar(s)
     migrate('bar', s, bar.defaults, 'targetbar');
+    -- 0.99: the mob's debuff row takes its target panel's colour (one box) by default; flip older saves once
+    local dbmig = (s.debuff_panel_mig ~= true);
+    if (dbmig) then
+        if (s.debuff_mob_col == false) then s.debuff_mob_col = 'panel'; end
+        s.debuff_panel_mig = true;
+    end
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
@@ -196,6 +202,8 @@ local function adopt_bar(s)
     -- goomui 2.0 single-style names (segmented / striped / outline) -> new keys
     if (s.bar_style ~= theme.shape or s.bar_texture ~= theme.texture or s.bar_frame ~= theme.frame) then
         s.bar_style, s.bar_texture, s.bar_frame = theme.shape, theme.texture, theme.frame;
+        settings.save('bar');
+    elseif (dbmig) then
         settings.save('bar');
     end
     undo.base('bar', s);

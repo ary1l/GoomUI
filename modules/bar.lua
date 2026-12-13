@@ -58,6 +58,7 @@ local default_cfg = T{
     debuff_mob_col  = 'panel', -- the mob's debuff row colour: 'panel' = its target panel's, false = the theme's (HP 0),
                                -- else { r, g, b } 0-1
     debuff_join     = true,  -- with Colour Panel: the mob's debuff row and the target panel drawn as one box
+    debuff_panel_mig = false, -- (set once: older saves moved from Theme to Panel colour)
     debuff_times  = true,    -- debuff rows: each icon's time in small text under it
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
