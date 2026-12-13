@@ -20,6 +20,7 @@ local WHITE = { 1.0, 1.0, 1.0 };
 local BTN   = { 0.17, 0.19, 0.23 };
 local FRAME = { 0.13, 0.14, 0.17 };
 local DARK  = { 0.08, 0.09, 0.11 };
+local WINDOW = { 0.07, 0.08, 0.10 }; -- the window's background (ImGuiCol_WindowBg below)
 
 local cache_key, C = nil, nil;
 
@@ -30,13 +31,13 @@ local function colours()
     local p = theme.P.mp;
     local a = { p[1] / 255, p[2] / 255, p[3] / 255 };
     C = {
-        accent      = { a[1], a[2], a[3], 1.0 },
+        accent      = theme.readable({ a[1], a[2], a[3], 1.0 }, WINDOW), -- (as text: readable on the window)
         head        = mix(a, WHITE, 0.45),
         choice      = mix(BTN, a, 0.75),
         choice_hov  = mix(BTN, a, 0.90),
         nav_bg      = { 0.05, 0.06, 0.07, 0.55 },
         list = {
-            { 'ImGuiCol_WindowBg',             { 0.07, 0.08, 0.10, 0.97 } },
+            { 'ImGuiCol_WindowBg',             { WINDOW[1], WINDOW[2], WINDOW[3], 0.97 } },
             { 'ImGuiCol_PopupBg',              { 0.09, 0.10, 0.12, 0.98 } },
             { 'ImGuiCol_Border',               { 0.24, 0.26, 0.30, 0.60 } },
             { 'ImGuiCol_FrameBg',              { FRAME[1], FRAME[2], FRAME[3], 1.0 } },
