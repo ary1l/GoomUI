@@ -1105,7 +1105,11 @@ local function tab_tm_buffs(c)
     W.section('Buff bars');
     local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
     if (row) then slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
-    else slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true); end
+    else
+        slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+        slider(c, 'bar', 'Icon size##tm_lsz', 'timers_lsize', 0, 48, '%.0f', true);
+        W.hover('Bigger icons make taller rows. 0: as tall as the text.');
+    end
     check(c, 'bar', 'Grow upward##tm_bup', 'timers_up', function ()
         -- keep the list where it is: off, its top goes back to where the bottom-anchored list's top is now
         if (c.timers_up ~= true and c.timers_by ~= nil and timers.b_h ~= nil) then

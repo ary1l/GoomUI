@@ -655,8 +655,11 @@ end
 local function icon_list(now, save_fn, shown, o)
     local w = theme.px(tonumber(cfg[o.kw]) or 200);
     local fs = imgui.GetFontSize();
+    -- icon size: o.ksz (0: as tall as the text); a row is as tall as the icon or the text, whichever is taller
     local isz = math.floor(fs + 4);
-    local rh, gap = isz, theme.px(3);
+    local want = o.ksz and tonumber(cfg[o.ksz]) or 0;
+    if (want ~= nil and want > 0) then isz = theme.px(want); end
+    local rh, gap = math.max(isz, math.floor(fs + 4)), theme.px(3);
     -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
     -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
     local percol = math.floor(tonumber(cfg[o.krows]) or 0);
@@ -699,16 +702,16 @@ local function icon_list(now, save_fn, shown, o)
             local left = r.endt and math.max(0, r.endt - now) or nil;   -- nil: no timer (some debuffs)
             local ic = icon(r.id);
             if (ic ~= nil) then
-                V1[1], V1[2], V2[1], V2[2] = x0, y, x0 + isz, y + isz;
+                V1[1], V1[2], V2[1], V2[2] = x0, y + (rh - isz) / 2, x0 + isz, y + (rh + isz) / 2;
                 DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
             local bx = x0 + isz + theme.px(5);
             local bw = w - (bx - x0);
             -- bar under the text: track + drain in the kind colour
-            local by = y + isz - theme.px(4);
-            rect(dl, bx, by, bx + bw, y + isz, C.track, 2);
+            local by = y + rh - theme.px(4);
+            rect(dl, bx, by, bx + bw, y + rh, C.track, 2);
             local frac = r.cycle and 1 or ((left ~= nil and (r.full or 0) > 0) and math.min(1, left / r.full) or 0);
-            if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + isz, KCOL[r.kind] or KCOL.other, 2); end
+            if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + rh, KCOL[r.kind] or KCOL.other, 2); end
             local tcol = ((left ~= nil and left <= warn) and not r.cycle) and C.warn or C.txt;
             local sh = narrow or o.noname;
             local t = r.cycle and 'on' or ((left == nil) and '' or (sh and fmts(left) or fmt(left)));
@@ -746,7 +749,7 @@ local function draw_buffs(now, save_fn, preview)
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
-    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up',
+    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize',
         kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate });
 end
 
