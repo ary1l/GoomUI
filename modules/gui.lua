@@ -1455,13 +1455,12 @@ local function page_home(cfg, party)
         .. 'snaps to the edges of the others and of the screen; hold Shift to place it freely. Let go flush on an edge, it '
         .. 'stays attached and moves when that window grows; drag it off to detach. The timers show sample timers meanwhile. '
         .. 'Each one\'s own lock comes back when you press Done or close this window. Also /goomui move.');
-    -- Lock all: every window stays put whatever its own lock says (snap.held); the mascot holds the line
+    -- Lock all: every window stays put whatever its own lock says (snap.held)
     imgui.SameLine(0, fs);
     check(cfg.bar, 'bar', 'Lock all##gui_lockall', 'lock_all');
     W.hover('Every goomui window stays where it is: target bar, timers, hotbars, minimap, treasure pool, Sortie. '
         .. 'Each one\'s own Lock is left as it was, so unticking this gives them back. Move windows still moves '
         .. 'them all while it is on.');
-    if (cfg.bar.lock_all == true) then imgui.SameLine(0, 4); mascot(math.floor(imgui.GetFrameHeight())); end
     imgui.EndGroup();
     imgui.Dummy({ 0, fs * 0.4 });
 
