@@ -51,6 +51,7 @@ local autojoin = require('modules/autojoin'); -- Autojoin: answers party invites
 local tourist  = require('modules/tourist');  -- Tourist: the next zone's picture (Bryenne's addon; off until turned on)
 local zonelines = require('modules/zonelines'); -- ZoneLines: zone exits, warps and ship times (SQLCommit's addon; off until turned on)
 local jobchange = require('modules/jobchange'); -- Job Change: /jc at a moogle (Sammeh and Akaden's JobChange)
+local shorthand = require('modules/shorthand'); -- Shorthand page: edits Thorny's Shorthand plugin's settings file
 local hivemind = require('modules/hivemind'); -- Hivemind: tells and linkshell lines between your characters (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
@@ -426,6 +427,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.hivemind = hivemind;
     gui.zonelines = zonelines;
     gui.jobchange = jobchange;
+    gui.shorthand = shorthand;  -- Shorthand page
     jobchange.on_open = function () gui.show_page('jobchange'); end  -- /jc
     hivemind.on_open = function () gui.show_page('hivemind'); end  -- /hivemind
     zonelines.on_open = function () gui.show_page('zonelines'); end  -- /zl

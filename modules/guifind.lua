@@ -27,6 +27,7 @@ local SRC = {
     { 'hivemind.lua', { page = { 'hivemind' } } },
     { 'zonelines.lua', { page = { 'zonelines' } } },
     { 'jobchange.lua', { page = { 'jobchange' } } },
+    { 'shorthand.lua', { page = { 'shorthand' } } },
 };
 
 -- calls whose first text is a label (section: a heading, the jump target)

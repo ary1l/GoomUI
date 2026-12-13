@@ -135,3 +135,19 @@ Look page, *Panels*: the plates behind the target, cast, JA and menu panels and 
 
 *Scale* (0.5 - 3, Look page, or `/goomui scale`) sizes every goomui window and its text. Party lists keep their own
 scale on top of it. *1x* resets.
+
+## Shorthand
+
+*Settings > Shorthand* edits the settings file of Thorny's Shorthand plugin. Shorthand stays its own plugin
+(`/load shorthand`); this page only edits its file.
+
+- **File:** the one Shorthand loads: `config/Shorthand/<Character>.xml` when there is one, else
+  `config/Shorthand/default.xml`. goomui never makes either.
+- **Settings:** Shorthand's switches (packet weaponskills, gear check, Impact, Honor March, Aria of Passion, Dispelga,
+  debug).
+- **Shortcuts:** search by name, command or id; add, change or remove names and commands; add an item, ability, spell
+  or weaponskill that is not in the file yet. A *name* is an extra name (`//heal`); a *command* replaces the whole
+  typed command (`/castcure Name`).
+- **Warnings:** a name or command used for two actions, ids Shorthand turns down, empty values.
+- **Save:** the old file goes to `config/addons/goomui/shorthand_backups/` (newest 20 kept), then the file is saved
+  and `/shh reload` is sent. Comments, spacing and tags Shorthand doesn't read stay as they are.
