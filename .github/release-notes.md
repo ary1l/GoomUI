@@ -13,7 +13,7 @@ A new Settings window, Timers you can shape box by box, your debuffs on the targ
 - Colour presets: the same 16 as GoomSwap's app (Onyx, Meeble, Daifuku added).
 
 **Fixed**
-- The bug report window no longer turns goomui off on Ashita 4.3.
+- The bug report window no longer errors on Ashita 4.3 when it shows what gets sent.
 - Recast icons no longer stop the timers with an error; the minimap no longer turns off after being moved next to another window.
 - Narrow timer columns keep their icons full size and the time readable.
 - The party list's low-fi rows are as tall as the full list's, so a list in a screen corner stays put when you switch.
