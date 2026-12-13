@@ -208,12 +208,10 @@ local function tpColorLo(tp)
     return 0xFFA8D4FF;
 end
 
--- TP number color (full mode): white < 1000, green 1000+, gold at 3000
-local TP_TXT_1K, TP_TXT_3K = 0xFFD6CEFF, 0xFFF0D27A; -- theme: lavender 1000+, gold 3000
+-- TP number color (full mode), one per 1000: white < 1000, lavender 1000+, peach 2000+, gold 3000
+local TP_TXT = { [0] = 0xFFFFFFFF, 0xFFD6CEFF, 0xFFFFC0A0, 0xFFF0D27A };
 local function tpColor(tp)
-    if (tp >= 3000) then return TP_TXT_3K; end
-    if (tp >= 1000) then return TP_TXT_1K; end
-    return 0xFFFFFFFF;
+    return TP_TXT[(tp >= 3000) and 3 or floor(tp / 1000)] or 0xFFFFFFFF;
 end
 
 local function fade(c, m)
@@ -1505,8 +1503,8 @@ local function plate(R, key, y, h, maxX, s)
     rect(x, y, w, h, S.color.plate);
 end
 
--- TP flash (Party list > Show > TP flash): as a member's TP reaches a new 1000 (1000, 2000, 3000) the TP bar flashes
--- once, a little brighter, longer and wider at each step (3000 the largest). The step is kept per row; a row that
+-- TP flash (Party list > Show > TP flash): as a member's TP reaches a new 1000 (1000, 2000, 3000) the TP bar pulses
+-- for 3 / 4 / 5 s, brighter and wider at each step (3000 the largest), fading out. The step is kept per row; a row that
 -- shows a new member (or shows for the first time) takes it quietly, so loading or zoning flashes nothing.
 -- gl: glow scale (1 party, 0.5 the thin alliance bar).
 function RB.tpFlash(R, d, x, y, w, h, s, m, gl)
@@ -1516,11 +1514,12 @@ function RB.tpFlash(R, d, x, y, w, h, s, m, gl)
     R.tfTier = tier;
     if (R.tfT == nil) then return; end
     local k = R.tfK;
-    local dur = 450 + 150 * k; -- ms: 600 / 750 / 900
+    local dur = 2000 + 1000 * k; -- ms: 3 / 4 / 5 s
     local e = tickNow - R.tfT;
     if (e >= dur or not S.tpFlash) then R.tfT = nil; return; end
-    local a = 1 - e / dur;
-    a = a * a * (0.25 + 0.15 * k); -- peak alpha 0.40 / 0.55 / 0.70, easing out
+    -- pulses every 0.6 s (bright at the start of each), under an envelope that fades out over the last half
+    local a = (0.5 + 0.5 * math.cos(e * (2 * math.pi / 600))) * math.min(1, 2 * (1 - e / dur));
+    a = a * (0.30 + 0.12 * k); -- peak alpha 0.42 / 0.54 / 0.66
     local g = floor((k - 1) * s * gl + 0.5); -- reaches 0 / 1 / 2 px past the bar
     local c = fade(floor(a * 255) * 0x1000000 + 0xFFFFFF, m);
     x, y, w, h = floor(x) - g, floor(y) - g, floor(w + 0.5) + 2 * g, floor(h + 0.5) + 2 * g;
@@ -2104,6 +2103,10 @@ local function filter_picker()
     imgui.SameLine();
     imgui.TextDisabled(S.whitelist and 'Tick to show' or 'Tick to hide');
     local q = (pick_q[1] or ''):lower();
+    -- the list only while it has something in it (ticked ones, or a search): no empty box
+    local any = (q ~= '');
+    if (not any) then for _, e in ipairs(statuses()) do if (filtered(e.id)) then any = true; break; end end end
+    if (not any) then return; end
     imgui.BeginChild('##pl_fl', { 0, fs * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
     local shown = 0;
     local function row(e, on)
