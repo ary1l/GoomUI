@@ -2228,6 +2228,7 @@ local function drawSetup()
             imgui.PushStyleColor(ImGuiCol_WindowBg, { 1, 1, 0, 0.15 });
             if (imgui.Begin(('goomui drag %d'):fmt(li), true, bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoSavedSettings))) then
                 hilite.snap.post(listKeys[li], true, S.group and 'party' or nil);
+                imgui.TextDisabled((li == 0) and 'party list' or ('alliance party ' .. (li + 1)));   -- (empty ones too)
                 local x, y = imgui.GetWindowPos();
                 x, y = floor(x), floor(y);
                 if (x ~= L.x or y ~= L.y) then

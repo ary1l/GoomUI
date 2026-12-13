@@ -1066,11 +1066,20 @@ end
 -- One drag handle per position: the target bar's (pos_x / pos_y) and each detached panel's (<k>_x / <k>_y).
 -- It sits under its panel; force_handle puts every handle back under its panel.
 local handles = {}
+-- Move windows on: the handle lies over its panel itself (a faint plate with an outline and the panel's name), so
+-- the bar is dragged by grabbing it and nothing hangs below it over other windows
+local FLAGS_OVER = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
+    ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoSavedSettings)
 local function draw_drag_handle(key, kx, ky, h, label)
     local hs = handles[key]
     if not hs then hs = { force = true, moved = false, off = 0 }; handles[key] = hs end
+    local over = snap.all
+    local pw = (key ~= 'main') and tonumber(cfg[key .. '_w']) or 0
+    pw = (pw > 0) and (theme.px(math.max(100, math.min(800, pw))) + theme.px(16)) or rcache.win_w
+    local ph = (key == 'main') and rcache.h_main or math.max(h, 18)
+    if hs.over ~= over then hs.over = over; hs.force = true end
     if force_handle or hs.force then
-        hs.off = math.max(h, 18) + 10
+        hs.off = over and 0 or (math.max(h, 18) + 10)
         v_pos[1], v_pos[2] = tonumber(cfg[kx]) or cfg.pos_x, (tonumber(cfg[ky]) or cfg.pos_y) + hs.off
         imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
         hs.force = false
@@ -1078,23 +1087,32 @@ local function draw_drag_handle(key, kx, ky, h, label)
     -- snap: the panel's rect is what snaps (the handle under it goes along); its width as push_w gives it
     local sid = SNAP_ID['##thud_' .. key]
     snap.pre(sid)
+    if over then
+        v_size[1], v_size[2] = pw, math.max(ph or 0, 18)
+        imgui.SetNextWindowSize(v_size, ImGuiCond_Always)
+        -- in front of its own panel (and the rest) while no button is held
+        if not imgui.IsMouseDown(0) and not imgui.GetIO().WantTextInput then imgui.SetNextWindowFocus() end
+    end
     p_open[1] = true
-    if imgui.Begin('##thud_handle' .. ((key == 'main') and '' or ('_' .. key)), p_open, FLAGS_MOVABLE) then
-        local pw = (key ~= 'main') and tonumber(cfg[key .. '_w']) or 0
-        pw = (pw > 0) and (theme.px(math.max(100, math.min(800, pw))) + theme.px(16)) or rcache.win_w
+    if imgui.Begin('##thud_handle' .. ((key == 'main') and '' or ('_' .. key)), p_open, over and FLAGS_OVER or FLAGS_MOVABLE) then
         snap.post(sid, true, snap_group(key ~= 'main' and key or nil), tonumber(cfg[kx]) or cfg.pos_x,
-            tonumber(cfg[ky]) or cfg.pos_y, pw, (key == 'main') and rcache.h_main or math.max(h, 18))
+            tonumber(cfg[ky]) or cfg.pos_y, pw, ph)
         local wx, wy = imgui.GetWindowPos()
         local ww, wh = imgui.GetWindowSize()
         local dl = imgui.GetWindowDrawList()
         if dl then
             v_p1[1], v_p1[2] = wx, wy
             v_p2[1], v_p2[2] = wx + ww, wy + wh
-            DL.AddRectFilled(dl, v_p1, v_p2, C.HANDLE_BG, 4.0)
+            if over then
+                DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(C.HANDLE_BG, 0.35), 4.0)
+                DL.AddRect(dl, v_p1, v_p2, theme.u32(255, 210, 60, 200), 4.0, 0, 1.5)
+            else
+                DL.AddRectFilled(dl, v_p1, v_p2, C.HANDLE_BG, 4.0)
+            end
         end
         imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
-        imgui.TextColored(C.HANDLE_TXT, label)
+        imgui.TextColored(C.HANDLE_TXT, over and ((key == 'main') and 'target bar' or SPLIT_NAME[key]) or label)
 
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5) - hs.off
         if nx ~= cfg[kx] or ny ~= cfg[ky] then

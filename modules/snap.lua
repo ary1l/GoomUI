@@ -29,6 +29,8 @@
 
 require('common');
 local imgui = require('imgui');
+local bit = require('bit');
+local chat = require('chat');
 local settings = require('settings');
 local theme = require('modules/theme');
 
@@ -299,6 +301,35 @@ end
 function S.dragging(id) return drag ~= nil and (id == nil or drag.id == id); end
 -- attached windows follow what they are attached to: the parts it may be need their rects every frame
 function S.wanted() return drag ~= nil or (cfg ~= nil and type(cfg.snap_links) == 'table' and next(cfg.snap_links) ~= nil); end
+
+-- Move windows on: a bar at the top centre of the screen, in front of every window while no button is held (so
+-- it never hides behind one, and never takes a drag away), saying how it works, with a Done button.
+local W = nil;
+local BAR_POS, BAR_PIV = { 0, 0 }, { 0.5, 0 };
+local BAR_FLAGS = nil;
+function S.move_bar()
+    if (not S.all) then return; end
+    W = W or require('modules/widgets');
+    BAR_FLAGS = BAR_FLAGS or bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+        ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoFocusOnAppearing);
+    local d = imgui.GetIO().DisplaySize;
+    BAR_POS[1], BAR_POS[2] = ((d and d.x) or 1280) / 2, theme.px(44);
+    imgui.SetNextWindowPos(BAR_POS, ImGuiCond_Always, BAR_PIV);
+    if (not imgui.IsMouseDown(0) and not imgui.GetIO().WantTextInput) then imgui.SetNextWindowFocus(); end
+    local nc, nv = W.style_push();
+    if (imgui.Begin('##goomui_move_bar', { true }, BAR_FLAGS)) then
+        imgui.TextColored(W.accent(), 'Moving goomui windows');
+        imgui.SameLine();
+        imgui.TextDisabled('drag to snap  -  let go on an edge to attach (green line)  -  Shift: no snap');
+        imgui.SameLine();
+        if (imgui.Button('Done##goomui_move_done')) then
+            S.toggle();
+            print(chat.header(addon.name):append(chat.message('Move windows off: each window is back to its own lock.')));
+        end
+    end
+    imgui.End();
+    W.style_pop(nc, nv);
+end
 
 -- Move windows: on / off (session only; each part's own lock is kept and comes back when it is turned off)
 function S.toggle()

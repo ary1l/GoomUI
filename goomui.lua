@@ -578,6 +578,7 @@ ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', funct
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_report_draw', guard('Bug report window', function () report.render(); end));
+ashita.events.register('d3d_present', 'thud_move_draw', guard('Move windows bar', function () snap.move_bar(); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
 
 -- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the
@@ -701,7 +702,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     elseif (sub == 'ja0') then
         ja0.command(args[3]);
     elseif (sub == 'move' or sub == 'layout') then
-        say(snap.toggle() and 'Move windows on: drag any goomui window, it snaps to the others and the screen edges (Shift: no snap). /goomui move again when done.'
+        say(snap.toggle() and 'Move windows on: drag any goomui window, it snaps to the others and the screen edges (Shift: no snap). Done on the bar at the top, or /goomui move again.'
             or 'Move windows off: each window is back to its own lock.');
     elseif (sub == 'bug' or sub == 'report') then
         report.open();
