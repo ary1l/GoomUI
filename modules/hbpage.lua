@@ -191,7 +191,31 @@ local function page_look()
     imgui.SameLine();
     check('Pulse under 5 s##hb_rflash', S, 'recast_flash');
     W.hover('The recast time pulses in its last 5 seconds.');
+
+    -- Text: sizes (% of the built-in) and colours, every bar (hotbar.lua H.text_look); Theme keeps the built-in
+    imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
+    imgui.TextDisabled('Text');
+    local tx = imgui.CalcTextSize('Can\'t pay') + imgui.GetFontSize() * 2;
+    W.colour_opt(S, 'Text', 'hb_tcol', 'hb_tc', tx, 'White (default)', P.rgb_txt, save);
+    W.hover('Names, badges and costs. Theme: white, or one of the preset\'s swatch (Look page). Own: any colour.');
+    W.colour_opt(S, 'Key', 'hb_kcol', 'hb_kc', tx, 'Light grey (default)', P.rgb_key, save);
+    W.hover('The key on each slot, and the name of a slot you can\'t use now.');
+    W.colour_opt(S, 'Recast', 'hb_rcol', 'hb_rc', tx, 'Yellow (default)', P.rgb_rc, save);
+    W.hover('The time left in the middle of a slot on recast.');
+    W.colour_opt(S, 'Can\'t pay', 'hb_wcol', 'hb_wc', tx, 'Red (default)', P.rgb_bad, save);
+    W.hover('The cost when you are short of it: MP, TP, tools or items.');
+    for _, d in ipairs({ { 'Text size##hb_tfs', 'hb_text_fs', 'Names, keys, costs and badges' },
+        { 'Recast size##hb_rfs', 'hb_recast_fs', 'The recast time' } }) do
+        local n = W.number(d[1], tonumber(S[d[2]]) or 100, 50, 200, { int = true, fmt = '%.0f%%', def = 100 });
+        if (n ~= nil) then S[d[2]] = n; save(); end
+        W.hover(d[3] .. ', as a % of their built-in size on each bar (the bar\'s Scale sets the rest). '
+            .. 'Needs Ashita 4.3 or later.');
+    end
 end
+function P.rgb_txt() return 235, 238, 242; end
+function P.rgb_key() return 200, 205, 215; end
+function P.rgb_rc() return 255, 236, 120; end
+function P.rgb_bad() return 255, 110, 100; end
 -- Hotbars > All characters: what is shared, saved job layouts, share with friends, import
 local function page_all_chars()
     W.section('All characters');

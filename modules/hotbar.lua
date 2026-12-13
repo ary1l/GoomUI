@@ -1520,6 +1520,16 @@ end
 
 local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
 local RECAST = 1.15; -- a slot's recast time
+-- Look > Text: the slots' text sizes (% of the built-in SMALL / RECAST) and colours (Theme / Own: theme.opt_u32),
+-- read once a frame (H.text_look in M.render); unset keys keep the built-in look
+C.base = { txt = C.txt, key = C.key, recast = C.recast, bad = C.bad };
+function H.text_look()
+    local b = C.base;
+    C.txt, C.key = theme.opt_u32(S, 'hb_tcol', b.txt), theme.opt_u32(S, 'hb_kcol', b.key);
+    C.recast, C.bad = theme.opt_u32(S, 'hb_rcol', b.recast), theme.opt_u32(S, 'hb_wcol', b.bad);
+    SMALL = 0.8 * (tonumber(S.hb_text_fs) or 100) / 100;
+    RECAST = 1.15 * (tonumber(S.hb_recast_fs) or 100) / 100;
+end
 
 local function draw_slot(dl, b, n, x, y, sz, now)
     local bd = slot_binding(b, n);
@@ -2143,6 +2153,7 @@ function M.render(settings_open)
         return;
     end
     pad.suspend(false);
+    H.text_look();
     F.pet = read_pet();
     weapon_follow(os.clock());
     F.sid, F.best = (S.sc_hints ~= false or S.mb_hints ~= false) and frame_target() or 0, 0;
