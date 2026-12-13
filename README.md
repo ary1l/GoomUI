@@ -33,7 +33,7 @@ Built in (off until ticked in Settings; Einherjar and Job Change are always on).
 | ZoneLines | zone exits, warps, ship times in the world and on /map | `/zl` | zonelines |
 | Job Change | change jobs at a moogle, no menu | `/jc war/nin` | jobchange |
 
-Also replaces targethud and customtarget. With GoomSwap: shared job colours, a box's weapon and modes on hover, `/th`.
+Also replaces targethud, customtarget and tTimers (goomui's Timers: buffs, debuffs and recasts; unload tTimers). With GoomSwap: shared job colours, a box's weapon and modes on hover, `/th`.
 
 ## Install
 
