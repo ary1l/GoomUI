@@ -999,6 +999,15 @@ local function page_timers(c, bar)
         .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
     slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
+    check(c, 'bar', 'Grow upward##tm_rcup', 'timers_rc_up', function ()
+        -- keep the box where it is: off, its top goes back to where the bottom-anchored box's top is now
+        if (c.timers_rc_up ~= true and c.timers_rby ~= nil and timers.rc_h ~= nil) then
+            c.timers_ry = c.timers_rby - timers.rc_h;
+        end
+        c.timers_rby = nil;
+    end);
+    W.hover('The bottom edge stays put and new rows push the list up, so it can sit on top of the minimap '
+        .. 'without leaving a gap when a row goes.');
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');
@@ -1023,6 +1032,7 @@ local function page_timers(c, bar)
     W.section('Reset');
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
         reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
+        c.timers_rby = nil;   -- (not a default: worked out from timers_ry while Grow upward is on)
         bar.set_cfg(c);
         settings.save('bar');
     end

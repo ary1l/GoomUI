@@ -315,11 +315,18 @@ local function rect(dl, x1, y1, x2, y2, c, r)
     if (r) then DL.AddRectFilled(dl, V1, V2, c, r); else DL.AddRectFilled(dl, V1, V2, c); end
 end
 
-local dragging = {};
+local dragging, held = {}, {};
 -- A window at cfg[kx], cfg[ky]; draggable while unlocked (position saved on release by save_fn).
-local function begin_win(id, kx, ky, save_fn)
+-- h given: the window grows upward. cfg[ky] is then its bottom edge, and it is placed there every frame
+-- (h = its height this frame) except while the mouse holds it; on release the new bottom is saved.
+local function begin_win(id, kx, ky, save_fn, h)
     local locked = cfg.timers_locked ~= false;
-    if (locked or not dragging[id]) then
+    if (h ~= nil) then
+        if (locked or not held[id]) then
+            V1[1], V1[2] = cfg[kx] or 600, (cfg[ky] or 300) - h;
+            imgui.SetNextWindowPos(V1, ImGuiCond_Always);
+        end
+    elseif (locked or not dragging[id]) then
         V1[1], V1[2] = cfg[kx] or 600, cfg[ky] or 300;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
     end
@@ -328,7 +335,18 @@ local function begin_win(id, kx, ky, save_fn)
     local flags = locked and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     local open = imgui.Begin(id, p_open, flags);
     if (open and hilite.want('timers')) then hilite.add_window(); end
-    if (open and not locked) then
+    if (open and not locked and h ~= nil) then
+        if (not held[id] and imgui.IsWindowHovered() and imgui.IsMouseClicked(0)) then held[id] = true; end
+        if (held[id]) then
+            local wx, wy = imgui.GetWindowPos();
+            local nx, nb = math.floor(wx + 0.5), math.floor(wy + h + 0.5);
+            if (nx ~= cfg[kx] or nb ~= cfg[ky]) then cfg[kx], cfg[ky] = nx, nb; held[id] = 'moved'; end
+            if (not imgui.IsMouseDown(0)) then
+                if (held[id] == 'moved') then save_fn(); end
+                held[id] = false;
+            end
+        end
+    elseif (open and not locked) then
         local wx, wy = imgui.GetWindowPos();
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg[kx] or ny ~= cfg[ky]) then cfg[kx], cfg[ky] = nx, ny; dragging[id] = 'moved'; end
@@ -480,13 +498,23 @@ local function draw_recasts(now, save_fn, preview)
             { name = 'Mighty Strikes', endt = now + 3480, full = 3600 } };
     end
     if (#list == 0) then return; end
-    if (begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn)) then
+    local fs = imgui.GetFontSize();
+    local rh, gap = math.floor(fs + 4), theme.px(3);
+    local lh = #list * rh + (#list - 1) * gap;
+    local up, ok = (cfg.timers_rc_up == true), nil;
+    if (up) then
+        -- grows upward from its bottom edge (timers_rby); first time from where the box's bottom is now
+        M.rc_h = lh + PAD[2] * 2;
+        if (cfg.timers_rby == nil) then cfg.timers_rby = (cfg.timers_ry or 250) + M.rc_h; save_fn(); end
+        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_rby', save_fn, M.rc_h);
+    else
+        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn);
+    end
+    if (ok) then
         local dl = imgui.GetWindowDrawList();
         local w = theme.px(tonumber(cfg.timers_rw) or 180);
-        local fs = imgui.GetFontSize();
-        local rh, gap = math.floor(fs + 4), theme.px(3);
         local x0, y0 = imgui.GetCursorScreenPos();
-        VS[1], VS[2] = w, #list * rh + (#list - 1) * gap;
+        VS[1], VS[2] = w, lh;
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, x0 + w + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
         imgui.Dummy(VS);

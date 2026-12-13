@@ -72,6 +72,7 @@ local default_cfg = T{
     timers_buff_mode = 'all', timers_buff_hide = '|', timers_buff_only = '|',   -- per-buff picks ('|id|' lists)
     timers_rc = true,  timers_rx = 1500, timers_ry = 250, timers_rw = 180,   -- recasts window
     timers_rc_spells = false, timers_rc_ready = 5,                          -- spells too; READY shown for n s
+    timers_rc_up = false,                                                   -- recasts grow upward (bottom edge: timers_rby)
     timers_rc_sp = true, timers_rc_ja = true, timers_rc_pet = true,         -- recast kinds
     timers_rc_mode = 'all',                                                 -- 'all': all but hidden; 'only': picked only
     timers_rc_hide = '|', timers_rc_only = '|',                             -- '|Name|Name|' lists
