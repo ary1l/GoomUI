@@ -246,7 +246,11 @@ function W.number(label, cur, lo, hi, o)
     if (not b.editing) then b.buf[1] = shown(cur); end
     local out = nil;
     local st = step_of(lo, hi, o);
+    -- greyed out at the ends (lo / hi), so a click that can't change anything looks it
+    local dn_off, up_off = cur <= lo, cur >= hi;
+    if (dn_off) then imgui.BeginDisabled(); end
     if (imgui.Button('-##nb_dn_' .. id, { fh, fh })) then out = fix(cur - st); end
+    if (dn_off) then imgui.EndDisabled(); end
     imgui.SameLine(0, 2);
     imgui.PushItemWidth(fs * 4.5);
     local by_enter = (imgui.IsItemDeactivatedAfterEdit == nil);
@@ -266,7 +270,9 @@ function W.number(label, cur, lo, hi, o)
             .. ((o.def ~= nil) and ('. Right-click: default (' .. shown(o.def) .. ')') or ''));
     end
     imgui.SameLine(0, 2);
+    if (up_off) then imgui.BeginDisabled(); end
     if (imgui.Button('+##nb_up_' .. id, { fh, fh })) then out = fix(cur + st); end
+    if (up_off) then imgui.EndDisabled(); end
     imgui.EndGroup();
     if (out ~= nil and out == cur) then out = nil; end
     if (out ~= nil and not b.editing) then b.buf[1] = shown(out); end

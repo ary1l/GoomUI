@@ -476,6 +476,9 @@ local KEY = { song = 'timers_song', roll = 'timers_roll', sp = 'timers_sp', ja =
 -- Test mode (M.test, set on the Timers page, off as soon as that page is left; also on while Move windows is): lots of sample timers that count
 -- down on a loop, the count going up and down every 1.5 s, so each box shows how it grows and shrinks
 M.test = false;
+-- the narrowest each list box can be drawn, by its Width key (unscaled, like the Width setting): the settings page
+-- stops Width there
+M.minw = {};
 local TB = { { 33, 'magic', 180 }, { 40, 'magic', 1800 }, { 41, 'magic', 1800 }, { 116, 'magic', 180 }, { 43, 'magic', 150 },
     { 42, 'magic', 60 }, { 195, 'song', 120 }, { 196, 'song', 120 }, { 198, 'song', 120 }, { 214, 'song', 120 },
     { 310, 'roll', 300 }, { 311, 'roll', 300 }, { 312, 'roll', 300 }, { 56, 'ja', 180 }, { 44, 'sp', 45 }, { 251, 'other', 1800 } };
@@ -675,7 +678,7 @@ local function icon_list(now, save_fn, shown, o)
     -- icon size: o.ksz (0: as tall as the text); a row is as tall as the icon or the text, whichever is taller
     local isz = math.floor(fs + 4);
     local want = o.ksz and tonumber(cfg[o.ksz]) or 0;
-    if (want ~= nil and want > 0) then isz = theme.px(want); end
+    if (want ~= nil and want > 0) then isz = theme.px(math.max(12, want)); end   -- never so small it can't be seen
     local rh, gap = math.max(isz, math.floor(fs + 4)), theme.px(3);
     -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
     -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
@@ -703,9 +706,13 @@ local function icon_list(now, save_fn, shown, o)
         local bx0, y0 = imgui.GetCursorScreenPos();
         -- one column's width; short times (narrow columns, debuffs) never narrower than icon + '88m', so the time is
         -- never cut at the box's edge: the box gets wider than Width instead (Fixed size: the icon gets smaller)
+        local tw = theme.px(5) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2;
+        local cmin = ((fp ~= nil) and math.min(isz, theme.px(10)) or isz) + tw;   -- the narrowest a column can be
+        local wmin = cmin * cols + cg * (cols - 1);
+        M.minw[o.kw] = wmin / theme.ui_scale;
+        w = math.max(w, wmin);
         local cw = math.floor((w - cg * (cols - 1)) / cols);
         if (narrow or o.noname) then
-            local tw = theme.px(5) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2;
             if (fp ~= nil) then isz = math.max(math.min(isz, theme.px(10)), math.min(isz, cw - tw)); end
             cw = math.max(cw, isz + tw);
         end
@@ -932,6 +939,10 @@ local function draw_recasts(now, save_fn, preview)
     if (ok) then
         local dl = imgui.GetWindowDrawList();
         local bx0, y0 = imgui.GetCursorScreenPos();
+        -- each column at least its picture, a little bar and a short time (2m), so Width stops there
+        local wmin = cols * (rh + theme.px(4) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2) + cg * (cols - 1);
+        M.minw.timers_rw = wmin / theme.ui_scale;
+        w = math.max(w, wmin);
         VS[1], VS[2] = w, lh;
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
