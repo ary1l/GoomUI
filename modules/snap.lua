@@ -44,6 +44,11 @@ local follow = { };     -- id -> { up, left }: may be attached (S.pre(id, true, 
 local cfg = nil;        -- the bar settings (S.set_cfg): cfg.snap_links
 local drag = nil;       -- { id, ox, oy (mouse - part), dx, dy (window - part), w, h, g, x, y (snapped part) }
 local STALE = 0.3;      -- a rect not noted for this long is gone (part hidden)
+-- Pinned: a window attached under one of these groups stays put and the group sits on it, its bottom edge on the
+-- window's top (S.pin, called by the group's own module, moves it). The target bar grows and shrinks upward, so a
+-- hotbar under it never moves.
+local PIN = { bar = true };
+local pin_check = { };  -- group -> true: just let go after a drag (still on its window? close to one?)
 local V1, V2 = { 0, 0 }, { 0, 0 };
 
 local function note(id, g, x, y, w, h)
@@ -259,6 +264,7 @@ local function attached(id, r)
     local L = links();
     local l = L and rawget(L, id);
     if (type(l) ~= 'table') then return nil; end
+    if (l.side == 'below' and PIN[l.to]) then return nil; end   -- pinned: the group moves, not this window
     local o = rect_of(l.to, os.clock());
     if (o == nil) then return nil; end
     local f = follow[id];
@@ -287,7 +293,14 @@ function S.pre(id, can_follow, up, left)
         local r = rects[id];
         if (not can_follow or r == nil) then return false; end
         local x, y, o = attached(id, r);
-        if (x == nil) then return false; end
+        if (x == nil) then
+            local l = S.all and links() and rawget(links(), id);
+            if (type(l) == 'table' and l.side == 'below' and PIN[l.to]) then   -- pinned: the green line only
+                o = rect_of(l.to, os.clock());
+                if (o ~= nil) then mark(r.x, r.y, r.w, r.h, o); end
+            end
+            return false;
+        end
         x, y = floor(x + 0.5), floor(y + 0.5);
         if (S.all) then mark(x, y, r.w, r.h, o); end
         V1[1], V1[2] = x + r.dx, y + r.dy;
@@ -299,6 +312,7 @@ function S.pre(id, can_follow, up, left)
     if (not imgui.IsMouseDown(0)) then
         local d = drag;
         drag = nil;     -- released: the window stays where it was put last frame
+        if (d.g ~= nil and PIN[d.g]) then pin_check[d.g] = true; end
         settle(d);
         return false;
     end
@@ -350,6 +364,62 @@ function S.detach(id)
     if (L == nil or rawget(L, id) == nil) then return; end
     L[id] = nil;
     pcall(settings.save, 'bar');
+end
+
+-- the box round a group's members drawn in the last 0.1 s (x1, y1, x2, y2; nil: none)
+local function fresh_box(g, now)
+    local x1, y1, x2, y2 = nil, nil, nil, nil;
+    for _, m in pairs(rects) do
+        if (m.g == g and now - m.at <= 0.1) then
+            if (x1 == nil) then x1, y1, x2, y2 = m.x, m.y, m.x + m.w, m.y + m.h;
+            else
+                x1, y1 = math.min(x1, m.x), math.min(y1, m.y);
+                x2, y2 = math.max(x2, m.x + m.w), math.max(y2, m.y + m.h);
+            end
+        end
+    end
+    return x1, y1, x2, y2;
+end
+
+-- A pinned group (PIN), called by its module before it places its panels: how far to move it down (px, may be < 0)
+-- so its bottom sits on the window attached under it; nil: nothing to do. Let go after a drag: still close to that
+-- window, it goes back on it, else that window is detached; with none, it sits on a window it was let go close to.
+function S.pin(g)
+    local L = links();
+    if (L == nil or not PIN[g]) then return nil; end
+    if (drag ~= nil and drag.g == g) then return nil; end   -- being dragged: where the mouse puts it
+    local now = os.clock();
+    local check = pin_check[g];
+    pin_check[g] = nil;
+    local pid = nil;
+    for id, l in pairs(L) do
+        if (type(l) == 'table' and l.to == g and l.side == 'below') then pid = id; break; end
+    end
+    local x1, _, x2, y2 = fresh_box(g, now);
+    if (x1 == nil) then return nil; end
+    local lim = theme.px(14);
+    if (pid == nil) then
+        if (not check) then return nil; end
+        for id, r in pairs(rects) do
+            if (follow[id] and r.g == nil and now - r.at <= STALE and r.x < x2 and r.x + r.w > x1
+                and abs(r.y - y2) <= lim and not loops(id, nil, g, L)) then
+                L[id] = { to = g, side = 'below', d = r.x - x1, e = (r.x + r.w) - x2 };
+                pcall(settings.save, 'bar');
+                pid = id;
+                break;
+            end
+        end
+        if (pid == nil) then return nil; end
+    end
+    local r = rects[pid];
+    if (r == nil or (drag ~= nil and drag.id == pid)) then return nil; end   -- its window dragged: stays till let go
+    local dy = floor(r.y - y2 + 0.5);
+    if (check and abs(dy) > lim) then   -- dragged away from it: detached
+        L[pid] = nil;
+        pcall(settings.save, 'bar');
+        return nil;
+    end
+    return (dy ~= 0) and dy or nil;
 end
 
 function S.dragging(id) return drag ~= nil and (id == nil or drag.id == id); end

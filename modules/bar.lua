@@ -2456,6 +2456,11 @@ function M.render(preview, odyssey)
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
     local selfs = self_list(preview, test) -- your debuffs on the target bar (Timers > Debuffs > Show as), or nil
+    -- a window attached under the bar (the hotbar) stays put: the bar sits on it, bottom edge pinned (snap.pin)
+    do -- (its drag handle goes along)
+        local pin = snap.pin('bar')
+        if pin then cfg.pos_y = cfg.pos_y + pin; force_handle = true end
+    end
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
