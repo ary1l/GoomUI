@@ -1104,14 +1104,17 @@ local function draw_drag_handle(key, kx, ky, h, label)
             v_p2[1], v_p2[2] = wx + ww, wy + wh
             if over then
                 DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(C.HANDLE_BG, 0.35), 4.0)
-                DL.AddRect(dl, v_p1, v_p2, theme.u32(255, 210, 60, 200), 4.0, 0, 1.5)
+                -- outline and name on top of everything (the bar's own panels and rows would cover them)
+                snap.label(wx, wy, (key == 'main') and 'target bar' or SPLIT_NAME[key], ww, wh)
             else
                 DL.AddRectFilled(dl, v_p1, v_p2, C.HANDLE_BG, 4.0)
             end
         end
-        imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
-        imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
-        imgui.TextColored(C.HANDLE_TXT, over and ((key == 'main') and 'target bar' or SPLIT_NAME[key]) or label)
+        if not over then
+            imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
+            imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
+            imgui.TextColored(C.HANDLE_TXT, label)
+        end
 
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5) - hs.off
         if nx ~= cfg[kx] or ny ~= cfg[ky] then

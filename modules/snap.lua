@@ -302,6 +302,16 @@ function S.dragging(id) return drag ~= nil and (id == nil or drag.id == id); end
 -- attached windows follow what they are attached to: the parts it may be need their rects every frame
 function S.wanted() return drag ~= nil or (cfg ~= nil and type(cfg.snap_links) == 'table' and next(cfg.snap_links) ~= nil); end
 
+-- Move windows on: a window's name (and its outline, w / h given) on top of everything, so no other window covers it
+function S.label(x, y, text, w, h)
+    local dl = imgui.GetForegroundDrawList();
+    if (w ~= nil and h ~= nil) then
+        V1[1], V1[2], V2[1], V2[2] = x, y, x + w, y + h;
+        DL.AddRect(dl, V1, V2, theme.u32(255, 210, 60, 200), 4, 0, 1.5);
+    end
+    theme.text_outlined(dl, x + 4, y + 2, theme.u32(255, 225, 120, 255), text);
+end
+
 -- Move windows on: a bar at the top centre of the screen, in front of every window while no button is held (so
 -- it never hides behind one, and never takes a drag away), saying how it works, with a Done button.
 local W = nil;
