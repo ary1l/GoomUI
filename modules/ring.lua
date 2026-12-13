@@ -225,6 +225,7 @@ local tr = {
     ent     = nil,      -- per-frame entity manager
     self_index = 0,     -- per-frame own entity index
     pulse   = 1.0,      -- per-frame ring pulse
+    zsel    = 0.0,      -- 1 while zpull is in use (ground_ring's branchless points)
     zpull   = 0.0,      -- yalms the depth is pulled toward the camera (LATE's depth test; 0 = depth as is)
     persp   = false,
     p33     = 0.0,
@@ -494,7 +495,10 @@ do
         local rhw = 1.0 / math.max(cw, 0.0001);
         local nx = (x * m[1] + z * m[9] + kx) * rhw;
         local ny = (x * m[2] + z * m[10] + ky) * rhw;
-        local nz = math.min(math.max((x * m[3] + z * m[11] + kz) * rhw, 0.0), 1.0);
+        local nz = (x * m[3] + z * m[11] + kz) * rhw;
+        -- LATE's depth pull (tr.zsel 1 while it draws, else 0), without a branch: see project
+        nz = nz + tr.zsel * (tr.p33 + tr.p43 / math.max(cw - tr.zpull, 0.05) - nz);
+        nz = math.min(math.max(nz, 0.0), 1.0);
         local j = k * 5;
         GR_F[j]     = tr.vx + (nx + 1.0) * tr.vw * 0.5;
         GR_F[j + 1] = tr.vy + (1.0 - ny) * tr.vh * 0.5;
@@ -2525,7 +2529,7 @@ end
 -- rings go there too, so the game's UI and every goomui / GoomSwap window draw over them. The cursor stays on top.
 -- Any frame the late draw does not happen (world on the back buffer, no copy seen, an error), present draws the
 -- rings as before, so they never vanish. /goomui ring under: on / off.
-local LATE = { ZPULL = 0.3, live = false, pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
+local LATE = { ZPULL = 0.3, live = false, snap = require('modules/snap'), cut = { }, ncut = 0, pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
     rt = nil, ds = nil, bb = nil, geo = false, target = false, index = 0, index_sub = nil,
     out = ffi.new('IDirect3DSurface8*[1]'), dw = ffi.new('DWORD[1]'), save_vp = ffi.new('D3DVIEWPORT8[1]') };
 
@@ -2572,6 +2576,7 @@ function LATE.draw(vt)
         vt.SetPixelShader(dev, 0);
         DV.SetTSS(dev, 1, C.D3DTSS_COLOROP, C.D3DTOP_DISABLE);
         DV.SetTSS(dev, 1, C.D3DTSS_ALPHAOP, C.D3DTOP_DISABLE);
+        ok, err = true, nil;
         tr.ent = AshitaCore:GetMemoryManager():GetEntity();
         tr.count = 0;
         tr.pulse = ring_pulse();
@@ -2581,10 +2586,13 @@ function LATE.draw(vt)
         if (L.ds ~= nil and tr.persp) then
             DV.SetRS(dev, C.D3DRS_ZENABLE, 1);
             DV.SetRS(dev, C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
-            tr.zpull = L.ZPULL;
+            tr.zpull, tr.zsel = L.ZPULL, 1.0;
+            if (L.ncut > 0) then ok, err = pcall(L.mask); end
         end
-        ok, err = xpcall(draw_frame, debug.traceback, L.geo, L.target, false, L.index, L.index_sub, nil, false, true);
-        tr.zpull = 0.0;
+        if (ok) then
+            ok, err = xpcall(draw_frame, debug.traceback, L.geo, L.target, false, L.index, L.index_sub, nil, false, true);
+        end
+        tr.zpull, tr.zsel = 0.0, 0.0;
         tr.count = 0;
         end_state();
     end
@@ -2596,6 +2604,29 @@ function LATE.draw(vt)
     if (cur_rt ~= nil) then cur_rt.lpVtbl.Release(cur_rt); end
     if (cur_ds ~= nil) then cur_ds.lpVtbl.Release(cur_ds); end
     if (not ok) then error(err, 0); end
+end
+
+-- goomui windows (snap.cuts): nearest depth written there first, so the depth-tested rings skip those pixels.
+-- Colour untouched (blend ZERO, ONE). The world's depth is not used again after the copy.
+function LATE.mask()
+    local c, w, h = LATE.cut, tr.vw, tr.vh;
+    DV.SetRS(dev, C.D3DRS_ZWRITEENABLE, 1);
+    DV.SetRS(dev, C.D3DRS_ZFUNC, 8);          -- D3DCMP_ALWAYS
+    DV.SetRS(dev, C.D3DRS_SRCBLEND, 1);       -- D3DBLEND_ZERO
+    DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
+    tr.count = 0;
+    for k = 0, LATE.ncut - 1 do
+        local i = k * 4;
+        local x1, y1 = tr.vx + c[i + 1] * w, tr.vy + c[i + 2] * h;
+        local x2, y2 = x1 + c[i + 3] * w, y1 + c[i + 4] * h;
+        room();
+        vert(x1, y1, 0.0, 1.0, 0); vert(x2, y1, 0.0, 1.0, 0); vert(x2, y2, 0.0, 1.0, 0);
+        vert(x1, y1, 0.0, 1.0, 0); vert(x2, y2, 0.0, 1.0, 0); vert(x1, y2, 0.0, 1.0, 0);
+    end
+    flush();
+    DV.SetRS(dev, C.D3DRS_ZWRITEENABLE, 0);
+    DV.SetRS(dev, C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
+    DV.SetRS(dev, C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
 end
 
 -- DrawPrimitiveUP: the first one onto the back buffer after the world pass is the copy; draw just before it.
@@ -2731,6 +2762,11 @@ function M.render()
     local has_cursor = want_cursor and (index ~= 0 or first ~= nil);
     local has_geo = (cfg.geo and (geo.count > 0 or geo.bubble_n > 0)) and not in_town;
     LATE.plan(has_geo, has_target, index, index_sub);
+    LATE.ncut = 0;
+    if ((has_geo or has_target) and cfg.under ~= false) then
+        local cok, n = pcall(LATE.snap.cuts, LATE.cut); -- goomui windows now: the next late draw keeps out of them
+        if (cok) then LATE.ncut = n; end
+    end
     if (under) then has_geo, has_target = false, false; end
     if (not has_target and not has_geo and not has_cursor) then return; end
     if (not update_matrices()) then return; end

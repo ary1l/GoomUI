@@ -1423,6 +1423,7 @@ local function draw_chart(log_type)
     end
 
     if (imgui.Begin(WIN_NAME[log_type], nil, flags)) then
+        hilite.snap.cover(WIN_NAME[log_type]);   -- ground rings stay out of it (ring.lua LATE)
         if (hilite.want('aaev')) then hilite.add_window(); end
         if (docked) then local _, wh = imgui.GetWindowSize(); dock.h = wh or 0; end
         if (log_type == TYPE_PET) then measure_pet_fit(); end
@@ -1594,6 +1595,7 @@ local function draw_strip(log_type)
     local nvars = 5;
 
     if (imgui.Begin('aaev_strip', nil, flags)) then
+        hilite.snap.cover('aaev_strip');   -- ground rings stay out of it (ring.lua LATE)
         if (hilite.want('aaev')) then hilite.add_window(); end
         local lc = strip_cache;
         local zv = zone_stats.v;

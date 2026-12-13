@@ -60,6 +60,34 @@ end
 S.note = note;
 
 function S.set_cfg(t) cfg = t; end
+
+-- Ground rings stay out of every goomui window (ring.lua LATE): snap parts (rects) and other windows (S.cover, after
+-- their Begin: settings, AAEV), noted within STALE.
+local covers = { };     -- id -> { x, y, w, h, at }: not snap parts (nothing snaps to them)
+function S.cover(id)
+    local x, y = imgui.GetWindowPos();
+    local w, h = imgui.GetWindowSize();
+    local r = covers[id];
+    if (r == nil) then r = { }; covers[id] = r; end
+    r.x, r.y, r.w, r.h, r.at = x, y, w, h, os.clock();
+end
+-- out[4k+1..4k+4] = x, y, w, h as fractions of the screen; returns k (0 when the screen size is unknown).
+function S.cuts(out)
+    local d = imgui.GetIO().DisplaySize;
+    local dw, dh = d.x, d.y;
+    if (dw == nil or dh == nil or dw <= 0 or dh <= 0) then return 0; end
+    local now, n = os.clock(), 0;
+    for pass = 1, 2 do
+        for _, r in pairs((pass == 1) and rects or covers) do
+            if (r.at ~= nil and now - r.at <= STALE and r.w ~= nil and r.w > 0 and r.h > 0) then
+                local i = n * 4;
+                out[i + 1], out[i + 2], out[i + 3], out[i + 4] = r.x / dw, r.y / dh, r.w / dw, r.h / dh;
+                n = n + 1;
+            end
+        end
+    end
+    return n;
+end
 -- Lock all (Settings > Home; bar cfg lock_all): every window stays put whatever its own lock says, until Move windows
 -- (which still unlocks them all) or it is unticked. Each window's own lock is left as it was.
 function S.held() return cfg ~= nil and cfg.lock_all == true and not S.all; end

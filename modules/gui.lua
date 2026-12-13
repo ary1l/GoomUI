@@ -1703,6 +1703,7 @@ function G.render(cfg, bar, ring, aaev, party)
 
     local nc, nv = W.style_push();
     if (imgui.Begin('goomui##gui_main', G.open, ImGuiWindowFlags_NoCollapse)) then
+        snap.cover('gui');   -- ground rings stay out of it (ring.lua LATE)
         W.keep_note(G.place);
         G.win_w, G.win_h = imgui.GetWindowSize();
         imgui.TextDisabled('Settings for');

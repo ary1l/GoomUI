@@ -12,7 +12,8 @@ Rings on the ground under your target and sub-target: facing arrow, runes, rear 
 - Rings draw over terrain (no depth test), but under the game's menus, chat log and party list and under every
   goomui and GoomSwap window: they go into the game's world picture before its UI is drawn. `/goomui ring under`
   turns that off (back to drawing on top). GEO bubbles and rings follow the same rule. People and mobs hide the
-  part of a ring behind them. `/goomui ring` shows `under working` when this is in use.
+  part of a ring behind them, and rings are not drawn inside any goomui window (GoomSwap's own windows can't be
+  seen from goomui). `/goomui ring` shows `under working` when this is in use.
 - Hidden when the game interface is hidden, in cutscenes, and while the map or expanded log menus are open.
 
 ## Target cursor
