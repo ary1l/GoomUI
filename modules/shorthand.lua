@@ -243,15 +243,23 @@ end
 local function trim(s) return (s or ''):match('^%s*(.-)%s*$'); end
 
 -- one editable value: a box, committed when you leave it, and Remove
+-- a name as typed: leading slashes dropped (//amp -> amp). Shorthand compares letters and digits only (RelaxedMatch),
+-- so they never mattered; without them the file shows what a name is.
+local function clean(tag, v)
+    v = trim(v);
+    if (tag == 'name') then v = trim((v:gsub('^/+', ''))); end
+    return v;
+end
+
 local function value_row(en, list, i, tag, id)
     local fs = imgui.GetFontSize();
     local b = st.bufs[id];
     if (b == nil) then b = { list[i].v }; st.bufs[id] = b; end
-    imgui.PushItemWidth(fs * 16);
+    imgui.PushItemWidth(-fs * 5);
     local ch = imgui.InputText('##' .. id, b, 256);
     imgui.PopItemWidth();
     if (W.released(ch)) then
-        local v = trim(b[1]);
+        local v = clean(tag, b[1]);
         if (v == '') then b[1] = list[i].v;
         elseif (v ~= list[i].v) then apply(X.set_value(st.text, list[i].el, v)); return true; end
     end
@@ -270,12 +278,12 @@ end
 
 local function add_row(en, tag, buf, label, id)
     local fs = imgui.GetFontSize();
-    imgui.PushItemWidth(fs * 16);
+    imgui.PushItemWidth(-fs * 7.5);
     local enter = imgui.InputText('##' .. id, buf, 256, ImGuiInputTextFlags_EnterReturnsTrue);
     imgui.PopItemWidth();
     imgui.SameLine();
-    if ((imgui.Button(label .. '##' .. id .. '_b') or enter) and trim(buf[1]) ~= '') then
-        if (apply(X.add_child(st.text, en.el, tag, trim(buf[1])))) then buf[1] = ''; end
+    if ((imgui.Button(label .. '##' .. id .. '_b') or enter) and clean(tag, buf[1]) ~= '') then
+        if (apply(X.add_child(st.text, en.el, tag, clean(tag, buf[1])))) then buf[1] = ''; end
     end
 end
 
@@ -288,7 +296,10 @@ local function editor(en)
     for _, p in ipairs(st.prob[en] or { }) do W.warn(p); end
 
     imgui.Dummy({ 0, fs * 0.2 });
+    local ex = (en.names[1] ~= nil) and en.names[1].v or 'amp';
     imgui.Text('Names');
+    imgui.SameLine();
+    imgui.TextDisabled(('you type //%s or %s %s'):fmt(ex, PREFIX[en.kind] or '/ma', ex));
     W.hover('Extra names for this action. With heal as Cure II\'s name: //heal Name or /ma heal Name. '
         .. 'Case, spaces and punctuation do not matter. (Thorny\'s Xml Layout doc)\n'
         .. 'The action\'s own name always works too, so removing it here does not stop it: //panacea still finds'
@@ -300,20 +311,26 @@ local function editor(en)
 
     imgui.Dummy({ 0, fs * 0.2 });
     imgui.Text('Commands');
+    imgui.SameLine();
+    imgui.TextDisabled(('you type the whole command, like %s'):fmt((en.cmds[1] ~= nil) and en.cmds[1].v or '/amp'));
     W.hover('A command replaces the whole typed command. With /castcure as Cure II\'s command, /castcure Name casts '
         .. 'Cure II on Name. It is what you type, not what is sent. (Thorny\'s Xml Layout doc)');
     for i = 1, #en.cmds do
         if (value_row(en, en.cmds, i, 'command', ('sh_c_%s_%d'):fmt(st.sel, i))) then return; end
     end
-    if (st.cmd_for ~= st.sel) then st.add_cmd[1], st.cmd_for = default_cmd(en), st.sel; end
+    if (st.cmd_for ~= st.sel) then -- the game's syntax, unless the entry has it already
+        local d = default_cmd(en);
+        for _, c in ipairs(en.cmds) do if (c.v:lower() == d:lower()) then d = ''; end end
+        st.add_cmd[1], st.cmd_for = d, st.sel;
+    end
     add_row(en, 'command', st.add_cmd, 'Add command', 'sh_addc');
 end
 
 local function list_box()
     local fs = imgui.GetFontSize();
     local r = rows();
-    imgui.BeginChild('##sh_list', { 0, fs * 14 }, BORDER);
-    local tx, nx = fs * 12, fs * 17;
+    imgui.BeginChild('##sh_list', { 0, -1 }, BORDER);
+    local tx, nx = fs * 10, fs * 14.5;
     for i = 1, math.min(#r, MAX_ROWS) do
         local en = r[i];
         local k = key_of(en);
@@ -354,7 +371,7 @@ local function add_entry_box()
         { 'weaponskill', 'Weaponskill' } }, st.new_kind, 'sh_nk', fs * 5);
     if (pick ~= nil) then st.new_kind = pick; st.find[1], st.new_id[1] = '', ''; end
     W.row_label('Find', fs * 5);
-    imgui.PushItemWidth(fs * 14);
+    imgui.PushItemWidth(-1);
     if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##sh_find', 'its name, like mog amp', st.find, 64);
     else imgui.InputText('##sh_find', st.find, 64); end
     imgui.PopItemWidth();
@@ -404,24 +421,24 @@ local function add_entry_box()
         st.new_cmd[1], st.new_for = default_cmd({ kind = st.new_kind, id = id }), key;
     end
     local function add(tag, buf)
-        if (apply(X.add_entry(st.text, st.m, st.new_kind, id, what(st.new_kind, id), tag, trim(buf[1])))) then
+        if (apply(X.add_entry(st.text, st.m, st.new_kind, id, what(st.new_kind, id), tag, clean(tag, buf[1])))) then
             st.sel, st.adding = key, false;
             st.q[1], st.kind, st.warn_only[1] = '', 'all', false;
             st.new_id[1], st.new_name[1], st.new_cmd[1], st.find[1], st.new_for = '', '', '', '', nil;
         end
     end
     W.row_label('Name', fs * 5);
-    imgui.PushItemWidth(fs * 14);
+    imgui.PushItemWidth(-fs * 9);
     imgui.InputText('##sh_nname', st.new_name, 64);
     imgui.PopItemWidth();
-    W.hover('A short name to type: //name or /ma name. Case, spaces and punctuation do not matter.');
+    W.hover('A short name: you type //name (or /item name, /ma name...). Case, spaces and punctuation do not matter.');
     imgui.SameLine();
-    if (imgui.Button('Add with this name##sh_nadd') and trim(st.new_name[1]) ~= '') then add('name', st.new_name); return; end
+    if (imgui.Button('Add with this name##sh_nadd') and clean('name', st.new_name[1]) ~= '') then add('name', st.new_name); return; end
     W.row_label('Command', fs * 5);
-    imgui.PushItemWidth(fs * 14);
+    imgui.PushItemWidth(-fs * 11);
     imgui.InputText('##sh_ncmd', st.new_cmd, 256);
     imgui.PopItemWidth();
-    W.hover('What you type to use it: a command replaces the whole typed command. (Thorny\'s Xml Layout doc)');
+    W.hover('The whole command you type, like /amp: it replaces the whole typed command. (Thorny\'s Xml Layout doc)');
     imgui.SameLine();
     if (imgui.Button('Add with this command##sh_ncadd') and trim(st.new_cmd[1]) ~= '') then add('command', st.new_cmd); end
 end
@@ -473,16 +490,19 @@ function S.page()
     if (st.msg ~= nil) then W.warn(st.msg, not st.msg_bad); end
 
     W.section('Settings', 'Shorthand\'s <settings> block. Saved with the Save button.');
-    for _, d in ipairs(X.SETTINGS) do
-        local on, written = X.setting(st.text, st.m, d);
-        local ui = SETTING_UI[d.key];
-        local v = { on };
-        if (imgui.Checkbox(ui[1] .. '##sh_set_' .. d.key, v)) then
-            local val = v[1] and 'true' or 'false';
-            if (written) then apply(X.set_value(st.text, st.m.set[d.key], val));
-            else apply(X.add_setting(st.text, st.m, d.key, val)); end
+    if (W.choice(st.show_set and 'Hide settings' or 'Show settings', false, 'sh_showset')) then st.show_set = not st.show_set; end
+    if (st.show_set) then
+        for _, d in ipairs(X.SETTINGS) do
+            local on, written = X.setting(st.text, st.m, d);
+            local ui = SETTING_UI[d.key];
+            local v = { on };
+            if (imgui.Checkbox(ui[1] .. '##sh_set_' .. d.key, v)) then
+                local val = v[1] and 'true' or 'false';
+                if (written) then apply(X.set_value(st.text, st.m.set[d.key], val));
+                else apply(X.add_setting(st.text, st.m, d.key, val)); end
+            end
+            W.hover(ui[2] .. (written and '' or (' Not in the file: Shorthand\'s default, ' .. (d.def and 'on' or 'off') .. '.')));
         end
-        W.hover(ui[2] .. (written and '' or (' Not in the file: Shorthand\'s default, ' .. (d.def and 'on' or 'off') .. '.')));
     end
 
     W.section('Shortcuts', 'Each ability, spell, weaponskill or item in the file, with its names and commands.');
@@ -496,14 +516,8 @@ function S.page()
         if (imgui.SmallButton('Clear##sh_qx')) then st.q[1] = ''; end
     end
     imgui.SameLine();
-    if (W.choice(st.adding and 'Close Add new' or 'Add new', st.adding, 'sh_addnew')) then st.adding = not st.adding; end
-    W.hover('Add an item, ability, spell or weaponskill that is not in the file yet.');
-    if (st.adding) then
-        imgui.Dummy({ 0, fs * 0.2 });
-        add_entry_box();
-        imgui.Separator();
-        imgui.Dummy({ 0, fs * 0.2 });
-    end
+    if (W.choice('Add new', st.adding, 'sh_addnew')) then st.adding = not st.adding; end
+    W.hover('Add an item, ability, spell or weaponskill that is not in the file yet (on the right).');
     imgui.Checkbox('Only with names or commands##sh_used', st.used);
     W.hover('Untick to list every action in the file, to give one its first name.');
     if (st.pcount > 0 or st.warn_only[1]) then -- (kept while it is on, so it can be turned off at 0)
@@ -520,14 +534,40 @@ function S.page()
     if (pick ~= nil) then st.kind = pick; end
     pick = W.choice_row('Order', { { 'file', 'As in the file' }, { 'az', 'A to Z' } }, st.sort, 'sh_sort', fs * 4);
     if (pick ~= nil) then st.sort = pick; end
+
+    -- the list on the left; on the right the one picked (or Add new), with Save right there
+    local aw, ah = imgui.GetContentRegionAvail();
+    aw = aw or fs * 40;
+    local h = math.max(fs * 18, (ah or 0) - fs * 0.5);
+    imgui.BeginChild('##sh_left', { math.floor(aw * 0.5), h });
+    local before = st.sel;
     list_box();
-
-    local en = selected();
-    if (en ~= nil) then
-        W.section('Edit');
-        editor(en);
+    if (st.sel ~= before) then st.adding = false; end
+    imgui.EndChild();
+    imgui.SameLine();
+    imgui.BeginChild('##sh_right', { 0, h }, BORDER);
+    if (dirty()) then
+        imgui.TextColored(W.accent(), 'Not saved yet');
+        imgui.SameLine();
+        if (imgui.Button('Save##sh_save2')) then save(false); end
+        W.hover('Saves the file (backed up first), then sends /shh reload so Shorthand uses it at once.');
+        imgui.SameLine();
+        if (W.confirm('Undo all changes', 'sh_revert2')) then apply(st.orig); st.conflict = false; say(nil); end
+        imgui.Separator();
+    elseif (st.msg ~= nil) then
+        W.warn(st.msg, not st.msg_bad);
+        imgui.Separator();
     end
-
+    local en = selected();
+    if (st.adding) then
+        imgui.TextColored(W.accent(), 'Add an item, ability, spell or weaponskill');
+        add_entry_box();
+    elseif (en ~= nil) then
+        editor(en);
+    else
+        imgui.TextDisabled('Pick one on the left to edit it, or press Add new.');
+    end
+    imgui.EndChild();
 end
 
 return S;
