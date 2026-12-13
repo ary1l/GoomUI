@@ -259,7 +259,9 @@ local function editor(en)
     imgui.Dummy({ 0, fs * 0.2 });
     imgui.Text('Names');
     W.hover('Extra names for this action. With heal as Cure II\'s name: //heal Name or /ma heal Name. '
-        .. 'Case, spaces and punctuation do not matter. (Thorny\'s Xml Layout doc)');
+        .. 'Case, spaces and punctuation do not matter. (Thorny\'s Xml Layout doc)\n'
+        .. 'The action\'s own name always works too, so removing it here does not stop it: //panacea still finds'
+        .. ' Panacea. (Shorthand reads every name from the game first: its Structs.h)');
     for i = 1, #en.names do
         if (value_row(en, en.names, i, 'name', ('sh_n_%s_%d'):fmt(st.sel, i))) then return; end -- the rest: next frame
     end
