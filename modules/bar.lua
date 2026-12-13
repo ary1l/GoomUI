@@ -1156,7 +1156,7 @@ end
 -- HP bar left offset inside the panel, HP bar width.
 -- With debuffs_below, under the mob's debuff row when it shows.
 function M.anchor()
-    return cfg.pos_x, cfg.pos_y + rcache.h_main + (rcache.h_below or 0), rcache.win_w, rcache.bar_dx, rcache.bw
+    return cfg.pos_x, cfg.pos_y - (rcache.lift or 0) + rcache.h_main + (rcache.h_below or 0), rcache.win_w, rcache.bar_dx, rcache.bw
 end
 function M.force_handle() force_handle = true end
 
@@ -2355,7 +2355,11 @@ function M.render(preview, odyssey)
             + (sheol_row and rcache.h_sheol or 0) + (selfs and (rcache.h_self + 2 * DEBUFF_GAP) or 0)
         down = cfg.pos_y < tallest
     end
-    local y = cfg.pos_y
+    -- Your debuffs under the target panel: the panel moves up to make room, so the block's bottom edge stays where
+    -- the panel's was (a bar sitting on the hotbar stays clear of it). top0: the target panel's top this frame.
+    rcache.lift = (selfs and not (below or down)) and (rcache.h_self + DEBUFF_GAP) or 0
+    local top0 = cfg.pos_y - rcache.lift
+    local y = top0
     rcache.h_below = 0
     -- the game's menu hint, else a hotbar <st> macro's action while its pick is up
     local menu_shown = last_menu_text
@@ -2393,7 +2397,7 @@ function M.render(preview, odyssey)
         end
         if debuff_shown(main_data) then
             if below or down then
-                draw_debuff_row(main_data, px, cfg.pos_y + rcache.h_main + rcache.h_below, bw, '##thud_debuff', 'h_debuff', force_blue)
+                draw_debuff_row(main_data, px, top0 + rcache.h_main + rcache.h_below, bw, '##thud_debuff', 'h_debuff', force_blue)
                 rcache.h_below = rcache.h_below + rcache.h_debuff
             else
                 y = y - rcache.h_debuff
@@ -2407,12 +2411,12 @@ function M.render(preview, odyssey)
     -- it; with nothing targeted in the same slot.
     if selfs then
         if below or down then
-            if y >= cfg.pos_y then y = y - DEBUFF_GAP end -- nothing above the target panel yet
+            if y >= top0 then y = y - DEBUFF_GAP end -- nothing above the target panel yet
             y = y - rcache.h_self
             draw_self_row(selfs, px, y)
             y = y - DEBUFF_GAP
         else
-            draw_self_row(selfs, px, cfg.pos_y + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+            draw_self_row(selfs, px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
             rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_self
         end
     end
@@ -2420,7 +2424,7 @@ function M.render(preview, odyssey)
     -- Down: the next panel's top. Under the target panel's slot even with no target, so panels do not jump.
     -- A chart height not reported in the last 0.25 s is gone (AAEV off, hidden or undocked).
     local dock_h = (os.clock() - (rcache.dock_at or -1) < 0.25) and rcache.dock_h or 0
-    local dy = cfg.pos_y + rcache.h_main + rcache.h_below + ((dock_h > 0) and (dock_h + 1) or 0)
+    local dy = top0 + rcache.h_main + rcache.h_below + ((dock_h > 0) and (dock_h + 1) or 0)
     if down and rcache.h_below > 0 then dy = dy + DEBUFF_GAP end
     -- y for the next extra panel of height h: SL.slot(h); after drawing it, SL.advance(h) moves the down stack past it.
     -- (SL, above M.render: closures made here each frame were garbage and a bytecode the JIT cannot compile.)
