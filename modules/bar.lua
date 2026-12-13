@@ -243,6 +243,8 @@ local C = {
 -- TH pill and skillchain row (draw_bar): cached strings and colours.
 local mark = {
     th_txt = {}, mb_txt = {}, step_txt = {}, elem = {}, none = {},
+    el_tip = {}, -- skillchain panel: short chip names when the full ones would reach the MB countdown
+    el_short = { Fire = 'Fir', Ice = 'Ice', Wind = 'Wnd', Earth = 'Ear', Thunder = 'Thu', Water = 'Wat', Light = 'Lgt', Dark = 'Drk' },
     gold = theme.f4(theme.P.tp_max[1], theme.P.tp_max[2], theme.P.tp_max[3]), -- follows the preset (M.retheme)
     tp = theme.f4(theme.P.tp_rdy[1], theme.P.tp_rdy[2], theme.P.tp_rdy[3]),   -- Absorb-TP label (M.retheme)
     dark = {0.08, 0.07, 0.04, 1.0},    -- text on a filled pill / element chip
@@ -1633,20 +1635,55 @@ local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left)
         end
         imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
         imgui.TextColored(hi and mark.gold or mark.dim, lv)
-        imgui.SameLine(0, pad + SP)
-        local st = mark.step_txt[step]
-        if st == nil then st = 'step ' .. step; mark.step_txt[step] = st end
-        imgui.TextColored(mark.dim, st)
-        for _, el in ipairs(els) do
-            imgui.SameLine()
-            x, y = imgui.GetCursorScreenPos()
-            if dl then theme.frect(dl, x, y, x + text_w(el) + 2 * pad, y + fs, mark.elem[el] or theme.U.TRACK, 3) end
-            imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
-            imgui.TextColored(mark.dark, el)
-        end
+        -- the MB countdown keeps its room at the right end: when the chips would run into it (Lv3+ with four
+        -- elements, a narrow bar), 'step N' goes, then the chips take short names, then plain colour squares
+        -- (hover them for the names), and any that still don't fit are left off
         local tenths = math.floor(left * 10)
         local lbl = mark.mb_txt[tenths]
         if lbl == nil then lbl = ('MB %.1fs'):format(tenths / 10); mark.mb_txt[tenths] = lbl end
+        local lim = base + PANEL_PADDING + bar_width - text_w(lbl) - SP
+        imgui.SameLine(0, pad + SP)
+        local st = mark.step_txt[step]
+        if st == nil then st = 'step ' .. step; mark.step_txt[step] = st end
+        local x0 = imgui.GetCursorPosX()
+        local wf, ws = 0, 0
+        for _, el in ipairs(els) do
+            wf = wf + text_w(el) + 2 * pad + SP
+            ws = ws + text_w(mark.el_short[el] or el) + 2 * pad + SP
+        end
+        local st_w = text_w(st) + SP
+        local names = mark.el_short
+        if x0 + st_w + wf <= lim then names = nil end
+        local show_st = x0 + st_w + ((names == nil) and wf or ws) <= lim
+        local dots = not show_st and x0 + ws > lim
+        if show_st then imgui.TextColored(mark.dim, st) end
+        if dots then
+            local d, dx1 = math.floor(fs * 0.75), nil
+            for _, el in ipairs(els) do
+                imgui.SameLine(0, (dx1 == nil) and SP or 3)
+                if imgui.GetCursorPosX() + d > lim then break end
+                x, y = imgui.GetCursorScreenPos()
+                dx1 = dx1 or x
+                if dl then theme.frect(dl, x, y + (fs - d) / 2, x + d, y + (fs + d) / 2, mark.elem[el] or theme.U.TRACK, 2) end
+                v_size[1], v_size[2] = d, fs
+                imgui.Dummy(v_size)
+                if ui.mouse_x >= dx1 and ui.mouse_x < x + d and ui.mouse_y >= y and ui.mouse_y < y + fs then
+                    local tip = mark.el_tip[prop]
+                    if tip == nil then tip = table.concat(els, ', '); mark.el_tip[prop] = tip end
+                    imgui.SetTooltip(tip)
+                end
+            end
+        else
+            for _, el in ipairs(els) do
+                imgui.SameLine()
+                local t = names and names[el] or el
+                if imgui.GetCursorPosX() + text_w(t) + 2 * pad > lim then break end
+                x, y = imgui.GetCursorScreenPos()
+                if dl then theme.frect(dl, x, y, x + text_w(t) + 2 * pad, y + fs, mark.elem[el] or theme.U.TRACK, 3) end
+                imgui.SetCursorPosX(imgui.GetCursorPosX() + pad)
+                imgui.TextColored(mark.dark, t)
+            end
+        end
         local urgent = left < 3
         imgui.SameLine(base + PANEL_PADDING + bar_width - text_w(lbl))
         imgui.TextColored(urgent and mark.urgent or mark.white, lbl)
