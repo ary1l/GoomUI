@@ -554,6 +554,37 @@ local function rc_img(dl, r, x, y, sz, tint)
     return true;
 end
 
+-- Box colour (debuffs, recasts), so the two tell apart at a glance: a wash over the box and the stripe on its left
+-- edge (Look > Panels > Kind stripe), drawn over the plate so it shows with any panel style or own panel colour.
+-- Theme (default): the colour preset's own (debuffs its low-HP red, recasts its job ability blue);
+-- own: cfg timers_dcol / timers_rccol { r, g, b } 0 - 1 with timers_dcol_on / timers_rccol_on.
+local ACC = { d = { 'timers_dcol_on', 'timers_dcol', 'DEAD' }, r = { 'timers_rccol_on', 'timers_rccol', 'MENU_JA' } };
+local acc_key, acc_val = {}, {};
+function M.accent(which)
+    local a = ACC[which];
+    if (a == nil) then return nil; end
+    local c = cfg and cfg[a[2]];
+    if (cfg ~= nil and cfg[a[1]] == true and type(c) == 'table') then
+        local r, g, b = tonumber(c[1]) or 1, tonumber(c[2]) or 1, tonumber(c[3]) or 1;
+        local k = ('%.3f %.3f %.3f'):fmt(r, g, b);
+        if (acc_key[which] ~= k) then
+            acc_key[which], acc_val[which] = k, theme.u32(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5));
+        end
+        return acc_val[which];
+    end
+    return theme.U[a[3]];
+end
+local AV1, AV2 = { 0, 0 }, { 0, 0 };
+local function accent_box(dl, x1, y1, x2, y2, acc)
+    if (acc == nil) then return; end
+    AV1[1], AV1[2], AV2[1], AV2[2] = x1, y1, x2, y2;
+    DL.AddRectFilled(dl, AV1, AV2, theme.scale_alpha(acc, 0.28), theme.panel_round or 4);
+    if (theme.panel_stripe) then
+        AV1[1], AV1[2], AV2[1], AV2[2] = x1, y1 + 2, x1 + theme.px(3), y2 - 2;
+        DL.AddRectFilled(dl, AV1, AV2, acc);
+    end
+end
+
 -- "Row of icons" mode (timers_bmode / timers_rcmode 'bar'): cells side by side, the time under each, more than
 -- perrow go on in another row. o: id, list, cw, ch (cell size), perrow, up / left (Grow upward / leftward),
 -- kx, krx, ky, kby (cfg keys: left edge, right edge, top, bottom), plate (colour), cell(dl, r, x, y) -> name, exact time.
@@ -576,6 +607,7 @@ local function strip(o, save_fn)
         local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.plate, 'timers');
+        accent_box(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.acc);
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
             local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
@@ -651,6 +683,7 @@ local function icon_list(now, save_fn, shown, o)
         -- plate behind (drawn with the channel order: plate first)
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.plate, 'timers');
+        accent_box(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.acc);
         imgui.Dummy(VS);
         local warn = tonumber(cfg.timers_warn) or 10;
         w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
@@ -719,9 +752,10 @@ local function draw_debuffs(now, save_fn, preview)
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
-            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.redbg, noname = true });
+            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), noname = true });
         return;
     end
+    local acc = M.accent('d');
     local sz = theme.px(tonumber(cfg.timers_dsize) or 32);
     local gap, vgap = theme.px(6), theme.px(4);
     local fs = imgui.GetFontSize();
@@ -745,7 +779,8 @@ local function draw_debuffs(now, save_fn, preview)
         local x0, y0 = imgui.GetCursorScreenPos();
         local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.redbg, 'timers');
+        theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
+        accent_box(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], acc);
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
             local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
@@ -761,7 +796,7 @@ local function draw_debuffs(now, save_fn, preview)
             local left = r.endt and math.max(0, r.endt - now) or nil;
             if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
             V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + sz + 1, y + sz + 1;
-            DL.AddRect(dl, V1, V2, theme.scale_alpha(C.red, a), 3, 0, 2);
+            DL.AddRect(dl, V1, V2, theme.scale_alpha(acc, a), 3, 0, 2);
             -- the short time under it (none: no timer); the name and exact time on hover
             if (left ~= nil) then
                 local t = fmts(left);
@@ -783,7 +818,7 @@ local function draw_recast_strip(now, save_fn, list)
     local bh = theme.px(3);
     M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = sz, ch = sz + fs + 2,
         perrow = math.floor(tonumber(cfg.timers_rc_rows) or 0), up = cfg.timers_rc_up == true, left = cfg.timers_rc_bleft == true,
-        kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate,
+        kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate, acc = M.accent('r'),
         cell = function (dl, r, x, y)
             local back = r.back ~= nil;
             if (not rc_img(dl, r, x, y, sz, back and 0xFFFFFFFF or 0xFF8A8A8A)) then
@@ -863,6 +898,7 @@ local function draw_recasts(now, save_fn, preview)
         VS[1], VS[2] = w, lh;
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
+        accent_box(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], M.accent('r'));
         imgui.Dummy(VS);
         local narrow = cols > 1;
         local cw0 = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width

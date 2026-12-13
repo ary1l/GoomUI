@@ -1076,6 +1076,30 @@ local function grow_left(c, key, rkey, id)
     W.hover('The right edge stays put and new icons go to its left, for a spot with something on its right.');
 end
 
+-- Box colour (debuffs, recasts): Theme (the colour preset's own) or an own colour, a wash and the left stripe
+local function box_colour(c, which, on_key, col_key, id)
+    local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
+    local own = c[on_key] == true;
+    local pick = W.choice_row('Colour', { { 'theme', 'Theme' }, { 'own', 'Own' } }, own and 'own' or 'theme', id, x);
+    if (pick ~= nil) then
+        c[on_key] = (pick == 'own');
+        if (c[on_key] and type(c[col_key]) ~= 'table') then
+            local u = timers.accent(which) or 0xFFFFFFFF;   -- start from the theme's colour (U32: ABGR)
+            c[col_key] = T{ (u % 256) / 255, (math.floor(u / 256) % 256) / 255, (math.floor(u / 65536) % 256) / 255 };
+        end
+        settings.save('bar');
+    end
+    W.hover('A wash over the box and a stripe on its left edge, so debuffs and recasts tell apart at a glance. '
+        .. 'Theme: the colour preset\'s own (Look page). Own: any colour.');
+    if (c[on_key] == true and type(c[col_key]) == 'table') then
+        imgui.SameLine();
+        local v = { c[col_key][1] or 1, c[col_key][2] or 1, c[col_key][3] or 1, 1.0 };
+        local changed = imgui.ColorEdit4('##' .. id .. '_col', v, bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs));
+        if (changed) then c[col_key] = T{ v[1], v[2], v[3] }; end
+        if (W.released(changed)) then settings.save('bar'); end
+    end
+end
+
 local function tab_tm_buffs(c)
     W.section('Buff bars');
     local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
@@ -1116,8 +1140,8 @@ end
 local function tab_tm_debuffs(c)
     W.section('Debuffs on you');
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
-    W.hover('Icon and time left on a red box, no names (hover an icon for its name and exact time). '
-        .. 'Row of icons: a red frame that pulses in the last 10 s.');
+    W.hover('Icon and time left on a box in its Colour (theme: red), no names (hover an icon for its name and exact time). '
+        .. 'Row of icons: a frame in that colour that pulses in the last 10 s.');
     local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview', true);
     if (c.timers_dmode == 'tbar') then
         imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, on the other side '
@@ -1125,6 +1149,7 @@ local function tab_tm_debuffs(c)
             .. 'the mob\'s row goes, and both rows\' colours: Target bar > Debuffs.');
         return;
     end
+    box_colour(c, 'd', 'timers_dcol_on', 'timers_dcol', 'tm_dcol');
     if (row) then
         slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
@@ -1150,6 +1175,7 @@ local function tab_tm_recasts(c)
         .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
     local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
+    box_colour(c, 'r', 'timers_rccol_on', 'timers_rccol', 'tm_rccol');
     if (row) then slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
     else slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true); end
     W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
@@ -1215,7 +1241,8 @@ local function page_timers(c, bar)
     W.section('Reset');
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
         reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
-        c.timers_rby, c.timers_by, c.timers_dby, c.timers_drx, c.timers_brx, c.timers_rc_brx = nil, nil, nil, nil, nil, nil;   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
+        c.timers_rby, c.timers_by, c.timers_dby, c.timers_drx, c.timers_brx, c.timers_rc_brx = nil, nil, nil, nil, nil, nil;
+        c.timers_dcol, c.timers_rccol = nil, nil;   -- own box colours   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
         bar.set_cfg(c);
         settings.save('bar');
     end
