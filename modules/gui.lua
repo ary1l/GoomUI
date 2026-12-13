@@ -1040,14 +1040,15 @@ end
 local function tab_tm_debuffs(c)
     W.section('Debuffs on you');
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
-    W.hover('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
+    W.hover('Icon and time left on a red box, no names (hover an icon for its name and exact time). '
+        .. 'Row of icons: a red frame that pulses in the last 10 s.');
     local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview');
     if (row) then
         slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More debuffs than this go on in another row. 0: one row.');
     else
-        slider(c, 'bar', 'Width##tm_dw', 'timers_dw', 120, 400, '%.0f', true);
+        slider(c, 'bar', 'Width##tm_dw', 'timers_dw', 60, 400, '%.0f', true);
         slider(c, 'bar', 'Rows per column##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column, sharing the Width. 0: one column.');
     end
@@ -1067,7 +1068,9 @@ local function tab_tm_recasts(c)
         .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
     local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
-    if (not row) then slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true); end
+    if (row) then slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
+    else slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true); end
+    W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
     check(c, 'bar', 'Grow upward##tm_rcup', 'timers_rc_up', function ()
         -- keep the box where it is: off, its top goes back to where the bottom-anchored box's top is now
         if (c.timers_rc_up ~= true and c.timers_rby ~= nil and timers.rc_h ~= nil) then

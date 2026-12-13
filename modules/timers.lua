@@ -518,6 +518,42 @@ local function test_list(which, now)
     return out;
 end
 
+-- recast icons: the hotbar's pictures (modules/hotbar.lua action_icon: abilities/<Id - 0x200>.png, spells/<Index>.png,
+-- SP: 1hr.png); an ability by its timer id, a spell by its name, else the name as an ability then a spell (samples)
+local hb = nil;   -- modules/hotbar, loaded on first use (goomui.lua loads it before this)
+local rcic = {};  -- key -> texture entry, or false: none
+local function rc_icon(r)
+    local key = r.tid and AKEY[r.tid] or r.name;
+    local e = rcic[key];
+    if (e ~= nil) then return e or nil; end
+    if (hb == nil) then local ok, m = pcall(require, 'modules/hotbar'); hb = (ok and type(m) == 'table') and m or false; end
+    if (not hb) then return nil; end
+    if (r.tid == 0 or r.tid == 254 or r.cat == 'sp') then
+        e = hb.tex_from_file('abilities/1hr.png');
+    elseif (r.tid ~= nil) then
+        local a = rm:GetAbilityByTimerId(r.tid);
+        e = a and hb.action_icon('ja', a);
+    else
+        local a = (r.cat ~= 'spells') and rm:GetAbilityByName(r.name, 0) or nil;
+        if (a ~= nil) then e = hb.action_icon('ja', a);
+        else local sp = rm:GetSpellByName(r.name, 0); e = sp and hb.action_icon('ma', sp); end
+    end
+    rcic[key] = e or false;
+    return e or nil;
+end
+-- draws r's icon in the square x, y, sz (a pack icon: the square centre of its art, above its label strip, as the
+-- hotbar does); false when it has none
+local UA, UB = { 0, 0 }, { 1, 1 };
+local function rc_img(dl, r, x, y, sz, tint)
+    local e = rc_icon(r);
+    if (e == nil) then return false; end
+    local a = e.pack and e.art or 1;
+    UA[1], UA[2], UB[1], UB[2] = (1 - a) / 2, 0, (1 + a) / 2, a;
+    V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+    DL.AddImage(dl, e.ptr, V1, V2, UA, UB, tint);
+    return true;
+end
+
 -- "Row of icons" mode (timers_bmode / timers_rcmode 'bar'): cells side by side, the time under each, more than
 -- perrow go on in another row. o: id, list, cw, ch (cell size), perrow, up / left (Grow upward / leftward),
 -- kx, krx, ky, kby (cfg keys: left edge, right edge, top, bottom), plate (colour), cell(dl, r, x, y) -> name, exact time.
@@ -581,7 +617,8 @@ local function draw_buff_strip(now, save_fn, shown)
 end
 
 -- a list of icon rows (buff bars; debuffs in their List mode): icon, a draining bar in the kind colour, name and time.
--- o: id, kw (width), krows (rows per column), kup (Grow upward), kx, ky, kby (left, top, bottom edge keys), plate.
+-- o: id, kw (width), krows (rows per column), kup (Grow upward), kx, ky, kby (left, top, bottom edge keys), plate,
+-- noname (icon, bar and short time only).
 -- Returns the box's outer height (for the Grow upward tick to keep it in place).
 local function icon_list(now, save_fn, shown, o)
     local w = theme.px(tonumber(cfg[o.kw]) or 200);
@@ -635,10 +672,11 @@ local function icon_list(now, save_fn, shown, o)
             local frac = r.cycle and 1 or ((left ~= nil and (r.full or 0) > 0) and math.min(1, left / r.full) or 0);
             if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + isz, KCOL[r.kind] or KCOL.other, 2); end
             local tcol = ((left ~= nil and left <= warn) and not r.cycle) and C.warn or C.txt;
-            local t = r.cycle and 'on' or ((left == nil) and '' or (narrow and fmts(left) or fmt(left)));
+            local sh = narrow or o.noname;
+            local t = r.cycle and 'on' or ((left == nil) and '' or (sh and fmts(left) or fmt(left)));
             local tw = imgui.CalcTextSize(t) or 0;
-            -- narrow columns: icon, bar and time only (the name is in the hover tip)
-            if (not narrow) then
+            -- narrow columns (and debuffs): icon, bar and time only (the name is in the hover tip)
+            if (not sh) then
                 theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
             end
             -- right-aligned on the bar, but never over the icon when the column is narrower than the time
@@ -680,7 +718,7 @@ local function draw_debuffs(now, save_fn, preview)
     if (cfg.timers_debuff == false or #list == 0) then return; end
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
-            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.redbg });
+            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.redbg, noname = true });
         return;
     end
     local sz = theme.px(tonumber(cfg.timers_dsize) or 32);
@@ -723,10 +761,12 @@ local function draw_debuffs(now, save_fn, preview)
             if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
             V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + sz + 1, y + sz + 1;
             DL.AddRect(dl, V1, V2, theme.scale_alpha(C.red, a), 3, 0, 2);
-            local t = left and fmt(left) or name_of(r.id);
-            if (left == nil) then t = t:sub(1, 6); end
-            local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, x + (sz - tw) / 2, y + sz + 1, left and C.txt or C.dim, t);
+            -- the short time under it (none: no timer); the name and exact time on hover
+            if (left ~= nil) then
+                local t = fmts(left);
+                local tw = imgui.CalcTextSize(t) or 0;
+                theme.text_outlined(dl, x + (sz - tw) / 2, y + sz + 1, (left <= 10) and C.warn or C.txt, t);
+            end
             hover(x, y, x + sz, y + ch, name_of(r.id), left and fmt(left) or '');
         end
         show_tip();
@@ -734,39 +774,51 @@ local function draw_debuffs(now, save_fn, preview)
     end_win();
 end
 
--- recasts as a row: each cell its short name, a bar that fills back up, the time under (no icons for abilities)
+-- recasts as a row of icons (the hotbar's pictures, dimmed while on recast): a bar along the icon's bottom that
+-- fills back up, the short time under it; back: a green frame. No picture: the short name on a dark square.
 local function draw_recast_strip(now, save_fn, list)
     local fs = imgui.GetFontSize();
-    local cw = math.floor(fs * 4.5);
+    local sz = theme.px(tonumber(cfg.timers_rsize) or 32);
     local bh = theme.px(3);
-    M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = cw, ch = math.floor(fs * 2 + bh + 4),
+    M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = sz, ch = sz + fs + 2,
         perrow = math.floor(tonumber(cfg.timers_rc_rows) or 0), up = cfg.timers_rc_up == true, left = cfg.timers_rc_bleft == true,
         kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate,
         cell = function (dl, r, x, y)
-            local by = y + fs + 2;
+            local back = r.back ~= nil;
+            if (not rc_img(dl, r, x, y, sz, back and 0xFFFFFFFF or 0xFF8A8A8A)) then
+                rect(dl, x, y, x + sz, y + sz, C.track, 3);
+                local nm = short(r.name, sz - 2);
+                local nw = imgui.CalcTextSize(nm) or 0;
+                theme.text_outlined(dl, x + (sz - nw) / 2, y + (sz - fs) / 2 - bh, back and C.txt or C.dim, nm);
+            end
+            local by = y + sz - bh;
             local t, tcol, tip;
-            if (r.back ~= nil) then
-                rect(dl, x, by, x + cw, by + bh, C.ready, 1);
-                t, tcol, tip = 'READY', C.ready, 'READY';
+            if (back) then
+                local a = math.max(0.5, 1 - (now - r.back) / 0.6);
+                V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + sz + 1, y + sz + 1;
+                DL.AddRect(dl, V1, V2, theme.scale_alpha(C.ready, a), 3, 0, 2);
+                t, tcol, tip = '', C.ready, 'READY';
             else
                 local left = math.max(0, r.endt - now);
                 local av, mx, nxt = charges(r, left);
+                rect(dl, x, by, x + sz, y + sz, C.track);
                 if (av ~= nil) then
-                    rect(dl, x, by, x + cw, by + bh, C.track, 1);
-                    if (av > 0) then rect(dl, x, by, x + cw * av / mx, by + bh, C.ready, 1); end
-                    t, tcol, tip = ('%d/%d %s'):fmt(av, mx, fmts(nxt)), (av > 0) and C.ready or C.warn, ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
+                    if (av > 0) then rect(dl, x, by, x + sz * av / mx, y + sz, C.ready); end
+                    -- charges ready, on the icon's corner
+                    local cn = tostring(av);
+                    local cw_ = imgui.CalcTextSize(cn) or 0;
+                    theme.text_outlined(dl, x + sz - cw_ - 2, y, (av > 0) and C.ready or C.warn, cn);
+                    t, tcol, tip = fmts(nxt), C.txt, ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
                 else
                     local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
-                    rect(dl, x, by, x + cw, by + bh, C.track, 1);
-                    if (frac > 0) then rect(dl, x, by, x + cw * frac, by + bh, C.rc, 1); end
+                    if (frac > 0) then rect(dl, x, by, x + sz * frac, y + sz, C.rc); end
                     t, tcol, tip = fmts(left), C.txt, fmt(left);
                 end
             end
-            local nm = short(r.name, cw);
-            local nw = imgui.CalcTextSize(nm) or 0;
-            theme.text_outlined(dl, x + (cw - nw) / 2, y, (r.back ~= nil) and C.txt or C.dim, nm);
-            local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, x + (cw - tw) / 2, by + bh + 1, tcol, t);
+            if (t ~= '') then
+                local tw = imgui.CalcTextSize(t) or 0;
+                theme.text_outlined(dl, x + (sz - tw) / 2, y + sz + 1, tcol, t);
+            end
             return r.name, tip;
         end }, save_fn);
 end
@@ -812,19 +864,25 @@ local function draw_recasts(now, save_fn, preview)
         theme.plate(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
         imgui.Dummy(VS);
         local narrow = cols > 1;
-        local w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
+        local cw0 = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
         for k, r in ipairs(list) do
             -- column c (0 = first, soonest), row j in it
             local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
-            local x0 = bx0 + (onleft and (cols - 1 - c) or c) * (w + cg);
+            local cx = bx0 + (onleft and (cols - 1 - c) or c) * (cw0 + cg);
             local y = y0 + j * (rh + gap);
+            -- the hotbar's picture first (dimmed while on recast); the bar, name and time beside it
+            local x0, w = cx, cw0;
+            if (rc_img(dl, r, cx, y, rh, (r.back ~= nil) and 0xFFFFFFFF or 0xFF9A9A9A)) then
+                x0 = cx + rh + theme.px(4);
+                w = cw0 - (x0 - cx);
+            end
             local by = y + rh - theme.px(4);
             local t, tcol, tip;
             if (r.back ~= nil) then
                 -- back: full bar, READY, a short glow as it lands
                 local a = math.max(0, 1 - (now - r.back) / 0.6);
                 rect(dl, x0, by, x0 + w, y + rh, C.ready, 2);
-                if (a > 0) then rect(dl, x0 - 2, y - 1, x0 + w + 2, y + rh + 1, theme.scale_alpha(C.ready, a * 0.35), 3); end
+                if (a > 0) then rect(dl, cx - 2, y - 1, cx + cw0 + 2, y + rh + 1, theme.scale_alpha(C.ready, a * 0.35), 3); end
                 -- (in narrow columns the full green bar says it: no word, so the name keeps the room)
                 t, tcol = narrow and '' or 'READY', C.ready;
             else
@@ -857,7 +915,7 @@ local function draw_recasts(now, save_fn, preview)
             local room = w - tw - theme.px(narrow and 4 or 6);
             theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, narrow and short(r.name, room) or fit(r.name, room));
             if (t ~= '') then theme.text_outlined(dl, x0 + w - tw, y - 1, tcol, t); end
-            hover(x0, y, x0 + w, y + rh + gap, r.name, tip or 'READY');
+            hover(cx, y, cx + cw0, y + rh + gap, r.name, tip or 'READY');
         end
         show_tip();
     end
