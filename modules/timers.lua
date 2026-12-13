@@ -977,16 +977,24 @@ local function draw_recasts(now, save_fn, preview)
                     -- charges: one segment each; full ones lit, the next one filling; count + time to the next
                     local sg = theme.px(2);
                     local segw = (w - sg * (mx - 1)) / mx;
+                    -- (empty ones outlined, so every charge shows as a pip on any box colour: 3/5 reads as 5 pips)
+                    local edge = theme.scale_alpha(C.ready, 0.55);
                     for s = 1, mx do
                         local sx = x0 + (s - 1) * (segw + sg);
                         if (s <= av) then rect(dl, sx, by, sx + segw, y + rh, C.ready, 2);
-                        elseif (s == av + 1 and per > 0) then
-                            local f = 1 - math.min(1, nxt / per);
+                        else
                             rect(dl, sx, by, sx + segw, y + rh, C.track, 2);
-                            if (f > 0) then rect(dl, sx, by, sx + segw * f, y + rh, C.rc, 2); end
-                        else rect(dl, sx, by, sx + segw, y + rh, C.track, 2); end
+                            if (s == av + 1 and per > 0) then
+                                local f = 1 - math.min(1, nxt / per);
+                                if (f > 0) then rect(dl, sx, by, sx + segw * f, y + rh, C.rc, 2); end
+                            end
+                            V1[1], V1[2], V2[1], V2[2] = sx, by, sx + segw, y + rh;
+                            DL.AddRect(dl, V1, V2, edge, 2, 0, 1);
+                        end
                     end
                     t, tcol = (narrow and '%d/%d %s' or '%d/%d  %s'):fmt(av, mx, narrow and fmts(nxt) or fmt(nxt)), (av > 0) and C.ready or C.warn;
+                    -- a narrow column with no room for the count: the time only (the pips show the count, the tip both)
+                    if (narrow and (imgui.CalcTextSize(t) or 0) > w) then t = fmts(nxt); end
                     tip = ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
                 else
                     local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
