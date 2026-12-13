@@ -80,6 +80,7 @@ local default_cfg = T{
     timers_drow = 0, timers_dup = false, timers_dleft = false,          -- debuffs: icons per row (0: one row); grow upward (timers_dby) / leftward (timers_drx)
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_bg_b = 100, timers_bg_d = 100, timers_bg_r = 100, -- each timers box's background card opacity, % (0: no card)
+    lock_all = false, -- Settings > Home: every window stays put (snap.held), whatever its own lock
     timers_fs_b = 100, timers_fs_d = 100, timers_fs_r = 100, -- each timers box's text size, % of goomui's (Ashita 4.3+)
     timers_bbarpos = 'icon', timers_dbarpos = 'icon', -- buff / debuff list: time bar under the icon ('icon') or the name ('text')
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = true,
@@ -1160,7 +1161,7 @@ local function draw_drag_handle(key, kx, ky, h, label)
 end
 
 local function draw_drag_handles()
-    if cfg.locked and not snap.all then return end -- (Move windows unlocks them too)
+    if (cfg.locked or snap.held()) and not snap.all then return end -- (Move windows unlocks them too; Lock all locks)
     draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'goomui - drag to move  -  re-check Lock when done')
     for _, k in ipairs(SPLIT) do
         if split_on(k) then

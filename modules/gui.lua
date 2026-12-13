@@ -330,27 +330,7 @@ local function cursor_f4(key)
     if (p == nil) then return theme.f4(245, 245, 245); end
     return theme.f4(p[1], p[2], p[3]);
 end
--- A plain colour name from hue / lightness. The palette follows the colour preset, so the name is worked out from
--- the colour the preset gives, not stored: 'Sky blue (MP)' under Vivid.
-local HUE_NAMES = { { 12, 'Red' }, { 38, 'Orange' }, { 64, 'Yellow' }, { 90, 'Lime' }, { 150, 'Green' },
-    { 172, 'Teal' }, { 195, 'Cyan' }, { 222, 'Sky blue' }, { 246, 'Blue' }, { 285, 'Purple' }, { 310, 'Magenta' },
-    { 340, 'Pink' }, { 361, 'Red' } };
-local function colour_name(r, g, b)
-    r, g, b = r / 255, g / 255, b / 255;
-    local mx, mn = math.max(r, g, b), math.min(r, g, b);
-    local l, d = (mx + mn) / 2, mx - mn;
-    if (d < 0.08) then return (l > 0.8) and 'White' or ((l < 0.2) and 'Black' or 'Grey'); end
-    local h;
-    if (mx == r) then h = 60 * (((g - b) / d) % 6);
-    elseif (mx == g) then h = 60 * ((b - r) / d + 2);
-    else h = 60 * ((r - g) / d + 4); end
-    local name = 'Red';
-    for _, e in ipairs(HUE_NAMES) do
-        if (h < e[1]) then name = e[2]; break; end
-    end
-    if (l >= 0.75) then name = 'Light ' .. name:lower(); elseif (l < 0.3) then name = 'Dark ' .. name:lower(); end
-    return name;
-end
+local colour_name = theme.colour_name;
 local function cursor_label(k)
     local role = CURSOR_NAMES[k] or tostring(k);
     local p = (k ~= 'white' and k ~= 'kind') and theme.P[k] or nil;
@@ -535,7 +515,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Look
 ----------------------------------------------------------------------------------------------------
-local SWATCH_KEYS = { 'hp_full', 'hp_50', 'hp_0', 'mp', 'tp', 'tp_rdy', 'tp_max', 'r1', 'r3', 'r5' };
+local SWATCH_KEYS = theme.SWATCH_KEYS;
 
 -- A strip of a preset's bar colours, as tall as a button.
 local function swatch_strip(p, sw, fh)
@@ -1076,8 +1056,12 @@ end
 -- Timers: how a box is drawn, 'list' (rows with bars) or 'bar' (one row of icons, the time under each)
 local VIEW_MODES = { { 'list', 'List' }, { 'bar', 'Row of icons' } };
 local VIEW_MODES_TB = { { 'list', 'List' }, { 'bar', 'Row of icons' }, { 'tbar', 'On target bar' } };
+-- the Timers tabs' row labels' column: past the widest (Show as, Time bar, Warning)
+local function tm_x()
+    return math.max(imgui.CalcTextSize('Time bar'), imgui.CalcTextSize('Warning')) + imgui.GetFontSize() * 2;
+end
 local function view_mode(c, key, def, id, tbar)
-    local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
+    local x = tm_x();
     local pick = W.choice_row('Show as', tbar and VIEW_MODES_TB or VIEW_MODES, c[key] or def, id, x);
     if (pick ~= nil) then c[key] = pick; settings.save('bar'); end
     W.hover('List: a row per timer with its bar. Row of icons: side by side, the time under each, more rows when '
@@ -1086,7 +1070,7 @@ local function view_mode(c, key, def, id, tbar)
 end
 -- List: the time bar as a line under the icon (the row beside it all text) or under the name, as before
 local function bar_pos(c, key, id)
-    local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
+    local x = tm_x();
     local pick = W.choice_row('Time bar', { { 'icon', 'Under icon' }, { 'text', 'Under name' } }, c[key] or 'icon', id, x);
     if (pick ~= nil) then c[key] = pick; settings.save('bar'); end
     W.hover('Under icon: a thin line as wide as the icon, so the name and time get the whole row. '
@@ -1098,27 +1082,32 @@ local function grow_left(c, key, rkey, id)
     W.hover('The right edge stays put and new icons go to its left, for a spot with something on its right.');
 end
 
--- Box colour (debuffs, recasts): Theme (the colour preset's own) or an own colour, a wash and the left stripe
-local function box_colour(c, which, on_key, col_key, id)
-    local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
-    local own = c[on_key] == true;
-    local pick = W.choice_row('Colour', { { 'theme', 'Theme' }, { 'own', 'Own' } }, own and 'own' or 'theme', id, x);
-    if (pick ~= nil) then
-        c[on_key] = (pick == 'own');
-        if (c[on_key] and type(c[col_key]) ~= 'table') then
-            local u = timers.accent(which) or 0xFFFFFFFF;   -- start from the theme's colour (U32: ABGR)
-            c[col_key] = T{ (u % 256) / 255, (math.floor(u / 256) % 256) / 255, (math.floor(u / 65536) % 256) / 255 };
-        end
-        settings.save('bar');
-    end
+-- A box's colours and text (the same on Buffs, Debuffs and Recasts): Colour (the wash and left stripe), Text, Warning
+-- (the time near its end), Flash (recasts: READY), each Theme (its own, or a swatch of the colour preset) or Own;
+-- then Background and Text size. timers.lua: M.accent, box_cols.
+local TM_DEF_ACC = { b = 'hp_full', d = 'hp_0', r = 'menu_ja' };
+local function tm_save() settings.save('bar'); end
+local function rgb_white() return 232, 236, 240; end
+local function rgb_amber() return 255, 190, 90; end
+local function rgb_green() return 120, 230, 150; end
+local function box_colour(c, which, col_key, id)
+    imgui.TextDisabled('Colours and text');
+    local x = tm_x();
+    local dk = TM_DEF_ACC[which];
+    W.colour_opt(c, 'Colour', col_key, id, x, 'The box\'s own',
+        function () local p = theme.P[dk]; return p[1], p[2], p[3]; end, tm_save);
     W.hover('A wash over the box and a stripe on its left edge, so buffs, debuffs and recasts tell apart at a glance. '
-        .. 'Theme: the colour preset\'s own (Look page). Own: any colour.');
-    if (c[on_key] == true and type(c[col_key]) == 'table') then
-        imgui.SameLine();
-        local v = { c[col_key][1] or 1, c[col_key][2] or 1, c[col_key][3] or 1, 1.0 };
-        local changed = imgui.ColorEdit4('##' .. id .. '_col', v, bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs));
-        if (changed) then c[col_key] = T{ v[1], v[2], v[3] }; end
-        if (W.released(changed)) then settings.save('bar'); end
+        .. 'Theme: its own colour from the preset (buffs HP, debuffs low HP, recasts job ability), or pick one of the '
+        .. 'preset\'s swatch (Look page); it follows the preset. Own: any colour.');
+    W.colour_opt(c, 'Text', 'timers_tcol_' .. which, id .. '_t', x, 'White (default)', rgb_white, tm_save);
+    W.hover('Names and times. Theme: white, or one of the preset\'s swatch. Own: any colour.');
+    W.colour_opt(c, 'Warning', 'timers_wcol_' .. which, id .. '_w', x, 'Amber (default)', rgb_amber, tm_save);
+    W.hover((which == 'b') and 'The time left at Warn at or fewer seconds.'
+        or ((which == 'd') and 'The time left near its end: its last 10 s (row of icons), or Warn at on the Buffs tab (list).'
+            or 'Charges: the count while none is back.'));
+    if (which == 'r') then
+        W.colour_opt(c, 'Flash', 'timers_fcol_r', id .. '_f', x, 'Green (default)', rgb_green, tm_save);
+        W.hover('READY: its text, bar and the frame that flashes as a recast comes back, and charges that are back.');
     end
     slider(c, 'bar', 'Background##tm_card_' .. which, 'timers_bg_' .. which, 0, 100, '%.0f%%', true);
     W.hover('How solid this box\'s card is: its background and the Colour wash over it. 0: no card, the icons and '
@@ -1153,10 +1142,27 @@ local function fixed_card(c, pre, row, id)
     end
 end
 
+-- The three tabs keep one order, so a control is where it is on the others: the box's switch, Show as; sizes (Width or
+-- Icon size, Time bar, per row / per column); Grow upward, Grow leftward; Fixed size; Colours and text; its timing
+-- (Warn at, READY for); the kinds.
+local function grow_up(c, key, ykey, bykey, h, id)
+    check(c, 'bar', 'Grow upward##' .. id, key, function ()
+        -- keep the box where it is: off, its top goes back to where the bottom-anchored box's top is now
+        local bh = timers[h];
+        if (c[key] ~= true and c[bykey] ~= nil and bh ~= nil) then c[ykey] = c[bykey] - bh; end
+        c[bykey] = nil;
+    end);
+    W.hover('The bottom edge stays put and the box grows up from it, so it can sit on top of the minimap or hotbar '
+        .. 'and stay there whatever its size.');
+end
+
 local function tab_tm_buffs(c)
     W.section('Buff bars');
     local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
-    if (row) then slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
+    if (row) then
+        slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
+        slider(c, 'bar', 'Icons per row##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
+        W.hover('More buffs than this go on in another row. 0: one row.');
     else
         width_slider(c, 'Width##tm_w', 'timers_w');
         W.hover('The narrowest it can go is set by the icon size, the time and the columns: at it, the - button '
@@ -1169,29 +1175,16 @@ local function tab_tm_buffs(c)
         end);
         W.hover('Bigger icons make taller rows. 0: as tall as the text.');
         bar_pos(c, 'timers_bbarpos', 'tm_bbar');
-    end
-    check(c, 'bar', 'Grow upward##tm_bup', 'timers_up', function ()
-        -- keep the list where it is: off, its top goes back to where the bottom-anchored list's top is now
-        if (c.timers_up ~= true and c.timers_by ~= nil and timers.b_h ~= nil) then
-            c.timers_y = c.timers_by - timers.b_h;
-        end
-        c.timers_by = nil;
-    end);
-    W.hover('The bottom edge stays put and the list grows up from it, so it can sit on top of the minimap '
-        .. 'and stay there whatever its size.');
-    if (row) then
-        grow_left(c, 'timers_bleft', 'timers_brx', 'tm_bleft');
-        slider(c, 'bar', 'Icons per row##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
-        W.hover('More buffs than this go on in another row. 0: one row.');
-    else
         slider(c, 'bar', 'Rows per column##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
             .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
     end
+    grow_up(c, 'timers_up', 'timers_y', 'timers_by', 'b_h', 'tm_bup');
+    if (row) then grow_left(c, 'timers_bleft', 'timers_brx', 'tm_bleft'); end
     fixed_card(c, 'timers_b', row, 'tm_bfix');
-    box_colour(c, 'b', 'timers_bcol_on', 'timers_bcol', 'tm_bcol');
+    box_colour(c, 'b', 'timers_bcol', 'tm_bcol');
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
-    W.hover('The time left changes colour at this many seconds or fewer.');
+    W.hover('The time left changes to the Warning colour at this many seconds or fewer.');
     imgui.TextDisabled('Kinds shown');
     local ncol, cw = grid_cols();
     local cx = imgui.GetCursorPosX();
@@ -1216,60 +1209,47 @@ local function tab_tm_debuffs(c)
             .. 'colours: Target bar > Debuffs.');
         return;
     end
-    box_colour(c, 'd', 'timers_dcol_on', 'timers_dcol', 'tm_dcol');
     if (row) then
         slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More debuffs than this go on in another row. 0: one row.');
     else
         width_slider(c, 'Width##tm_dw', 'timers_dw');
+        bar_pos(c, 'timers_dbarpos', 'tm_dbar');
         slider(c, 'bar', 'Rows per column##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column, sharing the Width. 0: one column.');
-        bar_pos(c, 'timers_dbarpos', 'tm_dbar');
     end
-    fixed_card(c, 'timers_d', row, 'tm_dfix');
-    check(c, 'bar', 'Grow upward##tm_dup', 'timers_dup', function ()
-        -- keep the strip where it is: off, its top goes back to where the bottom-anchored strip's top is now
-        if (c.timers_dup ~= true and c.timers_dby ~= nil and timers.d_h ~= nil) then c.timers_dy = c.timers_dby - timers.d_h; end
-        c.timers_dby = nil;
-    end);
-    W.hover('The bottom edge stays put and new rows go above it, so it can sit on top of the hotbar or minimap.');
+    grow_up(c, 'timers_dup', 'timers_dy', 'timers_dby', 'd_h', 'tm_dup');
     if (row) then grow_left(c, 'timers_dleft', 'timers_drx', 'tm_dleft'); end
+    fixed_card(c, 'timers_d', row, 'tm_dfix');
+    box_colour(c, 'd', 'timers_dcol', 'tm_dcol');
 end
 
 local function tab_tm_recasts(c)
     W.section('Recasts');
     check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
-    W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
-        .. 'Off: the sample still shows on this page.');
+    W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in its Flash colour when one '
+        .. 'comes back. Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
     local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
-    box_colour(c, 'r', 'timers_rccol_on', 'timers_rccol', 'tm_rccol');
-    if (row) then slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
-    else width_slider(c, 'Width##tm_rw', 'timers_rw'); end
-    W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
-    check(c, 'bar', 'Grow upward##tm_rcup', 'timers_rc_up', function ()
-        -- keep the box where it is: off, its top goes back to where the bottom-anchored box's top is now
-        if (c.timers_rc_up ~= true and c.timers_rby ~= nil and timers.rc_h ~= nil) then
-            c.timers_ry = c.timers_rby - timers.rc_h;
-        end
-        c.timers_rby = nil;
-    end);
-    W.hover('The bottom edge stays put and new rows push the list up, so it can sit on top of the minimap '
-        .. 'without leaving a gap when a row goes.');
     if (row) then
-        grow_left(c, 'timers_rc_bleft', 'timers_rc_brx', 'tm_rcbleft');
-        slider(c, 'bar', 'Per row##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
+        slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
+        W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
+        slider(c, 'bar', 'Icons per row##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
         W.hover('More recasts than this go on in another row. 0: one row.');
     else
+        width_slider(c, 'Width##tm_rw', 'timers_rw');
         slider(c, 'bar', 'Rows per column##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column. The columns share the Width, so the box never gets wider: '
-            .. 'names are shortened (Flourishes III: Flou. III) and READY shows as the full green bar. 0: one column.');
+            .. 'names are shortened (Flourishes III: Flou. III) and READY shows as the full bar. 0: one column.');
         check(c, 'bar', 'Soonest column on the right##tm_rcleft', 'timers_rc_left');
         W.hover('With more than one column: the soonest rows in the right column, nearest a minimap at the bottom right. '
             .. 'Unchecked: in the left one.');
     end
+    grow_up(c, 'timers_rc_up', 'timers_ry', 'timers_rby', 'rc_h', 'tm_rcup');
+    if (row) then grow_left(c, 'timers_rc_bleft', 'timers_rc_brx', 'tm_rcbleft'); end
     fixed_card(c, 'timers_rc', row, 'tm_rcfix');
+    box_colour(c, 'r', 'timers_rccol', 'tm_rccol');
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');
@@ -1472,6 +1452,13 @@ local function page_home(cfg, party)
         .. 'snaps to the edges of the others and of the screen; hold Shift to place it freely. Let go flush on an edge, it '
         .. 'stays attached and moves when that window grows; drag it off to detach. The timers show sample timers meanwhile. '
         .. 'Each one\'s own lock comes back when you press Done or close this window. Also /goomui move.');
+    -- Lock all: every window stays put whatever its own lock says (snap.held); the mascot holds the line
+    imgui.SameLine(0, fs);
+    check(cfg.bar, 'bar', 'Lock all##gui_lockall', 'lock_all');
+    W.hover('Every goomui window stays where it is: target bar, timers, hotbars, minimap, treasure pool, Sortie. '
+        .. 'Each one\'s own Lock is left as it was, so unticking this gives them back. Move windows still moves '
+        .. 'them all while it is on.');
+    if (cfg.bar.lock_all == true) then imgui.SameLine(0, 4); mascot(math.floor(imgui.GetFrameHeight())); end
     imgui.EndGroup();
     imgui.Dummy({ 0, fs * 0.4 });
 

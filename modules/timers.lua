@@ -343,7 +343,7 @@ local dragging, held = {}, {};
 -- on release cfg[kx], cfg[ky] are saved the same way. h = its height: cfg[ky] is its bottom edge (grows upward);
 -- h = 0: its top. ox: how far it reaches left of cfg[kx] (columns added on the left).
 local function begin_win(id, kx, ky, save_fn, h, ox)
-    local locked = cfg.timers_locked ~= false and not snap.all;
+    local locked = (cfg.timers_locked ~= false or snap.held()) and not snap.all;
     ox = ox or 0;
     if (h ~= nil) then
         if (locked or not held[id]) then
@@ -560,24 +560,16 @@ end
 -- Box colour (buffs, debuffs, recasts), so they tell apart at a glance: a wash over the box and the stripe on its left
 -- edge (Look > Panels > Kind stripe), drawn over the plate so it shows with any panel style or own panel colour.
 -- Theme (default): the colour preset's own (buffs its full-HP green, debuffs its low-HP red, recasts its job ability
--- blue); own: cfg timers_bcol / timers_dcol / timers_rccol { r, g, b } 0 - 1 with timers_bcol_on / ... _on.
-local ACC = { b = { 'timers_bcol_on', 'timers_bcol', 'HP' }, d = { 'timers_dcol_on', 'timers_dcol', 'DEAD' },
-    r = { 'timers_rccol_on', 'timers_rccol', 'MENU_JA' } };
-local acc_key, acc_val = {}, {};
+-- blue), or a swatch of the preset (timers_bcol_sw ...); own: cfg timers_bcol / timers_dcol / timers_rccol { r, g, b }
+-- 0 - 1 with timers_bcol_on / ... _on (theme.opt_u32).
+local ACC = { b = { 'timers_bcol', 'HP' }, d = { 'timers_dcol', 'DEAD' }, r = { 'timers_rccol', 'MENU_JA' } };
 function M.accent(which)
     local a = ACC[which];
     if (a == nil) then return nil; end
-    local c = cfg and cfg[a[2]];
-    if (cfg ~= nil and cfg[a[1]] == true and type(c) == 'table') then
-        local r, g, b = tonumber(c[1]) or 1, tonumber(c[2]) or 1, tonumber(c[3]) or 1;
-        local k = ('%.3f %.3f %.3f'):fmt(r, g, b);
-        if (acc_key[which] ~= k) then
-            acc_key[which], acc_val[which] = k, theme.u32(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5));
-        end
-        return acc_val[which];
-    end
-    if (a[3] == 'HP') then return theme.HP_U32 and theme.HP_U32[100]; end
-    return theme.U[a[3]];
+    local u = theme.opt_u32(cfg, a[1], nil);
+    if (u ~= nil) then return u; end
+    if (a[2] == 'HP') then return theme.HP_U32 and theme.HP_U32[100]; end
+    return theme.U[a[2]];
 end
 local AV1, AV2 = { 0, 0 }, { 0, 0 };
 -- A box's card: the plate, then its accent wash and stripe, times its Background (timers_bg_b / _d / _r, 0-100 %;
@@ -1095,6 +1087,17 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on)
     theme.font_pop(fp);
 end
 
+-- Each box's Text, Warning and Flash (recasts: READY) colours (Timers > its tab; theme.opt_u32), put in C while that
+-- box draws, the built-in ones back after.
+local C_TXT, C_WARN, C_READY = C.txt, C.warn, C.ready;
+local BOXCOL = { b = { 'timers_tcol_b', 'timers_wcol_b' }, d = { 'timers_tcol_d', 'timers_wcol_d' },
+    r = { 'timers_tcol_r', 'timers_wcol_r', 'timers_fcol_r' } };
+local function box_cols(x)
+    local k = BOXCOL[x];
+    C.txt, C.warn = theme.opt_u32(cfg, k[1], C_TXT), theme.opt_u32(cfg, k[2], C_WARN);
+    C.ready = (k[3] ~= nil) and theme.opt_u32(cfg, k[3], C_READY) or C_READY;
+end
+
 -- settings_open: preview rows / icons while the settings window is on the Timers page and nothing is up
 function M.render(save_fn, preview)
     if (cfg == nil or cfg.timers_on == false) then return; end
@@ -1110,14 +1113,18 @@ function M.render(save_fn, preview)
     end
     -- each box's Text size (% of goomui's text; Ashita 4.3+): pushed before the box measures itself
     local fp = theme.font_push((tonumber(cfg.timers_fs_b) or 100) / 100);
+    box_cols('b');
     draw_buffs(now, save_fn, preview);
     theme.font_pop(fp);
     fp = theme.font_push((tonumber(cfg.timers_fs_d) or 100) / 100);
+    box_cols('d');
     draw_debuffs(now, save_fn, preview);
     theme.font_pop(fp);
     fp = theme.font_push((tonumber(cfg.timers_fs_r) or 100) / 100);
+    box_cols('r');
     draw_recasts(now, save_fn, preview);
     theme.font_pop(fp);
+    C.txt, C.warn, C.ready = C_TXT, C_WARN, C_READY;
 end
 
 return M;

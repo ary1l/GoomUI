@@ -1531,7 +1531,10 @@ function RB.tpFlash(R, d, x, y, w, h, s, m, gl)
     local a = (0.5 + 0.5 * math.cos(e * (2 * math.pi / 600))) * math.min(1, 2 * (1 - e / dur));
     a = a * (0.30 + 0.12 * k); -- peak alpha 0.42 / 0.54 / 0.66
     local g = floor((k - 1) * s * gl + 0.5); -- reaches 0 / 1 / 2 px past the bar
-    local c = fade(floor(a * 255) * 0x1000000 + 0xFFFFFF, m);
+    -- its colour (TP flash colour: theme.opt_rgb; white unless set), ARGB
+    local cr, cg, cb = theme.opt_rgb(S, 'tpFlashCol');
+    local rgb = (cr ~= nil) and (cr * 0x10000 + cg * 0x100 + cb) or 0xFFFFFF;
+    local c = fade(floor(a * 255) * 0x1000000 + rgb, m);
     x, y, w, h = floor(x) - g, floor(y) - g, floor(w + 0.5) + 2 * g, floor(h + 0.5) + 2 * g;
     local r = theme.bar_round; -- rounded bars (Look page > Bar look > Rounding): the flash rounds with them
     if (r ~= nil and r > 0 and not theme.frame) then rrect(x, y, w, h, c, x, y, w, h, r + g); else rect(x, y, w, h, c); end
@@ -2153,6 +2156,7 @@ function RB.row()
     return RB.rw.x;
 end
 function RB.rowEnd() RB.rw = nil; end
+function RB.white() return 255, 255, 255; end
 function RB.flow(text)
     local r = RB.rw;
     if (r.avail == nil) then r.avail = imgui.GetContentRegionAvail(); end
@@ -2518,6 +2522,12 @@ function M.draw_options()
     check('Fixed size (6 rows)##pl_fr', 'fixedRows');
     W.hover('The list panel (Look page > Panels) stays 6 rows tall however many are in the party.');
     RB.rowEnd();
+    if (S.tpFlash) then
+        W.colour_opt(S, 'TP flash colour', 'tpFlashCol', 'pl_tfc', RB.row(), 'White (default)', RB.white, settings.save);
+        W.hover('The TP bar\'s pulse. Theme: white, or one of the colour preset\'s swatch (Look page), following the '
+            .. 'preset. Own: any colour.');
+        RB.rowEnd();
+    end
     sliderF('Cast range##pl_range', S, 'castRange', 5, 30, nil, '%.1f');
     W.hover(("Distance is green up to this, yellow to %d', grey beyond. With Distance on, members past it dim. "
         .. "Most spells: 21.8' (varies with target size)."):fmt(S.targetRange));

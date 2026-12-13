@@ -682,4 +682,60 @@ function T.readable(c, bg)
     return out;
 end
 
+-- The colour preset's swatch, as the Look page shows it: bar colours that tell presets apart. A colour option's Theme
+-- choice picks one of these (or the option's own default), so it follows the preset.
+T.SWATCH_KEYS = { 'hp_full', 'hp_50', 'hp_0', 'mp', 'tp', 'tp_rdy', 'tp_max', 'r1', 'r3', 'r5' };
+T.SWATCH_ROLE = { hp_full = 'HP', hp_50 = 'HP half', hp_0 = 'HP low', mp = 'MP', tp = 'TP', tp_rdy = 'TP ready',
+    tp_max = 'TP 3000', r1 = 'Round 1', r3 = 'Round 3', r5 = 'Round 5' };
+
+-- A plain colour name from hue / lightness ('Sky blue'). The palette follows the preset, so a swatch's name is worked
+-- out from the colour the preset gives, not stored.
+local HUE_NAMES = { { 12, 'Red' }, { 38, 'Orange' }, { 64, 'Yellow' }, { 90, 'Lime' }, { 150, 'Green' },
+    { 172, 'Teal' }, { 195, 'Cyan' }, { 222, 'Sky blue' }, { 246, 'Blue' }, { 285, 'Purple' }, { 310, 'Magenta' },
+    { 340, 'Pink' }, { 361, 'Red' } };
+function T.colour_name(r, g, b)
+    r, g, b = r / 255, g / 255, b / 255;
+    local mx, mn = math.max(r, g, b), math.min(r, g, b);
+    local l, d = (mx + mn) / 2, mx - mn;
+    if (d < 0.08) then return (l > 0.8) and 'White' or ((l < 0.2) and 'Black' or 'Grey'); end
+    local h;
+    if (mx == r) then h = 60 * (((g - b) / d) % 6);
+    elseif (mx == g) then h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4); end
+    local name = 'Red';
+    for _, e in ipairs(HUE_NAMES) do
+        if (h < e[1]) then name = e[2]; break; end
+    end
+    if (l >= 0.75) then name = 'Light ' .. name:lower(); elseif (l < 0.3) then name = 'Dark ' .. name:lower(); end
+    return name;
+end
+
+-- A colour option (Theme / Own; widgets.lua W.colour_opt): cfg[key .. '_on'] true: own, cfg[key] { r, g, b } 0 - 1;
+-- else cfg[key .. '_sw'], a swatch of the preset (follows it), or nil: the caller's default.
+-- Returns r, g, b 0 - 255, or nil.
+local OPT_K = { };
+function T.opt_rgb(cfg, key)
+    if (cfg == nil) then return nil; end
+    local k = OPT_K[key];
+    if (k == nil) then k = { key .. '_on', key .. '_sw', { } }; OPT_K[key] = k; end
+    if (cfg[k[1]] == true) then
+        local c = cfg[key];
+        if (type(c) ~= 'table') then return nil; end
+        return floor((tonumber(c[1]) or 1) * 255 + 0.5), floor((tonumber(c[2]) or 1) * 255 + 0.5),
+            floor((tonumber(c[3]) or 1) * 255 + 0.5);
+    end
+    local sw = cfg[k[2]];
+    local p = (sw ~= nil) and P[sw] or nil;
+    if (p == nil) then return nil; end
+    return p[1], p[2], p[3];
+end
+-- the same as U32 (draw lists), kept per key until it changes; def when unset
+function T.opt_u32(cfg, key, def)
+    local r, g, b = T.opt_rgb(cfg, key);
+    if (r == nil) then return def; end
+    local e = OPT_K[key][3];
+    if (e[1] ~= r or e[2] ~= g or e[3] ~= b) then e[1], e[2], e[3], e[4] = r, g, b, u32(r, g, b); end
+    return e[4];
+end
+
 return T;

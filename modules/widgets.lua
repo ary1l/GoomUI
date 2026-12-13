@@ -345,4 +345,62 @@ function W.choice_row(label, items, cur, id, x)
     return picked;
 end
 
+-- A colour option (theme.opt_rgb): [Theme] [Own] and beside it, Theme: a list of the option's own colour (def_name,
+-- def_rgb() -> r, g, b) and the colour preset's swatch (the Look page's strip), so it follows the preset; Own: any
+-- colour. c: the settings table; key: the base key (key_on, key { r, g, b } 0 - 1, key_sw); save(): after a change.
+local CO_ITEMS = { { 'theme', 'Theme' }, { 'own', 'Own' } };
+local CO_SW = { 12, 12 };
+local function co_rgb(k, def_rgb)
+    local p = (k ~= nil) and theme.P[k] or nil;
+    if (p == nil) then return def_rgb(); end
+    return p[1], p[2], p[3];
+end
+local function co_label(k, def_name)
+    local p = (k ~= nil) and theme.P[k] or nil;
+    if (p == nil) then return def_name; end
+    return ('%s (%s)'):format(theme.colour_name(p[1], p[2], p[3]), theme.SWATCH_ROLE[k] or k);
+end
+function W.colour_opt(c, label, key, id, x, def_name, def_rgb, save)
+    local on_k, sw_k = key .. '_on', key .. '_sw';
+    local own = c[on_k] == true;
+    local pick = W.choice_row(label, CO_ITEMS, own and 'own' or 'theme', id, x);
+    if (pick ~= nil and (pick == 'own') ~= own) then
+        if (pick == 'own' and type(c[key]) ~= 'table') then  -- Own starts from the colour it shows now
+            local r, g, b = theme.opt_rgb(c, key);
+            if (r == nil) then r, g, b = def_rgb(); end
+            c[key] = T{ r / 255, g / 255, b / 255 };
+        end
+        own = (pick == 'own');
+        c[on_k] = own;
+        save();
+    end
+    imgui.SameLine();
+    if (own and type(c[key]) == 'table') then
+        local t = c[key];
+        local v = { t[1] or 1, t[2] or 1, t[3] or 1, 1.0 };
+        local changed = imgui.ColorEdit4('##' .. id .. '_col', v, bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs));
+        if (changed) then c[key] = T{ v[1], v[2], v[3] }; end
+        if (W.released(changed)) then save(); end
+        return;
+    end
+    local cur = c[sw_k];
+    if (cur ~= nil and theme.P[cur] == nil) then cur = nil; end
+    imgui.ColorButton('##' .. id .. '_now', theme.f4(co_rgb(cur, def_rgb)), ImGuiColorEditFlags_NoTooltip, CO_SW);
+    imgui.SameLine();
+    imgui.PushItemWidth(imgui.GetFontSize() * 10);
+    if (imgui.BeginCombo('##' .. id .. '_sw', co_label(cur, def_name))) then
+        for i = 0, #theme.SWATCH_KEYS do
+            local k = (i > 0) and theme.SWATCH_KEYS[i] or nil;
+            imgui.ColorButton('##' .. id .. '_b' .. i, theme.f4(co_rgb(k, def_rgb)), ImGuiColorEditFlags_NoTooltip, CO_SW);
+            imgui.SameLine();
+            if (imgui.Selectable(co_label(k, def_name) .. '##' .. id .. '_s' .. i, k == cur)) then
+                c[sw_k] = k;
+                save();
+            end
+        end
+        imgui.EndCombo();
+    end
+    imgui.PopItemWidth();
+end
+
 return W;

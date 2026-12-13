@@ -626,7 +626,8 @@ function M.render(preview)
     end
     snap.pre('pool', true);   -- while dragged: where it snaps; attached: on that edge
     p_open[1] = true;
-    if (imgui.Begin('##goomui_pool', p_open, FLAGS)) then
+    -- Lock all (Home): it stays put
+    if (imgui.Begin('##goomui_pool', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
         if (hilite.want('content')) then hilite.add_window(); end
         snap.post('pool', true);
         local wx, wy = imgui.GetWindowPos();

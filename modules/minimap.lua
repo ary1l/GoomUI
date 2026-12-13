@@ -1221,7 +1221,7 @@ function M.render()
     imgui.SetNextWindowSize(V2, ImGuiCond_Always);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
     p_open[1] = true;
-    local lock = cfg.lock and not snap.all;
+    local lock = (cfg.lock or snap.held()) and not snap.all;   -- (Lock all on Home: locked too)
     local flags = lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     snap.pre('map', true);   -- while dragged: where it snaps; attached: on that edge
     if (imgui.Begin('##goomui_minimap', p_open, flags)) then

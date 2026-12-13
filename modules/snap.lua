@@ -60,6 +60,9 @@ end
 S.note = note;
 
 function S.set_cfg(t) cfg = t; end
+-- Lock all (Settings > Home; bar cfg lock_all): every window stays put whatever its own lock says, until Move windows
+-- (which still unlocks them all) or it is unticked. Each window's own lock is left as it was.
+function S.held() return cfg ~= nil and cfg.lock_all == true and not S.all; end
 local function links()
     if (cfg == nil) then return nil; end
     if (type(cfg.snap_links) ~= 'table') then cfg.snap_links = { }; end
@@ -343,7 +346,7 @@ function S.post(id, movable, g, x, y, w, h)
     note(id, g, x, y, w, h);
     local r = rects[id];
     if (r ~= nil and r.at ~= nil) then r.dx, r.dy = wx - x, wy - y; end
-    if (not movable or drag ~= nil) then return; end
+    if (not movable or drag ~= nil or S.held()) then return; end
     if (imgui.IsMouseClicked(0) and imgui.IsWindowHovered() and not imgui.IsAnyItemHovered()) then
         local mx, my = imgui.GetMousePos();
         drag = { id = id, g = g, ox = mx - x, oy = my - y, dx = wx - x, dy = wy - y, w = w, h = h };

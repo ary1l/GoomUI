@@ -102,7 +102,7 @@ local function defaults()
 end
 
 local S = defaults();
-local function locked() return S.locked and not snap.all; end   -- Move windows (snap.lua) unlocks the bars too
+local function locked() return (S.locked or snap.held()) and not snap.all; end   -- Move windows (snap.lua) unlocks the bars too; Lock all locks them
 local loaded_path = nil;
 -- the file's text as goomui last read or wrote it: GoomSwap's app (its Hotbars view) writes this file too, and a
 -- different text on disk is reloaded (M.render checks every 2 s)
