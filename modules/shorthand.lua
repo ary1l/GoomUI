@@ -336,7 +336,7 @@ local function list_box()
         local k = key_of(en);
         if (imgui.Selectable(display(en) .. '##sh_r' .. i, st.sel == k)) then
             if (st.sel ~= k) then st.add_name[1], st.add_cmd[1] = '', ''; end
-            st.sel = k;
+            st.sel, st.adding = k, false; -- a pick from the list leaves Add new
         end
         imgui.SameLine(tx);
         imgui.TextDisabled(KIND_LABEL[en.kind]);
@@ -516,7 +516,7 @@ function S.page()
         if (imgui.SmallButton('Clear##sh_qx')) then st.q[1] = ''; end
     end
     imgui.SameLine();
-    if (W.choice('Add new', st.adding, 'sh_addnew')) then st.adding = not st.adding; end
+    if (W.choice(st.adding and 'Cancel add new' or 'Add new', st.adding, 'sh_addnew')) then st.adding = not st.adding; end
     W.hover('Add an item, ability, spell or weaponskill that is not in the file yet (on the right).');
     imgui.Checkbox('Only with names or commands##sh_used', st.used);
     W.hover('Untick to list every action in the file, to give one its first name.');
@@ -560,7 +560,11 @@ function S.page()
     end
     local en = selected();
     if (st.adding) then
+        imgui.AlignTextToFramePadding();
         imgui.TextColored(W.accent(), 'Add new');
+        imgui.SameLine();
+        if (imgui.Button('Cancel##sh_addx')) then st.adding = false; end
+        W.hover('Back to the one picked in the list.');
         add_entry_box();
     elseif (en ~= nil) then
         editor(en);
