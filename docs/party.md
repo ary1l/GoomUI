@@ -65,7 +65,8 @@ order (*Up* / *Down* / *Remove*). The rest stay in game order.
 
 ## Low-fi
 
-`/goomui lowfi`: text only, no bars, 250 ms updates, for alts.
+`/goomui lowfi`: text only, no bars, 250 ms updates, for alts. Its rows are as tall as the full list's, so a list keeps its size and place
+in either mode.
 
 ![Low-fi rows in game (names pixelated)](lowfi.png)
 

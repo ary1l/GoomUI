@@ -139,9 +139,10 @@ end
 -- row geometry (unscaled px)
 local P = { h = 50, jw = 50, x0 = 56, th = 14 }; -- th: Party A / B / C title strip above any list (S.titles)
 local A = { h = 26, jw = 30, x0 = 34 };
--- low-fi: one text line per member, no bars
-local PL = { h = 40, w = 236 };
-local AL = { h = 18, w = 248 };
+-- low-fi: one text line per member, no bars. Rows as tall as the full list's (P.h, A.h; the text centred in them), so
+-- a list keeps its size and place when a character switches to low-fi (or low-fi for the other characters).
+local PL = { h = 50, w = 236 };
+local AL = { h = 26, w = 248 };
 local function pW() return P.x0 + S.barW; end
 local function aBW() return floor(S.barW * 0.85); end
 local function aW() return A.x0 + aBW(); end
@@ -1664,7 +1665,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
     cacheTexts(R, d);
     R.hpp.on = false;
     local f9, f10, f11, f12 = fsz(9, s), fsz(10, s), fsz(11, s), fsz(12, s);
-    local cy1, cy2 = oy + 9 * s, oy + 28 * s;
+    local cy1, cy2 = oy + 14 * s, oy + 33 * s;   -- (+5: the 40 px of text centred in the 50 px row)
     rowMark(ox - 2 * s, oy - s, (PL.w + 4) * s, PL.h * s, s, sel, sub);
     lofiMark(R, sel, sub, ox + 13 * s, cy1, fsz(16, s));
     put(R, 'name', d.name, ox + 14 * s, cy1, f12, fade(lofiNameColor(d, c), rangeMult(d)), nil, true);
@@ -1706,12 +1707,12 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
     addHit(ox, oy, PL.w * s, PL.h * s, R.nmL, d);
 end
 
--- low-fi alliance row (18 px):  NIN  Name        HP 2544  TP 1956
+-- low-fi alliance row (26 px, 18 of text):  NIN  Name        HP 2544  TP 1956
 local function layAllyLo(R, d, ox, oy, s, sel, sub, c)
     cacheTexts(R, d);
     R.l2.on = false;
     local f9, f10 = fsz(9, s), fsz(10, s);
-    local cy = oy + 8 * s;
+    local cy = oy + 12 * s;   -- (+4: the 18 px of text centred in the 26 px row)
     rowMark(ox - 2 * s, oy - s, (AL.w + 4) * s, AL.h * s, s, sel, sub);
     lofiMark(R, sel, sub, ox + 9 * s, cy, fsz(13, s));
     put(R, 'main', R.mjT, ox + 10 * s, cy, f10, jobArgb(d.mj, 0xFFA8A8A8), nil, true);
