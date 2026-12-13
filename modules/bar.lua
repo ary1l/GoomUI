@@ -69,9 +69,9 @@ local default_cfg = T{
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
     timers_drow = 0, timers_dup = false, timers_dleft = false,          -- debuffs: icons per row (0: one row); grow upward (timers_dby) / leftward (timers_drx)
     timers_warn   = 10,      -- time text turns amber at this many seconds left
-    timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
+    timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = true,
     timers_other = false, timers_debuff = true,
-    timers_buff_mode = 'only', timers_buff_hide = '|', timers_buff_only = '|g.song|g.roll|g.sp|g.ja|', -- per-buff picks ('|id|' lists); new: Only ticked with the default kinds' groups
+    timers_buff_mode = 'only', timers_buff_hide = '|', timers_buff_only = '|g.song|g.roll|g.sp|g.magic|', -- per-buff picks ('|id|' lists); new: Only ticked, songs, rolls, SP and magic
     timers_rc = true,  timers_rx = 1500, timers_ry = 250, timers_rw = 180,   -- recasts window
     timers_rc_spells = false, timers_rc_ready = 5,                          -- spells too; READY shown for n s
     timers_rc_up = false,                                                   -- recasts grow upward (bottom edge: timers_rby)
