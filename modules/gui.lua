@@ -41,7 +41,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, timers_page = 1, bar_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -1408,7 +1408,10 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     if (G.page == 'aaev' and aaev_on) then tabs, cur, key = aaev.CONFIG_PAGES, G.aaev_page, 'aaev_page';
     elseif (G.page == 'chat' and chat_on) then tabs, cur, key = chatpage.TABS, G.chat_page, 'chat_page';
     elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page';
-    elseif (G.page == 'bar') then tabs, cur, key = BAR_TABS, G.bar_page, 'bar_page'; end
+    elseif (G.page == 'bar') then tabs, cur, key = BAR_TABS, G.bar_page, 'bar_page';
+    elseif (G.page == 'zonelines' and G.zonelines ~= nil and G.zonelines.tabs ~= nil) then
+        tabs, cur, key = G.zonelines.tabs(), G.zl_page, 'zl_page';
+    end
     if (tabs ~= nil) then
         for i, n in ipairs(tabs) do
             if (i > 1) then imgui.SameLine(0, fs * 0.35); end
@@ -1693,7 +1696,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
         elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
-        elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page();
+        elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page(G.zl_page);
         elseif (p == 'jobchange' and G.jobchange ~= nil) then G.jobchange.page();
         elseif (p == 'shorthand' and G.shorthand ~= nil) then G.shorthand.page();
         end

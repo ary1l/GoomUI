@@ -539,7 +539,13 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Settings > ZoneLines
 ----------------------------------------------------------------------------------------------------
-function Z.page()
+-- The page's tabs (goomui's top strip, as on the Timers page), while the page draws them; else nil.
+function Z.tabs()
+    if (not on or page_err ~= nil or Z.addon_loaded()) then return nil; end
+    return ui.TABS;
+end
+
+function Z.page(tab)
     W.section('ZoneLines', 'Zone exits, portals, NPC warps, ship times and conquest crests drawn in the world and on '
         .. '/map (SQLCommit\'s ZoneLines, MIT). Also /zl; /zl help lists its commands.');
     local v = { bar_cfg ~= nil and bar_cfg.zonelines_on == true };
@@ -560,7 +566,7 @@ function Z.page()
         W.warn('This page hit an error and is off until goomui is reloaded (/goomui bug to report it).');
         return;
     end
-    local ok, err = pcall(ui.page, current_zone, zone_name);
+    local ok, err = pcall(ui.page, current_zone, zone_name, tab);
     if (not ok) then
         page_err = tostring(err);
         require('modules/report').error('ZoneLines page', page_err);

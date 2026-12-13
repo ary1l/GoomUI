@@ -213,20 +213,52 @@ local function section(key, title, body)
     imgui.PopID();
 end
 
+-- goomui (embedded): no table. row() / subrow() keep the label for the control that follows, which draws it in
+-- goomui's way: a checkbox with its label on the right, a number box / colour swatch / choice after the label at
+-- goomui's row column (as on the Timers and Target bar pages); a sub row indented under its switch.
+local P = { label = nil, help = nil, sub = false };
+local SUB_IN = 14;
+local function colx() return imgui.GetFontSize() * 12; end
+local function open_row()
+    local l, h, s = P.label, P.help, P.sub;
+    P.label, P.help, P.sub = nil, nil, false;
+    if (s) then imgui.Indent(SUB_IN); end
+    imgui.BeginGroup();
+    return l, h, s;
+end
+local function close_row(h, s)
+    imgui.EndGroup();
+    if (h) then W.hover(h); end
+    if (s) then imgui.Unindent(SUB_IN); end
+end
+
 local function rows_begin(id)
+    if (embedded) then return true; end
     if (not imgui.BeginTable(id, 2, ImGuiTableFlags_SizingFixedFit)) then return false; end
     imgui.TableSetupColumn('label', ImGuiTableColumnFlags_WidthFixed, st.lw);
     imgui.TableSetupColumn('control', ImGuiTableColumnFlags_WidthStretch);
     return true;
 end
 
+local function rows_end() if (not embedded) then imgui.EndTable(); end end
+
 local function row(label, help)
+    if (embedded) then P.label, P.help, P.sub = label, help, false; return; end
     imgui.TableNextRow();
     imgui.TableNextColumn();
     imgui.AlignTextToFramePadding();
     imgui.Text(label);
     tip(help);
     imgui.TableNextColumn();
+end
+
+-- A label, then text or a button at the row column (embedded); a table row otherwise.
+local function info(label, help)
+    if (not embedded) then return row(label, help); end
+    imgui.AlignTextToFramePadding();
+    imgui.Text(label);
+    W.hover(help);
+    imgui.SameLine(colx());
 end
 
 local function kv_begin(id)
@@ -259,7 +291,9 @@ local function done(c) if (c) then st.dirty = true; end return c; end
 
 -- goomui: a number box (- / typed / +) where the addon had a slider
 local function number(id, buf, lo, hi, fmt)
-    local v = W.number('##zl' .. id, buf[1], lo, hi, { fmt = fmt });
+    local l, h, s = open_row();
+    local v = W.number((l or '') .. '##zl' .. id, buf[1], lo, hi, { fmt = fmt });
+    close_row(h, s);
     if (v == nil) then return false; end
     buf[1] = v;
     return true;
@@ -271,14 +305,55 @@ local function slider(id, buf, lo, hi, fmt)
     return done(imgui.SliderFloat(id, buf, lo, hi, fmt));
 end
 
-local function check(id, buf) return done(imgui.Checkbox(id, buf)); end
+-- Checkbox (embedded: its label on its right).
+local function cb(id, buf)
+    if (not embedded) then return imgui.Checkbox(id, buf); end
+    local l, h, s = open_row();
+    local c = imgui.Checkbox((l or '') .. id, buf);
+    close_row(h, s);
+    return c;
+end
+local function check(id, buf) return done(cb(id, buf)); end
 
 local function color(id, buf)
+    if (embedded) then
+        local l, h, s = open_row();
+        if (l) then W.row_label(l, colx()); end
+        local c = imgui.ColorEdit3(id, buf, ImGuiColorEditFlags_NoInputs);
+        close_row(h, s);
+        return done(c);
+    end
     imgui.SetNextItemWidth(ITEM_W);
     return done(imgui.ColorEdit3(id, buf));
 end
 
+-- Combo (embedded: a few fixed items as goomui's choice buttons, a longer list as a dropdown).
+local CHOICES = {};
+local function choices(items)
+    local t = CHOICES[items];
+    if (t == nil) then
+        t = {};
+        for name in items:gmatch('([^%z]+)') do t[#t + 1] = { #t, name }; end
+        CHOICES[items] = t;
+    end
+    return t;
+end
 local function combo(id, buf, items)
+    if (embedded) then
+        local l, h, s = open_row();
+        local list = choices(items);
+        local c = false;
+        if (#list <= 4) then
+            local pick = W.choice_row(l or '', list, buf[1], 'zl' .. id, colx());
+            if (pick ~= nil and pick ~= buf[1]) then buf[1] = pick; c = true; end
+        else
+            if (l) then W.row_label(l, colx()); end
+            imgui.SetNextItemWidth(imgui.GetFontSize() * 11);
+            c = imgui.Combo(id, buf, items);
+        end
+        close_row(h, s);
+        return done(c);
+    end
     imgui.SetNextItemWidth(ITEM_W);
     return done(imgui.Combo(id, buf, items));
 end
@@ -465,8 +540,8 @@ function ui.apply_settings(s)
 end
 
 -- Row under a toggle.
-local SUB_IN = 14;
 local function subrow(label, help)
+    if (embedded) then P.label, P.help, P.sub = label, help, true; return; end
     imgui.TableNextRow();
     imgui.TableNextColumn();
     imgui.AlignTextToFramePadding();
@@ -498,6 +573,14 @@ end
 
 -- Reset button section.
 local function reset_section(key, label, help, lists)
+    if (embedded) then
+        -- goomui: the Reset section at the bottom, a button that asks twice (page() adds Reset everything beside it)
+        W.section('Reset');
+        if (W.confirm(label, 'zl_' .. key)) then reset_keys(lists); end
+        W.hover(help);
+        st.reset_open = true;
+        return;
+    end
     section(key, 'Defaults', function()
         if (imgui.Button(label, RESET_SIZE)) then reset_keys(lists); end
         tip(help);
@@ -527,7 +610,7 @@ local function body_dots()
     slider('##hover', B.hover_height, 0.0, 4.0, '%.1f yalms');
     row('Slope smoothing', 'How far a dot may rise or drop from the one before. Lower keeps the line flatter over cliffs.');
     slider('##rise', B.rise_distance, 0.5, 5.0, '%.1f yalms');
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_markers()
@@ -536,7 +619,7 @@ local function body_markers()
     check('##portal_markers', B.portal_markers);
     row('NPC markers', 'The gem over warp NPCs. Off keeps the labels.');
     check('##npc_markers', B.npc_markers);
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_colour()
@@ -553,7 +636,7 @@ local function body_colour()
     subrow('Close, under 10', 'Dot colour under 10 yalms from the line.');
     color('##close', B.color_close);
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_range()
@@ -566,7 +649,7 @@ local function body_range()
     subrow('Fade length', 'How much of that distance the fade takes. Higher is a longer, softer fade.');
     slider('##fade_zone', B.distance_fade_zone, 5.0, 100.0, '%.0f%%');
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 -- Effect toggles and controls.
@@ -590,7 +673,7 @@ local function fx_rows(id, list)
         end
         if (no_dots) then imgui.EndDisabled(); end
     end
-    imgui.EndTable();
+    rows_end();
 end
 
 local PULSE_TUNE = {
@@ -638,14 +721,14 @@ local function body_lshow()
     subrow('Gap', 'Extra space between the name and the distance.');
     slider('##gap', B.d3d_label_spacing, 0, 20, '%.0f px');
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_ltext()
     if (not rows_begin('##ltext')) then return; end
     row('Font', 'Font of the labels.');
     combo('##font', B.d3d_font_idx, font_names());
-    row('Font files', 'Picks up .ttf and .otf files added to goomui\'s modules\\zl\\fonts folder. No install or restart needed.');
+    info('Font files', 'Picks up .ttf and .otf files added to goomui\'s modules\\zl\\fonts folder. No install or restart needed.');
     if (imgui.Button('Rescan fonts folder')) then
         pcall(renderer.scan_fonts);
         ui.apply_settings(settings_ref);   -- keep the chosen font selected
@@ -656,7 +739,7 @@ local function body_ltext()
     slider('##outline', B.d3d_outline_width, 0, 5, '%.0f px');
     row('Size', 'Size of the label text.');
     slider('##font_size', B.d3d_text_scale, 0.3, 3.0, '%.1fx');
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_lplace()
@@ -671,7 +754,7 @@ local function body_lplace()
     row('Largest, up close', 'Labels never grow past this when you are close. Not used when fixed.');
     slider('##max_zoom', B.d3d_text_max_scale, 1.0, 10.0, '%.1fx');
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function tab_labels()
@@ -696,7 +779,7 @@ local function sign_rows(id, keys)
         else slider('##' .. k, B[k], t[4], t[5], t[6]); end
     end
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_signs()
@@ -710,7 +793,7 @@ local function body_signs()
         if (t[4] == nil) then check('##' .. k, B[k]); else slider('##' .. k, B[k], t[4], t[5], t[6]); end
     end
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_sign_on() sign_rows('##sign_on', SIGN_ON); end
@@ -736,12 +819,12 @@ local function body_keepers()
     subrow(t[2], t[3]);
     check('##sign_npcs', B.sign_npcs);
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function tab_ships()
     local off = not B.show_travel[1];
-    if (off) then note('Travel is off in the sidebar.'); imgui.BeginDisabled(); end
+    if (off) then note(embedded and 'Travel is off under What to mark, above.' or 'Travel is off in the sidebar.'); imgui.BeginDisabled(); end
     section('signs', 'Docks', body_signs);
     section('sign_on', 'On the Sign', body_sign_on);
     section('sign_look', 'Look', body_sign_look);
@@ -768,7 +851,7 @@ local function body_map_show()
     subrow('Ship times', 'Their next sailings under the name. Off leaves just the name.');
     check('##map_times', B.map_times);
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function body_map_look()
@@ -783,12 +866,12 @@ local function body_map_look()
     subrow('Text colour', 'Colour of the names and times.');
     color('##map_text_color', B.map_text_color);
     imgui.EndDisabled();
-    imgui.EndTable();
+    rows_end();
 end
 
 local function tab_map()
     local off = not B.show_map_exits[1];
-    if (off) then note('The map is off in the sidebar.'); imgui.BeginDisabled(); end
+    if (off) then note(embedded and 'Map is off under What to mark, above.' or 'The map is off in the sidebar.'); imgui.BeginDisabled(); end
     section('map_show', 'Show on the /map', body_map_show);
     section('map_look', 'Look', body_map_look);
     if (off) then imgui.EndDisabled(); end
@@ -908,27 +991,27 @@ local function draw_line(i, zl)
     if (open) then
         if (rows_begin('##line')) then
             local what, col = kind_of(zl);
-            row('What', 'What kind of marker this is.');
+            info('What', 'What kind of marker this is.');
             imgui.TextColored(col, what);
             local r = routes_of(zl);
             if (zl.npc ~= nil) then
-                row('NPC', 'Who announces the ships.');
+                info('NPC', 'Who announces the ships.');
                 imgui.Text(zl.npc);
             end
             if (r ~= nil) then
-                row('Routes', 'The ships it shows.');
+                info('Routes', 'The ships it shows.');
                 imgui.TextWrapped(r);
             elseif (zl.to_zone ~= nil and zl.to_zone > 0 and zl.cat ~= 'zone') then
-                row('Goes to', 'Where it takes you.');
+                info('Goes to', 'Where it takes you.');
                 imgui.Text(zl.to_zone_name ~= nil and zl.to_zone_name ~= '' and zl.to_zone_name or tostring(zl.to_zone));
             end
-            row('Position', 'Where it is in the zone.');
+            info('Position', 'Where it is in the zone.');
             imgui.TextDisabled(string.format('%.0f, %.0f, %.0f', zl.x or 0, zl.y or 0, zl.z or 0));
             local cat = zl.cat or 'zone';
             if (ADJ_HIDE[cat] and (cat ~= 'zone' or adjustable(zl))) then
                 local bufs, changed = override_buffers(key), false;
                 row('Hide', ADJ_HIDE[cat]);
-                if (imgui.Checkbox('##hide', bufs.hide)) then changed = true; end
+                if (cb('##hide', bufs.hide)) then changed = true; end
                 local lift = ADJ_LIFT[cat] or (zl.ident == 'npc' and 'Raise or lower the marker over this NPC.') or nil;
                 if (lift) then
                     row('Height', lift);
@@ -944,7 +1027,7 @@ local function draw_line(i, zl)
                     row('Pole height', 'Height of the marker pole. 0 uses the usual 4 yalms.');
                     if (oslider('##pole', bufs.pole_height, 0.0, 15.0)) then changed = true; end
                 end
-                row('Reset line', 'Back to the built-in values for this marker.');
+                info('Reset line', 'Back to the built-in values for this marker.');
                 if (imgui.Button('Reset##reset_line')) then
                     settings_ref.zoneline_overrides[key] = nil;
                     override_bufs[key] = nil;
@@ -953,7 +1036,7 @@ local function draw_line(i, zl)
                 end
                 if (changed) then store_override(key, bufs); end
             end
-            imgui.EndTable();
+            rows_end();
         end
         imgui.TreePop();
     end
@@ -987,6 +1070,11 @@ local function regroup()
 end
 
 local function counts_body()
+    if (embedded) then
+        imgui.TextDisabled(('%d zone lines from the game files, %d with the ones ZoneLines adds.'):format(
+            data_ref.dat_total or 0, data_ref.get_total_count()));
+        return;
+    end
     if (not kv_begin('##counts')) then return; end
     kv('DAT', 'Zone lines read from the game DAT files, all zones.', tostring(data_ref.dat_total or 0));
     kv('Total', 'DAT lines plus trigger lines, all zones.', tostring(data_ref.get_total_count()));
@@ -1004,7 +1092,7 @@ local function tab_zone()
             section(g.key, g.label, g.body);
         end
     end
-    if (not any) then note('Nothing is marked here. The sidebar switches may have a kind turned off.'); end
+    if (not any) then note('Nothing is marked here. ' .. (embedded and 'A kind may be off under What to mark, above.' or 'The sidebar switches may have a kind turned off.')); end
     section('counts', 'All Zones', counts_body);
 end
 
@@ -1018,8 +1106,36 @@ local QUICK = {
     { 'Portals', 'show_teleporters', 'Windurst teleporters and Delkfutt telepads.' },
     { 'Travel', 'show_travel', 'Ship-time signs at the docks and the times over schedule NPCs. The Travel tab has each part.' },
     { 'Map', 'show_map_exits', 'Markers on the native /map for this zone. The Map tab picks which.' } };
+-- goomui's tab names (its page's top strip), in TABS order
+ui.TABS = {};
+for i, t in ipairs(TABS) do ui.TABS[i] = t[2]:match('^(.-)###') or t[2]; end
+ui.tab = 1;
 
 local function body_show()
+    if (embedded) then
+        -- goomui: the switches side by side (as many columns as fit), then where you are
+        if (not B.visible[1]) then
+            W.warn('All hidden by /zl hide.');
+            if (imgui.Button('Show again##zl_unhide')) then B.visible[1] = true; st.dirty = true; end
+        end
+        local fs = imgui.GetFontSize();
+        local cw = fs * 8;
+        local avail = imgui.GetContentRegionAvail();
+        if (type(avail) == 'table') then avail = avail[1] or avail.x; end
+        local ncol = math.max(1, math.min(#QUICK, math.floor((tonumber(avail) or cw * 4) / cw)));
+        local x0 = imgui.GetCursorPosX();
+        for i, q in ipairs(QUICK) do
+            local col = (i - 1) % ncol;
+            if (col > 0) then imgui.SameLine(x0 + cw * col); end
+            done(imgui.Checkbox(q[1] .. '##q_' .. q[2], B[q[2]]));
+            W.hover(q[3]);
+        end
+        regroup();
+        local n = #GROUPS[1].list;
+        imgui.TextDisabled(('Here: %s (zone %d), %d zone line%s.'):format(st.zone_name ~= '' and st.zone_name or '???',
+            st.zone_id, n, (n == 1) and '' or 's'));
+        return;
+    end
     if (not B.visible[1]) then
         imgui.TextColored(COL_TRIG, 'All hidden by /zl hide.');
         if (imgui.Button('Show Again', RESET_SIZE)) then B.visible[1] = true; st.dirty = true; end
@@ -1081,16 +1197,10 @@ end
 
 local function draw_tabs()
     if (embedded) then
-        if (imgui.BeginTabBar('##zl_tabs')) then
-            for _, t in ipairs(TABS) do
-                if (imgui.BeginTabItem(t[2] .. '##zl_tab_' .. t[1])) then
-                    st.top = imgui.GetCursorPosY();
-                    DRAW[t[1]]();
-                    imgui.EndTabItem();
-                end
-            end
-            imgui.EndTabBar();
-        end
+        -- goomui: the tab is picked in its page's top strip (ui.tab), as on the Timers page
+        local t = TABS[ui.tab] or TABS[1];
+        st.top = imgui.GetCursorPosY();
+        DRAW[t[1]]();
         return;
     end
     imgui.PushStyleColor(ImGuiCol_TabSelectedOverline, COL_STEEL);
@@ -1157,11 +1267,14 @@ local function page(zone_id, zone_name)
     st.dirty = false;
     st.top = imgui.GetCursorPosY();
     embedded = true;
-    section('show', 'Show', body_show);
-    section('zone', 'Zone', body_zone);
-    imgui.Dummy({ 0, imgui.GetFontSize() * 0.6 });
+    st.reset_open = false;
+    W.section('What to mark');
+    body_show();
     draw_tabs();
-    section('reset', 'Settings', body_reset);
+    if (st.reset_open) then imgui.SameLine(0, imgui.GetFontSize() * 2); else W.section('Reset'); end
+    if (W.confirm('Reset everything', 'zl_reset_all')) then reset_to_defaults(); end
+    W.hover('Every tab back to its first values. Your per-line adjustments on This Zone are kept. '
+        .. '/zl help lists the commands.');
     embedded = false;
     if (st.dirty) then
         sync_to_settings();
@@ -1169,8 +1282,9 @@ local function page(zone_id, zone_name)
         ui.settings_dirty = true;
     end
 end
-function ui.page(zone_id, zone_name)
+function ui.page(zone_id, zone_name, tab)
     if (data_ref == nil or settings_ref == nil) then return; end
+    ui.tab = (TABS[tab or 0] ~= nil) and tab or 1;
     local ok, err = xpcall(page, debug.traceback, zone_id, zone_name);
     embedded = false;
     if (not ok) then guard.unwind(); error(err, 0); end
