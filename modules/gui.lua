@@ -241,8 +241,9 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('Their own row, in their own colour, on the other side of the target panel from the mob\'s debuffs. '
         .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
-    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.tp_max,
-        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s TP max colour. Own: pick one.');
+    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.spell,
+        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s spell colour. Own: pick one. '
+        .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
     if (v[1] and c.timers_on == false) then
         imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');
     end

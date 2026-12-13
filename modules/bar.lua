@@ -56,7 +56,7 @@ local default_cfg = T{
     show_debuffs  = true,    -- debuffs on the targeted mob, under its HP bar (modules/mobdebuff.lua)
     debuff_icon   = 18,      -- their icon size, px
     debuff_mob_col  = false, -- the mob's debuff row colour: false = the theme's (HP 0), else { r, g, b } 0-1
-    debuff_self_col = false, -- your debuff row colour: false = the theme's (TP max), else { r, g, b } 0-1
+    debuff_self_col = false, -- your debuff row colour: false = the theme's (spell), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
     chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
@@ -1451,7 +1451,7 @@ end
 -- DRAW: HP BAR
 ------------------------------------------------------------
 -- Debuff row colours (Target bar > Debuffs > Colour): the mob's row and yours each in one colour, the theme's
--- (mob: HP 0, you: TP max) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
+-- (mob: HP 0, you: spell, a green / blue in most presets; each icon of yours has a red frame) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
 -- shows whatever the Look page's panel style (dark / clear drop the tint). U32s rebuilt only when the colour changes.
 -- (On C: no new main-chunk local.)
 C.ROWS = { mob = {}, self = {} }
@@ -1462,7 +1462,7 @@ function C.row_colors(which)
         r = math.floor(c[1] * 255 + 0.5); g = math.floor((tonumber(c[2]) or 0) * 255 + 0.5)
         b = math.floor((tonumber(c[3]) or 0) * 255 + 0.5)
     else
-        local p = (which == 'mob') and theme.P.hp_0 or theme.P.tp_max
+        local p = (which == 'mob') and theme.P.hp_0 or theme.P.spell
         r, g, b = p[1], p[2], p[3]
     end
     local e = C.ROWS[which]

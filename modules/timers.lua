@@ -1000,6 +1000,15 @@ function M.draw_self_row(dl, list, x0, y0, width, size)
             DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
         end
         local left = r.endt and math.max(0, r.endt - now) or nil;
+        -- a frame on each icon in the debuff colour (Timers > Debuffs, red by default), like the party list's;
+        -- its last 10 s it pulses, as on the strip
+        local a = 1;
+        if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
+        local fc = M.accent('d');
+        if (fc ~= nil) then
+            V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + size + 1, y + size + 1;
+            DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
+        end
         if (left ~= nil) then
             theme.text_outlined(dl, x + size + 2, y + (size - fs) / 2, (left <= 10) and C.warn or C.txt, fmts(left));
         end

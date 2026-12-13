@@ -47,7 +47,8 @@ the targeted mob*, *Icon size*.
 
 **Your debuffs** can sit on the target bar too (*Debuffs* tab, or Timers > Debuffs > Show as: *On target bar*): their own
 row, on the other side of the target panel from the mob's row. It stays when nothing is targeted. Each row has its
-own colour (*Debuffs* tab > *Colour*): the theme's (the mob's: HP 0, yours: TP max) or one you pick. *Test mode* on
+own colour (*Debuffs* tab > *Colour*): the theme's (the mob's: HP 0, yours: spell) or one you pick. Each of your icons has a frame in the debuff colour, like
+the party list's. *Test mode* on
 that tab, or Move windows, shows a sample mob and sample debuffs on both rows.
 
 ## Mob marks
