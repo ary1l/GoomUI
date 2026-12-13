@@ -188,7 +188,9 @@ local C = {
     ACC_MOB      = theme.u32(196,  84,  74),
     ACC_PC       = theme.u32( 93, 143, 194),
     PANEL_SELF   = theme.u32(34, 27,  8, 160),  -- your debuffs (Timers > Debuffs > Show as: On target bar): amber
-    ACC_SELF     = theme.u32(214, 178, 92),
+    ACC_SELF     = theme.u32(232, 186, 72),
+    SELF_WASH    = theme.u32(150, 105, 20, 110), -- over the row's plate
+    SELF_TAG_TXT = theme.u32(28, 20, 4),
     PANEL_CAST   = theme.u32(10, 16, 20, 130),
     PANEL_ITEM   = theme.u32(20, 14, 28, 130),
     PANEL_JA     = theme.u32(10, 20, 14, 130),
@@ -1668,7 +1670,7 @@ local function draw_self_row(list, px, top)
     if opened then
         crumb.sub('target bar: your debuffs')
         local size = rcache.icon or 18
-        local tag = 'You'
+        local tag = 'YOU'
         local tw = text_w(tag)
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
@@ -1677,7 +1679,18 @@ local function draw_self_row(list, px, top)
         v_size[1], v_size[2] = rcache.bw, h
         imgui.Dummy(v_size)
         if dl then
-            theme.text_outlined(dl, x0, y0 + (size - imgui.GetFontSize()) / 2, C.ACC_SELF, tag)
+            -- an amber wash over the whole row whatever the Look page's panel style (dark / clear drop the tint),
+            -- and the tag as a filled amber pill with dark text: yours at a glance, never the mob's
+            local wx, wy = imgui.GetWindowPos()
+            local ww, wh = imgui.GetWindowSize()
+            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
+            DL.AddRectFilled(dl, v_p1, v_p2, C.SELF_WASH, 3.0)
+            local fs = imgui.GetFontSize()
+            local ty = y0 + (size - fs) / 2
+            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x0 - 3, ty - 1, x0 + tw + 3, ty + fs + 1
+            DL.AddRectFilled(dl, v_p1, v_p2, C.ACC_SELF, 3.0)
+            v_p1[1], v_p1[2] = x0, ty
+            DL.AddText(dl, v_p1, C.SELF_TAG_TXT, tag)
             timers_mod.draw_self_row(dl, list, x0 + tw + SP, y0, w, size)
         end
         crumb.back()
