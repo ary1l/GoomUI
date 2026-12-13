@@ -55,7 +55,8 @@ local default_cfg = T{
     show_jabar    = true,
     show_debuffs  = true,    -- debuffs on the targeted mob, under its HP bar (modules/mobdebuff.lua)
     debuff_icon   = 18,      -- their icon size, px
-    debuff_mob_col  = false, -- the mob's debuff row colour: false = the theme's (HP 0), else { r, g, b } 0-1
+    debuff_mob_col  = 'panel', -- the mob's debuff row colour: 'panel' = its target panel's, false = the theme's (HP 0),
+                               -- else { r, g, b } 0-1
     debuff_times  = true,    -- debuff rows: each icon's time in small text under it
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
@@ -1707,14 +1708,15 @@ local function debuff_shown(data)
 end
 local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blue)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD) -- slim: 2px above / below the icons
-    -- its own colour (C.row_colors), blue with its panel while a target menu is up
+    -- its own colour (C.row_colors) or its target panel's (Colour: Panel), blue with its panel while a target menu is up
     local rc = C.row_colors('mob')
     local panel_col, accent = rc.panel, rc.acc
-    if force_blue then panel_col, accent = panel_colors(data, true) end
+    local as_panel = force_blue or cfg.debuff_mob_col == 'panel'
+    if as_panel then panel_col, accent = panel_colors(data, force_blue) end
     local opened, dl, win_h = begin_panel(win_id, px, top, panel_col, accent)
     if opened then
         crumb.sub('target bar: debuff icons')
-        if dl and not force_blue then
+        if dl and not as_panel then
             local wx, wy = imgui.GetWindowPos()
             local ww, wh = imgui.GetWindowSize()
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh

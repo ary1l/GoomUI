@@ -49,7 +49,8 @@ the targeted mob*, *Icon size*.
 row, above or below the target panel (*Your row*; *Auto*, the default: the other side from the mob's row; on the
 same side, past the mob's; above with the panels stacking down and no room above: under it, after the mob's). It stays when nothing is targeted. Both rows are one
 line at the bar's width, icons only: past what fits, the icons get smaller; hover one for its name and time. *Timers under icons* (on by default) puts each one's time in small text under it. Each row has its
-own colour (*Debuffs* tab > *Colour*): the theme's (the mob's: HP 0, yours: its grey) or one you pick. Each of your icons has a frame in the debuff colour, like
+own colour (*Debuffs* tab > *Colour*): the mob's row matches its target panel by default (*Panel*), or takes the
+theme's (the mob's: HP 0, yours: its grey) or one you pick. Each of your icons has a frame in the debuff colour, like
 the party list's. *Test mode* on
 that tab, or Move windows, shows a sample mob and sample debuffs on both rows.
 

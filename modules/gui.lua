@@ -197,13 +197,16 @@ end
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
 local SELF_SIDE_ITEMS = { { 'auto', 'Auto' }, { 'above', 'Above' }, { 'below', 'Below' } };
 local COL_ITEMS = { { 'theme', 'Theme' }, { 'own', 'Own' } };
+local COL_ITEMS_P = { { 'panel', 'Panel' }, { 'theme', 'Theme' }, { 'own', 'Own' } };
 -- a debuff row's colour: the theme's (def: its rgb 0-255, the Look page's preset) or the player's own (a picker)
-local function row_colour(c, key, id, x, def, tip)
+-- items: COL_ITEMS, or COL_ITEMS_P (with Panel: 'panel', the target panel's colours)
+local function row_colour(c, key, id, x, def, tip, items)
     local own = type(c[key]) == 'table';
-    local pick = W.choice_row('Colour', COL_ITEMS, own and 'own' or 'theme', id, x);
+    local pick = W.choice_row('Colour', items or COL_ITEMS, own and 'own' or ((c[key] == 'panel') and 'panel' or 'theme'), id, x);
     if (pick ~= nil) then
         if (pick == 'own' and not own) then c[key] = T{ def[1] / 255, def[2] / 255, def[3] / 255 };
-        elseif (pick == 'theme') then c[key] = false; end
+        elseif (pick == 'theme') then c[key] = false;
+        elseif (pick == 'panel') then c[key] = 'panel'; end
         settings.save('bar');
     end
     W.hover(tip);
@@ -234,7 +237,8 @@ local function tab_tb_debuffs(c, bar)
     check(c, 'bar', 'Timers under icons##thud_dbtimes', 'debuff_times');
     W.hover('Each icon\'s time in small text under it, both rows. Left off under an icon too small for it.');
     row_colour(c, 'debuff_mob_col', 'thud_dbcol', x, theme.P.hp_0,
-        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s HP 0 colour. Own: pick one.');
+        'The row\'s tint and stripe. Panel: the same as the mob\'s target panel, so the two read as one block. '
+        .. 'Theme: the Look page preset\'s HP 0 colour, with a wash. Own: pick one.', COL_ITEMS_P);
 
     W.section('Your debuffs');
     local v = { c.timers_dmode == 'tbar' };
