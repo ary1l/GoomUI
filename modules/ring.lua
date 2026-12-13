@@ -225,6 +225,10 @@ local tr = {
     ent     = nil,      -- per-frame entity manager
     self_index = 0,     -- per-frame own entity index
     pulse   = 1.0,      -- per-frame ring pulse
+    zpull   = 0.0,      -- yalms the depth is pulled toward the camera (LATE's depth test; 0 = depth as is)
+    persp   = false,
+    p33     = 0.0,
+    p43     = 0.0,
 };
 
 local geo = {
@@ -331,6 +335,10 @@ local function update_matrices()
     end
 
     tr.vx, tr.vy, tr.vw, tr.vh = DV.vpu[0], DV.vpu[1], DV.vpu[2], DV.vpu[3];
+    -- perspective projection (_34 = 1, _44 = 0): clip w is view depth, so a depth nearer by tr.zpull is
+    -- _33 + _43 / (w - zpull) (LATE: depth-tested rings)
+    tr.persp = (mp[11] == 1.0 and mp[15] == 0.0);
+    tr.p33, tr.p43 = mp[10], mp[14];
 
     return tr.vw > 0 and tr.vh > 0;
 end
@@ -347,6 +355,10 @@ local function project(x, h, z)
     if (nx < -4.0 or nx > 4.0 or ny < -4.0 or ny > 4.0) then return nil; end
 
     local nz = (x * m[3] + h * m[7] + z * m[11] + m[15]) * rhw;
+    if (tr.zpull > 0.0) then
+        local wv = cw - tr.zpull;
+        nz = (wv > 0.05) and (tr.p33 + tr.p43 / wv) or 0.0;
+    end
     nz = math.min(math.max(nz, 0.0), 1.0);
 
     return tr.vx + (nx + 1.0) * tr.vw * 0.5, tr.vy + (1.0 - ny) * tr.vh * 0.5, nz, rhw;
@@ -365,6 +377,10 @@ local function project_flat(x, z, kx, ky, kz, kw)
     if (nx < -4.0 or nx > 4.0 or ny < -4.0 or ny > 4.0) then return nil; end
 
     local nz = (x * m[3] + z * m[11] + kz) * rhw;
+    if (tr.zpull > 0.0) then
+        local wv = cw - tr.zpull;
+        nz = (wv > 0.05) and (tr.p33 + tr.p43 / wv) or 0.0;
+    end
     nz = math.min(math.max(nz, 0.0), 1.0);
 
     return tr.vx + (nx + 1.0) * tr.vw * 0.5, tr.vy + (1.0 - ny) * tr.vh * 0.5, nz, rhw;
@@ -2509,7 +2525,7 @@ end
 -- rings go there too, so the game's UI and every goomui / GoomSwap window draw over them. The cursor stays on top.
 -- Any frame the late draw does not happen (world on the back buffer, no copy seen, an error), present draws the
 -- rings as before, so they never vanish. /goomui ring under: on / off.
-local LATE = { pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
+local LATE = { ZPULL = 0.3, live = false, pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
     rt = nil, ds = nil, bb = nil, geo = false, target = false, index = 0, index_sub = nil,
     out = ffi.new('IDirect3DSurface8*[1]'), dw = ffi.new('DWORD[1]'), save_vp = ffi.new('D3DVIEWPORT8[1]') };
 
@@ -2560,7 +2576,15 @@ function LATE.draw(vt)
         tr.count = 0;
         tr.pulse = ring_pulse();
         begin_state();
+        -- Depth test against the world's depth: people and mobs hide the ring behind them. Pulled ZPULL toward
+        -- the camera so small bumps in the ground don't cut it. No depth surface or an odd projection: no test.
+        if (L.ds ~= nil and tr.persp) then
+            DV.SetRS(dev, C.D3DRS_ZENABLE, 1);
+            DV.SetRS(dev, C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
+            tr.zpull = L.ZPULL;
+        end
         ok, err = xpcall(draw_frame, debug.traceback, L.geo, L.target, false, L.index, L.index_sub, nil, false, true);
+        tr.zpull = 0.0;
         tr.count = 0;
         end_state();
     end
@@ -2609,6 +2633,7 @@ end);
 function LATE.frame()
     local L = LATE;
     local fired = L.fired;
+    if (L.geo or L.target) then L.live = fired; end -- status line: did the last frame that wanted rings draw under
     L.fired, L.pass = false, 0;
     if (L.armed) then L.armed = false; L.drop(); end
     L.geo, L.target = false, false;
@@ -2674,7 +2699,8 @@ function M.render()
     local ok, blocked = pcall(ui_blocks_rings);
     if (ok and blocked) then return; end
 
-    update_geo();
+    local in_town = (cfg.geo_town ~= false and towns.now()); -- Disable in towns: no GEO work at all there
+    if (in_town) then geo.status = 'off in town'; else update_geo(); end
 
     local index = 0;
     local index_sub = nil;
@@ -2703,7 +2729,7 @@ function M.render()
 
     local has_target = cfg.enabled and (index ~= 0 or index_sub ~= nil);
     local has_cursor = want_cursor and (index ~= 0 or first ~= nil);
-    local has_geo = (cfg.geo and (geo.count > 0 or geo.bubble_n > 0)) and not (cfg.geo_town ~= false and towns.now());
+    local has_geo = (cfg.geo and (geo.count > 0 or geo.bubble_n > 0)) and not in_town;
     LATE.plan(has_geo, has_target, index, index_sub);
     if (under) then has_geo, has_target = false, false; end
     if (not has_target and not has_geo and not has_cursor) then return; end
@@ -2729,8 +2755,9 @@ function M.render()
 end
 
 local function status_line()
-    return ('goomui ring: %s | scale %.2f | slices %d | arrow %s | runes %s | fade %s | flip %s | geo %s | range %s'):fmt(
+    return ('goomui ring: %s | under %s | scale %.2f | slices %d | arrow %s | runes %s | fade %s | flip %s | geo %s | range %s'):fmt(
         cfg.enabled and 'on' or 'off',
+        (cfg.under == false) and 'off' or (LATE.broken and 'failed' or (LATE.live and 'working' or 'not seen')),
         cfg.scale,
         cfg.slices,
         cfg.arrow and 'on' or 'off',
