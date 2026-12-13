@@ -229,6 +229,8 @@ box), and "Hide the game's chat log" hides the game's log windows themselves.
 Hivemind's relayed lines go into it straight. Mouse wheel scrolls, right-click copies a line.
 Unload other chat-log addons (FancyChat and the like) while it is on. A line's own time from another addon
 (timestamp) is dropped; goomChat's Time setting decides.
+Max lines sets the height in lines. When idle (no new line, mouse off it) it can stay, shrink to Min lines with
+its bottom edge kept, or fade out. AAEV set to "Under chat log" sits flush under goomChat's main window.
 
 | Command | |
 |---|---|

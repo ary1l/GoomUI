@@ -1690,6 +1690,16 @@ function M.render()
         local px = math.max(2, math.min(20, math.floor(tonumber(settings.StripBarPx) or 5)));
         strip.x, strip.w, strip.h = x, w, h;
         strip.y = sh - (tonumber(settings.StripBottom) or 1) - h;
+        -- goomChat on: sit flush under its main window instead (same x / width unless set).
+        local okg, gc = pcall(require, 'modules/goomchat');
+        if (okg and type(gc) == 'table' and gc.rect ~= nil) then
+            local gx, gy, gw, gh = gc.rect();
+            if (type(gx) == 'number' and type(gh) == 'number') then
+                if ((tonumber(settings.StripX) or -1) < 0) then strip.x = gx; end
+                if ((tonumber(settings.StripW) or -1) <= 0) then strip.w = gw; end
+                strip.y = gy + gh + 1;
+            end
+        end
         strip.bw = math.min(math.floor(w * 0.6), strip.n * px);
         strip.bh = math.max(4, h - 2 * strip.pad[2] - 2);
     end
@@ -1902,7 +1912,7 @@ end
 
 local POS_ITEMS = { { 'chat', 'Under chat log' }, { 'bar', 'Under target bar' }, { 'free', 'Free (drag)' } };
 local POS_TIPS = {
-    chat = 'One line in the gap under the chat log. -1 = auto (fits the default log). ACC/CRIT here are zone-wide. '
+    chat = 'One line in the gap under the chat log, or flush under goomChat when goomChat is on. -1 = auto (fits the log). ACC/CRIT here are zone-wide. '
         .. 'Cells that do not fit are dropped: MAX, rounds, TH, AVG, WS. Weaponskills show as one WS cell (last one). '
         .. 'Pet chart is unchanged.',
     bar = 'Flush under the target bar, same x and width. Move the bar to move both.',

@@ -103,7 +103,11 @@ M.defaults = T{
     keep      = 1000,      -- lines kept (all tabs share them)
     fs        = 100,       -- text size, % of goomui's
     alpha     = 100,       -- plate opacity, %
-    fade      = 0,         -- seconds without a new line before the window fades (0 = never)
+    fade      = 0,         -- old setting: seconds before fading (moved to idle / idle_mode)
+    idle_mode = 'stay',    -- with no new line for `idle` s: 'stay' | 'shrink' (to min_lines) | 'hide' (fade out)
+    idle      = 20,        -- seconds without a new line (mouse off the window) before it counts as idle
+    min_lines = 3,         -- lines shown while shrunk
+    max_lines = 0,         -- window height in lines (0 = as dragged)
     chips     = true,      -- a coloured channel mark at the start of each line
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
@@ -308,6 +312,8 @@ function M.unload() M.stop(); end
 function M.set_cfg(s)
     cfg = s;
     if (type(cfg.tabs) ~= 'table' or #cfg.tabs == 0) then cfg.tabs = M.defaults.tabs:copy(true); end
+    -- the old Fade (s) setting becomes Hide when idle
+    if ((tonumber(cfg.fade) or 0) > 0) then cfg.idle_mode, cfg.idle, cfg.fade = 'hide', cfg.fade, 0; end
     seen = { };
 end
 function M.set_bar(b)
@@ -520,28 +526,59 @@ local function draw_body(dl, x, y, w, h, fs, wn)
     end
 end
 
+-- Main window's box, for AAEV's strip to sit under it (nil when off or not shown).
+function M.rect()
+    if (not on or not WIN[1].placed) then return nil; end
+    return cfg.x, cfg.y, cfg.w, cfg.h;
+end
+
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
     local X, Y, Wd, Ht = ws.x, ws.y, ws.w, ws.h;
-    local alpha = (tonumber(cfg.alpha) or 100) / 100;
-    if ((tonumber(cfg.fade) or 0) > 0 and ws.scroll == 0) then
-        local idle = os.clock() - last_add;
-        if (idle > cfg.fade) then alpha = alpha * math.max(0, 1 - (idle - cfg.fade) / 2); end
+    local full_a = (tonumber(cfg.alpha) or 100) / 100;
+    local alpha = full_a;
+    -- idle: no new line for cfg.idle s, not scrolled back, mouse off the window's full box
+    local idle = false;
+    local mode = cfg.idle_mode or 'stay';
+    local idle_s = tonumber(cfg.idle) or 20;
+    local spent = os.clock() - last_add;
+    if (mode ~= 'stay' and ws.scroll == 0 and spent > idle_s) then
         local mx, my = imgui.GetMousePos();
-        if (mx >= cfg[X] and mx < cfg[X] + cfg[Wd] and my >= cfg[Y] and my < cfg[Y] + cfg[Ht]) then alpha = (tonumber(cfg.alpha) or 100) / 100; end
+        idle = not (mx >= cfg[X] and mx < cfg[X] + cfg[Wd] and my >= cfg[Y] and my < cfg[Y] + cfg[Ht]);
+    end
+    if (idle and mode == 'hide') then
+        alpha = alpha * math.max(0, 1 - (spent - idle_s) / 2);
         if (alpha <= 0.01) then return; end
     end
+    local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
+    -- heights from a line count: chrome (padding, tabs) + rows (see layout / draw_body)
+    local fs = imgui.GetFontSize();
+    local chrome = theme.px(8) * 2 + fs + theme.px(8) + theme.px(6);
+    local row = fs + theme.px(4);
+    local maxl = math.floor(tonumber(cfg.max_lines) or 0);
+    if (maxl > 0) then
+        local want = math.floor(chrome + row * maxl + 0.5);
+        if (want ~= cfg[Ht]) then cfg[Ht] = want; ws.placed = false; pcall(settings.save, 'goomchat'); end
+    end
+    local small = idle and mode == 'shrink';
+    if (small ~= (ws.small == true)) then ws.small = small; ws.placed = false; end
     if (not ws.placed) then
-        imgui.SetNextWindowPos({ cfg[X], cfg[Y] }, ImGuiCond_Always);
-        imgui.SetNextWindowSize({ cfg[Wd], cfg[Ht] }, ImGuiCond_Always);
+        if (small) then
+            -- bottom edge stays put, as the game's log does
+            local hs = math.min(cfg[Ht], math.floor(chrome + row * math.max(1, math.floor(tonumber(cfg.min_lines) or 3)) + 0.5));
+            imgui.SetNextWindowPos({ cfg[X], cfg[Y] + cfg[Ht] - hs }, ImGuiCond_Always);
+            imgui.SetNextWindowSize({ cfg[Wd], hs }, ImGuiCond_Always);
+        else
+            imgui.SetNextWindowPos({ cfg[X], cfg[Y] }, ImGuiCond_Always);
+            imgui.SetNextWindowSize({ cfg[Wd], cfg[Ht] }, ImGuiCond_Always);
+        end
         ws.placed = true;
     end
-    imgui.SetNextWindowSizeConstraints({ theme.px(220), theme.px(100) }, { 4000, 3000 });
+    imgui.SetNextWindowSizeConstraints({ theme.px(220), theme.px(40) }, { 4000, 3000 });
     snap.pre(ws.id, true);
     local flags = FLAGS;
-    if (snap.held()) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
-    local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
+    if (snap.held() or small) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
     GA = alpha;
     if (imgui.Begin(ws.name, { true }, flags)) then
         if (hilite.want('goomchat')) then hilite.add_window(); end
@@ -549,14 +586,17 @@ local function render_win(wn)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
-        local fs = imgui.GetFontSize();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha);
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
         local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6), fs, wn);
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
-        if (nx ~= cfg[X] or ny ~= cfg[Y] or nw ~= cfg[Wd] or nh ~= cfg[Ht]) then
+        if (maxl > 0) then   -- height comes from the line count: a dragged height snaps back
+            if (not small and math.abs(nh - cfg[Ht]) > 1) then ws.placed = false; end
+            nh = cfg[Ht];
+        end
+        if (not small and (nx ~= cfg[X] or ny ~= cfg[Y] or nw ~= cfg[Wd] or nh ~= cfg[Ht])) then
             cfg[X], cfg[Y], cfg[Wd], cfg[Ht] = nx, ny, nw, nh;
             M.dirty = true;
         end
@@ -669,10 +709,20 @@ function M.page()
     end
     imgui.NewLine();
     num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of goomui\'s text size.');
+    num('Max lines##gc_maxl', 'max_lines', 0, 60, 0, 'Window height in lines. 0: the height you drag it to.');
+    local modes = { { 'stay', 'Stay' }, { 'shrink', 'Shrink' }, { 'hide', 'Hide' } };
+    local pick = W.choice_row('When idle', modes, cfg.idle_mode or 'stay', 'gc_idle', imgui.GetFontSize() * 7);
+    W.hover('No new line for a while and the mouse off it. Shrink: down to Min lines, bottom edge kept, like the '
+        .. 'game\'s log. Hide: fades out. A new line or the mouse over it brings it back.');
+    if (pick ~= nil) then cfg.idle_mode = pick; save(); end
+    if ((cfg.idle_mode or 'stay') ~= 'stay') then
+        num('Idle after (s)##gc_idle', 'idle', 3, 600, 20, 'Seconds without a new line.');
+        if (cfg.idle_mode == 'shrink') then
+            num('Min lines##gc_minl', 'min_lines', 1, 20, 3, 'Lines shown while shrunk.');
+        end
+    end
     if (W.advanced('goomchat')) then
         num('Opacity %##gc_alpha', 'alpha', 20, 100, 100, 'The whole window.');
-        num('Fade after (s)##gc_fade', 'fade', 0, 600, 0, 'Seconds without a new line before the window fades out; '
-            .. 'the mouse over it brings it back. 0: never.');
         num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
         W.advanced_end();
     end
