@@ -384,15 +384,37 @@ end
 -- per-buff picks: cfg.timers_buff_mode 'all' (all but hidden) / 'only' (only ticked); lists '|id|id|'
 -- (timers_buff_hide / timers_buff_only), read into a set once per list change, not per frame
 local bset_key, bset_mode, bset = nil, nil, {};
+-- whole groups ('|g.song|' in the same lists): a kind (timerdata.lua), or a set of status ids
+-- (Windower Resources buffs.lua: 300-307 Fire..Dark Maneuver, 523-530 Ignis..Tenebrae, 178-185 / 589-596 Firestorm..Voidstorm I / II)
+local function id_range(a, b, t) t = t or {}; for i = a, b do t[i] = true; end return t; end
+M.GROUPS = {
+    { key = 'song', label = 'All songs', kind = 'song' }, { key = 'roll', label = 'All rolls', kind = 'roll' },
+    { key = 'sp', label = 'All SP abilities', kind = 'sp' }, { key = 'ja', label = 'All job abilities', kind = 'ja' },
+    { key = 'magic', label = 'All magic buffs', kind = 'magic' }, { key = 'other', label = 'All other', kind = 'other' },
+    { key = 'maneuver', label = 'Maneuvers', set = id_range(300, 307) }, { key = 'rune', label = 'Runes', set = id_range(523, 530) },
+    { key = 'storm', label = 'Storms', set = id_range(589, 596, id_range(178, 185)) },
+};
+local GROUP = {};
+for _, g in ipairs(M.GROUPS) do GROUP[g.key] = g; end
+local function in_group(g, id)
+    if (g.kind ~= nil) then return (KIND[id] or 'other') == g.kind; end
+    return g.set[id] == true;
+end
+local bgrp = {};
 local function buff_pick_ok(id)
     local mode = cfg.timers_buff_mode or 'all';
     local l = (mode == 'only') and cfg.timers_buff_only or cfg.timers_buff_hide;
     if (l ~= bset_key or mode ~= bset_mode) then
-        bset_key, bset_mode, bset = l, mode, {};
-        if (type(l) == 'string') then for n in l:gmatch('%d+') do bset[tonumber(n)] = true; end end
+        bset_key, bset_mode, bset, bgrp = l, mode, {}, {};
+        if (type(l) == 'string') then
+            for n in l:gmatch('%d+') do bset[tonumber(n)] = true; end
+            for k in l:gmatch('|g%.(%a+)') do if (GROUP[k] ~= nil) then bgrp[#bgrp + 1] = GROUP[k]; end end
+        end
     end
-    if (mode == 'only') then return bset[id] == true; end
-    return bset[id] ~= true;
+    local hit = bset[id] == true;
+    if (not hit) then for i = 1, #bgrp do if (in_group(bgrp[i], id)) then hit = true; break; end end end
+    if (mode == 'only') then return hit; end
+    return not hit;
 end
 
 local SHOWN = {};

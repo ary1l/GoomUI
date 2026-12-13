@@ -871,6 +871,24 @@ local function buff_picker(c, timers)
     local only = show_mode(c, 'timers_buff_mode', 'tm_bmode');
     W.hover('All but hidden: tick a buff to hide it. Only ticked: only ticked buffs show. The kind ticks above still apply.');
     local key = only and 'timers_buff_only' or 'timers_buff_hide';
+    -- whole groups: a ticked group counts as every buff in it ticked (all kinds only in Only ticked: Kinds shown hides those)
+    imgui.TextDisabled(only and 'Show whole groups' or 'Hide whole groups');
+    W.hover(only and 'Every buff of that group shows, ticked one by one or not. The kind ticks above still apply.'
+        or 'Every buff of that group is hidden.');
+    local ncol, cw = grid_cols();
+    local cx, i = imgui.GetCursorPosX(), 0;
+    for _, g in ipairs(timers.GROUPS) do
+        if (only or g.kind == nil) then
+            local col = i % ncol;
+            if (col > 0) then imgui.SameLine(cx + cw * col); end
+            i = i + 1;
+            local v = { timers.rc_listed(c[key], 'g.' .. g.key) };
+            if (imgui.Checkbox(g.label .. '##tm_bg_' .. g.key, v)) then
+                c[key] = timers.rc_toggle(c[key], 'g.' .. g.key);
+                settings.save('bar');
+            end
+        end
+    end
     local list = c[key] or '|';
     local q = tick_box('tm_b', buff_q, only and 'Tick to show' or 'Tick to hide');
     local shown, done = 0, {};
