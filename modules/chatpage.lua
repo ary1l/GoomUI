@@ -163,11 +163,11 @@ local GROUPS = {
     { 'Alliance: third party', { { 'a20', 'Member 1' }, { 'a21', 'Member 2' }, { 'a22', 'Member 3' },
         { 'a23', 'Member 4' }, { 'a24', 'Member 5' }, { 'a25', 'Member 6' } }, 'Alliance 3' },
     { 'Others', { { 'other', 'Other players' }, { 'mob', 'Monsters' } } },
-    { 'Damage', { { 'mydmg', 'Yours' }, { 'partydmg', 'Party' }, { 'allydmg', 'Alliance' }, { 'otherdmg', 'Others' },
+    { 'Damage numbers', { { 'mydmg', 'Yours' }, { 'partydmg', 'Party' }, { 'allydmg', 'Alliance' }, { 'otherdmg', 'Others' },
         { 'mobdmg', 'Monsters' } } },
     { 'Action names', { { 'spellcol', 'Spells' }, { 'mobspellcol', 'Monster spells' }, { 'abilcol', 'Abilities' },
         { 'wscol', 'Weapon skills' }, { 'mobwscol', 'Monster TP moves' }, { 'statuscol', 'Status effects' },
-        { 'enfeebcol', 'Enfeebles' }, { 'itemcol', 'Items' } } },
+        { 'enfeebcol', 'Enfeebles' }, { 'itemcol', 'Items' } }, 'Spells, abilities' },
 };
 
 -- Colour numbers that are one of the game's own Font Colors settings (Windower's chat colour list, libs/chat/colors.lua:
@@ -578,6 +578,9 @@ local function tab_colours(co)
         and 'The colours are your game\'s own, as it shows them. Click a colour to change it.'
         or 'Your game\'s colours could not be read here, so they are named, not shown: each one you pick prints the '
             .. 'example in your chat log in that colour.');
+    W.warn('Abilities, weapon skills, spells (healing ones too) and items: the Spells, abilities row (Each for one of '
+        .. 'them). Damage colours the numbers. Heal amounts keep your game\'s own healing colour (its Font Colors, '
+        .. 'HP/MP recovered); the battle log does not change it.', true);
     columns();
     imgui.TextDisabled('Who');
     imgui.SameLine(COLS.colour); imgui.TextDisabled('Colour');
