@@ -101,44 +101,71 @@ local function targets(self, g, now)
     return n;
 end
 
--- best move on one axis: a (start), b (end) against the other rects' starts / ends and the screen's 0 / size
-local function best(a, b, cands, n, lim)
-    local d, at = nil, nil;
+-- best move on one axis: a (start), b (end) against the candidates C (K: their target's key, false for the screen;
+-- E: 's' / 'e' its start / end edge; G: a group's box). An edge that would attach (my start on its end, my end on its
+-- start, overlapping along it: ov[k]) wins over one that only lines up, and a group's outer edge over a lone rect's,
+-- within lim (lim_s for the screen's edges). Returns the move, the line's place, and the key and side it attaches by.
+local function best(a, b, C, K, E, G, n, lim, lim_s, ov, s1, s2)
+    local d, at, key, side, score = nil, nil, nil, nil, nil;
     for i = 1, n do
-        local c = cands[i];
-        local e = c - a;
-        if (abs(e) <= lim and (d == nil or abs(e) < abs(d))) then d, at = e, c; end
-        e = c - b;
-        if (abs(e) <= lim and (d == nil or abs(e) < abs(d))) then d, at = e, c; end
+        local c, k = C[i], K[i];
+        local l = (k == false) and lim_s or lim;
+        for pass = 1, 2 do
+            local e = c - ((pass == 1) and a or b);
+            if (abs(e) <= l) then
+                local sd = nil;   -- start on their end: after it (below / right); end on their start: before it
+                if (k and ov[k]) then
+                    if (pass == 1 and E[i] == 'e') then sd = s2; elseif (pass == 2 and E[i] == 's') then sd = s1; end
+                end
+                local sc = abs(e) - (sd and lim or 0) - ((sd and G[i]) and lim * 0.5 or 0);
+                if (score == nil or sc < score) then d, at, key, side, score = e, c, sd and k or nil, sd, sc; end
+            end
+        end
     end
-    return d, at;
+    return d, at, key, side;
 end
 
-local CX, CY = { }, { };
--- the part's rect (x, y, w, h) moved to the nearest edges; returns x, y and the guide lines' positions (or nil)
+local CX, CY, KX, KY, EX, EY, GX, GY, OVX, OVY = { }, { }, { }, { }, { }, { }, { }, { }, { }, { };
+-- the part's rect (x, y, w, h) moved to the nearest edges; returns x, y, the guide lines' positions (or nil) and the
+-- edge it would attach to if let go now (key, side; nil: none)
 local function solve(x, y, w, h)
-    local lim = theme.px(8);
-    local near = theme.px(48);  -- another rect counts for an axis when it is this close on the other axis
+    local lim = theme.px(14);
+    local lim_s = theme.px(24); -- the screen's edges: easier to reach
+    local near = theme.px(64);  -- another rect counts for an axis when it is this close on the other axis
     local now = os.clock();
     local nx, ny = 0, 0;
     local d = imgui.GetIO().DisplaySize;
     if (d ~= nil and d.x ~= nil and d.x > 0) then
         nx, ny = 2, 2;
         CX[1], CX[2], CY[1], CY[2] = 0, d.x, 0, d.y;
+        KX[1], KX[2], KY[1], KY[2] = false, false, false, false;
+        EX[1], EX[2], EY[1], EY[2] = 's', 'e', 's', 'e';
     end
+    for k in pairs(OVX) do OVX[k] = nil; end
+    for k in pairs(OVY) do OVY[k] = nil; end
     for i = 1, targets(drag.id, drag.g, now) do
-        local r = TR[i];
-        do
-            -- vertical gap / overlap: x edges count when the rects are near each other up and down, and so on
-            local gy = math.max(r.y - (y + h), y - (r.y + r.h));
-            local gx = math.max(r.x - (x + w), x - (r.x + r.w));
-            if (gy <= near) then CX[nx + 1], CX[nx + 2] = r.x, r.x + r.w; nx = nx + 2; end
-            if (gx <= near) then CY[ny + 1], CY[ny + 2] = r.y, r.y + r.h; ny = ny + 2; end
+        local r, k = TR[i], TK[i];
+        local g = (rects[k] == nil or rects[k].g ~= nil);   -- a group's box (its key is no lone rect)
+        -- vertical gap / overlap: x edges count when the rects are near each other up and down, and so on
+        local gy = math.max(r.y - (y + h), y - (r.y + r.h));
+        local gx = math.max(r.x - (x + w), x - (r.x + r.w));
+        if (gy <= near) then
+            CX[nx + 1], CX[nx + 2], KX[nx + 1], KX[nx + 2], EX[nx + 1], EX[nx + 2] = r.x, r.x + r.w, k, k, 's', 'e';
+            GX[nx + 1], GX[nx + 2] = g, g;
+            nx = nx + 2;
         end
+        if (gx <= near) then
+            CY[ny + 1], CY[ny + 2], KY[ny + 1], KY[ny + 2], EY[ny + 1], EY[ny + 2] = r.y, r.y + r.h, k, k, 's', 'e';
+            GY[ny + 1], GY[ny + 2] = g, g;
+            ny = ny + 2;
+        end
+        if (x < r.x + r.w and x + w > r.x) then OVY[k] = true; end   -- overlap along its top / bottom edge
+        if (y < r.y + r.h and y + h > r.y) then OVX[k] = true; end   -- along its sides
     end
-    local dx, ax = best(x, x + w, CX, nx, lim);
-    local dy, ay = best(y, y + h, CY, ny, lim);
-    return x + (dx or 0), y + (dy or 0), ax, ay;
+    local dx, ax, kx, sx = best(x, x + w, CX, KX, EX, GX, nx, lim, lim_s, OVX, 'left', 'right');
+    local dy, ay, ky, sy = best(y, y + h, CY, KY, EY, GY, ny, lim, lim_s, OVY, 'above', 'below');
+    if (ky ~= nil) then return x + (dx or 0), y + (dy or 0), ax, ay, ky, sy; end  -- a top / bottom edge before a side
+    return x + (dx or 0), y + (dy or 0), ax, ay, kx, sx;
 end
 
 local function guides(x, y, w, h, ax, ay)
@@ -180,7 +207,13 @@ local function settle(d)
     local old = rawget(L, d.id);
     local x, y, w, h = d.x, d.y, d.w, d.h;
     local link = nil;
-    if (not imgui.GetIO().KeyShift) then
+    local lo = (d.lk ~= nil and not imgui.GetIO().KeyShift) and rect_of(d.lk, os.clock()) or nil;
+    if (lo ~= nil and not loops(d.id, d.g, d.lk, L)) then
+        -- the edge it was snapped to when let go (green line while dragging): attach there
+        local vert = (d.ls == 'above' or d.ls == 'below');
+        link = { to = d.lk, side = d.ls, d = vert and (x - lo.x) or (y - lo.y),
+            e = vert and ((x + w) - (lo.x + lo.w)) or ((y + h) - (lo.y + lo.h)) };
+    elseif (not imgui.GetIO().KeyShift) then
         local now = os.clock();
         for i = 1, targets(d.id, d.g, now) do
             local o = TR[i];
@@ -271,11 +304,16 @@ function S.pre(id, can_follow, up, left)
     end
     local mx, my = imgui.GetMousePos();
     local x, y = mx - drag.ox, my - drag.oy;
-    local ax, ay = nil, nil;
-    if (not imgui.GetIO().KeyShift) then x, y, ax, ay = solve(x, y, drag.w, drag.h); end
+    local ax, ay, lk, ls = nil, nil, nil, nil;
+    if (not imgui.GetIO().KeyShift) then x, y, ax, ay, lk, ls = solve(x, y, drag.w, drag.h); end
     x, y = floor(x + 0.5), floor(y + 0.5);
     drag.x, drag.y = x, y;
+    drag.lk, drag.ls = (follow[id] ~= nil) and lk or nil, ls;   -- (only a window that may be attached)
     guides(x, y, drag.w, drag.h, ax, ay);
+    if (drag.lk ~= nil) then   -- let go now: attached there (green line)
+        local o = rect_of(drag.lk, os.clock());
+        if (o ~= nil) then mark(x, y, drag.w, drag.h, o); end
+    end
     V1[1], V1[2] = x + drag.dx, y + drag.dy;
     imgui.SetNextWindowPos(V1, ImGuiCond_Always);
     return true;
