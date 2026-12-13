@@ -34,6 +34,7 @@ local theme    = require('modules/theme');
 local snap     = require('modules/snap');
 local chatpal  = require('modules/chatpal');
 local report   = require('modules/report');
+local hilite   = require('modules/hilite');
 local DL = theme.DL;
 
 local M = { };
@@ -414,9 +415,9 @@ local function draw_body(dl, x, y, w, h, fs)
     local tab = cfg.tabs[cfg.tab];
     if (tab == nil) then cfg.tab = 1; tab = cfg.tabs[1]; if (tab == nil) then return; end end
     seen[cfg.tab] = last;
-    imgui.SetCursorScreenPos({ x, y });
-    imgui.InvisibleButton('##gc_body', { math.max(1, w), math.max(1, h) });
-    local over = imgui.IsItemHovered();
+    -- no item over the lines: a left drag there moves the window (snap), as in goomui's other windows
+    local hmx, hmy = imgui.GetMousePos();
+    local over = imgui.IsWindowHovered() and hmx >= x and hmx < x + w and hmy >= y and hmy < y + h;
     local width = w;
     local key = width * 1000 + fs + (cfg.chips and 0.5 or 0) + (cfg.time == 'long' and 0.25 or (cfg.time == 'short' and 0.125 or 0));
     -- walk up from the newest line in this tab, skipping `scroll` of them, until the space is full
@@ -481,8 +482,8 @@ local function draw_body(dl, x, y, w, h, fs)
         DL.AddRectFilled(dl, V1, V2, A(ACC), fs);
         V1[1], V1[2] = px + fs / 2, py + theme.px(3);
         DL.AddText(dl, V1, A(ACC_TXT), label);
-        local mx, my = imgui.GetMousePos();
-        if (over and imgui.IsMouseClicked(0) and mx >= px and mx < px + pw and my >= py and my < py + fs + theme.px(6)) then scroll = 0; end
+        imgui.SetCursorScreenPos({ px, py });
+        if (imgui.InvisibleButton('##gc_newer', { pw, fs + theme.px(6) })) then scroll = 0; end
     end
 end
 
@@ -508,12 +509,13 @@ function M.render()
     local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
     GA = alpha;
     if (imgui.Begin('##goomui_goomchat', { true }, flags)) then
+        if (hilite.want('goomchat')) then hilite.add_window(); end
         snap.post('goomchat', true);
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
         local fs = imgui.GetFontSize();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'gui', alpha);
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha);
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs);
         local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6), fs);
