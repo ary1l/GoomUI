@@ -25,6 +25,7 @@ Per character, `Ashita/config/addons/goomui/<Name>_<id>/` (before login: `.../go
 | `autojoin.lua` | Autojoin |
 | `tourist.lua` | Tourist |
 | `hivemind.lua` | Hivemind |
+| `goomchat.lua` | goomChat |
 | `zonelines.lua` | ZoneLines |
 | `chatlog\` | battle log (SimpleLog's files) |
 

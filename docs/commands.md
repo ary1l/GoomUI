@@ -221,6 +221,20 @@ nothing (`/addon unload hivemind`); characters on the addon and on goomui still 
 | `/hm status` | who is online |
 | `/hm diag` / `/hm diag on\|off` | counters / a trace of every chat line in and out |
 
+## goomChat (alpha)
+
+On when Settings > goomChat > Use goomChat is ticked, on each character. Its window shows the chat lines in tabs;
+with "Hide the game's chat log" on, the game's own log stays empty (NPC talk still goes there for its dialog box).
+Hivemind's relayed lines go into it straight. Mouse wheel scrolls, right-click copies a line.
+
+| Command | |
+|---|---|
+| `/gchat` (or `/goomchat`) | show or hide the window |
+| `/gchat on` / `off` | goomChat itself (off: the game's log gets every line again) |
+| `/gchat game` | hide or show the game's chat log |
+| `/gchat test` / `clear` | sample lines / empty the window |
+| `/gchat settings` | open the goomChat page |
+
 ## ZoneLines
 
 On when Settings > ZoneLines > Use ZoneLines is ticked, on each character. While the zonelines addon is loaded it does

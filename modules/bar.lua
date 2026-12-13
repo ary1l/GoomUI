@@ -74,6 +74,7 @@ local default_cfg = T{
     autojoin_on   = false,   -- Autojoin: answers party invites (modules/autojoin.lua)
     tourist_on    = false,   -- Tourist: the next zone's picture while it loads (modules/tourist.lua)
     zonelines_on  = false,   -- loads the ZoneLines addon with goomui (modules/zonelines.lua)
+    goomchat_on   = false,   -- goomChat: goomui's own chat window in place of the game's log (modules/goomchat.lua)
     hivemind_on   = false,   -- Hivemind: tells and linkshell lines shared between your characters (modules/hivemind.lua)
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200, timers_rows = 0,     -- buff list (rows per column; 0: one column)

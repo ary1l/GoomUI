@@ -184,6 +184,9 @@ end
 
 local function add_line(kind, text)
     if (cfg.plain_output) then say(text); return; end
+    -- goomChat on: straight into its window (Tell / Linkshell tabs), not through the game's log
+    local okg, gc = pcall(require, 'modules/goomchat');
+    if (okg and gc.running() and gc.add(kind, text)) then return; end
     local cl = require('modules/chatlog');
     AshitaCore:GetChatManager():AddChatMessage(cfg.out_mode[kind], false, cl.colour_text(cfg.colour[kind], text));
 end

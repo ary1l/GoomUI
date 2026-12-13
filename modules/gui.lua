@@ -38,6 +38,7 @@ local COPY_PARTS = {
     { 'autojoin', 'Autojoin##cp_autojoin', { true }, 'autojoin.lua: who is joined, declined or asked.' },
     { 'tourist', 'Tourist##cp_tourist', { true }, 'tourist.lua: picture size and options.' },
     { 'hivemind', 'Hivemind##cp_hivemind', { true }, 'hivemind.lua: what is relayed and its colours.' },
+    { 'goomchat', 'goomChat##cp_goomchat', { true }, 'goomchat.lua: its tabs, look and window place.' },
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
@@ -1350,6 +1351,7 @@ local PAGES = {
     { 'autojoin', 'Autojoin' },
     { 'tourist', 'Tourist' },
     { 'hivemind', 'Hivemind' },
+    { 'goomchat', 'goomChat' },
     { 'zonelines', 'ZoneLines' },
     { 'jobchange', 'Job Change' },
     { 'shorthand', 'Shorthand' },
@@ -1361,14 +1363,14 @@ local BLURB = {
     cursor = 'A cursor over your target', geo = 'Rings for GEO bubbles', map = 'A map of the zone',
     content = 'Content helpers', aaev = 'Auto-attack chart', chat = 'Battle messages, filtered',
     roe = 'RoE objective profiles', vanish = 'Hide other players', autojoin = 'Answers party invites',
-    tourist = 'Zone pictures on zoning', hivemind = 'Relays tells between alts', zonelines = 'Zone exits in the world',
+    tourist = 'Zone pictures on zoning', hivemind = 'Relays tells between alts', goomchat = 'Chat window with tabs', zonelines = 'Zone exits in the world',
     jobchange = 'Change jobs at a moogle', shorthand = 'Shorthand names, commands',
 };
 -- On / Off for the pages that have a switch (the others have none: no badge)
 local function bar_on(k) return function (c) return c.bar[k] == true; end; end
 local ON = {
     timers = bar_on('timers_on'), chat = bar_on('chatlog_on'), roe = bar_on('roe_on'), vanish = bar_on('vanish_on'),
-    autojoin = bar_on('autojoin_on'), tourist = bar_on('tourist_on'), hivemind = bar_on('hivemind_on'),
+    autojoin = bar_on('autojoin_on'), tourist = bar_on('tourist_on'), hivemind = bar_on('hivemind_on'), goomchat = bar_on('goomchat_on'),
     zonelines = bar_on('zonelines_on'),
     ring = function (c) return c.ring.enabled == true; end,
     cursor = function (c) return c.ring.cursor == true; end,
@@ -1758,6 +1760,7 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
         elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
+        elseif (p == 'goomchat' and G.goomchat ~= nil) then G.goomchat.page();
         elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page(G.zl_page);
         elseif (p == 'jobchange' and G.jobchange ~= nil) then G.jobchange.page();
         elseif (p == 'shorthand' and G.shorthand ~= nil) then G.shorthand.page();

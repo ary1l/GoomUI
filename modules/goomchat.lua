@@ -1,0 +1,652 @@
+--[[
+* goomChat: goomui's own chat window in place of the game's chat log. Off until turned on (Settings > goomChat;
+* key goomchat_on in bar.lua). /gchat toggles the window, /gchat help lists the rest.
+*
+*   settings ..... config/addons/goomui/<Name>_<id>/goomchat.lua (alias 'goomchat'): tabs, look, window place.
+*   lines in ..... Ashita's text_in event: e.mode (low byte = the chat mode), e.message, e.blocked. A line another
+*                  addon already blocked is left alone. With "Hide the game's chat log" on, every line goomChat
+*                  keeps is blocked so the game's log stays empty, except NPC talk (modes 150 / 151), which the
+*                  game's dialog needs. Turning goomChat off (or unloading goomui) lets lines through again at once.
+*   modes ........ say 1/9, shout and yell 2/3/10/11, tell 4/12, party 5/13, linkshell 6/14/205, emote 7/15,
+*                  linkshell 2 213/214/217, unity 211/212, NPC 150-152, combat 20-80, 100-122 (not 121), 129, 131, 191.
+*                  The table FancyChat's source keeps (utils.lua modesDA), matching Windower's chat modes.
+*   text ......... the game's bytes: 0x1E n / 0x1F n change colour (0x1E 1 = back to the line's colour; colours
+*                  from the client, modules/chatpal.lua), 0x7F n [m] are timed-message markers (dropped), the rest
+*                  is Shift-JIS (code page 932), turned into UTF-8 for ImGui with Windows' MultiByteToWideChar /
+*                  WideCharToMultiByte. Auto-translate phrases: IChatManager:ParseAutoTranslate(msg, true) first.
+*   others ....... M.add(channel, text, via) puts a line straight in (Hivemind's relayed lines, with the character
+*                  they came from). Battle log lines (modules/chatlog.lua) arrive through text_in like the game's.
+*   drawing ...... ImGui draw list in one goomui window (plate, Move windows / snapping, Lock all). Lines are laid
+*                  out once per width and font size and kept; only the lines in view are drawn.
+*
+* Written for goomui; no code from other chat addons. Not done yet: combat glyph rows (phase 2), clickable names,
+* the game's input line styled, keeping the game's log window shut by a memory write.
+]]--
+
+require('common');
+local ffi      = require('ffi');
+local bit      = require('bit');
+local imgui    = require('imgui');
+local settings = require('settings');
+local chat     = require('chat');
+local W        = require('modules/widgets');
+local theme    = require('modules/theme');
+local snap     = require('modules/snap');
+local chatpal  = require('modules/chatpal');
+local report   = require('modules/report');
+local DL = theme.DL;
+
+local M = { };
+
+----------------------------------------------------------------------------------------------------
+-- channels and tabs
+----------------------------------------------------------------------------------------------------
+-- key, name, chip letter, chip colour (rgb), text colour (rgb)
+M.CHANNELS = {
+    { 'say',    'Say',          'S', { 217, 221, 225 }, { 230, 233, 236 } },
+    { 'shout',  'Shout / Yell', 'Y', { 240, 163,  90 }, { 247, 211, 174 } },
+    { 'tell',   'Tell',         'T', { 240, 138, 208 }, { 251, 205, 236 } },
+    { 'party',  'Party',        'P', { 111, 211, 240 }, { 189, 238, 250 } },
+    { 'ls1',    'Linkshell',    '1', { 143, 224, 138 }, { 205, 242, 202 } },
+    { 'ls2',    'Linkshell 2',  '2', { 199, 224, 122 }, { 230, 242, 196 } },
+    { 'unity',  'Unity',        'U', { 180, 156, 255 }, { 221, 211, 255 } },
+    { 'emote',  'Emote',        'E', { 199, 151, 255 }, { 221, 200, 255 } },
+    { 'npc',    'NPC',          'N', { 160, 170, 180 }, { 230, 233, 236 } },
+    { 'system', 'System',       '!', { 232, 211, 106 }, { 239, 227, 166 } },
+    { 'combat', 'Combat',       'C', {  90, 100, 112 }, { 201, 209, 216 } },
+};
+local CH = { };
+for i, c in ipairs(M.CHANNELS) do CH[c[1]] = { i = i, name = c[2], letter = c[3], chip = c[4], text = c[5] }; end
+
+local MODE = { };
+local function modes(ch, list) for _, m in ipairs(list) do MODE[m] = ch; end end
+modes('say',   { 1, 9 });
+modes('shout', { 2, 3, 10, 11 });
+modes('tell',  { 4, 12 });
+modes('party', { 5, 13 });
+modes('ls1',   { 6, 14, 205 });
+modes('emote', { 7, 15 });
+modes('ls2',   { 213, 214, 217 });
+modes('unity', { 211, 212 });
+modes('npc',   { 150, 151, 152 });
+for m = 20, 80 do MODE[m] = 'combat'; end
+for m = 100, 122 do if (m ~= 121) then MODE[m] = 'combat'; end end
+modes('combat', { 129, 131, 191 });
+local function channel_of(mode) return MODE[mode] or 'system'; end
+M.channel_of = channel_of;
+local NEVER_BLOCK = { [150] = true, [151] = true };   -- NPC talk: the game's dialog box needs it
+
+-- The battle log (modules/chatlog.lua, on with chatlog_on) blocks the game's own lines in these modes that end in
+-- 0x7F 0x31 (modules/chatlog/lib/texthandlers.lua, constants.lua block_modes) and adds its own in their place.
+-- Ashita doesn't promise which text_in handler runs first, so goomChat leaves those lines out itself and takes the
+-- battle log's line instead (no doubles, whatever the order).
+local LOG_BLOCKS = { };
+for _, m in ipairs({ 20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,40,41,42,43,56,57,59,60,61,63,104,109,114,
+    162,163,164,165,181,185,186,187,188 }) do LOG_BLOCKS[m] = true; end
+local ENDLINE = string.char(0x7F, 0x31);
+local function log_takes(mode, msg)
+    if (not LOG_BLOCKS[mode] or msg:sub(-2) ~= ENDLINE) then return false; end
+    local ok, cl = pcall(require, 'modules/chatlog');
+    if (not ok or cl == nil or cl.running == nil or not cl.running()) then return false; end
+    local marked = msg:find('\30', 1, true) or msg:find('\31', 1, true);
+    return (not marked) or (msg:find('\30', 1, true) ~= nil);
+end
+
+M.defaults = T{
+    hide_game = true,      -- block the lines goomChat shows, so the game's own log stays empty
+    time      = 'short',   -- 'off' | 'short' (HH:MM) | 'long' (HH:MM:SS)
+    keep      = 1000,      -- lines kept (all tabs share them)
+    fs        = 100,       -- text size, % of goomui's
+    alpha     = 100,       -- plate opacity, %
+    fade      = 0,         -- seconds without a new line before the window fades (0 = never)
+    chips     = true,      -- a coloured channel mark at the start of each line
+    x = 20, y = 520, w = 620, h = 300,
+    tab = 1,
+    tabs = T{
+        T{ name = 'All',    ch = T{ 'say', 'shout', 'tell', 'party', 'ls1', 'ls2', 'unity', 'emote', 'npc', 'system' } },
+        T{ name = 'Party',  ch = T{ 'party' } },
+        T{ name = 'LS',     ch = T{ 'ls1', 'ls2' } },
+        T{ name = 'Tell',   ch = T{ 'tell' } },
+        T{ name = 'Combat', ch = T{ 'combat' } },
+    },
+};
+
+local cfg, bar_cfg = nil, nil;
+local on = false;
+
+----------------------------------------------------------------------------------------------------
+-- text: the game's bytes -> coloured UTF-8 pieces
+----------------------------------------------------------------------------------------------------
+pcall(ffi.cdef, [[
+int MultiByteToWideChar(unsigned int cp, unsigned long flags, const char* src, int n, wchar_t* dst, int m);
+int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t* src, int n, char* dst, int m,
+    const char* defc, int* used);
+]]);
+local K32 = ffi.C;
+local wbuf, wcap = nil, 0;
+local ubuf, ucap = nil, 0;
+-- Shift-JIS (cp 932) bytes -> UTF-8; nil when Windows can't convert them
+local function sjis_utf8(s)
+    local n = #s;
+    if (n * 2 + 2 > wcap) then wcap = n * 2 + 64; wbuf = ffi.new('wchar_t[?]', wcap); end
+    local wn = K32.MultiByteToWideChar(932, 0, s, n, wbuf, wcap);
+    if (wn <= 0) then return nil; end
+    if (wn * 4 + 4 > ucap) then ucap = wn * 4 + 64; ubuf = ffi.new('char[?]', ucap); end
+    local un = K32.WideCharToMultiByte(65001, 0, wbuf, wn, ubuf, ucap, nil, nil);
+    if (un <= 0) then return nil; end
+    return ffi.string(ubuf, un);
+end
+M.sjis_utf8 = sjis_utf8;
+
+local function u32(rgb, a) return theme.u32(rgb[1], rgb[2], rgb[3], a or 255); end
+local function pal(n)    -- a game colour number (modules/chatpal.lua numbering) as U32, nil when unknown
+    local c = chatpal.rgb(n);
+    return c and theme.u32(c[1], c[2], c[3], 255) or nil;
+end
+
+-- one line of game text -> { text1, col1, text2, col2, ... }, plain text; base: the line's own colour
+local function pieces(s, base)
+    local out, plain, n = { }, { }, 0;
+    local buf, col = { }, base;
+    local function flush()
+        if (#buf == 0) then return; end
+        local t = table.concat(buf);
+        buf = { };
+        n = n + 2;
+        out[n - 1], out[n] = t, col;
+        plain[#plain + 1] = t;
+    end
+    local i, len = 1, #s;
+    while (i <= len) do
+        local b = s:byte(i);
+        if (b == 0x1E or b == 0x1F) then
+            flush();
+            local k = s:byte(i + 1) or 0;
+            if (b == 0x1E and k == 1) then col = base;
+            else col = pal((b == 0x1F) and k or (k + 254)) or base; end
+            i = i + 2;
+        elseif (b == 0x7F) then
+            local b2, b3 = s:byte(i + 1) or 0, s:byte(i + 2) or 0;
+            i = i + ((b2 >= 0x31 and b2 <= 0x37 and b3 >= 1 and b3 <= 6) and 3 or 2);
+        elseif (b == 0x07 or b == 0x09) then
+            buf[#buf + 1] = ' ';
+            i = i + 1;
+        elseif (b < 0x20) then
+            i = i + 1;
+        elseif (b < 0x80) then
+            local j = i;
+            while (j <= len) do
+                local c = s:byte(j);
+                if (c < 0x20 or c >= 0x7F) then break; end
+                j = j + 1;
+            end
+            buf[#buf + 1] = s:sub(i, j - 1);
+            i = j;
+        else
+            -- a run of Shift-JIS: lead bytes 0x81-0x9F / 0xE0-0xFC take two bytes, 0xA1-0xDF one
+            local j = i;
+            while (j <= len) do
+                local c = s:byte(j);
+                if (c < 0x80 or c == 0x7F) then break; end
+                if ((c >= 0x81 and c <= 0x9F) or (c >= 0xE0 and c <= 0xFC)) then j = j + 2; else j = j + 1; end
+            end
+            if (j > len + 1) then j = len + 1; end
+            local u = sjis_utf8(s:sub(i, j - 1));
+            if (u ~= nil) then buf[#buf + 1] = u; end
+            i = j;
+        end
+    end
+    flush();
+    return out, table.concat(plain);
+end
+M.pieces = pieces;
+
+----------------------------------------------------------------------------------------------------
+-- the lines
+----------------------------------------------------------------------------------------------------
+local lines = { };          -- { t, ch, p (pieces), plain, via, lay (layout cache) }
+local first, last = 1, 0;   -- lines[first .. last]
+local seen = { };           -- tab index -> last line number seen (unread counts)
+local last_add = 0;         -- os.clock() of the newest line (fade)
+local scroll = 0;           -- lines scrolled up from the bottom (current tab)
+
+local function push(ch, p, plain, via)
+    last = last + 1;
+    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via };
+    local keep = (cfg and cfg.keep) or 1000;
+    while (last - first + 1 > keep) do lines[first] = nil; first = first + 1; end
+    last_add = os.clock();
+end
+
+-- a line from another goomui module: channel key, plain text (UTF-8 or ASCII), who it came through
+function M.add(ch, text, via)
+    if (not on) then return false; end
+    ch = CH[ch] and ch or 'system';
+    local p = { tostring(text or ''), u32(CH[ch].text) };
+    push(ch, p, p[1], via);
+    return true;
+end
+function M.running() return on; end
+
+local function text_in(e)
+    if (e.blocked) then return; end
+    local mode = bit.band(e.mode or 0, 0xFF);
+    local msg = e.message_modified;
+    if (msg == nil or msg == '') then msg = e.message or ''; end
+    if (#msg == 0 or #msg > 4096) then return; end
+    if (log_takes(mode, e.message or msg)) then return; end
+    if (mode < 20 or mode > 212) then
+        local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
+        if (ok and type(at) == 'string') then msg = at; end
+    end
+    local ch = channel_of(mode);
+    local base = u32(CH[ch].text);
+    for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
+        local p, plain = pieces(part, base);
+        if (plain:find('%S')) then push(ch, p, plain); end
+    end
+    if (cfg.hide_game and not NEVER_BLOCK[mode]) then e.blocked = true; end
+end
+
+----------------------------------------------------------------------------------------------------
+-- on / off
+----------------------------------------------------------------------------------------------------
+local wrapped = report.wrap('goomChat lines', text_in);
+local function hook()
+    ashita.events.unregister('text_in', 'goomui_goomchat_text');
+    ashita.events.register('text_in', 'goomui_goomchat_text', function (e) if (on and cfg ~= nil) then wrapped(e); end end);
+end
+function M.start()
+    if (on or cfg == nil) then return; end
+    on = true;
+    hook();
+end
+function M.stop()
+    if (not on) then return; end
+    on = false;
+    ashita.events.unregister('text_in', 'goomui_goomchat_text');
+end
+-- after another module adds its own text_in handler (battle log), goomChat's goes after it again
+function M.restack() if (on) then hook(); end end
+function M.unload() M.stop(); end
+
+function M.set_cfg(s)
+    cfg = s;
+    if (type(cfg.tabs) ~= 'table' or #cfg.tabs == 0) then cfg.tabs = M.defaults.tabs:copy(true); end
+    seen = { };
+end
+function M.set_bar(b)
+    bar_cfg = b;
+    if (b ~= nil and b.goomchat_on) then M.start(); else M.stop(); end
+end
+
+----------------------------------------------------------------------------------------------------
+-- layout: one line -> draw ops at a width, kept until the width or text size changes
+----------------------------------------------------------------------------------------------------
+local function time_text(t)
+    if (cfg.time == 'long') then return os.date('%H:%M:%S', t); end
+    if (cfg.time == 'short') then return os.date('%H:%M', t); end
+    return nil;
+end
+
+local function tw(s) return imgui.CalcTextSize(s) or 0; end
+
+-- ops: { x, y, text, col } flat; returns ops, height
+local function layout(l, width, fs)
+    local ops, n = { }, 0;
+    local lh = fs + theme.px(2);
+    local x0 = 0;
+    local ts = time_text(l.t);
+    if (ts ~= nil) then x0 = x0 + tw(ts) + fs * 0.5; end
+    if (cfg.chips) then x0 = x0 + fs + fs * 0.4; end
+    local x, y = x0, 0;
+    local space = tw(' ');
+    local p = l.p;
+    if (l.via ~= nil) then
+        n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, '[' .. l.via .. ']', theme.u32(125, 135, 144);
+        x = x + tw('[' .. l.via .. ']') + space;
+    end
+    for k = 1, #p, 2 do
+        local s, col = p[k], p[k + 1];
+        -- split into words, keeping the spaces with the word before them
+        for word in s:gmatch('%S*%s*') do
+            if (word ~= '') then
+                local w = tw(word);
+                if (x + w > width and x > x0) then
+                    x, y = x0, y + lh;
+                    word = word:gsub('^%s+', '');
+                    w = tw(word);
+                end
+                if (w > width - x0 and #word > 1) then
+                    -- one word wider than the line: cut it by characters (UTF-8 aware)
+                    local cut = '';
+                    for chr in word:gmatch('[%z\1-\127\194-\244][\128-\191]*') do
+                        local cw = tw(cut .. chr);
+                        if (x + cw > width and cut ~= '') then
+                            n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, cut, col;
+                            x, y, cut = x0, y + lh, chr;
+                        else
+                            cut = cut .. chr;
+                        end
+                    end
+                    word, w = cut, tw(cut);
+                end
+                n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, word, col;
+                x = x + w;
+            end
+        end
+    end
+    return ops, y + lh, ts;
+end
+
+----------------------------------------------------------------------------------------------------
+-- the window
+----------------------------------------------------------------------------------------------------
+local FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoScrollWithMouse,
+    ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoFocusOnAppearing,
+    ImGuiWindowFlags_NoNav);
+local placed = false;
+local hidden = false;     -- /gchat: window hidden (lines still kept and blocked)
+local V1, V2 = { 0, 0 }, { 0, 0 };
+local ACC = theme.u32(77, 191, 204);
+local DIM = theme.u32(125, 135, 144);
+local TAB_BG = theme.u32(255, 255, 255, 16);
+local ACC_TXT = theme.u32(16, 32, 36);
+
+local GA = 1;   -- this frame's window opacity: draw-list colours ignore ImGui's style alpha, so it is applied here
+local function A(c) return (GA < 0.999) and theme.scale_alpha(c, GA) or c; end
+
+local function in_tab(tab, ch)
+    for _, c in ipairs(tab.ch) do if (c == ch) then return true; end end
+    return false;
+end
+local function unread(ti)
+    local tab, from, n = cfg.tabs[ti], seen[ti] or last, 0;
+    for i = math.max(from + 1, first), last do if (in_tab(tab, lines[i].ch)) then n = n + 1; end end
+    return n;
+end
+
+local function draw_tabs(dl, x, y, fs)
+    local h = fs + theme.px(8);
+    local cx = x;
+    for ti, tab in ipairs(cfg.tabs) do
+        local name = tab.name or ('Tab ' .. ti);
+        local nu = (ti == cfg.tab) and 0 or unread(ti);
+        local label = (nu > 0) and ('%s %d'):fmt(name, math.min(nu, 99)) or name;
+        local w = tw(label) + fs;
+        imgui.SetCursorScreenPos({ cx, y });
+        local hit = imgui.InvisibleButton('##gc_tab' .. ti, { w, h });
+        local hot = imgui.IsItemHovered();
+        V1[1], V1[2], V2[1], V2[2] = cx, y, cx + w, y + h;
+        local sel = (ti == cfg.tab);
+        local tell = (not sel and nu > 0 and in_tab(tab, 'tell') and #tab.ch == 1);
+        DL.AddRectFilled(dl, V1, V2, A(sel and ACC or (tell and u32(CH.tell.chip, 70) or (hot and theme.u32(255, 255, 255, 30) or TAB_BG))), 4);
+        V1[1], V1[2] = cx + fs * 0.5, y + theme.px(4);
+        DL.AddText(dl, V1, A(sel and ACC_TXT or theme.u32(201, 209, 216)), label);
+        if (hit) then
+            cfg.tab, scroll = ti, 0;
+            pcall(settings.save, 'goomchat');
+        end
+        cx = cx + w + theme.px(4);
+    end
+    return h;
+end
+
+local function draw_body(dl, x, y, w, h, fs)
+    local tab = cfg.tabs[cfg.tab];
+    if (tab == nil) then cfg.tab = 1; tab = cfg.tabs[1]; if (tab == nil) then return; end end
+    seen[cfg.tab] = last;
+    imgui.SetCursorScreenPos({ x, y });
+    imgui.InvisibleButton('##gc_body', { math.max(1, w), math.max(1, h) });
+    local over = imgui.IsItemHovered();
+    local width = w;
+    local key = width * 1000 + fs + (cfg.chips and 0.5 or 0) + (cfg.time == 'long' and 0.25 or (cfg.time == 'short' and 0.125 or 0));
+    -- walk up from the newest line in this tab, skipping `scroll` of them, until the space is full
+    local by = y + h;
+    local skipped, shown = 0, 0;
+    local i = last;
+    local more_below = false;
+    imgui.PushClipRect({ x, y }, { x + w, y + h }, true);
+    while (i >= first and by > y) do
+        local l = lines[i];
+        if (in_tab(tab, l.ch)) then
+            if (skipped < scroll) then
+                skipped = skipped + 1;
+                more_below = true;
+            else
+                if (l.key ~= key) then l.ops, l.h, l.ts = layout(l, width, fs); l.key = key; end
+                local top = by - l.h;
+                local ops = l.ops;
+                local ox = x;
+                if (l.ts ~= nil) then
+                    V1[1], V1[2] = ox, top;
+                    DL.AddText(dl, V1, A(DIM), l.ts);
+                    ox = ox + tw(l.ts) + fs * 0.5;
+                end
+                if (cfg.chips) then
+                    local c = CH[l.ch];
+                    local cs = fs;
+                    V1[1], V1[2], V2[1], V2[2] = ox, top + theme.px(1), ox + cs, top + theme.px(1) + cs;
+                    DL.AddRectFilled(dl, V1, V2, A(u32(c.chip)), 3);
+                    V1[1], V1[2] = ox + (cs - tw(c.letter)) / 2, top + theme.px(1);
+                    DL.AddText(dl, V1, A(theme.u32(16, 20, 24)), c.letter);
+                end
+                for k = 1, #ops, 4 do
+                    V1[1], V1[2] = x + ops[k], top + ops[k + 1];
+                    DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]);
+                end
+                -- right-click: copy the line
+                local mx, my = imgui.GetMousePos();
+                if (over and imgui.IsMouseClicked(1) and mx >= x and mx < x + w and my >= top and my < by) then
+                    pcall(imgui.SetClipboardText, l.plain);
+                end
+                by = top - theme.px(2);
+                shown = shown + 1;
+            end
+        end
+        i = i - 1;
+    end
+    imgui.PopClipRect();
+    -- wheel: scroll by lines (3 a notch), within what this tab holds
+    if (over) then
+        local wheel = imgui.GetIO().MouseWheel or 0;
+        if (wheel ~= 0) then
+            scroll = math.max(0, scroll + (wheel > 0 and 3 or -3));
+            if (i < first and by > y and wheel > 0) then scroll = math.max(0, scroll - 3); end  -- top reached
+        end
+    end
+    if (more_below) then
+        local label = 'newer lines below';
+        local pw = tw(label) + fs;
+        local px, py = x + (w - pw) / 2, y + h - fs - theme.px(8);
+        V1[1], V1[2], V2[1], V2[2] = px, py, px + pw, py + fs + theme.px(6);
+        DL.AddRectFilled(dl, V1, V2, A(ACC), fs);
+        V1[1], V1[2] = px + fs / 2, py + theme.px(3);
+        DL.AddText(dl, V1, A(ACC_TXT), label);
+        local mx, my = imgui.GetMousePos();
+        if (over and imgui.IsMouseClicked(0) and mx >= px and mx < px + pw and my >= py and my < py + fs + theme.px(6)) then scroll = 0; end
+    end
+end
+
+function M.render()
+    if (not on or cfg == nil or hidden) then return; end
+    local alpha = (tonumber(cfg.alpha) or 100) / 100;
+    if ((tonumber(cfg.fade) or 0) > 0 and scroll == 0) then
+        local idle = os.clock() - last_add;
+        if (idle > cfg.fade) then alpha = alpha * math.max(0, 1 - (idle - cfg.fade) / 2); end
+        local mx, my = imgui.GetMousePos();
+        if (mx >= cfg.x and mx < cfg.x + cfg.w and my >= cfg.y and my < cfg.y + cfg.h) then alpha = (tonumber(cfg.alpha) or 100) / 100; end
+        if (alpha <= 0.01) then return; end
+    end
+    if (not placed) then
+        imgui.SetNextWindowPos({ cfg.x, cfg.y }, ImGuiCond_Always);
+        imgui.SetNextWindowSize({ cfg.w, cfg.h }, ImGuiCond_Always);
+        placed = true;
+    end
+    imgui.SetNextWindowSizeConstraints({ theme.px(220), theme.px(100) }, { 4000, 3000 });
+    snap.pre('goomchat', true);
+    local flags = FLAGS;
+    if (snap.held()) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
+    local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
+    GA = alpha;
+    if (imgui.Begin('##goomui_goomchat', { true }, flags)) then
+        snap.post('goomchat', true);
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        local dl = imgui.GetWindowDrawList();
+        local fs = imgui.GetFontSize();
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'gui', alpha);
+        local pad = theme.px(8);
+        local th = draw_tabs(dl, wx + pad, wy + pad, fs);
+        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6), fs);
+        if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
+        local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
+        if (nx ~= cfg.x or ny ~= cfg.y or nw ~= cfg.w or nh ~= cfg.h) then
+            cfg.x, cfg.y, cfg.w, cfg.h = nx, ny, nw, nh;
+            M.dirty = true;
+        end
+        if (M.dirty and imgui.IsMouseReleased(0)) then M.dirty = false; pcall(settings.save, 'goomchat'); end
+    end
+    imgui.End();
+    theme.font_pop(pushed);
+end
+
+----------------------------------------------------------------------------------------------------
+-- /gchat
+----------------------------------------------------------------------------------------------------
+local function say(s) print(chat.header('goomChat'):append(chat.message(s))); end
+local SAMPLES = {
+    { 'system', 'Sample: weather is now Gales.' },
+    { 'ls1',    '<Pashh> anyone up for Sortie?' },
+    { 'say',    'Mirelle : is this the line for Ambuscade?' },
+    { 'party',  '(Kirika) pulling next, hold TP' },
+    { 'tell',   'Lunasol>> can you craft me a pair of earrings later?' },
+    { 'shout',  'Thrandor : LFM Omen, need BRD + COR' },
+    { 'ls2',    '<Baelin> gz on the drop!' },
+    { 'combat', 'Goomy uses Savage Blade. Tonberry Stalker takes 2814 points of damage.' },
+};
+local function command(e)
+    local args = e.command:args();
+    if (#args == 0 or (args[1] ~= '/gchat' and args[1] ~= '/goomchat')) then return; end
+    e.blocked = true;
+    local a = (args[2] or ''):lower();
+    if (a == 'help') then
+        say('/gchat: show or hide the window.  on | off: goomChat itself.  game: hide or show the game\'s log.');
+        say('test: sample lines.  clear: empty the window.  settings: its page.');
+    elseif (a == 'on' or a == 'off') then
+        if (bar_cfg ~= nil) then bar_cfg.goomchat_on = (a == 'on'); M.set_bar(bar_cfg); pcall(settings.save, 'bar'); end
+        say(on and 'On.' or 'Off: the game\'s chat log has every line again.');
+    elseif (not on) then
+        say('goomChat is off: /gchat on (or Settings > goomChat).');
+    elseif (a == 'game') then
+        cfg.hide_game = not cfg.hide_game;
+        pcall(settings.save, 'goomchat');
+        say(cfg.hide_game and 'The game\'s chat log is kept empty.' or 'The game\'s chat log shows lines too.');
+    elseif (a == 'test') then
+        for _, s in ipairs(SAMPLES) do M.add(s[1], s[2]); end
+    elseif (a == 'clear') then
+        lines, first, last, seen, scroll = { }, 1, 0, { }, 0;
+    elseif (a == 'settings') then
+        if (M.on_open) then M.on_open(); end
+    else
+        hidden = not hidden;
+        say(hidden and 'Window hidden (/gchat shows it).' or 'Window shown.');
+    end
+end
+report.hook('command', 'goomui_goomchat_cmd', 'goomChat command', command, function () return true; end);
+
+----------------------------------------------------------------------------------------------------
+-- Settings > goomChat
+----------------------------------------------------------------------------------------------------
+local function save() pcall(settings.save, 'goomchat'); end
+local function check(label, key, tip)
+    local v = { cfg[key] == true };
+    if (imgui.Checkbox(label, v)) then cfg[key] = v[1]; save(); for _, l in pairs(lines) do l.key = nil; end end
+    W.hover(tip);
+end
+local function num(label, key, lo, hi, def, tip)
+    local n = W.number(label, cfg[key], lo, hi, { int = true, def = def });
+    W.hover(tip);
+    if (n ~= nil) then cfg[key] = n; save(); end
+end
+local tab_name = { };
+
+function M.page()
+    W.section('goomChat', 'goomui\'s own chat window in place of the game\'s chat log. /gchat shows or hides it; '
+        .. '/gchat help lists the rest.');
+    local v = { bar_cfg ~= nil and bar_cfg.goomchat_on == true };
+    if (imgui.Checkbox('Use goomChat##gc_on', v) and bar_cfg ~= nil) then
+        bar_cfg.goomchat_on = v[1];
+        M.set_bar(bar_cfg);
+        pcall(settings.save, 'bar');
+    end
+    W.hover('This character. Off: every line goes back to the game\'s chat log at once.');
+    if (cfg == nil) then return; end
+    if (on) then
+        imgui.SameLine();
+        if (imgui.SmallButton('Sample lines##gc_test')) then for _, s in ipairs(SAMPLES) do M.add(s[1], s[2]); end end
+    end
+
+    W.section('Window');
+    check('Hide the game\'s chat log##gc_hide', 'hide_game', 'Lines goomChat shows are kept out of the game\'s log. '
+        .. 'NPC talk still reaches the game, which needs it for its dialog box.');
+    check('Channel marks##gc_chips', 'chips', 'A small coloured mark at the start of each line: S say, Y shout or '
+        .. 'yell, T tell, P party, 1 and 2 linkshells, U unity, E emote, N NPC, ! system, C combat.');
+    local times = { { 'off', 'Off' }, { 'short', '10:42' }, { 'long', '10:42:31' } };
+    W.row_label('Time', imgui.GetFontSize() * 7);
+    for _, t in ipairs(times) do
+        if (W.choice(t[2], cfg.time == t[1], 'gc_t_' .. t[1])) then
+            cfg.time = t[1]; save();
+            for _, l in pairs(lines) do l.key = nil; end
+        end
+        imgui.SameLine();
+    end
+    imgui.NewLine();
+    num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of goomui\'s text size.');
+    num('Opacity %##gc_alpha', 'alpha', 20, 100, 100, 'The whole window.');
+    num('Fade after (s)##gc_fade', 'fade', 0, 600, 0, 'Seconds without a new line before the window fades out; '
+        .. 'the mouse over it brings it back. 0: never.');
+    num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
+
+    W.section('Tabs', 'Each tab shows the channels ticked for it. Click a tab in the window to switch.');
+    local fs = imgui.GetFontSize();
+    local remove = nil;
+    for ti, tab in ipairs(cfg.tabs) do
+        imgui.PushID('gc_tab' .. ti);
+        tab_name[ti] = tab_name[ti] or { tab.name or '' };
+        imgui.SetNextItemWidth(fs * 8);
+        if (imgui.InputText('##name', tab_name[ti], 24)) then tab.name = tab_name[ti][1]; save(); end
+        imgui.SameLine();
+        if (#cfg.tabs > 1 and W.confirm('Remove', 'gc_rm' .. ti)) then remove = ti; end
+        imgui.Indent(fs);
+        for ci, c in ipairs(M.CHANNELS) do
+            local has = in_tab(tab, c[1]);
+            local b = { has };
+            if (imgui.Checkbox(c[2] .. '##c' .. ci, b)) then
+                if (b[1]) then tab.ch[#tab.ch + 1] = c[1];
+                else for k = #tab.ch, 1, -1 do if (tab.ch[k] == c[1]) then table.remove(tab.ch, k); end end end
+                save();
+            end
+            if (ci % 4 ~= 0 and ci < #M.CHANNELS) then imgui.SameLine(fs * (1 + (ci % 4) * 9)); end
+        end
+        imgui.Unindent(fs);
+        imgui.PopID();
+        imgui.Separator();
+    end
+    if (remove ~= nil) then
+        table.remove(cfg.tabs, remove);
+        tab_name, seen = { }, { };
+        if (cfg.tab > #cfg.tabs) then cfg.tab = #cfg.tabs; end
+        save();
+    end
+    if (#cfg.tabs < 8 and imgui.Button('Add a tab##gc_add')) then
+        cfg.tabs[#cfg.tabs + 1] = T{ name = 'New', ch = T{ 'say' } };
+        save();
+    end
+    if (W.confirm('Reset tabs', 'gc_reset')) then
+        cfg.tabs, cfg.tab, tab_name, seen = M.defaults.tabs:copy(true), 1, { }, { };
+        save();
+    end
+end
+
+return M;

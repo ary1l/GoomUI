@@ -54,6 +54,7 @@ local tourist  = require('modules/tourist');  -- Tourist: the next zone's pictur
 local zonelines = require('modules/zonelines'); -- ZoneLines: zone exits, warps and ship times (SQLCommit's addon; off until turned on)
 local jobchange = require('modules/jobchange'); -- Job Change: /jc at a moogle (Sammeh and Akaden's JobChange)
 local shorthand = require('modules/shorthand'); -- Shorthand page: edits Thorny's Shorthand plugin's settings file
+local goomchat = require('modules/goomchat'); -- goomChat: goomui's own chat window in place of the game's log (alpha; off until turned on)
 local hivemind = require('modules/hivemind'); -- Hivemind: tells and linkshell lines between your characters (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
@@ -196,6 +197,7 @@ local function adopt_bar(s)
     autojoin.set_bar(s);
     tourist.set_bar(s);
     hivemind.set_bar(s);
+    goomchat.set_bar(s);
     zonelines.set_bar(s);
     bar.update_rcache();
     aaev.retheme();
@@ -230,7 +232,7 @@ local function adopt_map(s)
 end
 
 -- Every settings file this addon writes per character (settings = party list).
-local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe', 'vanish', 'autojoin', 'tourist', 'hivemind', 'zonelines' };
+local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe', 'vanish', 'autojoin', 'tourist', 'hivemind', 'zonelines', 'goomchat' };
 
 -- The battle log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
 local function copy_chatlog(root, from, to)
@@ -378,6 +380,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
         aaev = function () return cfg.aaev; end, minimap = function () return cfg.map; end },
         { bar = adopt_bar, ring = adopt_ring, aaev = adopt_aaev, minimap = adopt_map });
     zonelines.set_cfg(settings.load(zonelines.defaults, 'zonelines'));   -- (before the bar: it starts ZoneLines)
+    goomchat.set_cfg(settings.load(goomchat.defaults, 'goomchat'));   -- (before the bar: it starts goomChat)
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
@@ -409,7 +412,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.report = report;
     report.set_state(function () -- what's on, for a bug report
         local b, on = cfg.bar or { }, { };
-        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'vanish_on', 'autojoin_on', 'tourist_on', 'hivemind_on', 'zonelines_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
+        for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'vanish_on', 'autojoin_on', 'tourist_on', 'hivemind_on', 'goomchat_on', 'zonelines_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
             'show_sc', 'show_absorb', 'show_sheol' }) do
             if (b[k]) then on[#on + 1] = k; end
         end
@@ -458,6 +461,8 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     gui.tourist = tourist;
     tourist.on_open = function () gui.show_page('tourist'); end    -- /tourist
     gui.hivemind = hivemind;
+    gui.goomchat = goomchat;
+    goomchat.on_open = function () gui.show_page('goomchat'); end  -- /gchat settings
     gui.zonelines = zonelines;
     gui.jobchange = jobchange;
     gui.shorthand = shorthand;  -- Shorthand page
@@ -484,6 +489,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     settings.register('autojoin', 'thud_autojoin_switch', autojoin.set_cfg);
     settings.register('tourist', 'thud_tourist_switch', tourist.set_cfg);
     settings.register('hivemind', 'thud_hivemind_switch', hivemind.set_cfg);
+    settings.register('goomchat', 'thud_goomchat_switch', goomchat.set_cfg);
     settings.register('zonelines', 'thud_zonelines_switch', zonelines.set_cfg);
 end, true));
 
@@ -493,6 +499,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(vanish.unload);  -- shows everyone it hid
     pcall(tourist.unload); -- its picture
     pcall(hivemind.unload); -- tells the other characters this one left
+    pcall(goomchat.unload); -- the game's chat log gets every line again
     pcall(zonelines.unload); -- its fonts, textures, crests and signs
     pcall(sortie.unload);  -- ends NM tracking
     pcall(minimap.unload); -- frees the map textures
@@ -612,6 +619,7 @@ ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', functi
     timers.render(function () settings.save('bar'); end, gui.open[1] and gui.page == 'timers');
 end));
 ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', function () hotbar.render(gui.open[1]); end));
+ashita.events.register('d3d_present', 'thud_goomchat_draw', guard('goomChat', function () goomchat.render(); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_report_draw', guard('Bug report window', function () report.render(); end));
