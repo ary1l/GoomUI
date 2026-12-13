@@ -273,6 +273,8 @@ function W.number(label, cur, lo, hi, o)
     if (up_off) then imgui.BeginDisabled(); end
     if (imgui.Button('+##nb_up_' .. id, { fh, fh })) then out = fix(cur + st); end
     if (up_off) then imgui.EndDisabled(); end
+    -- o.lo_note: words beside it at the low end (a limit set by other settings, so the grey - is not a mystery)
+    if (o.lo_note ~= nil and dn_off) then imgui.SameLine(); imgui.TextDisabled(o.lo_note); end
     imgui.EndGroup();
     if (out ~= nil and out == cur) then out = nil; end
     if (out ~= nil and not b.editing) then b.buf[1] = shown(out); end

@@ -1106,10 +1106,17 @@ local function box_colour(c, which, on_key, col_key, id)
     end
 end
 
--- Width's low end: the narrowest the box can be drawn as it is now (timers.minw; 60 before it has been drawn)
+-- Width's low end: the narrowest the box can be drawn as it is now (timers.minw; 60 before it has been drawn).
+-- At it, 'narrowest' beside the number, so the grey - reads as the limit.
 local function width_lo(key)
     local m = timers.minw and tonumber(timers.minw[key]);
     return math.min(400, math.max(40, math.ceil(m or 60)));
+end
+local function width_slider(c, label, key)
+    local d = G.DEF and G.DEF.bar and G.DEF.bar[key];
+    local n = W.number(label, c[key], width_lo(key), 400,
+        { int = true, fmt = '%.0f', def = (type(d) == 'number') and d or nil, lo_note = 'narrowest' });
+    if (n ~= nil) then c[key] = n; settings.save('bar'); end
 end
 
 -- Fixed size: the box keeps one size (a card) whatever comes and goes; its contents fit inside it
@@ -1129,8 +1136,9 @@ local function tab_tm_buffs(c)
     local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
     if (row) then slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
     else
-        slider(c, 'bar', 'Width##tm_w', 'timers_w', width_lo('timers_w'), 400, '%.0f', true);
-        W.hover('The narrowest it can go is set by the icons and the time: the - button greys out there.');
+        width_slider(c, 'Width##tm_w', 'timers_w');
+        W.hover('The narrowest it can go is set by the icon size, the time and the columns: at it, the - button '
+            .. 'greys out and \'narrowest\' shows. A smaller icon size or fewer columns lets it go narrower.');
         local was = tonumber(c.timers_lsize) or 0;
         slider(c, 'bar', 'Icon size##tm_lsz', 'timers_lsize', 0, 48, '%.0f', true, function (k)
             -- 1 - 11 is too small to see: up from 0 goes straight to 12, down from 12 back to 0
@@ -1191,7 +1199,7 @@ local function tab_tm_debuffs(c)
         slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More debuffs than this go on in another row. 0: one row.');
     else
-        slider(c, 'bar', 'Width##tm_dw', 'timers_dw', width_lo('timers_dw'), 400, '%.0f', true);
+        width_slider(c, 'Width##tm_dw', 'timers_dw');
         slider(c, 'bar', 'Rows per column##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column, sharing the Width. 0: one column.');
     end
@@ -1214,7 +1222,7 @@ local function tab_tm_recasts(c)
     local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
     box_colour(c, 'r', 'timers_rccol_on', 'timers_rccol', 'tm_rccol');
     if (row) then slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
-    else slider(c, 'bar', 'Width##tm_rw', 'timers_rw', width_lo('timers_rw'), 400, '%.0f', true); end
+    else width_slider(c, 'Width##tm_rw', 'timers_rw'); end
     W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
     check(c, 'bar', 'Grow upward##tm_rcup', 'timers_rc_up', function ()
         -- keep the box where it is: off, its top goes back to where the bottom-anchored box's top is now
