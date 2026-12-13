@@ -47,7 +47,7 @@ local st = {
     prob = { }, pcount = 0, msg = nil, msg_bad = false, conflict = false, last = 0,
     sel = nil, q = { '' }, kind = 'all', used = { true }, warn_only = { false },
     rows = nil, rows_key = nil, counts = { all = 0 }, sort = 'file', bufs = { }, add_name = { '' }, add_cmd = { '' },
-    new_kind = 'item', new_id = { '' }, new_name = { '' }, find = { '' },
+    new_kind = 'item', new_id = { '' }, new_name = { '' }, find = { '' }, new_cmd = { '' }, adding = false,
 };
 
 local function root() return AshitaCore:GetInstallPath(); end
@@ -351,10 +351,10 @@ end
 local function add_entry_box()
     local fs = imgui.GetFontSize();
     local pick = W.choice_row('Type', { { 'item', 'Item' }, { 'ability', 'Ability' }, { 'spell', 'Spell' },
-        { 'weaponskill', 'Weaponskill' } }, st.new_kind, 'sh_nk', fs * 4);
-    if (pick ~= nil) then st.new_kind = pick; st.find[1] = ''; end
-    W.row_label('Find', fs * 4);
-    imgui.PushItemWidth(fs * 12);
+        { 'weaponskill', 'Weaponskill' } }, st.new_kind, 'sh_nk', fs * 5);
+    if (pick ~= nil) then st.new_kind = pick; st.find[1], st.new_id[1] = '', ''; end
+    W.row_label('Find', fs * 5);
+    imgui.PushItemWidth(fs * 14);
     if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##sh_find', 'its name, like mog amp', st.find, 64);
     else imgui.InputText('##sh_find', st.find, 64); end
     imgui.PopItemWidth();
@@ -376,35 +376,54 @@ local function add_entry_box()
             if (n > #hits) then imgui.TextDisabled(('%d more: type more of the name.'):fmt(n - #hits)); end
         end
     end
-    W.row_label('Id', fs * 4);
+    W.row_label('Id', fs * 5);
     imgui.PushItemWidth(fs * 6);
     imgui.InputText('##sh_nid', st.new_id, 8, ImGuiInputTextFlags_CharsDecimal);
     imgui.PopItemWidth();
     W.hover('Or type the id: Find fills it in. Item ids are also on FFXIAH (the number in the item\'s address).');
     local id = tonumber(st.new_id[1] or '');
-    if (id == nil) then return; end
+    if (id == nil) then
+        imgui.TextDisabled('Find it by name (or type its id), then give it a name or a command.');
+        return;
+    end
     imgui.SameLine();
     local en = st.m.by[st.new_kind .. ':' .. id];
-    local why = check({ kind = st.new_kind, id = id });
     if (en ~= nil) then
         imgui.TextDisabled(display(en) .. ' is in the file.');
         imgui.SameLine();
-        if (imgui.SmallButton('Show it##sh_show')) then st.sel = key_of(en); st.q[1] = ''; st.kind = 'all'; st.used[1] = false; end
+        if (imgui.SmallButton('Show it##sh_show')) then
+            st.sel = key_of(en); st.q[1] = ''; st.kind = 'all'; st.used[1] = false; st.adding = false;
+        end
         return;
     end
+    local why = check({ kind = st.new_kind, id = id });
     if (why ~= nil) then W.warn(why); return; end
     imgui.Text(what(st.new_kind, id));
-    imgui.PushItemWidth(fs * 10);
-    imgui.InputText('##sh_nname', st.new_name, 64);
-    imgui.PopItemWidth();
-    W.hover('Its first name. Add more names and commands after.');
-    imgui.SameLine();
-    if (imgui.Button('Add with this name##sh_nadd') and trim(st.new_name[1]) ~= '') then
-        if (apply(X.add_entry(st.text, st.m, st.new_kind, id, what(st.new_kind, id), 'name', trim(st.new_name[1])))) then
-            st.sel = st.new_kind .. ':' .. id;
-            st.new_id[1], st.new_name[1] = '', '';
+    local key = st.new_kind .. ':' .. id;
+    if (st.new_for ~= key) then -- a new pick: its command starts as the game's syntax
+        st.new_cmd[1], st.new_for = default_cmd({ kind = st.new_kind, id = id }), key;
+    end
+    local function add(tag, buf)
+        if (apply(X.add_entry(st.text, st.m, st.new_kind, id, what(st.new_kind, id), tag, trim(buf[1])))) then
+            st.sel, st.adding = key, false;
+            st.q[1], st.kind, st.warn_only[1] = '', 'all', false;
+            st.new_id[1], st.new_name[1], st.new_cmd[1], st.find[1], st.new_for = '', '', '', '', nil;
         end
     end
+    W.row_label('Name', fs * 5);
+    imgui.PushItemWidth(fs * 14);
+    imgui.InputText('##sh_nname', st.new_name, 64);
+    imgui.PopItemWidth();
+    W.hover('A short name to type: //name or /ma name. Case, spaces and punctuation do not matter.');
+    imgui.SameLine();
+    if (imgui.Button('Add with this name##sh_nadd') and trim(st.new_name[1]) ~= '') then add('name', st.new_name); return; end
+    W.row_label('Command', fs * 5);
+    imgui.PushItemWidth(fs * 14);
+    imgui.InputText('##sh_ncmd', st.new_cmd, 256);
+    imgui.PopItemWidth();
+    W.hover('What you type to use it: a command replaces the whole typed command. (Thorny\'s Xml Layout doc)');
+    imgui.SameLine();
+    if (imgui.Button('Add with this command##sh_ncadd') and trim(st.new_cmd[1]) ~= '') then add('command', st.new_cmd); end
 end
 
 function S.page()
@@ -476,6 +495,15 @@ function S.page()
         imgui.SameLine();
         if (imgui.SmallButton('Clear##sh_qx')) then st.q[1] = ''; end
     end
+    imgui.SameLine();
+    if (W.choice(st.adding and 'Close Add new' or 'Add new', st.adding, 'sh_addnew')) then st.adding = not st.adding; end
+    W.hover('Add an item, ability, spell or weaponskill that is not in the file yet.');
+    if (st.adding) then
+        imgui.Dummy({ 0, fs * 0.2 });
+        add_entry_box();
+        imgui.Separator();
+        imgui.Dummy({ 0, fs * 0.2 });
+    end
     imgui.Checkbox('Only with names or commands##sh_used', st.used);
     W.hover('Untick to list every action in the file, to give one its first name.');
     if (st.pcount > 0 or st.warn_only[1]) then -- (kept while it is on, so it can be turned off at 0)
@@ -500,8 +528,6 @@ function S.page()
         editor(en);
     end
 
-    W.section('Add an item, ability, spell or weaponskill', 'For one that is not in the file yet.');
-    add_entry_box();
 end
 
 return S;
