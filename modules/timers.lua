@@ -25,6 +25,7 @@ local DATA  = require('modules/timerdata');
 local M = {};
 local rm = AshitaCore:GetResourceManager();
 
+M.TABS = { 'Buffs', 'Debuffs', 'Recasts' };   -- the Timers settings page's tabs (modules/gui.lua)
 M.KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abilities' }, { 'ja', 'Job abilities' },
     { 'magic', 'Magic buffs' }, { 'other', 'Other' } };
 

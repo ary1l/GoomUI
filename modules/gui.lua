@@ -40,7 +40,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, timers_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -965,14 +965,8 @@ local function rc_spells(c, timers)
     W.hover('List only spells you know (searching still finds the rest).');
 end
 
-local function page_timers(c, bar)
-    W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
-        .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
-    check(c, 'bar', 'On##tm_on', 'timers_on');
-    imgui.SameLine(0, imgui.GetFontSize() * 2);
-    check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
-    W.hover('Uncheck, then drag the buff list and the debuff strip.');
-
+-- the Timers page's tabs (timers.TABS): Buffs, Debuffs, Recasts
+local function tab_tm_buffs(c)
     W.section('Buff bars');
     slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
@@ -987,12 +981,16 @@ local function page_timers(c, bar)
     end
     imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
     buff_picker(c, timers);
+end
 
+local function tab_tm_debuffs(c)
     W.section('Debuffs on you');
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
     W.hover('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
     slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+end
 
+local function tab_tm_recasts(c)
     W.section('Recasts');
     check(c, 'bar', 'Recast list##tm_rc', 'timers_rc');
     W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
@@ -1032,6 +1030,18 @@ local function page_timers(c, bar)
         imgui.TextDisabled('Spells to track');
         rc_spells(c, timers);
     end
+end
+
+local function page_timers(c, bar)
+    W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
+        .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
+    check(c, 'bar', 'On##tm_on', 'timers_on');
+    imgui.SameLine(0, imgui.GetFontSize() * 2);
+    check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
+    W.hover('Uncheck, then drag the buff list, the debuff strip and the recast list.');
+
+    local i = G.timers_page;
+    if (i == 2) then tab_tm_debuffs(c); elseif (i == 3) then tab_tm_recasts(c); else tab_tm_buffs(c); end
 
     W.section('Reset');
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
@@ -1162,7 +1172,8 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     -- the page's own tabs
     local tabs, cur, key = nil, nil, nil;
     if (G.page == 'aaev' and aaev_on) then tabs, cur, key = aaev.CONFIG_PAGES, G.aaev_page, 'aaev_page';
-    elseif (G.page == 'chat' and chat_on) then tabs, cur, key = chatpage.TABS, G.chat_page, 'chat_page'; end
+    elseif (G.page == 'chat' and chat_on) then tabs, cur, key = chatpage.TABS, G.chat_page, 'chat_page';
+    elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page'; end
     if (tabs ~= nil) then
         for i, n in ipairs(tabs) do
             if (i > 1) then imgui.SameLine(0, fs * 0.35); end
@@ -1235,7 +1246,7 @@ end
 local function page_name(id, sub)
     for _, p in ipairs(PAGES) do
         if (p[1] == id) then
-            local names = (id == 'chat') and chatpage.TABS or G.aaev_names;
+            local names = (id == 'chat') and chatpage.TABS or (id == 'timers') and timers.TABS or G.aaev_names;
             return (sub ~= nil) and (p[2] .. ' > ' .. (names[sub] or '')) or p[2];
         end
     end
@@ -1253,7 +1264,9 @@ local function find_results(party)
             if (imgui.Selectable(r[1] .. '##gui_find_' .. i)) then
                 G.page, G.q[1] = r[3], '';
                 if (r[4] ~= nil) then
-                    if (r[3] == 'chat') then G.chat_page = r[4]; else G.aaev_page = r[4]; end
+                    if (r[3] == 'chat') then G.chat_page = r[4];
+                    elseif (r[3] == 'timers') then G.timers_page = r[4];
+                    else G.aaev_page = r[4]; end
                 end
                 if (r[5] ~= nil) then W.jump(r[5]); end
             end
