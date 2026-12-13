@@ -184,7 +184,10 @@ local function tab_tb_panels(c, bar)
     if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
 end
 
-local function tab_tb_target(c)
+-- Target > Text colours' built-in look, for the swatch beside Theme and the start of Own
+local TB_RGB = { txt = function () return 204, 204, 204; end, warn = function () return 255, 51, 51; end,
+    save = function () settings.save('bar'); end };
+local function tab_tb_target(c, bar)
     W.section('Target');
     check(c, 'bar', 'Distance', 'show_distance');
     check(c, 'bar', 'Height offset', 'show_height');
@@ -192,6 +195,19 @@ local function tab_tb_target(c)
     check(c, 'bar', 'Range colours account for hitbox size', 'dynamic_range');
     W.hover('Off: fixed 22 / 30 yalm colour cuts.');
     slider(c, 'bar', 'Hold finished cast / JA (s)##thud_linger', 'cast_linger', 0.5, 6.0, '%.1f', false);
+
+    -- Text: size and colours of the whole bar (bar.lua M.text_begin / C.TL)
+    W.section('Text');
+    slider(c, 'bar', 'Text size##thud_fs', 'bar_fs', 50, 200, '%.0f%%', true, function () bar.update_rcache(); end);
+    W.hover('Every panel\'s text, as a % of goomui\'s text size (UI scale on the Look page). Panels grow or shrink '
+        .. 'to fit. Needs Ashita 4.3 or later.');
+    local x = label_col('Warning');
+    W.colour_opt(c, 'Text', 'bar_tcol', 'thud_tcol', x, 'Built-in (default)', TB_RGB.txt, TB_RGB.save);
+    W.hover('HP %, the arrow on cast / JA lines, and the plain text on Mob info rows. Names keep their colours '
+        .. '(claimed, party, NPC ...). Built-in: light grey HP %, white elsewhere. Theme: one of the preset\'s swatch '
+        .. '(Look page). Own: any colour.');
+    W.colour_opt(c, 'Warning', 'bar_wcol', 'thud_wcol', x, 'Red (default)', TB_RGB.warn, TB_RGB.save);
+    W.hover('Distance past casting range, and Height offset past range.');
 end
 
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
@@ -317,7 +333,7 @@ end
 
 local function page_bar(c, bar)
     local i = G.bar_page;
-    if (i == 2) then tab_tb_target(c); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_mobinfo(c);
+    if (i == 2) then tab_tb_target(c, bar); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_mobinfo(c);
     elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
 end
 

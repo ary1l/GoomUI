@@ -63,6 +63,9 @@ local default_cfg = T{
     debuff_inline = true,    -- the mob's debuffs on its name line, after the name (own row only when they don't fit)
     debuff_self_frame = true, -- your debuff row on the target bar: a frame round it in the debuff colour (Timers > Debuffs)
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
+    -- Target > Text: text size (% of goomui's; Ashita 4.3+), Text / Warning colours (theme.opt_rgb: <key>_on own,
+    -- <key>_sw a preset swatch; unset: the built-in), M.text_look
+    bar_fs = 100, bar_tcol_on = false, bar_tcol_sw = false, bar_wcol_on = false, bar_wcol_sw = false,
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
     chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
@@ -257,6 +260,31 @@ for name, c in pairs(theme.ELEMENT_RGB) do
     mark.sc_panel[name] = theme.u32(math.floor(c[1] * 0.16), math.floor(c[2] * 0.16), math.floor(c[3] * 0.16), 165)
 end
 
+-- Target > Text colours (bar_tcol / bar_wcol): written into these colour tables in place, so cached references
+-- (cache.dist_color ...) follow; each table's built-in colour (entry [3]) back when unset. Text: HP %, the arrows of
+-- the cast / JA lines, Mob info's white text. Warning: distance past range, height offset past range. Names keep
+-- their kind colours.
+C.TL = { { 'bar_tcol', { C.HP_TXT, C.ARROW, mark.white } }, { 'bar_wcol', { C.DIST_RED, C.HEIGHT_WARN } } }
+for _, g in ipairs(C.TL) do
+    g[3] = {}
+    for i, t in ipairs(g[2]) do g[3][i] = { t[1], t[2], t[3] } end
+end
+function M.text_look()
+    for _, g in ipairs(C.TL) do
+        local r, gr, b = theme.opt_rgb(cfg, g[1])
+        for i, t in ipairs(g[2]) do
+            if r then t[1], t[2], t[3] = r / 255, gr / 255, b / 255
+            else local d = g[3][i]; t[1], t[2], t[3] = d[1], d[2], d[3] end
+        end
+    end
+end
+
+-- before each frame's draw (goomui.lua): the Text colours, and the Text size pushed (pop with theme.font_pop)
+function M.text_begin()
+    M.text_look()
+    return theme.font_push((tonumber(cfg.bar_fs) or 100) / 100)
+end
+
 local HP_COLOR_LUT         = {}
 local PERCENT_STR_LUT      = {}
 local CAST_PERCENT_STR_LUT = {}
@@ -388,7 +416,8 @@ local tw_cache, tw_n = {}, 0   -- text widths (text_w); cleared when the UI scal
 local fit_cache, fit_n = {}, 0   -- fit_text results (string x width budget); cleared with tw_cache
 local tw_scale = 1.0
 local function update_rcache()
-    if tw_scale ~= theme.ui_scale then table.clear(tw_cache); tw_n = 0; table.clear(fit_cache); fit_n = 0; tw_scale = theme.ui_scale end
+    local sk = theme.ui_scale * (tonumber(cfg.bar_fs) or 100)   -- text widths change with the UI scale and Text size
+    if tw_scale ~= sk then table.clear(tw_cache); tw_n = 0; table.clear(fit_cache); fit_n = 0; tw_scale = sk end
     -- Pixel sizes follow the global UI scale (theme.ui_scale); the settings stay in scale-1 pixels.
     rcache.bw     = theme.px(math.max(100, math.min(800, tonumber(cfg.bar_width)  or 400)))
     rcache.bh     = theme.px(math.max(6,   math.min(48,  tonumber(cfg.bar_height) or 14)))
