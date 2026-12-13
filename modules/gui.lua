@@ -1018,6 +1018,19 @@ local function tab_tm_debuffs(c)
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
     W.hover('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
     slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+    slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
+    W.hover('More debuffs than this go on in another row. 0: one row.');
+    check(c, 'bar', 'Grow upward##tm_dup', 'timers_dup', function ()
+        -- keep the strip where it is: off, its top goes back to where the bottom-anchored strip's top is now
+        if (c.timers_dup ~= true and c.timers_dby ~= nil and timers.d_h ~= nil) then c.timers_dy = c.timers_dby - timers.d_h; end
+        c.timers_dby = nil;
+    end);
+    W.hover('The bottom edge stays put and new rows go above it, so it can sit on top of the hotbar or minimap.');
+    check(c, 'bar', 'Grow leftward##tm_dleft', 'timers_dleft', function ()
+        if (c.timers_dleft ~= true and c.timers_drx ~= nil and timers.d_w ~= nil) then c.timers_dx = c.timers_drx - timers.d_w; end
+        c.timers_drx = nil;
+    end);
+    W.hover('The right edge stays put and new debuffs go to its left, for a spot with something on its right.');
 end
 
 local function tab_tm_recasts(c)
@@ -1078,7 +1091,7 @@ local function page_timers(c, bar)
     W.section('Reset');
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
         reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
-        c.timers_rby, c.timers_by = nil, nil;   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
+        c.timers_rby, c.timers_by, c.timers_dby, c.timers_drx = nil, nil, nil, nil;   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
         bar.set_cfg(c);
         settings.save('bar');
     end

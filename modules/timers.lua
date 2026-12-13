@@ -556,35 +556,52 @@ local function draw_debuffs(now, save_fn, preview)
     local list = debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
-    if (begin_win('##goomui_timers_deb', 'timers_dx', 'timers_dy', save_fn)) then
+    local sz = theme.px(tonumber(cfg.timers_dsize) or 32);
+    local gap, vgap = theme.px(6), theme.px(4);
+    local fs = imgui.GetFontSize();
+    local ch = sz + fs + 2;   -- one icon with its time under it
+    local n = #list;
+    -- more icons than timers_drow (0: no limit) go on in another row; Grow upward: the first row at the bottom edge
+    -- (timers_dby), more rows above it; Grow leftward: the right edge (timers_drx) stays put, rows line up on it
+    local perrow = math.floor(tonumber(cfg.timers_drow) or 0);
+    if (perrow < 1) then perrow = n; end
+    local nr, ncol = math.ceil(n / perrow), math.min(n, perrow);
+    local up, lft = cfg.timers_dup == true, cfg.timers_dleft == true;
+    VS[1], VS[2] = ncol * sz + (ncol - 1) * gap, nr * ch + (nr - 1) * vgap;
+    M.d_w, M.d_h = VS[1] + PAD[1] * 2, VS[2] + PAD[2] * 2;
+    if (up and cfg.timers_dby == nil) then cfg.timers_dby = (cfg.timers_dy or 260) + M.d_h; save_fn(); end
+    if (lft and cfg.timers_drx == nil) then cfg.timers_drx = (cfg.timers_dx or 900) + M.d_w; save_fn(); end
+    -- anchored every frame (see begin_win)
+    if (begin_win('##goomui_timers_deb', lft and 'timers_drx' or 'timers_dx', up and 'timers_dby' or 'timers_dy', save_fn,
+            up and M.d_h or 0, lft and M.d_w or 0)) then
         local dl = imgui.GetWindowDrawList();
-        local sz = theme.px(tonumber(cfg.timers_dsize) or 32);
-        local gap = theme.px(6);
-        local fs = imgui.GetFontSize();
         local x0, y0 = imgui.GetCursorScreenPos();
-        local n = #list;
-        VS[1], VS[2] = n * sz + (n - 1) * gap, sz + fs + 2;
+        local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.redbg, 'timers');
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
-            local x = x0 + (k - 1) * (sz + gap);
+            local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
+            local x = lft and (x0 + bw - sz - col * (sz + gap)) or (x0 + col * (sz + gap));
+            local y = y0 + (up and (nr - 1 - row) or row) * (ch + vgap);
             local ic = icon(r.id);
             if (ic ~= nil) then
-                V1[1], V1[2], V2[1], V2[2] = x, y0, x + sz, y0 + sz;
+                V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
                 DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
             -- red frame; its last 10 s it pulses
             local a = 1;
             local left = r.endt and math.max(0, r.endt - now) or nil;
             if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
-            V1[1], V1[2], V2[1], V2[2] = x - 1, y0 - 1, x + sz + 1, y0 + sz + 1;
+            V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + sz + 1, y + sz + 1;
             DL.AddRect(dl, V1, V2, theme.scale_alpha(C.red, a), 3, 0, 2);
             local t = left and fmt(left) or name_of(r.id);
             if (left == nil) then t = t:sub(1, 6); end
             local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, x + (sz - tw) / 2, y0 + sz + 1, left and C.txt or C.dim, t);
+            theme.text_outlined(dl, x + (sz - tw) / 2, y + sz + 1, left and C.txt or C.dim, t);
+            hover(x, y, x + sz, y + ch, name_of(r.id), left and fmt(left) or '');
         end
+        show_tip();
     end
     end_win();
 end

@@ -67,6 +67,7 @@ local default_cfg = T{
     timers_x = 1500, timers_y = 400, timers_w = 200, timers_rows = 0,     -- buff list (rows per column; 0: one column)
     timers_up = false,                                                      -- buff list grows upward (bottom edge: timers_by)
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
+    timers_drow = 0, timers_dup = false, timers_dleft = false,          -- debuffs: icons per row (0: one row); grow upward (timers_dby) / leftward (timers_drx)
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
     timers_other = false, timers_debuff = true,
