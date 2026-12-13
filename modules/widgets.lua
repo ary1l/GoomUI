@@ -184,6 +184,19 @@ end
 -- Wrapped tooltip while the last item is hovered (after a short delay where the build has one). Skipped while a
 -- number box is hovered: its own tip (range, default) shows instead.
 local box_hot = false;
+-- A window's own Lock position box while Lock all (Settings > Home) is on: shown ticked and greyed, since the window
+-- is locked whatever its own box says. Returns true when it drew that (the caller skips its own box).
+function W.lock_all_box(label)
+    if (not require('modules/snap').held()) then return false; end
+    imgui.BeginDisabled();
+    imgui.Checkbox(label, { true });
+    imgui.EndDisabled();
+    if (imgui.IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled or 128)) then
+        imgui.SetTooltip('Locked by Lock all on Home. Untick Lock all there to move this one again.');
+    end
+    return true;
+end
+
 function W.hover(text)
     if (box_hot) then box_hot = false; return; end
     if (not imgui.IsItemHovered(ImGuiHoveredFlags_DelayShort or 0)) then return; end

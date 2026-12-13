@@ -304,7 +304,8 @@ end
 local function tab_tb_position(c, bar)
     W.section('Position and size', 'Pixels.');
     local lk = { c.locked };
-    if (imgui.Checkbox('Lock position', lk)) then
+    if (W.lock_all_box('Lock position')) then
+    elseif (imgui.Checkbox('Lock position', lk)) then
         c.locked = lk[1];
         if (c.locked) then settings.save('bar'); else bar.force_handle(); end
     end
@@ -842,7 +843,7 @@ local function page_map(c)
         .. 'with dots. Mouse wheel over it: zoom, kept per zone and per character. Unload the Minimap plugin.');
     check(c, 'minimap', 'Show the minimap##gui_map_on', 'enabled');
     imgui.SameLine(0, fs * 2);
-    check(c, 'minimap', 'Lock position##gui_map_lock', 'lock');
+    if (not W.lock_all_box('Lock position##gui_map_lock')) then check(c, 'minimap', 'Lock position##gui_map_lock', 'lock'); end
     slider(c, 'minimap', 'Size##gui_map_size', 'size', 120, 600, '%.0f px', true);
     slider(c, 'minimap', 'Zoom in a new zone##gui_map_zoom', 'zoom', 1, 8, 'x%.2f');
     W.hover('Zones you zoomed in keep their own zoom.');
@@ -1309,7 +1310,7 @@ local function page_timers(c, bar)
         .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
     check(c, 'bar', 'On##tm_on', 'timers_on');
     imgui.SameLine(0, imgui.GetFontSize() * 2);
-    check(c, 'bar', 'Lock position##tm_lock', 'timers_locked');
+    if (not W.lock_all_box('Lock position##tm_lock')) then check(c, 'bar', 'Lock position##tm_lock', 'timers_locked'); end
     W.hover('Uncheck, then drag the buff list, the debuff strip and the recast list.');
     imgui.SameLine(0, imgui.GetFontSize() * 2);
     local tv = { timers.test == true };
@@ -1488,7 +1489,7 @@ local function page_home(cfg, party)
     imgui.SameLine(0, fs);
     check(cfg.bar, 'bar', 'Lock all##gui_lockall', 'lock_all');
     W.hover('Every goomui window stays where it is: target bar, timers, hotbars, minimap, treasure pool, Sortie. '
-        .. 'Each one\'s own Lock is left as it was, so unticking this gives them back. Move windows still moves '
+        .. 'Their own Lock position boxes show ticked meanwhile; each one\'s own setting is kept, so unticking this gives them back. Move windows still moves '
         .. 'them all while it is on.');
     imgui.EndGroup();
     imgui.Dummy({ 0, fs * 0.4 });

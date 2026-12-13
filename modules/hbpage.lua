@@ -477,7 +477,7 @@ function P.page()
         if (imgui.Button(('Undo (%d)'):fmt(H.undo_count()))) then H.undo(); end
         W.hover('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
     end
-    check('Lock position##hb_lock', S, 'locked');
+    if (not W.lock_all_box('Lock position##hb_lock')) then check('Lock position##hb_lock', S, 'locked'); end
     local ist = icon_status();
     if (ist.bad) then imgui.TextColored({ 1.0, 0.82, 0.47, 1.0 }, ist.txt); else imgui.TextDisabled(ist.txt); end
     W.hover('Icons folder: ' .. H.icon_dir());
