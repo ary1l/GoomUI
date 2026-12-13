@@ -1,7 +1,8 @@
 --[[
 * goomui: settings window. Every value here lives in the settings lib's
 * per-character files: config/addons/goomui/<Name>_<id>/{bar,ring,aaev,settings,minimap}.lua
-* (settings.lua = party list). Layout: page list on the left, the page on the right (scrolls).
+* (settings.lua = party list). Layout: Home (the theme's mascot, a tile per page with On / Off) opens first; a page
+* fills the window, with Home, a page picker and the search box above it.
 --]]
 
 require('common');
@@ -19,6 +20,8 @@ local guifind  = require('modules/guifind');   -- the search box: where each opt
 local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
 local hilite   = require('modules/hilite');    -- hover preview: a page's name outlines its part on screen
 local chatpage = require('modules/chatpage');  -- Battle log page: the battle log's messages, filters, colours
+local ffi      = require('ffi');
+local d3d8     = require('d3d8');
 
 -- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
@@ -37,7 +40,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'look', aaev_page = 1, chat_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -1048,54 +1051,170 @@ local PAGES = {
     { 'jobchange', 'Job Change' },
     { 'shorthand', 'Shorthand' },
 };
-local nav_w = { fs = nil, w = 0 };
+-- what each page is, one line (Home's tiles)
+local BLURB = {
+    look = 'Colours, panels, size', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
+    hotbar = 'Macro and action bars', timers = 'Your buffs and recasts', ring = 'A ring under your target',
+    cursor = 'A cursor over your target', geo = 'Rings for GEO bubbles', map = 'A map of the zone',
+    content = 'Content helpers', aaev = 'Auto-attack chart', chat = 'Battle messages, filtered',
+    roe = 'RoE objective profiles', vanish = 'Hide other players', autojoin = 'Answers party invites',
+    tourist = 'Zone pictures on zoning', hivemind = 'Relays tells between alts', zonelines = 'Zone exits in the world',
+    jobchange = 'Change jobs at a moogle', shorthand = 'Shorthand names, commands',
+};
+-- On / Off for the pages that have a switch (the others have none: no badge)
+local function bar_on(k) return function (c) return c.bar[k] == true; end; end
+local ON = {
+    timers = bar_on('timers_on'), chat = bar_on('chatlog_on'), roe = bar_on('roe_on'), vanish = bar_on('vanish_on'),
+    autojoin = bar_on('autojoin_on'), tourist = bar_on('tourist_on'), hivemind = bar_on('hivemind_on'),
+    zonelines = bar_on('zonelines_on'),
+    ring = function (c) return c.ring.enabled == true; end,
+    cursor = function (c) return c.ring.cursor == true; end,
+    geo = function (c) return c.ring.geo == true; end,
+    map = function (c) return c.map ~= nil and c.map.enabled == true; end,
+    aaev = function (c) return c.aaev.enabled == true; end,
+    content = function (c) return c.bar.show_sheol == true or c.bar.show_sortie == true or c.bar.show_pool == true; end,
+};
 
-local function nav(aaev, aaev_on, chat_on)
-    local fs = imgui.GetFontSize();
-    local pages = aaev.CONFIG_PAGES;
-    if (nav_w.fs ~= fs) then
-        local w = 0;
-        for _, p in ipairs(PAGES) do w = math.max(w, imgui.CalcTextSize(p[2]) or 0); end
-        for _, n in ipairs(pages) do w = math.max(w, (imgui.CalcTextSize(n) or 0) + fs); end
-        nav_w.fs, nav_w.w = fs, math.floor(w + fs * 1.6);
+-- The mascot: the theme's own (Meeble, Daifuku: GoomSwap's), else Goomy. Pictures from GoomSwap's common/, in
+-- modules/art/; made into a texture once, as GoomSwap's editor does (gcedit.lua png()). nil when it can't be made.
+local MASCOT = { meeble = { 'meeble_sit.png', 150, 163 }, daifuku = { 'daifuku_body.png', 203, 168 } };
+local GOOMY = { 'goomy_wave.png', 70, 92 };
+local pngs = {};
+local function png(name)
+    local t = pngs[name];
+    if (t ~= nil) then return t or nil; end
+    pngs[name] = false;
+    local dev = d3d8.get_device();
+    local f = io.open(('%s\\modules\\art\\%s'):fmt(addon.path, name), 'rb');
+    if (f == nil) then return nil; end
+    local data = f:read('*a');
+    f:close();
+    if (dev == nil or data == nil or #data == 0) then return nil; end
+    local buf = ffi.new('uint8_t[?]', #data);
+    ffi.copy(buf, data, #data);
+    local ptr = ffi.new('IDirect3DTexture8*[1]');
+    if (ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, buf, #data, 0xFFFFFFFF, 0xFFFFFFFF, 1, 0,
+            ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0, nil, nil,
+            ptr) ~= ffi.C.S_OK) then
+        return nil;
     end
+    local tex = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', ptr[0]));
+    pngs[name] = { tex = tex, id = tonumber(ffi.cast('uint32_t', tex)) };
+    return pngs[name];
+end
+-- the mascot h pixels tall (its width from the picture); false when there is no picture
+local function mascot(h)
+    local m = MASCOT[theme.current] or GOOMY;
+    local t = png(m[1]);
+    if (t == nil) then return false; end
+    imgui.Image(t.id, { math.floor(h * m[2] / m[3] + 0.5), h });
+    return true;
+end
+G.mascot = mascot;
 
-    imgui.PushStyleColor(ImGuiCol_ChildBg, W.nav_bg());
-    imgui.BeginChild('##gui_nav', { nav_w.w, 0 });
-    imgui.PopStyleColor(1);
-    imgui.Dummy({ 0, fs * 0.2 });
-    imgui.Indent(fs * 0.5);
-    imgui.PushItemWidth(-fs * 0.5);
-    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_find', 'Search', G.q, 48);
+local function page_label(id)
+    for _, p in ipairs(PAGES) do if (p[1] == id) then return p[2]; end end
+    return 'Home';
+end
+
+-- Above every page: Home (back), the page picker (AAEV and Battle log list their tabs under them) and the search box.
+local function top_strip(aaev, aaev_on, chat_on, party)
+    local fs = imgui.GetFontSize();
+    local home = (G.page == 'home') and #(G.q[1] or '') < 2;
+    if (home) then imgui.BeginDisabled(); end
+    if (imgui.Button('< Home##gui_home')) then G.page, G.q[1] = 'home', ''; end
+    if (home) then imgui.EndDisabled(); end
+    W.hover('Back to the list of pages.');
+    imgui.SameLine();
+    imgui.PushItemWidth(fs * 11);
+    if (imgui.BeginCombo('##gui_pick', page_label(G.page), ImGuiComboFlags_HeightLarge or 8)) then
+        for _, p in ipairs(PAGES) do
+            if (p[1] ~= 'party' or party ~= nil) then
+                if (imgui.Selectable(p[2] .. '##gui_pick_' .. p[1], G.page == p[1])) then G.page, G.q[1] = p[1], ''; end
+                if (imgui.IsItemHovered()) then hilite.hover(p[1]); end
+            end
+        end
+        imgui.EndCombo();
+    end
+    imgui.PopItemWidth();
+    W.hover('Go straight to another page.');
+    imgui.SameLine();
+    imgui.PushItemWidth(-1);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_find', 'Search every option', G.q, 48);
     else imgui.InputText('##gui_find', G.q, 48); end
     imgui.PopItemWidth();
     W.hover('Type part of an option\'s name (e.g. sortie, scale, hide): click a result to go to it.');
-    imgui.Dummy({ 0, fs * 0.2 });
-    for _, p in ipairs(PAGES) do
-        if (imgui.Selectable(p[2] .. '##gui_nav_' .. p[1], G.page == p[1])) then G.page, G.q[1] = p[1], ''; end
-        if (imgui.IsItemHovered()) then hilite.hover(p[1]); end
-        if (p[1] == 'aaev' and aaev_on) then
-            imgui.Indent(fs);
-            for i, n in ipairs(pages) do
-                if (imgui.Selectable(n .. '##gui_nav_aaev' .. i, G.page == 'aaev' and G.aaev_page == i)) then
-                    G.page, G.aaev_page, G.q[1] = 'aaev', i, '';
-                end
-                if (imgui.IsItemHovered()) then hilite.hover('aaev'); end
-            end
-            imgui.Unindent(fs);
-        end
-        if (p[1] == 'chat' and chat_on) then
-            imgui.Indent(fs);
-            for i, n in ipairs(chatpage.TABS) do
-                if (imgui.Selectable(n .. '##gui_nav_chat' .. i, G.page == 'chat' and G.chat_page == i)) then
-                    G.page, G.chat_page, G.q[1] = 'chat', i, '';
-                end
-            end
-            imgui.Unindent(fs);
+    if (#(G.q[1] or '') >= 2) then return; end
+    -- the page's own tabs
+    local tabs, cur, key = nil, nil, nil;
+    if (G.page == 'aaev' and aaev_on) then tabs, cur, key = aaev.CONFIG_PAGES, G.aaev_page, 'aaev_page';
+    elseif (G.page == 'chat' and chat_on) then tabs, cur, key = chatpage.TABS, G.chat_page, 'chat_page'; end
+    if (tabs ~= nil) then
+        for i, n in ipairs(tabs) do
+            if (i > 1) then imgui.SameLine(0, fs * 0.35); end
+            if (W.choice(n, cur == i, 'gui_tab_' .. key .. i)) then G[key] = i; end
         end
     end
-    imgui.Unindent(fs * 0.5);
-    imgui.EndChild();
+    imgui.Separator();
+end
+
+-- Home: the mascot, then a tile per page (name, what it is, On / Off); a click opens the page.
+local function page_home(cfg, party)
+    local fs = imgui.GetFontSize();
+    imgui.Dummy({ 0, fs * 0.3 });
+    if (mascot(math.floor(fs * 4.5))) then imgui.SameLine(0, fs); end
+    imgui.BeginGroup();
+    imgui.Dummy({ 0, fs * 0.8 });
+    imgui.TextColored(W.accent(), 'Your settings');
+    imgui.TextDisabled('Click a page to open it. < Home comes back here.');
+    local n_on, n_sw = 0, 0;
+    for k, f in pairs(ON) do
+        if (k ~= 'map' or cfg.map ~= nil) then n_sw = n_sw + 1; if (f(cfg)) then n_on = n_on + 1; end end
+    end
+    imgui.TextDisabled(('%d of %d switches on'):fmt(n_on, n_sw));
+    imgui.EndGroup();
+    imgui.Dummy({ 0, fs * 0.4 });
+
+    local avail = imgui.GetContentRegionAvail();
+    local sp = fs * 0.4;
+    local tw = fs * 14;
+    local cols = math.max(1, math.floor((avail + sp) / (tw + sp)));
+    tw = math.floor((avail - sp * (cols - 1)) / cols);
+    local th = math.floor(fs * 2.9);
+    local dl = imgui.GetWindowDrawList();
+    local col_name = imgui.GetColorU32(ImGuiCol_Text);
+    local col_dim = imgui.GetColorU32(ImGuiCol_TextDisabled);
+    local acc = W.accent();
+    local col_on = imgui.GetColorU32(acc);
+    local col_box = imgui.GetColorU32(ImGuiCol_FrameBg);
+    local col_edge = imgui.GetColorU32({ acc[1], acc[2], acc[3], 0.55 });
+    local i = 0;
+    for _, p in ipairs(PAGES) do
+        if ((p[1] ~= 'party' or party ~= nil) and (p[1] ~= 'map' or cfg.map ~= nil)) then
+            if (i % cols ~= 0) then imgui.SameLine(0, sp); end
+            i = i + 1;
+            local x, y = imgui.GetCursorScreenPos();
+            local hit = imgui.InvisibleButton('##gui_tile_' .. p[1], { tw, th });
+            local hov = imgui.IsItemHovered();
+            local f = ON[p[1]];
+            local on = nil; -- nil: no switch (no badge)
+            if (f ~= nil) then on = f(cfg); end
+            DL.AddRectFilled(dl, { x, y }, { x + tw, y + th }, hov and imgui.GetColorU32(ImGuiCol_FrameBgHovered) or col_box, fs * 0.3);
+            if (on) then DL.AddRect(dl, { x, y }, { x + tw, y + th }, col_edge, fs * 0.3, 0, 1); end
+            local pad = fs * 0.5;
+            if (DL.PushClipRect) then DL.PushClipRect(dl, { x, y }, { x + tw, y + th }, true); end
+            DL.AddText(dl, { x + pad, y + fs * 0.35 }, col_name, p[2]);
+            DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, BLURB[p[1]] or '');
+            if (on ~= nil) then
+                local t = on and 'On' or 'Off';
+                local w = imgui.CalcTextSize(t) or 0;
+                DL.AddText(dl, { x + tw - pad - w, y + fs * 0.35 }, on and col_on or col_dim, t);
+            end
+            if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
+            if (hov) then hilite.hover(p[1]); end
+            if (hit) then G.page, G.q[1] = p[1], ''; end
+        end
+    end
 end
 
 -- search results (the body, while the box holds 2+ letters): label, then page > section; a click goes there
@@ -1148,7 +1267,14 @@ local function welcome(cfg, ring, aaev, party)
     imgui.SetNextWindowSize({ fs * 28, 0 }, ImGuiCond_Always);
     local nc, nv = W.style_push();
     if (imgui.Begin('Welcome to goomui##gui_welcome', G.welcome, ImGuiWindowFlags_NoCollapse)) then
-        imgui.TextWrapped('A quick start. All of it (and much more) is in the settings: /goomui (or /gui).');
+        if (mascot(math.floor(fs * 3.5))) then imgui.SameLine(0, fs * 0.8); end
+        imgui.BeginGroup();
+        imgui.Dummy({ 0, fs * 0.5 });
+        imgui.TextColored(W.accent(), 'Hi! A quick start.');
+        imgui.PushTextWrapPos(0);
+        imgui.TextDisabled('All of it (and much more) is in the settings: /goomui (or /gui).');
+        imgui.PopTextWrapPos();
+        imgui.EndGroup();
 
         W.section('Colours');
         local order, cur = theme.PRESET_ORDER, 1;
@@ -1206,7 +1332,7 @@ local function welcome(cfg, ring, aaev, party)
             W.hover('Drag boxes show where the lists go. Click again to save.');
             imgui.SameLine();
         end
-        if (imgui.Button('All settings##wl_all')) then G.open[1] = true; end
+        if (imgui.Button('All settings##wl_all')) then G.page, G.q[1], G.open[1] = 'home', '', true; end
         W.hover('The target bar and hotbars move from their pages (unlock, then drag).');
 
         imgui.Dummy({ 0, fs * 0.4 });
@@ -1225,7 +1351,7 @@ function G.render(cfg, bar, ring, aaev, party)
     welcome(cfg, ring, aaev, party);
     local bar_cfg, ring_cfg, aaev_cfg = cfg.bar, cfg.ring, cfg.aaev;
     if (not G.open[1] or bar_cfg == nil or ring_cfg == nil or aaev_cfg == nil) then return; end
-    if (G.page == 'party' and party == nil) then G.page = 'look'; end
+    if (G.page == 'party' and party == nil) then G.page = 'home'; end
 
     local fs = imgui.GetFontSize();
     -- UI scale changed: grow / shrink the window with its text.
@@ -1264,13 +1390,14 @@ function G.render(cfg, bar, ring, aaev, party)
             if (G.report.bug_button('##gui_bug')) then G.report.open(); end
         end
 
-        nav(aaev, aaev_cfg.enabled == true, bar_cfg.chatlog_on == true and G.chatlog ~= nil and G.chatlog.running());
-        imgui.SameLine(0, fs);
+        top_strip(aaev, aaev_cfg.enabled == true,
+            bar_cfg.chatlog_on == true and G.chatlog ~= nil and G.chatlog.running(), party);
         imgui.BeginChild('##gui_body', { 0, 0 });
         imgui.PushItemWidth(fs * 14);
         local p = G.page;
         G.aaev_names = aaev.CONFIG_PAGES;
         if (#(G.q[1] or '') >= 2) then find_results(party);
+        elseif (p == 'home') then page_home(cfg, party);
         elseif (p == 'look') then page_look();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
