@@ -307,7 +307,20 @@ local function list_box()
         local t = (#bits > 0) and table.concat(bits, ', ') or '-';
         if (st.prob[en] ~= nil) then imgui.TextColored(W.accent(), '! ' .. t); else imgui.Text(t); end
     end
-    if (#r == 0) then imgui.TextDisabled('Nothing matches. Untick "Only with names or commands" to search every action.'); end
+    if (#r == 0) then -- the filter that hides them
+        local t;
+        if (st.warn_only[1]) then
+            t = (st.pcount == 0) and 'No warnings left. Untick "Only warnings" to see the rest.'
+                or 'Nothing matches. Untick "Only warnings" to see the rest.';
+        elseif (trim(st.q[1]) ~= '') then
+            t = 'Nothing matches the search.' .. (st.used[1] and ' Untick "Only with names or commands" to search every action.' or '');
+        elseif (st.kind ~= 'all') then
+            t = 'None of this type here. Pick All.';
+        else
+            t = st.used[1] and 'Nothing matches. Untick "Only with names or commands" to see every action.' or 'Nothing here.';
+        end
+        imgui.TextDisabled(t);
+    end
     if (#r > MAX_ROWS) then imgui.TextDisabled(('%d more: type more of a name to narrow the list.'):fmt(#r - MAX_ROWS)); end
     imgui.EndChild();
 end
@@ -420,7 +433,7 @@ function S.page()
     end
     imgui.Checkbox('Only with names or commands##sh_used', st.used);
     W.hover('Untick to list every action in the file, to give one its first name.');
-    if (st.pcount > 0) then
+    if (st.pcount > 0 or st.warn_only[1]) then -- (kept while it is on, so it can be turned off at 0)
         imgui.SameLine();
         imgui.Checkbox(('Only warnings (%d)##sh_warn'):fmt(st.pcount), st.warn_only);
         W.hover('Names or commands used twice, ids Shorthand turns down, empty values.');
