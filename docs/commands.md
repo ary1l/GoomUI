@@ -224,7 +224,8 @@ nothing (`/addon unload hivemind`); characters on the addon and on goomui still 
 ## goomChat (alpha)
 
 On when Settings > goomChat > Use goomChat is ticked, on each character. Its window shows the chat lines in tabs;
-with "Hide the game's chat log" on, the game's own log stays empty (NPC talk still goes there for its dialog box).
+with "Send chat to goomChat only" on, the game's own log gets no new lines (NPC talk still goes there for its dialog
+box), and "Hide the game's chat log" hides the game's log windows themselves.
 Hivemind's relayed lines go into it straight. Mouse wheel scrolls, right-click copies a line.
 
 | Command | |

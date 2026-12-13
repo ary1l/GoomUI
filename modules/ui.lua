@@ -108,6 +108,33 @@ function U.game_windows(want, out, dump)
     return n;
 end
 
+-- Show or hide open game windows by name (keys of want, as U.game_windows): the two visibility bytes of the window's
+-- primitive (+0x69, +0x6A), the bytes atom0s' hideparty writes on the party frames' primitive. v: 0 hidden, 1 shown.
+-- Returns how many it wrote.
+function U.game_windows_vis(want, v)
+    local p = find('list');
+    if (p == 0) then return 0; end
+    local list = rd32(p + 3);
+    if (list == 0) then return 0; end
+    local node, n, seen = rd32(list), 0, 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        if (win ~= 0 and rd8(node + 0x14) == 0) then
+            local res = rd32(win + 4);
+            local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            if (name ~= nil and name:sub(1, 8) == 'menu    ' and want[name:sub(9, 16)]) then
+                if (rd8(win + 0x69) ~= v) then ashita.memory.write_uint8(win + 0x69, v); end
+                if (rd8(win + 0x6A) ~= v) then ashita.memory.write_uint8(win + 0x6A, v); end
+                n = n + 1;
+            end
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    return n;
+end
+
 ashita.events.register('mouse', 'goomui_ui_mouse', require('modules/report').wrap('Mouse', function (e)
     if (e.message == 512) then U.mouse_x, U.mouse_y = e.x, e.y; end
 end));

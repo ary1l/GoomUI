@@ -4,8 +4,8 @@
 *
 *   settings ..... config/addons/goomui/<Name>_<id>/goomchat.lua (alias 'goomchat'): tabs, look, window place.
 *   lines in ..... Ashita's text_in event: e.mode (low byte = the chat mode), e.message, e.blocked. A line another
-*                  addon already blocked is left alone. With "Hide the game's chat log" on, every line goomChat
-*                  keeps is blocked so the game's log stays empty, except NPC talk (modes 150 / 151), which the
+*                  addon already blocked is left alone. With "Send chat to goomChat only" on, every line goomChat
+*                  keeps is blocked so the game's log gets none, except NPC talk (modes 150 / 151), which the
 *                  game's dialog needs. Turning goomChat off (or unloading goomui) lets lines through again at once.
 *   modes ........ say 1/9, shout and yell 2/3/10/11, tell 4/12, party 5/13, linkshell 6/14/205, emote 7/15,
 *                  linkshell 2 213/214/217, unity 211/212, NPC 150-152, combat 20-80, 100-122 (not 121), 129, 131, 191.
@@ -16,6 +16,9 @@
 *                  WideCharToMultiByte. Auto-translate phrases: IChatManager:ParseAutoTranslate(msg, true) first.
 *   others ....... M.add(channel, text, via) puts a line straight in (Hivemind's relayed lines, with the character
 *                  they came from). Battle log lines (modules/chatlog.lua) arrive through text_in like the game's.
+*   game's log ... "Hide the game's chat log": the log windows (logwindo, logwin2) hidden each frame by their
+*                  primitive's visibility bytes (modules/ui.lua game_windows_vis, hideparty's method); shown once
+*                  when switched off or goomChat stops.
 *   drawing ...... ImGui draw list in one goomui window (plate, Move windows / snapping, Lock all). Lines are laid
 *                  out once per width and font size and kept; only the lines in view are drawn.
 *
@@ -94,7 +97,8 @@ local function log_takes(mode, msg)
 end
 
 M.defaults = T{
-    hide_game = true,      -- block the lines goomChat shows, so the game's own log stays empty
+    hide_game = true,      -- block the lines goomChat shows, so the game's own log gets no new lines
+    hide_window = false,   -- hide the game's chat log windows themselves (logwindo, logwin2)
     time      = 'long',    -- 'off' | 'short' (HH:MM) | 'long' (HH:MM:SS)
     keep      = 1000,      -- lines kept (all tabs share them)
     fs        = 100,       -- text size, % of goomui's
@@ -280,8 +284,20 @@ function M.start()
     on = true;
     hook();
 end
+local LOG_WINS = { ['logwindo'] = true, ['logwin2 '] = true };
+local log_hidden = false;
+local function log_window(hide)
+    if (hide == log_hidden and not hide) then return; end
+    local ok, U = pcall(require, 'modules/ui');
+    if (not ok or U.game_windows_vis == nil) then return; end
+    pcall(U.game_windows_vis, LOG_WINS, hide and 0 or 1);
+    log_hidden = hide;
+end
+M.log_window = log_window;
+
 function M.stop()
     if (not on) then return; end
+    log_window(false);
     on = false;
     ashita.events.unregister('text_in', 'goomui_goomchat_text');
 end
@@ -551,7 +567,9 @@ local function render_win(wn)
 end
 
 function M.render()
-    if (not on or cfg == nil or hidden) then return; end
+    if (not on or cfg == nil) then return; end
+    log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
+    if (hidden) then return; end
     render_win(1);
     render_win(2);
 end
@@ -634,8 +652,10 @@ function M.page()
     end
 
     W.section('Window');
-    check('Hide the game\'s chat log##gc_hide', 'hide_game', 'Lines goomChat shows are kept out of the game\'s log. '
+    check('Send chat to goomChat only##gc_hide', 'hide_game', 'New lines go to goomChat and not to the game\'s log. '
         .. 'NPC talk still reaches the game, which needs it for its dialog box.');
+    check('Hide the game\'s chat log##gc_hidewin', 'hide_window', 'Hides the game\'s chat log windows themselves, '
+        .. 'old lines included. Off, or goomChat off: they show again.');
     check('Channel marks##gc_chips', 'chips', 'A small coloured mark at the start of each line: S say, Y shout or '
         .. 'yell, T tell, P party, 1 and 2 linkshells, U unity, E emote, N NPC, ! system, C combat.');
     local times = { { 'off', 'Off' }, { 'short', '10:42' }, { 'long', '10:42:31' } };
