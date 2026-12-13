@@ -716,7 +716,7 @@ local function tex_from_file(rel)
     tex[rel] = e;
     return e;
 end
-H.tex_from_file = tex_from_file;
+M.tex_from_file, H.tex_from_file = tex_from_file, tex_from_file; -- (M: timers.lua's recast icons)
 function H.tex_drop(rel) tex[rel] = nil; end   -- icon picker: free a page's textures (slots keep theirs)
 
 local function tex_item(id)
@@ -832,7 +832,7 @@ local function action_icon(kind, res)
     if (kind == 'item') then return tex_item(res.Id); end
     return nil;
 end
-H.action_icon = action_icon;
+M.action_icon, H.action_icon = action_icon, action_icon; -- (M: timers.lua's recast icons)
 
 local function icon_path(p)
     if (p == nil or p == '') then return nil; end
