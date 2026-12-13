@@ -237,6 +237,14 @@ local function value_row(en, list, i, tag, id)
     return false;
 end
 
+-- a new command starts as the game's own syntax for the action: /ma "Flurry II", /ja, /ws, /item (edit it to taste)
+local PREFIX = { spell = '/ma', ability = '/ja', weaponskill = '/ws', item = '/item' };
+local function default_cmd(en)
+    local n = what(en.kind, en.id) or en.label;
+    if (n == nil or PREFIX[en.kind] == nil) then return ''; end
+    return ('%s "%s"'):fmt(PREFIX[en.kind], n);
+end
+
 local function add_row(en, tag, buf, label, id)
     local fs = imgui.GetFontSize();
     imgui.PushItemWidth(fs * 16);
@@ -274,6 +282,7 @@ local function editor(en)
     for i = 1, #en.cmds do
         if (value_row(en, en.cmds, i, 'command', ('sh_c_%s_%d'):fmt(st.sel, i))) then return; end
     end
+    if (st.cmd_for ~= st.sel) then st.add_cmd[1], st.cmd_for = default_cmd(en), st.sel; end
     add_row(en, 'command', st.add_cmd, 'Add command', 'sh_addc');
 end
 
