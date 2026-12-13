@@ -195,6 +195,7 @@ local function tab_tb_target(c)
 end
 
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
+local SELF_SIDE_ITEMS = { { 'auto', 'Auto' }, { 'above', 'Above' }, { 'below', 'Below' } };
 local COL_ITEMS = { { 'theme', 'Theme' }, { 'own', 'Own' } };
 -- a debuff row's colour: the theme's (def: its rgb 0-255, the Look page's preset) or the player's own (a picker)
 local function row_colour(c, key, id, x, def, tip)
@@ -223,7 +224,7 @@ local function tab_tb_debuffs(c, bar)
         .. 'Move windows shows them too.');
     W.section('Mob debuffs');
     check(c, 'bar', 'Show debuffs on the targeted mob', 'show_debuffs');
-    local x = label_col('Mob\'s row', 'Icon size', 'Colour');
+    local x = label_col('Mob\'s row', 'Your row', 'Icon size', 'Colour');
     local pick = W.choice_row('Mob\'s row', SIDE_ITEMS, (c.debuffs_below == true) and 'below' or 'above', 'thud_dbside', x);
     if (pick ~= nil) then c.debuffs_below = (pick == 'below'); settings.save('bar'); end
     W.hover('Above or below the target panel. Extra panels stacking down (Panels tab) puts it below either way.');
@@ -242,8 +243,12 @@ local function tab_tb_debuffs(c, bar)
         if (v[1]) then c.timers_debuff = true; end
         settings.save('bar');
     end
-    W.hover('Their own row, in their own colour, on the other side of the target panel from the mob\'s debuffs. '
+    W.hover('Their own row, in their own colour, by the target panel. '
         .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
+    local sp = W.choice_row('Your row', SELF_SIDE_ITEMS, c.self_side or 'auto', 'thud_selfside', x);
+    if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
+    W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
+        .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
     row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
         'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
         .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
@@ -1175,9 +1180,9 @@ local function tab_tm_debuffs(c)
         .. 'Row of icons: a frame in that colour that pulses in the last 10 s.');
     local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview', true);
     if (c.timers_dmode == 'tbar') then
-        imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, on the other side '
-            .. 'of the target panel from the mob\'s debuffs. It stays when nothing is targeted. Icon size and which side '
-            .. 'the mob\'s row goes, and both rows\' colours: Target bar > Debuffs.');
+        imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, by the target '
+            .. 'panel. It stays when nothing is targeted. Icon size, which side each row goes, and both rows\' '
+            .. 'colours: Target bar > Debuffs.');
         return;
     end
     box_colour(c, 'd', 'timers_dcol_on', 'timers_dcol', 'tm_dcol');

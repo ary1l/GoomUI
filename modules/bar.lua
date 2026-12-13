@@ -96,6 +96,7 @@ local default_cfg = T{
     sortie_x = 25, sortie_y = 200,
     sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/goomui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
+    self_side     = 'auto',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
     show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
@@ -2457,7 +2458,9 @@ function M.render(preview, odyssey)
     end
     -- Your debuffs under the target panel: the panel moves up to make room, so the block's bottom edge stays where
     -- the panel's was (a bar sitting on the hotbar stays clear of it). top0: the target panel's top this frame.
-    rcache.lift = (selfs and not (below or down)) and (rcache.h_self + DEBUFF_GAP) or 0
+    -- self_up: your row above the target panel (Debuffs tab > Your row; Auto: the other side from the mob's row)
+    local self_up = (cfg.self_side == 'above') or ((cfg.self_side ~= 'below') and (below or down))
+    rcache.lift = (selfs and not (self_up or down)) and (rcache.h_self + DEBUFF_GAP) or 0
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
     rcache.h_below = 0
@@ -2507,12 +2510,12 @@ function M.render(preview, odyssey)
         end
     end
 
-    -- Your debuffs: the other side of the target panel from the mob's (under it when those are above), a gap from
-    -- it; with nothing targeted in the same slot. Stacking down with no room above (a bar at the screen's top):
-    -- under it too, after the mob's row.
+    -- Your debuffs: above or below the target panel (self_up), past the mob's row when it is on the same side, a
+    -- gap from it; with nothing targeted in the same slot. Above while stacking down with no room above (a bar at
+    -- the screen's top): under it instead, after the mob's row.
     if selfs then
         local sy = ((y >= top0) and (y - DEBUFF_GAP) or y) - rcache.h_self -- (y >= top0: nothing above it yet)
-        if (below or down) and not (down and sy < 0) then
+        if self_up and not (down and sy < 0) then
             draw_self_row(selfs, px, sy)
             y = sy - DEBUFF_GAP
         else
