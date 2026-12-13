@@ -469,8 +469,53 @@ end
 local SHOWN = {};
 local KEY = { song = 'timers_song', roll = 'timers_roll', sp = 'timers_sp', ja = 'timers_ja', magic = 'timers_magic',
     other = 'timers_other', debuff = 'timers_debuff' };
+-- Test mode (M.test, set on the Timers page, off as soon as that page is left): lots of sample timers that count
+-- down on a loop, the count going up and down every 1.5 s, so each box shows how it grows and shrinks
+M.test = false;
+local TB = { { 33, 'magic', 180 }, { 40, 'magic', 1800 }, { 41, 'magic', 1800 }, { 116, 'magic', 180 }, { 43, 'magic', 150 },
+    { 42, 'magic', 60 }, { 195, 'song', 120 }, { 196, 'song', 120 }, { 198, 'song', 120 }, { 214, 'song', 120 },
+    { 310, 'roll', 300 }, { 311, 'roll', 300 }, { 312, 'roll', 300 }, { 56, 'ja', 180 }, { 44, 'sp', 45 }, { 251, 'other', 1800 } };
+local TR = { { 'Reverse Flourish', 30 }, { 'Flourishes III', 90 }, { 'Saber Dance', 180 }, { 'Contradance', 300 },
+    { 'No Foot Rise', 180 }, { 'Presto', 30 }, { 'Climactic Flourish', 90 }, { 'Berserk', 300 }, { 'Jump', 60 }, { 'High Jump', 120 } };
+local TD = { 4, 15, 13, 3, 5, 6, 12, 134 };
+local tbl = { b = {}, r = {}, d = {} };
+local function test_n(nmax, now)
+    local t = math.floor(now / 1.5) % (2 * nmax);
+    return math.max(1, (t <= nmax) and t or (2 * nmax - t));
+end
+local function test_list(which, now)
+    local out, n = tbl[which], 0;
+    if (which == 'b') then
+        n = test_n(#TB, now);
+        for i = 1, n do
+            local e = TB[i];
+            local r = out[i] or {}; out[i] = r;
+            r.id, r.kind, r.full = e[1], e[2], e[3];
+            r.endt = now + e[3] - ((now + i * 7) % e[3]);
+        end
+    elseif (which == 'r') then
+        n = test_n(#TR, now);
+        for i = 1, n do
+            local e = TR[i];
+            local r = out[i] or {}; out[i] = r;
+            r.name, r.full, r.back, r.pv = e[1], e[2], nil, nil;
+            r.endt = now + e[2] - ((now + i * 5) % e[2]);
+        end
+        table.sort(out, function (a, b) return a.endt < b.endt; end);
+    else
+        n = test_n(#TD, now);
+        for i = 1, n do
+            local r = out[i] or {}; out[i] = r;
+            r.id, r.kind, r.full = TD[i], 'debuff', 60;
+            r.endt = now + 60 - ((now + i * 9) % 60);
+        end
+    end
+    for i = #out, n + 1, -1 do out[i] = nil; end
+    return out;
+end
+
 local function draw_buffs(now, save_fn, preview)
-    local list = rows;
+    local list = M.test and test_list('b', now) or rows;
     if (preview and #list == 0) then
         -- one or two of each kind (ids from timerdata.lua), one under the amber time
         list = { { id = 33, kind = 'magic', endt = now + 170, full = 180 }, { id = 40, kind = 'magic', endt = now + 1500, full = 1800 },
@@ -553,7 +598,7 @@ local function draw_buffs(now, save_fn, preview)
 end
 
 local function draw_debuffs(now, save_fn, preview)
-    local list = debs;
+    local list = M.test and test_list('d', now) or debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
     local sz = theme.px(tonumber(cfg.timers_dsize) or 32);
@@ -609,7 +654,7 @@ end
 local function draw_recasts(now, save_fn, preview)
     -- the Timers page previews it even while it is off, so its place and look can be set first
     if (cfg.timers_rc == false and not preview) then return; end
-    local list = rlist;
+    local list = M.test and test_list('r', now) or rlist;
     if (preview and (#list == 0 or cfg.timers_rc == false)) then
         list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Stratagems', endt = now + 50, full = 165, pv = { 3, 5, 17, 33 } },
             { name = 'Hasso', endt = now + 45, full = 60 }, { name = 'Berserk', endt = now + 192, full = 300 },
@@ -704,6 +749,7 @@ function M.render(save_fn, preview)
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     local now = os.clock();
+    if (M.test and not preview) then M.test = false; end
     if (now >= next_read) then
         next_read = now + 0.5;
         read(now);
