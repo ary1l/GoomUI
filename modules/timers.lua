@@ -386,6 +386,7 @@ end
 local shortc, shortn = {}, 0;
 local function short(name, max)
     if ((imgui.CalcTextSize(name) or 0) <= max) then return name; end
+    if (max < (imgui.CalcTextSize('Abc.') or 0)) then return ''; end   -- no room even for a short word: no name
     local key = name .. '\0' .. math.floor(max) .. '\0' .. imgui.GetFontSize();
     local v = shortc[key];
     if (v ~= nil) then return v; end
