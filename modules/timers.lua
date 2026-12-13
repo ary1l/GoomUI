@@ -638,7 +638,8 @@ local function icon_list(now, save_fn, shown, o)
             if (not narrow) then
                 theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
             end
-            theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
+            -- right-aligned on the bar, but never over the icon when the column is narrower than the time
+            theme.text_outlined(dl, math.max(bx, bx + bw - tw), y - 1, tcol, t);
             hover(x0, y, x0 + w, y + rh + gap, name_of(r.id), (r.cycle or left == nil) and '' or fmt(left));
         end
         show_tip();
