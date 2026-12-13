@@ -62,6 +62,7 @@ local defaults = T{
     targetRange  = 50,    -- FFXIclopedia: max draw/target 50'
     showDist     = true,
     showBuffs    = true,
+    ownBuffs     = true,  -- buffs on your own row (false: only its debuffs; goomTimers shows your buffs)
     debuffLine   = true,  -- debuffs on their own icon line (closest to the list), XIUI-style
     buffRight    = false,
     buffSize     = 16,
@@ -1389,6 +1390,14 @@ local function drawLine(L, ox, y, W, s, bs)
     end
 end
 
+-- the icons for a row: your own row with Your buffs off keeps only its debuffs
+RB.NOB = { b = {}, bk = {} };
+function RB.own(d)
+    if (d.idx ~= 0 or S.ownBuffs ~= false) then return d.buffs; end
+    RB.NOB.d, RB.NOB.dk = d.buffs.d, d.buffs.dk;
+    return RB.NOB;
+end
+
 local function drawBuffs(list, ox, oy, rowH, W, s, cap, sid)
     local b, d = list.b, list.d;
     local bk, dk = list.bk or LB.nok, list.dk or LB.nok;
@@ -1589,7 +1598,7 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
         put(R, 'zone', d.zoneName or zoneName(d.zone), nx, hy + 6 * s, fsz(10, s), 0xFF909090, nil, true);
     end
 
-    if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(d.buffs, ox, oy, P.h, W, s, 32, d.sid); end
+    if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(RB.own(d), ox, oy, P.h, W, s, 32, d.sid); end
     addHit(ox, oy, W * s, P.h * s, R.nmL, d);
 end
 
@@ -1693,7 +1702,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
         R.hp.on, R.mp.on, R.tp.on, R.dist.on = false, false, false, false;
         put(R, 'zone', d.zoneName or zoneName(d.zone), ox + 14 * s, cy2, f10, 0xFF909090, nil, true);
     end
-    if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(d.buffs, ox, oy, PL.h, PL.w, s, 16, d.sid); end
+    if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(RB.own(d), ox, oy, PL.h, PL.w, s, 16, d.sid); end
     addHit(ox, oy, PL.w * s, PL.h * s, R.nmL, d);
 end
 
@@ -2515,6 +2524,8 @@ function M.draw_options()
     W.section('Buffs');
     W.row_label('Buffs', RB.row());
     check('Show##pl_sb', 'showBuffs');
+    check('Yours##pl_ob', 'ownBuffs');
+    W.hover('Buffs on your own row. Off: only your debuffs show there (goomTimers lists your buffs).');
     check('Debuffs on own line##pl_dl', 'debuffLine');
     W.hover('Debuffs on a second line, tinted red.');
     check('Right side##pl_br', 'buffRight');

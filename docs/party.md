@@ -45,7 +45,7 @@ WAR55  [HP 5114 ==============]
 | Jobs | main / sub job in GoomSwap's job colours (same palette as its bar); *Job colours* turns it off |
 | Star | drawn star after the leader's name (party gold, alliance orange); *Leader star* |
 | Distance | green within cast range (21.8'), yellow to target range (50'), grey beyond; out-of-range rows dim |
-| Buffs | game icons in game order, two lines; debuffs framed red, on their own line (*Debuffs on their own line (tinted red)*) |
+| Buffs | game icons in game order, two lines; debuffs framed red, on their own line (*Debuffs on their own line (tinted red)*); *Yours* off: your own row shows only its debuffs (goomTimers lists your buffs) |
 
 ![Alliance leader (orange name, star) who is also alliance quartermaster (teal box) (names pixelated)](party_leader_qm.png)
 
