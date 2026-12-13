@@ -310,6 +310,25 @@ local function fmt(s)
     if (s >= 60) then return ('%d:%02d'):fmt(math.floor(s / 60), math.floor(s % 60)); end
     return ('%d'):fmt(math.ceil(s));
 end
+-- short form for narrow columns: 2h, 23m, 38s (the exact time is in the hover tip)
+local function fmts(s)
+    if (s >= 3600) then return ('%dh'):fmt(math.floor(s / 3600)); end
+    if (s >= 60) then return ('%dm'):fmt(math.floor(s / 60)); end
+    return ('%ds'):fmt(math.ceil(s));
+end
+-- hover tip for a row: full name and exact time, while the mouse is over the row (x1, y1, x2, y2)
+local tipn, tipt;
+local function hover(x1, y1, x2, y2, name, t)
+    if (tipn ~= nil or not imgui.IsWindowHovered()) then return; end
+    local mx, my = imgui.GetMousePos();
+    if (mx >= x1 and mx < x2 and my >= y1 and my < y2) then tipn, tipt = name, t; end
+end
+local function show_tip()
+    if (tipn == nil) then return; end
+    local s = (tipt ~= nil and tipt ~= '') and (tipn .. '  ' .. tipt) or tipn;
+    imgui.SetTooltip((s:gsub('%%', '%%%%')));
+    tipn, tipt = nil, nil;
+end
 
 local function rect(dl, x1, y1, x2, y2, c, r)
     V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
@@ -476,7 +495,7 @@ local function draw_buffs(now, save_fn, preview)
         local rh, gap = isz, theme.px(3);
         local bx0, y0 = imgui.GetCursorScreenPos();
         -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
-        -- Width (the list never gets wider), names shortened to fit (short())
+        -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
         local percol = math.floor(tonumber(cfg.timers_rows) or 0);
         if (percol < 1) then percol = #shown; end
         local cols = math.ceil(#shown / percol);
@@ -508,12 +527,16 @@ local function draw_buffs(now, save_fn, preview)
             local frac = r.cycle and 1 or ((r.full > 0) and math.min(1, left / r.full) or 0);
             if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + isz, KCOL[r.kind] or KCOL.other, 2); end
             local tcol = ((left <= warn) and not r.cycle) and C.warn or C.txt;
-            local t = r.cycle and 'on' or fmt(left);
+            local t = r.cycle and 'on' or (narrow and fmts(left) or fmt(left));
             local tw = imgui.CalcTextSize(t) or 0;
-            local room = bw - tw - theme.px(narrow and 4 or 6);
-            theme.text_outlined(dl, bx, y - 1, C.txt, narrow and short(name_of(r.id), room) or fit(name_of(r.id), room));
+            -- narrow columns: icon, bar and time only (the name is in the hover tip)
+            if (not narrow) then
+                theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
+            end
             theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
+            hover(x0, y, x0 + w, y + rh + gap, name_of(r.id), r.cycle and '' or fmt(left));
         end
+        show_tip();
     end
     end_win();
 end
@@ -602,7 +625,7 @@ local function draw_recasts(now, save_fn, preview)
             local x0 = bx0 + (onleft and (cols - 1 - c) or c) * (w + cg);
             local y = y0 + j * (rh + gap);
             local by = y + rh - theme.px(4);
-            local t, tcol;
+            local t, tcol, tip;
             if (r.back ~= nil) then
                 -- back: full bar, READY, a short glow as it lands
                 local a = math.max(0, 1 - (now - r.back) / 0.6);
@@ -626,19 +649,23 @@ local function draw_recasts(now, save_fn, preview)
                             if (f > 0) then rect(dl, sx, by, sx + segw * f, y + rh, C.rc, 2); end
                         else rect(dl, sx, by, sx + segw, y + rh, C.track, 2); end
                     end
-                    t, tcol = (narrow and '%d/%d %s' or '%d/%d  %s'):fmt(av, mx, fmt(nxt)), (av > 0) and C.ready or C.warn;
+                    t, tcol = (narrow and '%d/%d %s' or '%d/%d  %s'):fmt(av, mx, narrow and fmts(nxt) or fmt(nxt)), (av > 0) and C.ready or C.warn;
+                    tip = ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
                 else
                     local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
                     rect(dl, x0, by, x0 + w, y + rh, C.track, 2);
                     if (frac > 0) then rect(dl, x0, by, x0 + w * frac, y + rh, C.rc, 2); end
-                    t, tcol = fmt(left), C.txt;
+                    t, tcol = narrow and fmts(left) or fmt(left), C.txt;
+                    tip = fmt(left);
                 end
             end
             local tw = (t ~= '') and (imgui.CalcTextSize(t) or 0) or 0;
             local room = w - tw - theme.px(narrow and 4 or 6);
             theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, narrow and short(r.name, room) or fit(r.name, room));
             if (t ~= '') then theme.text_outlined(dl, x0 + w - tw, y - 1, tcol, t); end
+            hover(x0, y, x0 + w, y + rh + gap, r.name, tip or 'READY');
         end
+        show_tip();
     end
     end_win();
 end
