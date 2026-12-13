@@ -592,6 +592,21 @@ local function draw_chip(n)
     imgui.PopStyleVar();
 end
 
+-- Content > Treasure pool > Text: item names (and the summary's) and the time left under 60 s (Theme / Own,
+-- theme.opt_rgb on bar.lua's pool_tcol / pool_wcol), and the text size pushed (goomui.lua pops it)
+COL.base = { item = { 1.00, 1.00, 1.00 }, urgent = { 1.00, 0.45, 0.35 } };
+COL.keys = { item = 'pool_tcol', urgent = 'pool_wcol' };
+function M.text_begin()
+    if (cfg == nil) then return false; end
+    for k, key in pairs(COL.keys) do
+        local t, d = COL[k], COL.base[k];
+        local r, g, b = theme.opt_rgb(cfg, key);
+        if (r ~= nil) then t[1], t[2], t[3] = r / 255, g / 255, b / 255; else t[1], t[2], t[3] = d[1], d[2], d[3]; end
+    end
+    CHIP_COL.item = theme.u32(math.floor(COL.item[1] * 255 + 0.5), math.floor(COL.item[2] * 255 + 0.5),
+        math.floor(COL.item[3] * 255 + 0.5));
+    return theme.font_push((tonumber(cfg.pool_fs) or 100) / 100);
+end
 function M.render(preview)
     sample_on = (preview == true) and (cfg ~= nil) and (cfg.show_pool ~= false);
     -- Pixel sizes follow the global UI scale (theme.ui_scale).

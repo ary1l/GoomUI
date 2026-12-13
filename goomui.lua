@@ -601,7 +601,11 @@ ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', func
     bar.render(gui.open[1] and (gui.page == 'bar' or gui.page == 'content'), gui.page == 'content');
     theme.font_pop(fp);
 end));
-ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function () pool.render(gui.open[1] and gui.page == 'content'); end));
+ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool window', function ()
+    local fp = pool.text_begin(); -- Content > Treasure pool > Text
+    pool.render(gui.open[1] and gui.page == 'content');
+    theme.font_pop(fp);
+end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()

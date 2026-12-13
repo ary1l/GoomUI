@@ -101,6 +101,7 @@ local default_cfg = T{
     timers_rc_spell_list = '|',                                             -- spells tracked (only these)
     show_pool     = true,    -- treasure pool window (modules/pool.lua); shown while the pool has items
     pool_x = 1010, pool_y = 520,
+    pool_fs = 100,           -- pool window and summary: text size, % of goomui's (Content > Treasure pool > Text)
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
     pool_open     = false,   -- the full window shown (docked: toggled by clicking the summary)
     pool_mine     = false,   -- a lot on this character makes the other characters pass it (MultiSend /mso)

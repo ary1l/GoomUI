@@ -186,7 +186,8 @@ end
 
 -- Target > Text colours' built-in look, for the swatch beside Theme and the start of Own
 local TB_RGB = { txt = function () return 204, 204, 204; end, warn = function () return 255, 51, 51; end,
-    save = function () settings.save('bar'); end };
+    save = function () settings.save('bar'); end, white = function () return 255, 255, 255; end,
+    pool_warn = function () return 255, 115, 89; end };
 local function tab_tb_target(c, bar)
     W.section('Target');
     check(c, 'bar', 'Distance', 'show_distance');
@@ -426,6 +427,13 @@ local function page_content(c, m)
     check(c, 'bar', 'Lotting here makes my other characters pass', 'pool_mine');
     W.hover('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
         .. 'and zone pass that item. Needs MultiSend and goomui on each. Once only: /goomui pool mine');
+    slider(c, 'bar', 'Text size##pool_fs', 'pool_fs', 50, 200, '%.0f%%', true);
+    W.hover('The pool window\'s and summary\'s text, as a % of goomui\'s text size. Needs Ashita 4.3 or later.');
+    local px = label_col('Warning');
+    W.colour_opt(c, 'Text', 'pool_tcol', 'pool_tcol', px, 'White (default)', TB_RGB.white, TB_RGB.save);
+    W.hover('Item names, in the window and the summary. Theme: white, or one of the preset\'s swatch. Own: any colour.');
+    W.colour_opt(c, 'Warning', 'pool_wcol', 'pool_wcol', px, 'Red (default)', TB_RGB.pool_warn, TB_RGB.save);
+    W.hover('An item\'s time left under 60 s.');
 end
 
 local function page_ring(c, ring)
