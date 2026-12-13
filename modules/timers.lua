@@ -580,9 +580,10 @@ function M.accent(which)
     return theme.U[a[3]];
 end
 local AV1, AV2 = { 0, 0 }, { 0, 0 };
--- A box's card: the plate, then its accent wash and stripe, times Background (timers_bg, 0-100 %; 0: no card).
-function M.card(dl, x1, y1, x2, y2, col, acc)
-    local m = (tonumber(cfg.timers_bg) or 100) / 100;
+-- A box's card: the plate, then its accent wash and stripe, times its Background (timers_bg_b / _d / _r, 0-100 %;
+-- 0: no card). box: 'b' buffs, 'd' debuffs, 'r' recasts.
+function M.card(dl, x1, y1, x2, y2, col, acc, box)
+    local m = (tonumber(cfg['timers_bg_' .. (box or 'b')]) or 100) / 100;
     if (m <= 0) then return; end
     theme.plate(dl, x1, y1, x2, y2, col, 'timers', m);
     if (acc == nil) then return; end
@@ -630,7 +631,7 @@ local function strip(o, save_fn)
         local x0, y0 = imgui.GetCursorScreenPos();
         local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
-        M.card(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.plate, o.acc);
+        M.card(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.plate, o.acc, o.box);
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
             local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
@@ -651,7 +652,7 @@ local function draw_buff_strip(now, save_fn, shown)
     local warn = tonumber(cfg.timers_warn) or 10;
     M.b_w, M.b_h = strip({ id = '##goomui_timers', list = shown, cw = sz, ch = sz + fs + 2, pre = 'timers_b',
         perrow = math.floor(tonumber(cfg.timers_rows) or 0), up = cfg.timers_up == true, left = cfg.timers_bleft == true,
-        kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'),
+        kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'), box = 'b',
         cell = function (dl, r, x, y)
             local left = math.max(0, r.endt - now);
             local ic = icon(r.id);
@@ -722,7 +723,7 @@ local function icon_list(now, save_fn, shown, o)
         local x0 = bx0;
         -- plate behind (drawn with the channel order: plate first)
         local wx, wy = imgui.GetWindowPos();
-        M.card(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.plate, o.acc);
+        M.card(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.plate, o.acc, o.box);
         imgui.Dummy(VS);
         local warn = tonumber(cfg.timers_warn) or 10;
         w = cw;
@@ -781,7 +782,7 @@ local function draw_buffs(now, save_fn, preview)
     if (ns == 0) then return; end   -- empty: no card (Test mode / Move windows fill it with samples)
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
     M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b',
-        kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b') });
+        kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'), box = 'b' });
 end
 
 local function draw_debuffs(now, save_fn, preview)
@@ -791,7 +792,7 @@ local function draw_debuffs(now, save_fn, preview)
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
-            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), noname = true, pre = 'timers_d' });
+            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), box = 'd', noname = true, pre = 'timers_d' });
         return;
     end
     local acc = M.accent('d');
@@ -820,7 +821,7 @@ local function draw_debuffs(now, save_fn, preview)
         local x0, y0 = imgui.GetCursorScreenPos();
         local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
-        M.card(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, acc);
+        M.card(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, acc, 'd');
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
             local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
@@ -858,7 +859,7 @@ local function draw_recast_strip(now, save_fn, list)
     local bh = theme.px(3);
     M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = sz, ch = sz + fs + 2, pre = 'timers_rc',
         perrow = math.floor(tonumber(cfg.timers_rc_rows) or 0), up = cfg.timers_rc_up == true, left = cfg.timers_rc_bleft == true,
-        kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate, acc = M.accent('r'),
+        kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate, acc = M.accent('r'), box = 'r',
         cell = function (dl, r, x, y)
             local back = r.back ~= nil;
             if (not rc_img(dl, r, x, y, sz, back and 0xFFFFFFFF or 0xFF8A8A8A)) then
@@ -944,7 +945,7 @@ local function draw_recasts(now, save_fn, preview)
         w = math.max(w, wmin);
         VS[1], VS[2] = w, lh;
         local wx, wy = imgui.GetWindowPos();
-        M.card(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, M.accent('r'));
+        M.card(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, M.accent('r'), 'r');
         imgui.Dummy(VS);
         local narrow = cols > 1;
         local cw0 = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width

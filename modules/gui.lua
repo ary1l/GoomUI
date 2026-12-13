@@ -1112,6 +1112,9 @@ local function box_colour(c, which, on_key, col_key, id)
         if (changed) then c[col_key] = T{ v[1], v[2], v[3] }; end
         if (W.released(changed)) then settings.save('bar'); end
     end
+    slider(c, 'bar', 'Background##tm_card_' .. which, 'timers_bg_' .. which, 0, 100, '%.0f%%', true);
+    W.hover('How solid this box\'s card is: its background and the Colour wash over it. 0: no card, the icons and '
+        .. 'text only. Times the Look page\'s panel Opacity.');
 end
 
 -- Width's low end: the narrowest the box can be drawn as it is now (timers.minw; 60 before it has been drawn).
@@ -1288,9 +1291,6 @@ local function page_timers(c, bar)
     if (imgui.Checkbox('Test mode##tm_test', tv)) then timers.test = tv[1]; end
     W.hover('Fills the buff list, the debuff strip and the recast list with lots of sample timers, their count '
         .. 'going up and down, to see how each box grows and shrinks. Turns off when you leave this page.');
-    slider(c, 'bar', 'Background##tm_bg', 'timers_bg', 0, 100, '%.0f%%', true);
-    W.hover('How solid the card behind the buff list, debuff strip and recast list is. 0: no card, the icons and '
-        .. 'text only. Times the Look page\'s panel Opacity.');
 
     local i = G.timers_page;
     if (i == 2) then tab_tm_debuffs(c); elseif (i == 3) then tab_tm_recasts(c); else tab_tm_buffs(c); end
