@@ -18,6 +18,7 @@
 require('common');
 local chat = require('chat');
 
+local bit = require('bit');
 local M = { };
 local GOOM = addon.name;
 local DIR = ('%s\\modules\\chatlog\\'):fmt(addon.path);
@@ -75,6 +76,35 @@ local function boot(env)
     env.gTextHandlers = req('lib\\texthandlers');
     env.gPacketHandlers = req('lib\\packethandlers');
     env.gActionHandlers = req('lib\\actionhandlers');
+    -- goomChat: action lines go to it straight, tagged with a glyph kind, while it takes the game's lines
+    env.gGlyph = function (cat, id, unknown)
+        local r = env.res_actmsg[id];
+        if (r == nil) then return nil; end
+        local en, col = r.en or '', r.color;
+        if (en:find('^Skillchain')) then return 'sc'; end
+        if (en:find('Magic Burst', 1, true) or (type(unknown) == 'number' and bit.band(unknown, 4) == 4)) then return 'mb'; end
+        if (en:find('defeat', 1, true)) then return 'defeat'; end
+        if (col == 'M') then return 'miss'; end
+        if (col == 'R') then return 'resist'; end
+        if (col == 'H') then return 'heal'; end
+        if (col == 'B' or col == 56 or col == 60) then return 'buff'; end
+        if (col == 'DB' or col == 57 or col == 61) then return 'debuff'; end
+        if ((cat == 1 or cat == 2) and en:find('critical hit', 1, true)) then return 'crit'; end
+        if (cat == 1) then return 'melee'; end
+        if (cat == 2) then return 'ranged'; end
+        if (cat == 3 or cat == 11) then return 'ws'; end
+        if (cat == 4) then return (col == 'D') and 'nuke' or 'spell'; end
+        if (cat == 6 or cat == 13 or cat == 14 or cat == 15) then return 'ja'; end
+        return nil;
+    end
+    env.gEmit = function (color, message, glyph)
+        local gc = package.loaded['modules/goomchat'];
+        if (type(gc) == 'table' and gc.take_combat ~= nil) then
+            local ok, took = pcall(gc.take_combat, color, message, glyph);
+            if (ok and took) then return; end
+        end
+        AshitaCore:GetChatManager():AddChatMessage(color, false, message);
+    end
     -- /bmod: goomui's Battle log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
     env.gConfig = { toggle_menu = function (t) if (t == 1 and M.on_open ~= nil) then M.on_open(); end end };
     env.gProfileSettings = nil;

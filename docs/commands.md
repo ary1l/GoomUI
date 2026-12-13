@@ -230,7 +230,8 @@ Hivemind's relayed lines go into it straight. Mouse wheel scrolls, right-click c
 Unload other chat-log addons (FancyChat and the like) while it is on. A line's own time from another addon
 (timestamp) is dropped; goomChat's Time setting decides.
 Max lines sets the height in lines; Place and size types X, Y, width and height for each window. When idle (no new line, mouse off it) it can stay, shrink to Min lines with
-its bottom edge kept, or fade out. AAEV set to "Under chat log" sits flush under goomChat's main window.
+its bottom edge kept, or fade out. Action glyphs (on by default, with "Send chat to goomChat only") start
+each battle log line with a small picture of the action in place of the C mark. AAEV set to "Under chat log" sits flush under goomChat's main window.
 
 | Command | |
 |---|---|

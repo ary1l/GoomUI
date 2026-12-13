@@ -109,6 +109,7 @@ M.defaults = T{
     min_lines = 3,         -- lines shown while shrunk
     max_lines = 0,         -- window height in lines (0 = as dragged)
     chips     = true,      -- a coloured channel mark at the start of each line
+    glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
     tab = 1, tab2 = 0,
@@ -237,9 +238,9 @@ local function strip_stamp(p, plain)
 end
 M.strip_stamp = strip_stamp;
 
-local function push(ch, p, plain, via)
+local function push(ch, p, plain, via, g)
     last = last + 1;
-    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via, bare = strip_stamp(p, plain) };
+    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via, bare = strip_stamp(p, plain), g = g };
     local keep = (cfg and cfg.keep) or 1000;
     while (last - first + 1 > keep) do lines[first] = nil; first = first + 1; end
     last_add = os.clock();
@@ -273,6 +274,24 @@ local function text_in(e)
         if (plain:find('%S')) then push(ch, p, plain); end
     end
     if (cfg.hide_game and not NEVER_BLOCK[mode]) then e.blocked = true; end
+end
+
+-- A battle log line handed over straight (modules/chatlog.lua gEmit), with its action glyph kind. Only while the
+-- game's log is not getting goomChat's lines anyway; false: the battle log adds it to the game's chat as usual.
+function M.take_combat(mode, msg, g)
+    if (not on or cfg == nil or not cfg.hide_game or type(msg) ~= 'string' or msg == '') then return false; end
+    mode = bit.band(mode or 0, 0xFF);
+    if (mode < 20 or mode > 212) then
+        local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
+        if (ok and type(at) == 'string') then msg = at; end
+    end
+    local ch = channel_of(mode);
+    local base = u32(CH[ch].text);
+    for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
+        local p, plain = pieces(part, base);
+        if (plain:find('%S')) then push(ch, p, plain, nil, g); end
+    end
+    return true;
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -339,7 +358,7 @@ local function layout(l, width, fs)
     local x0 = 0;
     local ts = time_text(l.t);
     if (ts ~= nil) then x0 = x0 + tw(ts) + fs * 0.5; end
-    if (cfg.chips) then x0 = x0 + fs + fs * 0.4; end
+    if (cfg.chips or (cfg.glyphs and l.g ~= nil)) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
     local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
@@ -450,6 +469,59 @@ local function draw_tabs(dl, x, y, fs, wn)
     return h;
 end
 
+-- Action glyphs: line art on a 16 x 16 grid, drawn with the draw list (no font needed). Picked by Tyler 13 Dec:
+-- WS crossed blades, ranged bow, crit crescent, offensive magic slash with sparks, other magic star, heal plus.
+local GLYPH = {
+    melee  = { 230, 230, 230, { { 3, 13, 13, 3 } } },
+    crit   = { 240, 200, 80, nil, { { 3, 13, 3, 6, 7, 3, 13, 3 }, { 13, 3, 9, 5, 6, 8, 3, 13 } } },
+    miss   = { 140, 140, 140, { { 3, 13, 7, 9 }, { 9, 7, 13, 3 } } },
+    ranged = { 230, 230, 230, { { 5, 2, 5, 14 }, { 3, 8, 14, 8 }, { 12, 6, 14, 8 }, { 14, 8, 12, 10 } }, { { 5, 2, 11, 4, 11, 12, 5, 14 } } },
+    ws     = { 80, 210, 200, { { 3, 13, 13, 3 }, { 3, 3, 13, 13 }, { 2, 11, 5, 14 }, { 11, 2, 14, 5 } } },
+    nuke   = { 255, 130, 80, { { 2, 14, 10, 6 }, { 12, 2, 12, 5 }, { 14, 4, 11, 4 }, { 14, 2, 12, 4 } } },
+    spell  = { 140, 190, 255, { { 8, 2, 8, 14 }, { 2, 8, 14, 8 }, { 6, 6, 10, 10 }, { 6, 10, 10, 6 } } },
+    heal   = { 110, 220, 110, { { 8, 3, 8, 13 }, { 3, 8, 13, 8 } } },
+    ja     = { 240, 170, 60, { { 4, 4, 9, 8 }, { 9, 8, 4, 12 }, { 9, 4, 14, 8 }, { 14, 8, 9, 12 } } },
+    buff   = { 110, 220, 110, nil, nil, { 8, 3, 13, 12, 3, 12 } },
+    debuff = { 230, 90, 90, nil, nil, { 3, 4, 13, 4, 8, 13 } },
+    resist = { 140, 140, 140, { { 4, 12, 12, 4 } }, nil, nil, { { 8, 8, 5.5 } } },
+    sc     = { 120, 220, 255, nil, nil, nil, { { 6, 8, 4 }, { 10, 8, 4 } } },
+    mb     = { 255, 230, 90, { { 8, 4, 8, 12 }, { 4, 8, 12, 8 } }, nil, nil, { { 8, 8, 6.5 } } },
+    defeat = { 230, 90, 90, { { 5, 5, 11, 11 }, { 5, 11, 11, 5 } } },
+};
+M.GLYPH = GLYPH;
+local GV1, GV2, GV3 = { 0, 0 }, { 0, 0 }, { 0, 0 };
+local function draw_glyph(dl, kind, x, y, s)
+    local g = GLYPH[kind];
+    local col = A(theme.u32(g[1], g[2], g[3]));
+    local k = s / 16;
+    local t = math.max(1.2, s * 0.11);
+    for _, ln in ipairs(g[4] or { }) do
+        GV1[1], GV1[2], GV2[1], GV2[2] = x + ln[1] * k, y + ln[2] * k, x + ln[3] * k, y + ln[4] * k;
+        DL.AddLine(dl, GV1, GV2, col, t);
+    end
+    for _, c in ipairs(g[5] or { }) do   -- cubic curves as short segments
+        local px, py = c[1], c[2];
+        for i = 1, 8 do
+            local u = i / 8;
+            local a, b, d, e = (1 - u) ^ 3, 3 * (1 - u) ^ 2 * u, 3 * (1 - u) * u * u, u ^ 3;
+            local qx = a * c[1] + b * c[3] + d * c[5] + e * c[7];
+            local qy = a * c[2] + b * c[4] + d * c[6] + e * c[8];
+            GV1[1], GV1[2], GV2[1], GV2[2] = x + px * k, y + py * k, x + qx * k, y + qy * k;
+            DL.AddLine(dl, GV1, GV2, col, t);
+            px, py = qx, qy;
+        end
+    end
+    local tr = g[6];
+    if (tr ~= nil) then
+        GV1[1], GV1[2], GV2[1], GV2[2], GV3[1], GV3[2] = x + tr[1] * k, y + tr[2] * k, x + tr[3] * k, y + tr[4] * k, x + tr[5] * k, y + tr[6] * k;
+        DL.AddTriangleFilled(dl, GV1, GV2, GV3, col);
+    end
+    for _, c in ipairs(g[7] or { }) do
+        GV1[1], GV1[2] = x + c[1] * k, y + c[2] * k;
+        DL.AddCircle(dl, GV1, c[3] * k, col, 16, t);
+    end
+end
+
 local function draw_body(dl, x, y, w, h, fs, wn)
     local ws = WIN[wn];
     local ti = cur_tab(wn);
@@ -483,7 +555,9 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                     DL.AddText(dl, V1, A(DIM), l.ts);
                     ox = ox + tw(l.ts) + fs * 0.5;
                 end
-                if (cfg.chips) then
+                if (cfg.glyphs and l.g ~= nil and GLYPH[l.g] ~= nil) then
+                    draw_glyph(dl, l.g, ox, top + theme.px(1), fs);
+                elseif (cfg.chips) then
                     local c = CH[l.ch];
                     local cs = fs;
                     V1[1], V1[2], V2[1], V2[2] = ox, top + theme.px(1), ox + cs, top + theme.px(1) + cs;
@@ -696,6 +770,9 @@ function M.page()
         .. 'NPC talk still reaches the game, which needs it for its dialog box.');
     check('Hide the game\'s chat log##gc_hidewin', 'hide_window', 'Hides the game\'s chat log windows themselves, '
         .. 'old lines included. Off, or goomChat off: they show again.');
+    check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
+        .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
+        .. 'defeat. Needs "Send chat to goomChat only".');
     check('Channel marks##gc_chips', 'chips', 'A small coloured mark at the start of each line: S say, Y shout or '
         .. 'yell, T tell, P party, 1 and 2 linkshells, U unity, E emote, N NPC, ! system, C combat.');
     local times = { { 'off', 'Off' }, { 'short', '10:42' }, { 'long', '10:42:31' } };

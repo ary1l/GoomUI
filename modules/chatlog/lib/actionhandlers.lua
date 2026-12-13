@@ -435,7 +435,7 @@ actionhandlers.parse_action_packet = function(act)
                 if m.message == 377 and act.actor_id == gStatus.PlayerId then
                     gFuncs.SendDelayedMessage:bind1(color):bind1(message):once(0.5)
                 else
-                    AshitaCore:GetChatManager():AddChatMessage(color, false, message)
+                    gEmit(color, message, gGlyph(act.category, m.message, m.unknown))
                 end
                 if not non_block_messages:contains(m.message) then
                     m.message = 0
@@ -491,7 +491,7 @@ actionhandlers.parse_action_packet = function(act)
                     v[11] = '\7'
                     v[12] = m.add_effect_param
                     v[13] = m.add_effect_status or 'ERROR 178'
-                    AshitaCore:GetChatManager():AddChatMessage(color, false, gActionHandlers.MakeCondesedamageNumber(m.add_effect_number)..(gFuncs.CleanMsg(gFuncs.Subst(msg, LITS_ADD, v), m.add_effect_message)))
+                    gEmit(color, gActionHandlers.MakeCondesedamageNumber(m.add_effect_number)..(gFuncs.CleanMsg(gFuncs.Subst(msg, LITS_ADD, v), m.add_effect_message)), gGlyph(act.category, m.add_effect_message))
                     if not non_block_messages:contains(m.add_effect_message) then
                         m.add_effect_message = 0
                     end
@@ -553,7 +553,7 @@ actionhandlers.parse_action_packet = function(act)
                 v[11] = '\7'
                 v[12] = m.spike_effect_param
                 v[13] = m.spike_effect_status or 'ERROR 150'
-                AshitaCore:GetChatManager():AddChatMessage(color, false, gActionHandlers.MakeCondesedamageNumber(m.spike_effect_number)..(gFuncs.CleanMsg(gFuncs.Subst(msg, gProfileSettings.mode.simplify and LITS_SPIKE_SIMP or LITS_SPIKE_FULL, v), m.spike_effect_message)))
+                gEmit(color, gActionHandlers.MakeCondesedamageNumber(m.spike_effect_number)..(gFuncs.CleanMsg(gFuncs.Subst(msg, gProfileSettings.mode.simplify and LITS_SPIKE_SIMP or LITS_SPIKE_FULL, v), m.spike_effect_message)), gGlyph(nil, m.spike_effect_message))
                 if not non_block_messages:contains(m.spike_effect_message) then
                     m.spike_effect_message = 0
                 end
