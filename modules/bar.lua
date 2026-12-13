@@ -1732,9 +1732,17 @@ end
 -- a row on the other side of the target panel from the mob's debuffs, in its own colour (C.row_colors), so the two
 -- never mix.
 -- It stays with nothing targeted, in the same slot, so it does not jump when you target something.
+-- Nothing targeted since load: the target panel's height is not known yet (rcache.h_main starts at a guess), so the
+-- row would sit off its slot. Worked out from the panel's layout (draw_bar: a text line, then the HP bar) until a
+-- target panel is drawn.
+function C.h_main_est()
+    local st = imgui.GetStyle()
+    return math.floor(2 * st.WindowPadding.y + TOP_PADDING + imgui.GetFontSize() + st.ItemSpacing.y + rcache.bh + 0.5)
+end
 local timers_mod
 local function self_list(preview, test)
     timers_mod = timers_mod or require('modules/timers')
+    if not rcache.h_main_ok then rcache.h_main = C.h_main_est() end
     return timers_mod.self_debuffs(preview, test)
 end
 local function draw_self_row(list, px, top)
@@ -2471,7 +2479,7 @@ function M.render(preview, odyssey)
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
         if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
-        rcache.h_main = mh and (mh + npc_pad) or rcache.h_main
+        if mh and mh > 0 then rcache.h_main, rcache.h_main_ok = mh + npc_pad, true end
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
         -- panel under it instead, before the debuff row).
         local prop, step, left
