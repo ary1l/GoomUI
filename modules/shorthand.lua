@@ -46,7 +46,7 @@ local st = {
     path = nil, file = nil, text = nil, orig = nil, m = nil, err = nil, ver = 0,
     prob = { }, pcount = 0, msg = nil, msg_bad = false, conflict = false, last = 0,
     sel = nil, q = { '' }, kind = 'all', used = { true }, warn_only = { false },
-    rows = nil, rows_key = nil, bufs = { }, add_name = { '' }, add_cmd = { '' },
+    rows = nil, rows_key = nil, counts = { all = 0 }, sort = 'file', bufs = { }, add_name = { '' }, add_cmd = { '' },
     new_kind = 'item', new_id = { '' }, new_name = { '' },
 };
 
@@ -169,26 +169,44 @@ local function save(force)
     say(('Saved, and /shh reload sent. Backup: %s'):fmt(b or 'none (there was no file)'));
 end
 
--- the rows the filters let through, in file order
+-- the rows the filters let through. Search: every word must be in the action's name, a name, a command or the id,
+-- as typed or folded the way Shorthand compares names (case, spaces and punctuation left out).
 local function display(en) return what(en.kind, en.id) or en.label or ('id ' .. (en.idstr or '?')); end
 local function rows()
-    local key = table.concat({ st.ver, st.q[1], st.kind, tostring(st.used[1]), tostring(st.warn_only[1]) }, '|');
+    local key = table.concat({ st.ver, st.q[1], st.kind, tostring(st.used[1]), tostring(st.warn_only[1]), st.sort }, '|');
     if (st.rows ~= nil and st.rows_key == key) then return st.rows; end
-    local q = (st.q[1] or ''):lower():match('^%s*(.-)%s*$');
-    local out = { };
+    local words = { };
+    for w in (st.q[1] or ''):lower():gmatch('%S+') do words[#words + 1] = { w, X.fold(w) }; end
+    local out, counts = { }, { all = 0 };
     for _, en in ipairs(st.m.entries) do
-        local ok = (st.kind == 'all' or en.kind == st.kind);
-        if (ok and st.used[1]) then ok = (#en.names + #en.cmds) > 0 or st.prob[en] ~= nil; end
+        local ok = true;
+        if (st.used[1]) then ok = (#en.names + #en.cmds) > 0 or st.prob[en] ~= nil; end
         if (ok and st.warn_only[1]) then ok = st.prob[en] ~= nil; end
-        if (ok and q ~= '') then
+        if (ok and #words > 0) then
             local hay = { display(en):lower(), (en.label or ''):lower(), en.idstr or '' };
             for _, n in ipairs(en.names) do hay[#hay + 1] = n.v:lower(); end
             for _, c in ipairs(en.cmds) do hay[#hay + 1] = c.v:lower(); end
-            ok = table.concat(hay, '\n'):find(q, 1, true) ~= nil;
+            local h = table.concat(hay, '\n');
+            local hf = X.fold(h);
+            for _, w in ipairs(words) do
+                if (h:find(w[1], 1, true) == nil and (w[2] == '' or hf:find(w[2], 1, true) == nil)) then ok = false; break; end
+            end
         end
-        if (ok) then out[#out + 1] = en; end
+        if (ok) then
+            counts.all = counts.all + 1;
+            counts[en.kind] = (counts[en.kind] or 0) + 1;
+            if (st.kind == 'all' or en.kind == st.kind) then out[#out + 1] = en; end
+        end
     end
-    st.rows, st.rows_key = out, key;
+    if (st.sort == 'az') then
+        for i, en in ipairs(out) do en.sort_i = i; end
+        table.sort(out, function (a, b)
+            local x, y = display(a):lower(), display(b):lower();
+            if (x ~= y) then return x < y; end
+            return a.sort_i < b.sort_i;
+        end);
+    end
+    st.rows, st.rows_key, st.counts = out, key, counts;
     return out;
 end
 
@@ -260,8 +278,8 @@ end
 local function list_box()
     local fs = imgui.GetFontSize();
     local r = rows();
-    imgui.BeginChild('##sh_list', { 0, fs * 13 }, BORDER);
-    local nx = fs * 13;
+    imgui.BeginChild('##sh_list', { 0, fs * 14 }, BORDER);
+    local tx, nx = fs * 12, fs * 17;
     for i = 1, math.min(#r, MAX_ROWS) do
         local en = r[i];
         local k = key_of(en);
@@ -269,17 +287,18 @@ local function list_box()
             if (st.sel ~= k) then st.add_name[1], st.add_cmd[1] = '', ''; end
             st.sel = k;
         end
+        imgui.SameLine(tx);
+        imgui.TextDisabled(KIND_LABEL[en.kind]);
         imgui.SameLine(nx);
         local bits = { };
         for _, n in ipairs(en.names) do bits[#bits + 1] = n.v; end
         for _, c in ipairs(en.cmds) do bits[#bits + 1] = c.v; end
         local t = (#bits > 0) and table.concat(bits, ', ') or '-';
-        if (st.prob[en] ~= nil) then imgui.TextColored(W.accent(), '! ' .. t); else imgui.TextDisabled(t); end
+        if (st.prob[en] ~= nil) then imgui.TextColored(W.accent(), '! ' .. t); else imgui.Text(t); end
     end
-    if (#r == 0) then imgui.TextDisabled('Nothing matches.'); end
+    if (#r == 0) then imgui.TextDisabled('Nothing matches. Untick "Only with names or commands" to search every action.'); end
     if (#r > MAX_ROWS) then imgui.TextDisabled(('%d more: type more of a name to narrow the list.'):fmt(#r - MAX_ROWS)); end
     imgui.EndChild();
-    imgui.TextDisabled(('%d shown'):fmt(#r));
 end
 
 local function add_entry_box()
@@ -322,7 +341,7 @@ end
 function S.page()
     local fs = imgui.GetFontSize();
     -- opened again after a while: pick up a new character's file or an outside edit (unless changes wait)
-    if (os.clock() - st.last > 1 and not dirty()) then
+    if (not dirty() and ((st.text == nil and st.err == nil) or os.clock() - st.last > 1)) then
         local p = find_file();
         if (st.text == nil or p ~= st.path or read(p or '') ~= st.orig) then load(); end
     end
@@ -334,8 +353,8 @@ function S.page()
         W.warn('No Shorthand file yet. /load shorthand once and it writes config/Shorthand/default.xml.', true);
         return;
     end
-    if (st.err ~= nil) then
-        W.warn(st.err);
+    if (st.err ~= nil or st.text == nil) then
+        W.warn(st.err or 'Could not read the file.');
         if (imgui.Button('Read it again##sh_retry')) then load(); end
         return;
     end
@@ -379,19 +398,31 @@ function S.page()
     end
 
     W.section('Shortcuts', 'Each ability, spell, weaponskill or item in the file, with its names and commands.');
-    imgui.PushItemWidth(fs * 14);
-    imgui.InputTextWithHint('##sh_q', 'Search names, commands, ids', st.q, 64);
+    imgui.PushItemWidth(fs * 16);
+    imgui.InputTextWithHint('##sh_q', 'Search: name, command, id', st.q, 64);
     imgui.PopItemWidth();
-    imgui.SameLine();
+    W.hover('Every word must match. Case, spaces and punctuation do not matter, as in Shorthand: "holycircle" finds '
+        .. 'Holy Circle.');
+    if ((st.q[1] or '') ~= '') then
+        imgui.SameLine();
+        if (imgui.SmallButton('Clear##sh_qx')) then st.q[1] = ''; end
+    end
     imgui.Checkbox('Only with names or commands##sh_used', st.used);
+    W.hover('Untick to list every action in the file, to give one its first name.');
     if (st.pcount > 0) then
         imgui.SameLine();
         imgui.Checkbox(('Only warnings (%d)##sh_warn'):fmt(st.pcount), st.warn_only);
         W.hover('Names or commands used twice, ids Shorthand turns down, empty values.');
     end
-    local pick = W.choice_row('Show', { { 'all', 'All' }, { 'ability', 'Abilities' }, { 'spell', 'Spells' },
-        { 'weaponskill', 'Weaponskills' }, { 'item', 'Items' } }, st.kind, 'sh_kind', fs * 4);
+    rows(); -- (the counts on the buttons)
+    local c = st.counts;
+    local pick = W.choice_row('Show', {
+        { 'all', ('All %d'):fmt(c.all or 0) }, { 'ability', ('Abilities %d'):fmt(c.ability or 0) },
+        { 'spell', ('Spells %d'):fmt(c.spell or 0) }, { 'weaponskill', ('Weaponskills %d'):fmt(c.weaponskill or 0) },
+        { 'item', ('Items %d'):fmt(c.item or 0) } }, st.kind, 'sh_kind', fs * 4);
     if (pick ~= nil) then st.kind = pick; end
+    pick = W.choice_row('Order', { { 'file', 'As in the file' }, { 'az', 'A to Z' } }, st.sort, 'sh_sort', fs * 4);
+    if (pick ~= nil) then st.sort = pick; end
     list_box();
 
     local en = selected();
