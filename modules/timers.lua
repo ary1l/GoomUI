@@ -554,11 +554,12 @@ local function rc_img(dl, r, x, y, sz, tint)
     return true;
 end
 
--- Box colour (debuffs, recasts), so the two tell apart at a glance: a wash over the box and the stripe on its left
+-- Box colour (buffs, debuffs, recasts), so they tell apart at a glance: a wash over the box and the stripe on its left
 -- edge (Look > Panels > Kind stripe), drawn over the plate so it shows with any panel style or own panel colour.
--- Theme (default): the colour preset's own (debuffs its low-HP red, recasts its job ability blue);
--- own: cfg timers_dcol / timers_rccol { r, g, b } 0 - 1 with timers_dcol_on / timers_rccol_on.
-local ACC = { d = { 'timers_dcol_on', 'timers_dcol', 'DEAD' }, r = { 'timers_rccol_on', 'timers_rccol', 'MENU_JA' } };
+-- Theme (default): the colour preset's own (buffs its full-HP green, debuffs its low-HP red, recasts its job ability
+-- blue); own: cfg timers_bcol / timers_dcol / timers_rccol { r, g, b } 0 - 1 with timers_bcol_on / ... _on.
+local ACC = { b = { 'timers_bcol_on', 'timers_bcol', 'HP' }, d = { 'timers_dcol_on', 'timers_dcol', 'DEAD' },
+    r = { 'timers_rccol_on', 'timers_rccol', 'MENU_JA' } };
 local acc_key, acc_val = {}, {};
 function M.accent(which)
     local a = ACC[which];
@@ -572,6 +573,7 @@ function M.accent(which)
         end
         return acc_val[which];
     end
+    if (a[3] == 'HP') then return theme.HP_U32 and theme.HP_U32[100]; end
     return theme.U[a[3]];
 end
 local AV1, AV2 = { 0, 0 }, { 0, 0 };
@@ -587,11 +589,13 @@ end
 
 -- Fixed size (timers_bfix / timers_dfix / timers_rcfix): the box is a card of one size whatever comes and goes. List:
 -- Rows per column x Columns; Row of icons: Icons per row x Rows (timers_bfixn / timers_dfixn / timers_rcfixn); it is
--- drawn with nothing in it too, and grows only when more than fit. Returns per, lines (nil: not fixed).
-local function card(pre, per, n, def)
+-- drawn with nothing in it too, and when more come than fit it only grows longer, never wider: a Row of icons adds
+-- rows, a List adds rows to each of its columns (col true). Returns per, lines (nil: not fixed).
+local function card(pre, per, n, def, col)
     if (pre == nil or cfg[pre .. 'fix'] ~= true) then return nil; end
     if (per < 1) then per = def; end
     local m = math.max(1, math.floor(tonumber(cfg[pre .. 'fixn']) or 2));
+    if (col) then return math.max(per, math.ceil(n / m)), m; end
     return per, math.max(m, math.ceil(n / per));
 end
 
@@ -641,7 +645,7 @@ local function draw_buff_strip(now, save_fn, shown)
     local warn = tonumber(cfg.timers_warn) or 10;
     M.b_w, M.b_h = strip({ id = '##goomui_timers', list = shown, cw = sz, ch = sz + fs + 2, pre = 'timers_b',
         perrow = math.floor(tonumber(cfg.timers_rows) or 0), up = cfg.timers_up == true, left = cfg.timers_bleft == true,
-        kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate,
+        kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'),
         cell = function (dl, r, x, y)
             local left = math.max(0, r.endt - now);
             local ic = icon(r.id);
@@ -676,7 +680,7 @@ local function icon_list(now, save_fn, shown, o)
     -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
     -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
     local percol = math.floor(tonumber(cfg[o.krows]) or 0);
-    local fp, fl = card(o.pre, percol, #shown, 4);
+    local fp, fl = card(o.pre, percol, #shown, 4, true);
     if (percol < 1) then percol = #shown; end
     local cols = math.ceil(#shown / percol);
     local nrow = math.min(#shown, percol);
@@ -698,9 +702,13 @@ local function icon_list(now, save_fn, shown, o)
         local dl = imgui.GetWindowDrawList();
         local bx0, y0 = imgui.GetCursorScreenPos();
         -- one column's width; short times (narrow columns, debuffs) never narrower than icon + '88m', so the time is
-        -- never cut at the box's edge: the box gets wider than Width instead
+        -- never cut at the box's edge: the box gets wider than Width instead (Fixed size: the icon gets smaller)
         local cw = math.floor((w - cg * (cols - 1)) / cols);
-        if (narrow or o.noname) then cw = math.max(cw, isz + theme.px(5) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2); end
+        if (narrow or o.noname) then
+            local tw = theme.px(5) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2;
+            if (fp ~= nil) then isz = math.max(math.min(isz, theme.px(10)), math.min(isz, cw - tw)); end
+            cw = math.max(cw, isz + tw);
+        end
         w = math.max(w, cw * cols + cg * (cols - 1));
         VS[1], VS[2] = w, lh;
         local x0 = bx0;
@@ -766,7 +774,7 @@ local function draw_buffs(now, save_fn, preview)
     if (ns == 0 and cfg.timers_bfix ~= true) then return; end
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
     M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b',
-        kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate });
+        kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b') });
 end
 
 local function draw_debuffs(now, save_fn, preview)
@@ -901,7 +909,7 @@ local function draw_recasts(now, save_fn, preview)
     -- more rows than timers_rc_rows (0: no limit) go on in another column; the columns share the one Width (the box
     -- never gets wider), names shortened to fit (short()); the first (soonest) column on the right with timers_rc_left
     local percol = math.floor(tonumber(cfg.timers_rc_rows) or 0);
-    local fp, fl = card('timers_rc', percol, #list, 4);
+    local fp, fl = card('timers_rc', percol, #list, 4, true);
     if (percol < 1) then percol = #list; end
     local cols, nrow = math.ceil(#list / percol), math.min(#list, percol);
     if (fp ~= nil) then percol, cols, nrow = fp, fl, fp; end

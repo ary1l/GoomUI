@@ -1091,7 +1091,7 @@ local function box_colour(c, which, on_key, col_key, id)
         end
         settings.save('bar');
     end
-    W.hover('A wash over the box and a stripe on its left edge, so debuffs and recasts tell apart at a glance. '
+    W.hover('A wash over the box and a stripe on its left edge, so buffs, debuffs and recasts tell apart at a glance. '
         .. 'Theme: the colour preset\'s own (Look page). Own: any colour.');
     if (c[on_key] == true and type(c[col_key]) == 'table') then
         imgui.SameLine();
@@ -1142,6 +1142,7 @@ local function tab_tm_buffs(c)
             .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
     end
     fixed_card(c, 'timers_b', row, 'tm_bfix');
+    box_colour(c, 'b', 'timers_bcol_on', 'timers_bcol', 'tm_bcol');
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.hover('The time left changes colour at this many seconds or fewer.');
     imgui.TextDisabled('Kinds shown');
@@ -1263,7 +1264,7 @@ local function page_timers(c, bar)
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
         reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
         c.timers_rby, c.timers_by, c.timers_dby, c.timers_drx, c.timers_brx, c.timers_rc_brx = nil, nil, nil, nil, nil, nil;
-        c.timers_dcol, c.timers_rccol = nil, nil;   -- own box colours   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
+        c.timers_bcol, c.timers_dcol, c.timers_rccol = nil, nil, nil;   -- own box colours   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
         bar.set_cfg(c);
         settings.save('bar');
     end
