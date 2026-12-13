@@ -42,7 +42,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, gc_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -892,7 +892,12 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Battle log (SimpleLog inside goomui: modules/chatlog.lua; key in bar.lua)
 ----------------------------------------------------------------------------------------------------
-local function page_chat(c)
+local function page_chat(c, tab)
+    if ((tab or 1) > 1 and not (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running())) then
+        imgui.TextDisabled('The battle log is off. Turn it on in the Battle log tab.');
+        return;
+    end
+    if ((tab or 1) == 1) then
     W.section('Battle log', 'SimpleLog (Battlemod for Ashita, by Spike2D) inside goomui: battle messages on one line, '
         .. 'filters and colours. Unload the simplelog addon when this is on, or lines show twice.');
     local on = { c.chatlog_on == true };
@@ -905,8 +910,10 @@ local function page_chat(c)
     end
     W.hover('This character. The first time, its old SimpleLog settings are brought over. Changes here are saved '
         .. 'at once; Look > All characters copies them to others (part: Battle log). /bmod opens this page.');
+    end
     if (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running()) then
-        local i = (G.chat_page >= 1 and G.chat_page <= #chatpage.TABS) and G.chat_page or 1;
+        local i = tab or G.chat_page;
+        i = (i >= 1 and i <= #chatpage.TABS) and i or 1;
         chatpage.draw(i, G.chatlog); -- (each tab opens with its own sections: no heading of the tab's name over them)
     end
 end
@@ -1417,6 +1424,8 @@ local function mascot(h)
 end
 G.mascot = mascot;
 
+-- goomChat's tabs: its own two, then the battle log's (Battle log page folded in here)
+local GC_TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 local function page_label(id)
     for _, p in ipairs(PAGES) do if (p[1] == id) then return p[2]; end end
     return 'Home';
@@ -1434,7 +1443,7 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     imgui.PushItemWidth(fs * 11);
     if (imgui.BeginCombo('##gui_pick', page_label(G.page), ImGuiComboFlags_HeightLarge or 8)) then
         for _, p in ipairs(PAGES) do
-            if (p[1] ~= 'party' or party ~= nil) then
+            if ((p[1] ~= 'party' or party ~= nil) and p[1] ~= 'chat') then
                 if (imgui.Selectable(p[2] .. '##gui_pick_' .. p[1], G.page == p[1])) then G.page, G.q[1] = p[1], ''; end
                 if (imgui.IsItemHovered()) then hilite.hover(p[1]); end
             end
@@ -1453,7 +1462,7 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     -- the page's own tabs
     local tabs, cur, key = nil, nil, nil;
     if (G.page == 'aaev' and aaev_on) then tabs, cur, key = aaev.CONFIG_PAGES, G.aaev_page, 'aaev_page';
-    elseif (G.page == 'chat' and chat_on) then tabs, cur, key = chatpage.TABS, G.chat_page, 'chat_page';
+    elseif (G.page == 'goomchat') then tabs, cur, key = GC_TABS, G.gc_page, 'gc_page';
     elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page';
     elseif (G.page == 'bar') then tabs, cur, key = BAR_TABS, G.bar_page, 'bar_page';
     elseif (G.page == 'zonelines' and G.zonelines ~= nil and G.zonelines.tabs ~= nil) then
@@ -1511,7 +1520,7 @@ local function page_home(cfg, party)
     local col_edge = imgui.GetColorU32({ acc[1], acc[2], acc[3], 0.55 });
     local i = 0;
     for _, p in ipairs(PAGES) do
-        if ((p[1] ~= 'party' or party ~= nil) and (p[1] ~= 'map' or cfg.map ~= nil)) then
+        if ((p[1] ~= 'party' or party ~= nil) and (p[1] ~= 'map' or cfg.map ~= nil) and p[1] ~= 'chat') then
             if (i % cols ~= 0) then imgui.SameLine(0, sp); end
             i = i + 1;
             local x, y = imgui.GetCursorScreenPos();
@@ -1754,13 +1763,14 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'geo') then page_geo(ring_cfg, ring);
         elseif (p == 'map' and cfg.map ~= nil) then page_map(cfg.map);
         elseif (p == 'aaev') then page_aaev(aaev_cfg, aaev);
-        elseif (p == 'chat') then page_chat(bar_cfg);
+        elseif (p == 'chat') then G.page, G.gc_page = 'goomchat', 2 + ((G.chat_page >= 1 and G.chat_page <= 3) and G.chat_page or 1);
         elseif (p == 'roe' and G.roe ~= nil) then G.roe.page();
         elseif (p == 'vanish' and G.vanish ~= nil) then G.vanish.page();
         elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
         elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
-        elseif (p == 'goomchat' and G.goomchat ~= nil) then G.goomchat.page();
+        elseif (p == 'goomchat' and G.gc_page >= 3) then page_chat(bar_cfg, G.gc_page - 2);
+        elseif (p == 'goomchat' and G.goomchat ~= nil) then G.goomchat.page(G.gc_page);
         elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page(G.zl_page);
         elseif (p == 'jobchange' and G.jobchange ~= nil) then G.jobchange.page();
         elseif (p == 'shorthand' and G.shorthand ~= nil) then G.shorthand.page();

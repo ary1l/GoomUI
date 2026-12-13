@@ -452,7 +452,7 @@ actionhandlers.parse_action_packet = function(act)
                 v[13] = (act.action.number or m.param)..roll
                 v[14] = m.status or 'ERROR 120'
                 v[15] = m.param..' gil'
-                local message = prefix..gActionHandlers.MakeCondesedamageNumber(m.number)..( gFuncs.CleanMsg(gFuncs.Subst((msg or tostring(m.message)), LITS_MAIN, v), m.message))
+                local message = prefix..( gFuncs.CleanMsg(gFuncs.Subst((msg or tostring(m.message)), LITS_MAIN, v), m.message))..gActionHandlers.MakeCondesedamageNumber(m.number)
                 if m.message == 377 and act.actor_id == gStatus.PlayerId then
                     gFuncs.SendDelayedMessage:bind1(color):bind1(message):once(0.5)
                 else
@@ -512,7 +512,7 @@ actionhandlers.parse_action_packet = function(act)
                     v[11] = '\7'
                     v[12] = m.add_effect_param
                     v[13] = m.add_effect_status or 'ERROR 178'
-                    gEmit(color, gActionHandlers.MakeCondesedamageNumber(m.add_effect_number)..(gFuncs.CleanMsg(gFuncs.Subst(msg, LITS_ADD, v), m.add_effect_message)), gGlyph(act.category, m.add_effect_message))
+                    gEmit(color, (gFuncs.CleanMsg(gFuncs.Subst(msg, LITS_ADD, v), m.add_effect_message))..gActionHandlers.MakeCondesedamageNumber(m.add_effect_number), gGlyph(act.category, m.add_effect_message))
                     if not non_block_messages:contains(m.add_effect_message) then
                         m.add_effect_message = 0
                     end
@@ -574,7 +574,7 @@ actionhandlers.parse_action_packet = function(act)
                 v[11] = '\7'
                 v[12] = m.spike_effect_param
                 v[13] = m.spike_effect_status or 'ERROR 150'
-                gEmit(color, gActionHandlers.MakeCondesedamageNumber(m.spike_effect_number)..(gFuncs.CleanMsg(gFuncs.Subst(msg, gProfileSettings.mode.simplify and LITS_SPIKE_SIMP or LITS_SPIKE_FULL, v), m.spike_effect_message)), gGlyph(nil, m.spike_effect_message))
+                gEmit(color, (gFuncs.CleanMsg(gFuncs.Subst(msg, gProfileSettings.mode.simplify and LITS_SPIKE_SIMP or LITS_SPIKE_FULL, v), m.spike_effect_message))..gActionHandlers.MakeCondesedamageNumber(m.spike_effect_number), gGlyph(nil, m.spike_effect_message))
                 if not non_block_messages:contains(m.spike_effect_message) then
                     m.spike_effect_message = 0
                 end
@@ -940,7 +940,7 @@ end
 
 actionhandlers.MakeCondesedamageNumber = function (number)
     if gProfileSettings.mode.swingnumber and gProfileSettings.mode.condensedamage and 1 < number then
-        return '['..number..'] '
+        return ' [x'..number..']'
     else
         return ''
     end

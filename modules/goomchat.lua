@@ -109,6 +109,7 @@ M.defaults = T{
     min_lines = 3,         -- lines shown while shrunk
     max_lines = 0,         -- window height in lines (0 = as dragged)
     chips     = true,      -- a coloured channel mark at the start of each line
+    marks_off = T{ combat = true },   -- channels that get no mark
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
@@ -337,6 +338,7 @@ function M.unload() M.stop(); end
 function M.set_cfg(s)
     cfg = s;
     if (type(cfg.tabs) ~= 'table' or #cfg.tabs == 0) then cfg.tabs = M.defaults.tabs:copy(true); end
+    if (type(cfg.marks_off) ~= 'table') then cfg.marks_off = T{ combat = true }; end
     -- the old Fade (s) setting becomes Hide when idle
     if ((tonumber(cfg.fade) or 0) > 0) then cfg.idle_mode, cfg.idle, cfg.fade = 'hide', cfg.fade, 0; end
     seen = { };
@@ -368,7 +370,7 @@ local function layout(l, width, fs)
     local ARROW = '\226\134\146';
     local inline = cfg.glyphs and l.g ~= nil and (l.plain or ''):find(ARROW, 1, true) ~= nil;
     l.inline = inline;
-    if ((cfg.chips and l.ch ~= 'combat') or (cfg.glyphs and l.g ~= nil and not inline)) then x0 = x0 + fs + fs * 0.4; end
+    if ((cfg.chips and not cfg.marks_off[l.ch]) or (cfg.glyphs and l.g ~= nil and not inline)) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
     local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
@@ -575,7 +577,7 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                 end
                 if (cfg.glyphs and l.g ~= nil and GLYPH[l.g] ~= nil and not l.inline) then
                     draw_glyph(dl, l.g, ox, top + theme.px(1), fs);
-                elseif (cfg.chips and l.ch ~= 'combat') then   -- combat lines: no C mark (the space stays, glyphs line up)
+                elseif (cfg.chips and not cfg.marks_off[l.ch]) then
                     local c = CH[l.ch];
                     local cs = fs;
                     V1[1], V1[2], V2[1], V2[2] = ox, top + theme.px(1), ox + cs, top + theme.px(1) + cs;
@@ -776,8 +778,32 @@ local function num(label, key, lo, hi, def, tip)
     if (n ~= nil) then cfg[key] = n; save(); end
 end
 local tab_name = { };
+-- one row of the 11 channel marks, each a button; has(ch) lit or not, flip(ch) on a click
+local function chip_row(id, has, flip)
+    local fs = imgui.GetFontSize();
+    local cs = math.floor(fs * 1.35);
+    local dl = imgui.GetWindowDrawList();
+    for ci, c in ipairs(M.CHANNELS) do
+        imgui.SameLine(0, (ci == 1) and fs or theme.px(3));
+        local px, py = imgui.GetCursorScreenPos();
+        local hit = imgui.InvisibleButton('##' .. id .. ci, { cs, cs });
+        local hot = imgui.IsItemHovered();
+        W.hover(c[2]);
+        local on_ = has(c[1]);
+        V1[1], V1[2], V2[1], V2[2] = px, py, px + cs, py + cs;
+        if (on_) then DL.AddRectFilled(dl, V1, V2, u32(c[4]), 4);
+        else DL.AddRectFilled(dl, V1, V2, theme.u32(255, 255, 255, hot and 40 or 14), 4); end
+        V1[1], V1[2] = px + (cs - tw(c[3])) / 2, py + (cs - fs) / 2;
+        DL.AddText(dl, V1, on_ and theme.u32(16, 20, 24) or theme.u32(110, 118, 126), c[3]);
+        if (hit) then flip(c[1]); end
+    end
+end
+M.TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 
-function M.page()
+-- pg: 1 Window, 2 Tabs (gui.lua draws the battle log tabs 3-5)
+function M.page(pg)
+    pg = pg or 1;
+    if (pg == 1) then
     W.section('goomChat', 'goomui\'s own chat window in place of the game\'s chat log. /gchat shows or hides it; '
         .. '/gchat help lists the rest.');
     local v = { bar_cfg ~= nil and bar_cfg.goomchat_on == true };
@@ -801,8 +827,15 @@ function M.page()
     check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
         .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
         .. 'defeat. Needs "Send chat to goomChat only".');
-    check('Channel marks##gc_chips', 'chips', 'A small coloured mark at the start of each line: S say, Y shout or '
-        .. 'yell, T tell, P party, 1 and 2 linkshells, U unity, E emote, N NPC, ! system, C combat.');
+    imgui.AlignTextToFramePadding();
+    imgui.Text('Channel marks');
+    W.hover('Click a mark to show or hide it at the start of that channel\'s lines.');
+    chip_row('gc_mk', function (ch) return cfg.chips ~= false and not cfg.marks_off[ch]; end, function (ch)
+        if (cfg.chips == false) then cfg.chips = true; for _, c in ipairs(M.CHANNELS) do cfg.marks_off[c[1]] = true; end end
+        cfg.marks_off[ch] = (not cfg.marks_off[ch]) or nil;
+        save();
+        for _, l in pairs(lines) do l.key = nil; end
+    end);
     local times = { { 'off', 'Off' }, { 'short', '10:42' }, { 'long', '10:42:31' } };
     W.row_label('Time', imgui.GetFontSize() * 7);
     for _, t in ipairs(times) do
@@ -851,6 +884,8 @@ function M.page()
         W.advanced_end();
     end
 
+    end
+    if (cfg == nil or pg ~= 2) then return; end
     W.section('Tabs', 'One row per tab. Click a channel mark to put that channel in the tab or take it out; '
         .. '1 / 2 picks the window the tab shows in (window 2 appears only while a tab is in it).');
     local fs = imgui.GetFontSize();

@@ -148,7 +148,7 @@ trade from an alliance member by itself.
 
 ## Battle log
 
-On when Settings > Battle log > Use the battle log is ticked (unload the simplelog addon).
+On when Settings > goomChat > Battle log > Use the battle log is ticked (unload the simplelog addon).
 
 | Command | |
 |---|---|
@@ -232,6 +232,7 @@ Unload other chat-log addons (FancyChat and the like) while it is on. A line's o
 Max lines sets the height in lines; Place and size types X, Y, width and height for each window. When idle (no new line, mouse off it) it can stay, shrink to Min lines with
 its bottom edge kept, or fade out. Action glyphs (on by default, with "Send chat to goomChat only") start
 each battle log line with a small picture of the action in place of the C mark. AAEV set to "Under chat log" sits flush under goomChat's main window.
+Channel marks: click each mark to show or hide it (combat is off by default). The settings page has tabs Window, Tabs, Battle log, Filters and Colours; the battle log's settings live here now (/bmod opens them). A count of repeated hits or spikes shows at the end of the line as [x2].
 
 | Command | |
 |---|---|
