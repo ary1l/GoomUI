@@ -1008,19 +1008,23 @@ end
 -- Returns the rows' height, for the panel's Dummy.
 local ui;
 function M.self_row_h(n, width, size)
-    local per = math.max(1, math.floor((width + 6) / (size + 2 + (imgui.CalcTextSize('59m') or 0) + 6)));
-    return math.ceil(n / per) * (size + 2) - 2;
+    return size; -- one line, always (draw_self_row shrinks the icons instead)
 end
 function M.draw_self_row(dl, list, x0, y0, width, size)
     ui = ui or require('modules/ui');
-    local now, fs = os.clock(), imgui.GetFontSize();
-    local cellW = size + 2 + (imgui.CalcTextSize('59m') or 0) + 6;
-    local per = math.max(1, math.floor((width + 6) / cellW));
+    -- one line at `width`, never taller: icons only, `size` px until they no longer fit, then smaller (centred in
+    -- the line); name and exact time on hover
+    local now, n, gap = os.clock(), #list, 4;
+    local s = size;
+    if (n * (size + gap) - gap > width) then s = math.max(6, math.floor((width + gap) / n) - gap); end
+    local step = s + gap;
+    local y = y0 + math.floor((size - s) / 2);
     for i, r in ipairs(list) do
-        local x, y = x0 + ((i - 1) % per) * cellW, y0 + math.floor((i - 1) / per) * (size + 2);
+        local x = x0 + (i - 1) * step;
+        if (x + s > x0 + width + 0.5) then break; end -- (past 6 px icons: the rest left off)
         local ic = icon(r.id);
         if (ic ~= nil) then
-            V1[1], V1[2], V2[1], V2[2] = x, y, x + size, y + size;
+            V1[1], V1[2], V2[1], V2[2] = x, y, x + s, y + s;
             DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
         end
         local left = r.endt and math.max(0, r.endt - now) or nil;
@@ -1030,13 +1034,10 @@ function M.draw_self_row(dl, list, x0, y0, width, size)
         if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
         local fc = M.accent('d');
         if (fc ~= nil) then
-            V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + size + 1, y + size + 1;
+            V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
             DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
         end
-        if (left ~= nil) then
-            theme.text_outlined(dl, x + size + 2, y + (size - fs) / 2, (left <= 10) and C.warn or C.txt, fmts(left));
-        end
-        if (ui.mouse_x ~= nil and ui.mouse_x >= x and ui.mouse_x < x + cellW and ui.mouse_y >= y and ui.mouse_y < y + size) then
+        if (ui.mouse_x ~= nil and ui.mouse_x >= x - gap / 2 and ui.mouse_x < x + s + gap / 2 and ui.mouse_y >= y0 and ui.mouse_y < y0 + size) then
             local t = left and fmt(left) or '';
             imgui.SetTooltip((((t ~= '') and (name_of(r.id) .. '  ' .. t) or name_of(r.id)):gsub('%%', '%%%%')));
         end

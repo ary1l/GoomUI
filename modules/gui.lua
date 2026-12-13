@@ -228,7 +228,8 @@ local function tab_tb_debuffs(c, bar)
     if (pick ~= nil) then c.debuffs_below = (pick == 'below'); settings.save('bar'); end
     W.hover('Above or below the target panel. Extra panels stacking down (Panels tab) puts it below either way.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
-    W.hover('For both rows: the mob\'s and yours.');
+    W.hover('For both rows: the mob\'s and yours. Each row is one line at the bar\'s width: past what fits, '
+        .. 'the icons get smaller. Hover an icon for its name and time.');
     row_colour(c, 'debuff_mob_col', 'thud_dbcol', x, theme.P.hp_0,
         'The row\'s tint, stripe and wash. Theme: the Look page preset\'s HP 0 colour. Own: pick one.');
 
@@ -241,8 +242,8 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('Their own row, in their own colour, on the other side of the target panel from the mob\'s debuffs. '
         .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
-    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.spell,
-        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s spell colour. Own: pick one. '
+    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
+        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
         .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
     if (v[1] and c.timers_on == false) then
         imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');

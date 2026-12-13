@@ -1067,7 +1067,7 @@ function debuffHandler.has(sid)
     return false;
 end
 
--- In its panel (above the target panel): icon `size` px, seconds left to its right; as many per row as `width` holds.
+-- In its panel (above the target panel): one line of icons, `size` px or smaller to fit `width`; times on hover.
 -- Fixed cell width (widest timer, '59m') so icons never shift as timers count down.
 -- Hover: name (#id), time left, on which mob. Not the client's status description: that is written for the player
 -- ("Your attack speed is reduced."), wrong on a mob. The target panel takes
@@ -1090,28 +1090,29 @@ function debuffHandler.draw(dl, sid, x_pad, width, size, mob)
     if (dl == nil or sid == nil or sid == 0) then return; end
     local ids, times, unsure = debuffHandler.GetActiveDebuffs(sid);
     if (ids == nil) then return; end
-    local n, fs = #ids, imgui.GetFontSize();
-    local cellW = size + 2 + imgui.CalcTextSize('59m') + 6;
-    local per = math.max(1, math.floor((width + 6) / cellW));
-    local rows = math.ceil(n / per);
-    local cellH = size + 2;
+    -- One line at the row's width, never taller: icons only, `size` px until they no longer fit, then smaller
+    -- (all the same size, centred in the line); name and time on hover.
+    local n, gap = #ids, 2;
+    local s = size;
+    if (n * (size + gap) - gap > width) then s = math.max(6, math.floor((width + gap) / n) - gap); end
+    local step = s + gap;
     imgui.SetCursorPosX(imgui.GetCursorPosX() + x_pad);
     local x0, y0 = imgui.GetCursorScreenPos();
-    V2[1], V2[2] = width, rows * cellH - 2;
+    V2[1], V2[2] = width, size;
     imgui.Dummy(V2);
+    local y = y0 + math.floor((size - s) / 2);
     for i = 1, n do
-        local col, row = (i - 1) % per, math.floor((i - 1) / per);
-        local x, y = x0 + col * cellW, y0 + row * cellH;
+        local x = x0 + (i - 1) * step;
+        if (x + s > x0 + width + 0.5) then break; end -- (past 6 px icons: the rest left off)
         local ic = icon(ids[i]);
         if (ic ~= nil) then
-            P1[1], P1[2], P2[1], P2[2] = x, y, x + size, y + size;
+            P1[1], P1[2], P2[1], P2[2] = x, y, x + s, y + s;
             DL.AddImage(dl, ic.ptr, P1, P2, UV0, UV1, 0xFFFFFFFF);
         end
-        theme.text_outlined(dl, x + size + 2, y + (size - fs) / 2, TXT, fmt(times[i] or 0));
         if (unsure and unsure[ids[i]]) then
-            theme.text_outlined(dl, x + size - imgui.CalcTextSize('?'), y - 3, UNSURE, '?');
+            theme.text_outlined(dl, x + s - imgui.CalcTextSize('?'), y - 3, UNSURE, '?');
         end
-        if (ui.mouse_x >= x and ui.mouse_x < x + cellW and ui.mouse_y >= y and ui.mouse_y < y + size) then
+        if (ui.mouse_x >= x and ui.mouse_x < x + step and ui.mouse_y >= y0 and ui.mouse_y < y0 + size) then
             tooltip(ids[i], times[i], mob, unsure and unsure[ids[i]]);
         end
     end
