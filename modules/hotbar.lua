@@ -1833,7 +1833,7 @@ local function bar_begin(b)
         b.force = nil;
     end
     if (BSNAP[b.id] == nil) then BSNAP[b.id] = 'hb_' .. b.id; end
-    snap.pre(BSNAP[b.id]);   -- while dragged: where it snaps
+    snap.pre(BSNAP[b.id], true);   -- while dragged: where it snaps; attached: on that edge
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
     local wid = BWIN[b.id];

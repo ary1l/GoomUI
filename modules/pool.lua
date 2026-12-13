@@ -624,7 +624,7 @@ function M.render(preview)
         imgui.SetNextWindowPos({ cfg.pool_x, cfg.pool_y }, ImGuiCond_Always);
         placed = true;
     end
-    snap.pre('pool');   -- while dragged: where it snaps
+    snap.pre('pool', true);   -- while dragged: where it snaps; attached: on that edge
     p_open[1] = true;
     if (imgui.Begin('##goomui_pool', p_open, FLAGS)) then
         if (hilite.want('content')) then hilite.add_window(); end

@@ -174,6 +174,7 @@ local function adopt_bar(s)
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
     timers.set_cfg(s);     -- and goomTimers'
+    snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's
     if (type(s.theme) == 'string' and theme.RENAMED[s.theme] ~= nil) then s.theme = theme.RENAMED[s.theme]; end -- (a replaced preset: saved under its new name next save)
     apply_theme(s.theme);

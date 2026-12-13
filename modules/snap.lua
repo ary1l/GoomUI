@@ -16,17 +16,28 @@
 *
 * The drag follows the mouse itself (offset kept from the click), so the window shows where it will land; ImGui's own
 * move is overridden each frame by the SetNextWindowPos here.
+*
+* Attached: a window let go flush against another's edge (above, below, left or right of it, overlapping it along that
+* edge) stays on that edge: each frame it is placed from the other's rect as drawn, so it moves when the other grows
+* (the target bar's skillchain or sub-target panels) or is moved. A group (the target bar's stack) counts as one rect,
+* the box round its panels. Dragged off the edge: detached. Saved in the bar settings (snap_links: id -> link). Only
+* windows drawn from their own window's place can be attached (S.pre(id, true)); the target bar and the party lists,
+* drawn from their saved place, are only attached to.
 ]]--
 
 require('common');
 local imgui = require('imgui');
+local settings = require('settings');
 local theme = require('modules/theme');
 
 local S = { all = false };
 local DL = theme.DL;
 local floor, abs = math.floor, math.abs;
 
-local rects = { };      -- id -> { x, y, w, h, at = os.clock(), g = group }
+local rects = { };      -- id -> { x, y, w, h, at = os.clock(), g = group, dx, dy (its window - the rect) }
+local boxes = { };      -- group -> { x, y, w, h }: the box round its members' rects (last seen)
+local follow = { };     -- id -> true: may be attached (S.pre(id, true))
+local cfg = nil;        -- the bar settings (S.set_cfg): cfg.snap_links
 local drag = nil;       -- { id, ox, oy (mouse - part), dx, dy (window - part), w, h, g, x, y (snapped part) }
 local STALE = 0.3;      -- a rect not noted for this long is gone (part hidden)
 local V1, V2 = { 0, 0 }, { 0, 0 };
@@ -34,10 +45,57 @@ local V1, V2 = { 0, 0 }, { 0, 0 };
 local function note(id, g, x, y, w, h)
     if (x == nil or w == nil or w <= 0 or h == nil or h <= 0) then return; end
     local r = rects[id];
-    if (r == nil) then r = { }; rects[id] = r; end
+    if (r == nil) then r = { dx = 0, dy = 0 }; rects[id] = r; end
     r.x, r.y, r.w, r.h, r.g, r.at = x, y, w, h, g, os.clock();
 end
 S.note = note;
+
+function S.set_cfg(t) cfg = t; end
+local function links()
+    if (cfg == nil) then return nil; end
+    if (type(cfg.snap_links) ~= 'table') then cfg.snap_links = { }; end
+    return cfg.snap_links;
+end
+
+-- a key's rect: a group's box round its members seen in the last STALE s (else its last box), or one id's last rect
+local function rect_of(key, now)
+    local r = rects[key];
+    if (r ~= nil and r.g == nil) then return r; end
+    local x1, y1, x2, y2 = nil, nil, nil, nil;
+    for _, m in pairs(rects) do
+        if (m.g == key and now - m.at <= STALE) then
+            if (x1 == nil) then x1, y1, x2, y2 = m.x, m.y, m.x + m.w, m.y + m.h;
+            else
+                if (m.x < x1) then x1 = m.x; end
+                if (m.y < y1) then y1 = m.y; end
+                if (m.x + m.w > x2) then x2 = m.x + m.w; end
+                if (m.y + m.h > y2) then y2 = m.y + m.h; end
+            end
+        end
+    end
+    local b = boxes[key];
+    if (x1 ~= nil) then
+        if (b == nil) then b = { }; boxes[key] = b; end
+        b.x, b.y, b.w, b.h = x1, y1, x2 - x1, y2 - y1;
+    end
+    return b;
+end
+
+-- what can be snapped to: each group as its box, each other rect alone (seen in the last STALE s)
+local TK, TR = { }, { };
+local function targets(self, g, now)
+    local n = 0;
+    local seen = { };
+    for id, r in pairs(rects) do
+        local key = r.g or id;
+        if (id ~= self and (g == nil or r.g ~= g) and now - r.at <= STALE and not seen[key]) then
+            seen[key] = true;
+            local b = (r.g ~= nil) and rect_of(key, now) or r;
+            if (b ~= nil) then n = n + 1; TK[n], TR[n] = key, b; end
+        end
+    end
+    return n;
+end
 
 -- best move on one axis: a (start), b (end) against the other rects' starts / ends and the screen's 0 / size
 local function best(a, b, cands, n, lim)
@@ -64,8 +122,9 @@ local function solve(x, y, w, h)
         nx, ny = 2, 2;
         CX[1], CX[2], CY[1], CY[2] = 0, d.x, 0, d.y;
     end
-    for id, r in pairs(rects) do
-        if (id ~= drag.id and now - r.at <= STALE and (drag.g == nil or r.g ~= drag.g)) then
+    for i = 1, targets(drag.id, drag.g, now) do
+        local r = TR[i];
+        do
             -- vertical gap / overlap: x edges count when the rects are near each other up and down, and so on
             local gy = math.max(r.y - (y + h), y - (r.y + r.h));
             local gx = math.max(r.x - (x + w), x - (r.x + r.w));
@@ -82,11 +141,10 @@ local function guides(x, y, w, h, ax, ay)
     local dl = imgui.GetForegroundDrawList();
     local now = os.clock();
     local dim = theme.u32(255, 255, 255, 60);
-    for id, r in pairs(rects) do   -- what it can snap to
-        if (id ~= drag.id and now - r.at <= STALE and (drag.g == nil or r.g ~= drag.g)) then
-            V1[1], V1[2], V2[1], V2[2] = r.x, r.y, r.x + r.w, r.y + r.h;
-            DL.AddRect(dl, V1, V2, dim, 0, 0, 1);
-        end
+    for i = 1, targets(drag.id, drag.g, now) do   -- what it can snap to
+        local r = TR[i];
+        V1[1], V1[2], V2[1], V2[2] = r.x, r.y, r.x + r.w, r.y + r.h;
+        DL.AddRect(dl, V1, V2, dim, 0, 0, 1);
     end
     local col = theme.u32(255, 210, 60, 230);
     local d = imgui.GetIO().DisplaySize;
@@ -100,11 +158,79 @@ local function guides(x, y, w, h, ax, ay)
     end
 end
 
--- before Begin: while this window is dragged, put it where its snapped part goes. True when it set the place.
-function S.pre(id)
-    if (drag == nil or drag.id ~= id) then return false; end
+-- key's chain of links reaches id (or id's group): attaching id to key would go round in a circle
+local function loops(id, g, key, L)
+    for _ = 1, 16 do
+        if (key == id or (g ~= nil and key == g)) then return true; end
+        local l = L[key];
+        if (l == nil) then return false; end
+        key = l.to;
+    end
+    return true;
+end
+
+-- on release: attach to the edge it was let go flush against (overlapping along it), or detach
+local function settle(d)
+    local L = links();
+    if (L == nil or not follow[d.id] or d.x == nil) then return; end   -- (a click with no move changes nothing)
+    local old = L[d.id];
+    local x, y, w, h = d.x, d.y, d.w, d.h;
+    local link = nil;
+    if (not imgui.GetIO().KeyShift) then
+        local now = os.clock();
+        for i = 1, targets(d.id, d.g, now) do
+            local o = TR[i];
+            local ox = x < o.x + o.w and x + w > o.x;    -- overlap along a top / bottom edge
+            local oy = y < o.y + o.h and y + h > o.y;    -- along a side
+            local side = nil;
+            if (ox and abs(y + h - o.y) <= 1) then side = 'above';
+            elseif (ox and abs(y - (o.y + o.h)) <= 1) then side = 'below';
+            elseif (oy and abs(x + w - o.x) <= 1) then side = 'left';
+            elseif (oy and abs(x - (o.x + o.w)) <= 1) then side = 'right'; end
+            if (side ~= nil and not loops(d.id, d.g, TK[i], L)) then
+                local vert = (side == 'above' or side == 'below');
+                link = { to = TK[i], side = side, d = vert and (x - o.x) or (y - o.y) };
+                if (vert) then break; end   -- a top / bottom edge before a side
+            end
+        end
+    end
+    if (link == nil and old == nil) then return; end
+    L[d.id] = link;
+    pcall(settings.save, 'bar');
+end
+
+-- an attached window's rect from what it is attached to (nil: not attached, or nothing seen of it yet)
+local function attached(id, r)
+    local L = links();
+    local l = L and L[id];
+    if (l == nil) then return nil; end
+    local o = rect_of(l.to, os.clock());
+    if (o == nil) then return nil; end
+    local d = tonumber(l.d) or 0;
+    if (l.side == 'above') then return o.x + d, o.y - r.h;
+    elseif (l.side == 'below') then return o.x + d, o.y + o.h;
+    elseif (l.side == 'left') then return o.x - r.w, o.y + d;
+    elseif (l.side == 'right') then return o.x + o.w, o.y + d; end
+    return nil;
+end
+
+-- before Begin: while this window is dragged, put it where its snapped part goes; attached (follow: it may be),
+-- on the edge it is attached to. True when it set the place.
+function S.pre(id, can_follow)
+    if (can_follow) then follow[id] = true; end
+    if (drag == nil or drag.id ~= id) then
+        local r = rects[id];
+        if (not can_follow or r == nil) then return false; end
+        local x, y = attached(id, r);
+        if (x == nil) then return false; end
+        V1[1], V1[2] = floor(x + r.dx + 0.5), floor(y + r.dy + 0.5);
+        imgui.SetNextWindowPos(V1, ImGuiCond_Always);
+        return true;
+    end
     if (not imgui.IsMouseDown(0)) then
+        local d = drag;
         drag = nil;     -- released: the window stays where it was put last frame
+        settle(d);
         return false;
     end
     local mx, my = imgui.GetMousePos();
@@ -127,6 +253,8 @@ function S.post(id, movable, g, x, y, w, h)
         w, h = imgui.GetWindowSize();
     end
     note(id, g, x, y, w, h);
+    local r = rects[id];
+    if (r ~= nil and r.at ~= nil) then r.dx, r.dy = wx - x, wy - y; end
     if (not movable or drag ~= nil) then return; end
     if (imgui.IsMouseClicked(0) and imgui.IsWindowHovered() and not imgui.IsAnyItemHovered()) then
         local mx, my = imgui.GetMousePos();
@@ -135,6 +263,8 @@ function S.post(id, movable, g, x, y, w, h)
 end
 
 function S.dragging(id) return drag ~= nil and (id == nil or drag.id == id); end
+-- attached windows follow what they are attached to: the parts it may be need their rects every frame
+function S.wanted() return drag ~= nil or (cfg ~= nil and type(cfg.snap_links) == 'table' and next(cfg.snap_links) ~= nil); end
 
 -- Move windows: on / off (session only; each part's own lock is kept and comes back when it is turned off)
 function S.toggle()

@@ -267,7 +267,7 @@ local function draw(px, py)
         imgui.SetNextWindowPos({ cfg.sortie_x, cfg.sortie_y }, ImGuiCond_Always);
         placed = true;
     end
-    snap.pre('sortie');   -- while dragged: where it snaps
+    snap.pre('sortie', true);   -- while dragged: where it snaps; attached: on that edge
     p_open[1] = true;
     if (imgui.Begin('##goomui_sortie', p_open, FLAGS)) then
         if (hilite.want('content')) then hilite.add_window(); end

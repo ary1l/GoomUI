@@ -2340,7 +2340,7 @@ local function present()
         drawFrame();
         crumb.step('party list: hover tip');
         hoverTip();
-        local hl, sn = hilite.want('party'), hilite.snap.dragging();
+        local hl, sn = hilite.want('party'), hilite.snap.wanted();
         if (hl or sn) then
             local pt = AshitaCore:GetMemoryManager():GetParty();
             for li = 0, 2 do

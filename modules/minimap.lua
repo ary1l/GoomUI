@@ -1223,7 +1223,7 @@ function M.render()
     p_open[1] = true;
     local lock = cfg.lock and not snap.all;
     local flags = lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
-    snap.pre('map');   -- while dragged: where it snaps
+    snap.pre('map', true);   -- while dragged: where it snaps; attached: on that edge
     if (imgui.Begin('##goomui_minimap', p_open, flags)) then
         if (hilite.want('map')) then hilite.add_window(); end
         snap.post('map', not lock);
