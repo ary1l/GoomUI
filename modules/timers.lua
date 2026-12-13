@@ -350,7 +350,7 @@ local function begin_win(id, kx, ky, save_fn, h, ox)
             V1[1], V1[2] = (cfg[kx] or 600) - ox, (cfg[ky] or 300) - h;
             imgui.SetNextWindowPos(V1, ImGuiCond_Always);
         end
-    elseif (locked or not dragging[id]) then
+    elseif (locked or not (dragging[id] == 'moved' and imgui.IsMouseDown(0))) then   -- (unlocked too: Undo, Reset or a character switch moves it)
         V1[1], V1[2] = cfg[kx] or 600, cfg[ky] or 300;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
     end
