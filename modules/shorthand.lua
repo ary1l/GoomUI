@@ -47,7 +47,7 @@ local st = {
     prob = { }, pcount = 0, msg = nil, msg_bad = false, conflict = false, last = 0,
     sel = nil, q = { '' }, kind = 'all', used = { true }, warn_only = { false },
     rows = nil, rows_key = nil, counts = { all = 0 }, sort = 'file', bufs = { }, add_name = { '' }, add_cmd = { '' },
-    new_kind = 'item', new_id = { '' }, new_name = { '' },
+    new_kind = 'item', new_id = { '' }, new_name = { '' }, find = { '' },
 };
 
 local function root() return AshitaCore:GetInstallPath(); end
@@ -100,6 +100,29 @@ local function check(en)
         return 'Shorthand only takes usable or enchanted items, so it skips this one.';
     end
     return nil;
+end
+
+-- Find by name: the game's own names of each kind, read as Shorthand reads them (its Structs.h: abilities 512..1511
+-- less 512, weaponskills 0..511, spells 0..2047, items 0..65534 that are usable or enchanted). Items: a few thousand a
+-- frame, so the page never stalls; the rest at once.
+local RANGE = { item = { 0, 65534, 0 }, ability = { 512, 1511, 512 }, weaponskill = { 0, 511, 0 }, spell = { 0, 2047, 0 } };
+local found = { }; -- kind -> { list = { { id, n } }, at = the next id to read, done }
+local function index(kind)
+    local f = found[kind];
+    if (f == nil) then f = { list = { }, at = RANGE[kind][1], done = false }; found[kind] = f; end
+    if (f.done) then return f; end
+    local rm = AshitaCore:GetResourceManager();
+    local last = (kind == 'item') and math.min(RANGE[kind][2], f.at + 3999) or RANGE[kind][2];
+    for x = f.at, last do
+        local r = (kind == 'spell') and rm:GetSpellById(x) or ((kind == 'item') and rm:GetItemById(x) or rm:GetAbilityById(x));
+        local nm = (r ~= nil) and r.Name and r.Name[1] or nil;
+        if (nm ~= nil and #nm > 1 and (kind ~= 'item' or bit.band(r.Flags or 0, 0x0600) ~= 0)) then
+            f.list[#f.list + 1] = { id = x - RANGE[kind][3], n = nm };
+        end
+    end
+    f.at = last + 1;
+    f.done = f.at > RANGE[kind][2];
+    return f;
 end
 
 local function say(t, bad) st.msg, st.msg_bad = t, bad == true; end
@@ -329,13 +352,35 @@ local function add_entry_box()
     local fs = imgui.GetFontSize();
     local pick = W.choice_row('Type', { { 'item', 'Item' }, { 'ability', 'Ability' }, { 'spell', 'Spell' },
         { 'weaponskill', 'Weaponskill' } }, st.new_kind, 'sh_nk', fs * 4);
-    if (pick ~= nil) then st.new_kind = pick; end
+    if (pick ~= nil) then st.new_kind = pick; st.find[1] = ''; end
+    W.row_label('Find', fs * 4);
+    imgui.PushItemWidth(fs * 12);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##sh_find', 'its name, like mog amp', st.find, 64);
+    else imgui.InputText('##sh_find', st.find, 64); end
+    imgui.PopItemWidth();
+    W.hover('Searches the game\'s own names of this type (the ones Shorthand takes). Pick one to fill in its id.');
+    if (trim(st.find[1]) ~= '') then
+        local f = index(st.new_kind);
+        if (not f.done) then
+            imgui.TextDisabled(('Reading the game\'s item list... %d%%'):fmt(math.floor(f.at * 100 / RANGE.item[2])));
+        else
+            local hits, n = X.search(f.list, st.find[1], 12);
+            for i, e in ipairs(hits) do
+                local inside = st.m.by[st.new_kind .. ':' .. e.id] ~= nil;
+                if (imgui.Selectable(('%s  (%d)%s##sh_fd%d'):fmt(e.n, e.id, inside and '  in the file' or '', i),
+                    tostring(e.id) == st.new_id[1])) then
+                    st.new_id[1] = tostring(e.id);
+                end
+            end
+            if (n == 0) then imgui.TextDisabled('No ' .. st.new_kind .. ' has that name.'); end
+            if (n > #hits) then imgui.TextDisabled(('%d more: type more of the name.'):fmt(n - #hits)); end
+        end
+    end
     W.row_label('Id', fs * 4);
     imgui.PushItemWidth(fs * 6);
     imgui.InputText('##sh_nid', st.new_id, 8, ImGuiInputTextFlags_CharsDecimal);
     imgui.PopItemWidth();
-    W.hover('Item ids are on FFXIAH (the number in the item\'s address). /shh export writes settings-empty.xml with '
-        .. 'every ability, spell and weaponskill id. (Thorny)');
+    W.hover('Or type the id: Find fills it in. Item ids are also on FFXIAH (the number in the item\'s address).');
     local id = tonumber(st.new_id[1] or '');
     if (id == nil) then return; end
     imgui.SameLine();

@@ -323,4 +323,39 @@ function X.problems(m, what, check)
     return out, count;
 end
 
+-- Find by name: list = { { id =, n = name }, ... } (the game's own names). Every word of q must be in the name, as typed
+-- or folded (case, spaces, punctuation left out). Best first: the whole name, then names that start with q, then the
+-- shortest. At most limit (default 12); the count of all matches second.
+function X.search(list, q, limit)
+    local words = { };
+    for w in (q or ''):lower():gmatch('%S+') do words[#words + 1] = { w, X.fold(w) }; end
+    if (#words == 0) then return { }, 0; end
+    local qf = X.fold(q);
+    local hits = { };
+    for _, e in ipairs(list) do
+        e.l = e.l or e.n:lower();
+        e.f = e.f or X.fold(e.n);
+        local ok = true;
+        for _, w in ipairs(words) do
+            if (e.l:find(w[1], 1, true) == nil and (w[2] == '' or e.f:find(w[2], 1, true) == nil)) then ok = false; break; end
+        end
+        if (ok) then hits[#hits + 1] = e; end
+    end
+    local function rank(e)
+        if (e.f == qf) then return 0; end
+        if (e.f:sub(1, #qf) == qf) then return 1; end
+        return 2;
+    end
+    table.sort(hits, function(a, b)
+        local x, y = rank(a), rank(b);
+        if (x ~= y) then return x < y; end
+        if (#a.n ~= #b.n) then return #a.n < #b.n; end
+        if (a.n ~= b.n) then return a.n < b.n; end
+        return a.id < b.id;
+    end);
+    local out = { };
+    for i = 1, math.min(#hits, limit or 12) do out[i] = hits[i]; end
+    return out, #hits;
+end
+
 return X;
