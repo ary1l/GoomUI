@@ -57,6 +57,7 @@ local default_cfg = T{
     debuff_icon   = 18,      -- their icon size, px
     debuff_mob_col  = 'panel', -- the mob's debuff row colour: 'panel' = its target panel's, false = the theme's (HP 0),
                                -- else { r, g, b } 0-1
+    debuff_join     = true,  -- with Colour Panel: the mob's debuff row and the target panel drawn as one box
     debuff_times  = true,    -- debuff rows: each icon's time in small text under it
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
@@ -941,7 +942,11 @@ local function begin_panel(win_id, px, py, panel_col, accent)
     local ww, wh = imgui.GetWindowSize()
     snap.note(SNAP_ID[win_id], snap_group(SPLIT_OF[win_id]), wx, wy, ww, wh)
     local dl = imgui.GetWindowDrawList()
-    if dl then
+    -- One box (Debuffs > One box with the panel): the main panel's plate, stripe and frame also cover the mob's
+    -- debuff row right above (rcache.join_up) or under it (join_dn); that row draws no plate (panel_col false).
+    local wy0 = wy
+    if win_id == '##thud_main' then wy, wh = wy - (rcache.join_up or 0), wh + (rcache.join_up or 0) + (rcache.join_dn or 0) end
+    if dl and panel_col ~= false then
         -- The stripe and frame sit on the window edges, outside imgui's own clip rect (half the padding /
         -- the border): clip to the whole window rect instead, kept on the screen. PushClipRect(.., false)
         -- takes the rect as given, and an off-screen rect drew stretched over the game view (dgVoodoo + ReShade).
@@ -981,7 +986,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
         end
         if clipped then pcall(dl.PopClipRect, dl) end
     end
-    return true, dl, wh
+    return true, dl, wh - (wy0 - wy) - ((win_id == '##thud_main') and (rcache.join_dn or 0) or 0)
 end
 
 local function draw_menu_panel(px, py)
@@ -1706,6 +1711,8 @@ end
 local function debuff_shown(data)
     return data and data.is_mob and cfg.show_debuffs and mobdebuff.has(data.sid)
 end
+-- the mob's debuff row joined to the main panel this frame (render sets join_up / join_dn before drawing it)
+function C.joined() return (rcache.join_up or 0) + (rcache.join_dn or 0) > 0 end
 local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blue)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD) -- slim: 2px above / below the icons
     -- its own colour (C.row_colors) or its target panel's (Colour: Panel), blue with its panel while a target menu is up
@@ -1713,6 +1720,7 @@ local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blu
     local panel_col, accent = rc.panel, rc.acc
     local as_panel = force_blue or cfg.debuff_mob_col == 'panel'
     if as_panel then panel_col, accent = panel_colors(data, force_blue) end
+    if win_id == '##thud_debuff' and C.joined() then panel_col, accent = false, nil end   -- the main panel's plate covers it
     local opened, dl, win_h = begin_panel(win_id, px, top, panel_col, accent)
     if opened then
         crumb.sub('target bar: debuff icons')
@@ -2481,14 +2489,21 @@ function M.render(preview, odyssey)
         -- A non-mob NPC's panel has no HP bar row: drawn that much lower, so its bottom edge stays where a mob
         -- panel's is (no gap under it). rcache.npc_pad = that row's height, from the last NPC panel drawn.
         if main_data.is_real_npc then y = y + (rcache.npc_pad or 0) end
+        local prop, step, left
+        if main_data.is_mob and cfg.show_sc ~= false then prop, step, left = mobmarks.sc(main_data.sid) end
+        -- One box: the mob's debuff row right against the panel (with the Panel colour). Not under it while the
+        -- skillchain panel goes under it (no room above): that panel sits between them.
+        rcache.join_up, rcache.join_dn = 0, 0
+        if cfg.debuff_join ~= false and cfg.debuff_mob_col == 'panel' and debuff_shown(main_data) then
+            if not (below or down) then rcache.join_up = rcache.h_debuff
+            elseif not (prop and y - rcache.h_sc - DEBUFF_GAP < 0) then rcache.join_dn = rcache.h_debuff end
+        end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
         if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
         if mh and mh > 0 then rcache.h_main, rcache.h_main_ok = mh + npc_pad, true end
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
         -- panel under it instead, before the debuff row).
-        local prop, step, left
-        if main_data.is_mob and cfg.show_sc ~= false then prop, step, left = mobmarks.sc(main_data.sid) end
         if prop then
             if y - rcache.h_sc - DEBUFF_GAP >= 0 then
                 y = y - rcache.h_sc - DEBUFF_GAP

@@ -239,6 +239,10 @@ local function tab_tb_debuffs(c, bar)
     row_colour(c, 'debuff_mob_col', 'thud_dbcol', x, theme.P.hp_0,
         'The row\'s tint and stripe. Panel: the same as the mob\'s target panel, so the two read as one block. '
         .. 'Theme: the Look page preset\'s HP 0 colour, with a wash. Own: pick one.', COL_ITEMS_P);
+    if (c.debuff_mob_col == 'panel') then
+        check(c, 'bar', 'One box with the panel##thud_dbjoin', 'debuff_join');
+        W.hover('The mob\'s row and its target panel drawn as one box: one background, stripe and frame.');
+    end
 
     W.section('Your debuffs');
     local v = { c.timers_dmode == 'tbar' };
