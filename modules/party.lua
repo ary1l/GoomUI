@@ -137,7 +137,8 @@ local function reportErr(where, err)
 end
 
 -- row geometry (unscaled px)
-local P = { h = 50, jw = 50, x0 = 56, th = 14 }; -- th: Party A / B / C title strip above any list (S.titles)
+local P = { h = 50, jw = 50, x0 = 56, th = 14, -- th: Party A / B / C title strip above any list (S.titles)
+    ctxt = 0xFFFFFFFF, cwarn = 0xFFFF5050 }; -- text / low HP colours (Party list > Text, RB.textCols each tick)
 local A = { h = 26, jw = 30, x0 = 34 };
 -- low-fi: one text line per member, no bars. Rows as tall as the full list's (P.h, A.h; the text centred in them), so
 -- a list keeps its size and place when a character switches to low-fi (or low-fi for the other characters).
@@ -166,10 +167,10 @@ local function zoneName(id)
 end
 
 local function hpColor(p)
-    if (p > 75) then return 0xFFFFFFFF; end
+    if (p > 75) then return P.ctxt; end
     if (p > 50) then return 0xFFFFFF80; end
     if (p > 25) then return 0xFFFFA040; end
-    return 0xFFFF5050;
+    return P.cwarn;
 end
 
 -- HP number gradient (low-fi text). Bar fills use theme.HP_ARGB.
@@ -213,7 +214,8 @@ end
 -- TP number color (full mode), one per 1000: white < 1000, lavender 1000+, peach 2000+, gold 3000
 local TP_TXT = { [0] = 0xFFFFFFFF, 0xFFD6CEFF, 0xFFFFC0A0, 0xFFF0D27A };
 local function tpColor(tp)
-    return TP_TXT[(tp >= 3000) and 3 or floor(tp / 1000)] or 0xFFFFFFFF;
+    local i = (tp >= 3000) and 3 or floor(tp / 1000);
+    return (i < 1) and P.ctxt or TP_TXT[i] or P.ctxt;
 end
 
 local function fade(c, m)
@@ -1476,7 +1478,7 @@ local function leaderColor(d, c)
     if (bit.band(fl, 0x04) ~= 0 or (d.sid ~= 0 and (d.sid == c.l1 or d.sid == c.l2 or d.sid == c.l3))) then return S.color.leader; end
     return nil;
 end
-local function nameColor(d, c) return leaderColor(d, c) or 0xFFFFFFFF; end
+local function nameColor(d, c) return leaderColor(d, c) or P.ctxt; end
 
 -- leader star: a drawn sprite (white star, black outline like the text), tinted the name's leader colour, right
 -- after the name. Not a font glyph: the bundled gdifonttexture.dll reads text as ANSI, so U+2605 came out garbled.
@@ -1567,7 +1569,7 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
 
     local jx, nx = ox + P.jw * s, ox + P.x0 * s;
     local hy, my = oy + 17 * s, oy + 33 * s;  -- HP bar 13 px, MP|TP bars 13 px (readable text)
-    put(R, 'main', R.mjT, 0, oy + 8 * s, fsz(12, s), jobArgb(d.mj, 0xFFFFFFFF), jx, true);
+    put(R, 'main', R.mjT, 0, oy + 8 * s, fsz(12, s), jobArgb(d.mj, P.ctxt), jx, true);
     put(R, 'sub',  R.sjT, 0, hy + 6 * s, fsz(10, s), jobArgb(d.sj, 0xFFA8A8A8), jx, true);
     put(R, 'name', d.name, nx, oy + 8 * s, fsz(12, s), fade(nameColor(d, c), m), nil, true);
     qmBorder(R.name, d);
@@ -1616,7 +1618,7 @@ local function layAlly(R, d, ox, oy, s, sel, sub, c)
     rowMark(ox - 2 * s, oy - s, (W + 4) * s, A.h * s, s, sel, sub);
 
     local nx, cy = ox + A.x0 * s, oy + 7 * s;
-    put(R, 'main', R.mjT, 0, cy, fsz(10, s), jobArgb(d.mj, 0xFFFFFFFF), ox + A.jw * s, true);
+    put(R, 'main', R.mjT, 0, cy, fsz(10, s), jobArgb(d.mj, P.ctxt), ox + A.jw * s, true);
     put(R, 'name', d.name, nx, cy, fsz(10, s), fade(nameColor(d, c), m), nil, true);
     qmBorder(R.name, d);
     leaderStar(R, d, c, m, s);
@@ -1636,7 +1638,7 @@ end
 -- low-fi name color: alliance leader > party leader > QM green > white (no boxes/bars)
 local function lofiNameColor(d, c)
     local col = nameColor(d, c);
-    if (col ~= 0xFFFFFFFF) then return col; end
+    if (col ~= P.ctxt) then return col; end
     local fl = d.flags or 0;
     if (bit.band(fl, 0x30) ~= 0) then return S.color.qm; end
     return col;
@@ -1953,6 +1955,7 @@ end
 local ctx = {};
 local function tick()
     tickNow = ashita.time.get_tick64();
+    RB.textCols();
     crewTick(tickNow / 1000);
     local party, player = mm:GetParty(), mm:GetPlayer();
     local show = setup or (player:GetLoginStatus() == 2 and player:GetMainJob() ~= 0
@@ -2157,6 +2160,14 @@ function RB.row()
 end
 function RB.rowEnd() RB.rw = nil; end
 function RB.white() return 255, 255, 255; end
+function RB.red() return 255, 80, 80; end
+-- Party list > Text: the Text and Low HP colours (Theme / Own, theme.opt_rgb) as GDI ARGB in P, white / red unset
+function RB.argb(key, def)
+    local r, g, b = theme.opt_rgb(S, key);
+    if (r == nil) then return def; end
+    return 0xFF000000 + r * 0x10000 + g * 0x100 + b;
+end
+function RB.textCols() P.ctxt, P.cwarn = RB.argb('txtCol', 0xFFFFFFFF), RB.argb('lowHpCol', 0xFFFF5050); end
 function RB.flow(text)
     local r = RB.rw;
     if (r.avail == nil) then r.avail = imgui.GetContentRegionAvail(); end
@@ -2494,6 +2505,13 @@ function M.draw_options()
     sliderI('Bar width##pl_barw', S, 'barW', 80, 320);
     sliderF('Text size##pl_text', S, 'textScale', 0.6, 1.6, applyFont);
     RB.fontPicker();
+    W.colour_opt(S, 'Text colour', 'txtCol', 'pl_txc', RB.row(), 'White (default)', RB.white, settings.save);
+    W.hover('Names, jobs (Job colours off), HP over 75 % and TP under 1000. Leader names keep their colours. '
+        .. 'Theme: white, or one of the preset\'s swatch (Look page). Own: any colour. Low-fi: names only.');
+    RB.rowEnd();
+    W.colour_opt(S, 'Low HP colour', 'lowHpCol', 'pl_lhc', RB.row(), 'Red (default)', RB.red, settings.save);
+    W.hover('The HP number at 25 % or less (yellow and orange in between stay). Not in low-fi.');
+    RB.rowEnd();
 
     W.section('Show');
     W.row_label('Hide', RB.row());
