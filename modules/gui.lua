@@ -987,9 +987,18 @@ end
 local function tab_tm_buffs(c)
     W.section('Buff bars');
     slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+    check(c, 'bar', 'Grow upward##tm_bup', 'timers_up', function ()
+        -- keep the list where it is: off, its top goes back to where the bottom-anchored list's top is now
+        if (c.timers_up ~= true and c.timers_by ~= nil and timers.b_h ~= nil) then
+            c.timers_y = c.timers_by - timers.b_h;
+        end
+        c.timers_by = nil;
+    end);
+    W.hover('The bottom edge stays put and the list grows up from it, so it can sit on top of the minimap '
+        .. 'and stay there whatever its size.');
     slider(c, 'bar', 'Rows per column##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
     W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
-        .. 'names are shortened (Haste Samba: Hast. Samba). 0: one column.');
+        .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.hover('The time left changes colour at this many seconds or fewer.');
     imgui.TextDisabled('Kinds shown');
@@ -1069,7 +1078,7 @@ local function page_timers(c, bar)
     W.section('Reset');
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
         reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
-        c.timers_rby = nil;   -- (not a default: worked out from timers_ry while Grow upward is on)
+        c.timers_rby, c.timers_by = nil, nil;   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
         bar.set_cfg(c);
         settings.save('bar');
     end

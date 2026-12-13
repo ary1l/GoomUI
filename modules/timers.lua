@@ -487,21 +487,32 @@ local function draw_buffs(now, save_fn, preview)
     end
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end
-    if (begin_win('##goomui_timers', 'timers_x', 'timers_y', save_fn)) then
+    local w = theme.px(tonumber(cfg.timers_w) or 200);
+    local fs = imgui.GetFontSize();
+    local isz = math.floor(fs + 4);
+    local rh, gap = isz, theme.px(3);
+    -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
+    -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
+    local percol = math.floor(tonumber(cfg.timers_rows) or 0);
+    if (percol < 1) then percol = #shown; end
+    local cols = math.ceil(#shown / percol);
+    local nrow = math.min(#shown, percol);
+    local narrow, cg = cols > 1, theme.px(6);
+    local lh = nrow * rh + (nrow - 1) * gap;
+    -- anchored every frame (see begin_win); with Grow upward, from its bottom edge (timers_by),
+    -- the first time from where the list's bottom is now
+    M.b_h = lh + PAD[2] * 2;
+    local ok;
+    if (cfg.timers_up == true) then
+        if (cfg.timers_by == nil) then cfg.timers_by = (cfg.timers_y or 400) + M.b_h; save_fn(); end
+        ok = begin_win('##goomui_timers', 'timers_x', 'timers_by', save_fn, M.b_h, 0);
+    else
+        ok = begin_win('##goomui_timers', 'timers_x', 'timers_y', save_fn, 0, 0);
+    end
+    if (ok) then
         local dl = imgui.GetWindowDrawList();
-        local w = theme.px(tonumber(cfg.timers_w) or 200);
-        local fs = imgui.GetFontSize();
-        local isz = math.floor(fs + 4);
-        local rh, gap = isz, theme.px(3);
         local bx0, y0 = imgui.GetCursorScreenPos();
-        -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
-        -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
-        local percol = math.floor(tonumber(cfg.timers_rows) or 0);
-        if (percol < 1) then percol = #shown; end
-        local cols = math.ceil(#shown / percol);
-        local nrow = math.min(#shown, percol);
-        local narrow, cg = cols > 1, theme.px(6);
-        VS[1], VS[2] = w, nrow * rh + (nrow - 1) * gap;
+        VS[1], VS[2] = w, lh;
         local x0 = bx0;
         -- plate behind (drawn with the channel order: plate first)
         local wx, wy = imgui.GetWindowPos();
