@@ -312,9 +312,9 @@ local function editor(en)
     imgui.Dummy({ 0, fs * 0.2 });
     imgui.Text('Commands');
     imgui.SameLine();
-    imgui.TextDisabled(('you type the whole command, like %s'):fmt((en.cmds[1] ~= nil) and en.cmds[1].v or '/amp'));
-    W.hover('A command replaces the whole typed command. With /castcure as Cure II\'s command, /castcure Name casts '
-        .. 'Cure II on Name. It is what you type, not what is sent. (Thorny\'s Xml Layout doc)');
+    imgui.TextDisabled(('you type it at the start of the line, like %s'):fmt((en.cmds[1] ~= nil) and en.cmds[1].v or '/castcure'));
+    W.hover('What you type to use it. Shorthand checks the start of the line (case does not matter) and the rest is the '
+        .. 'target: with /castcure as Cure II\'s command, /castcure Name casts Cure II on Name. (Thorny\'s processinput.cpp)');
     for i = 1, #en.cmds do
         if (value_row(en, en.cmds, i, 'command', ('sh_c_%s_%d'):fmt(st.sel, i))) then return; end
     end
@@ -438,7 +438,7 @@ local function add_entry_box()
     imgui.PushItemWidth(-fs * 11);
     imgui.InputText('##sh_ncmd', st.new_cmd, 256);
     imgui.PopItemWidth();
-    W.hover('The whole command you type, like /amp: it replaces the whole typed command. (Thorny\'s Xml Layout doc)');
+    W.hover('What you type to use it, like /castcure. Anything after it is the target. (Thorny\'s processinput.cpp)');
     imgui.SameLine();
     if (imgui.Button('Add with this command##sh_ncadd') and trim(st.new_cmd[1]) ~= '') then add('command', st.new_cmd); end
 end
