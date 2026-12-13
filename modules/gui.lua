@@ -256,12 +256,12 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('Their own row, in their own colour, by the target panel. '
         .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
-    local sp = W.choice_row('Your row', SELF_SIDE_ITEMS, c.self_side or 'auto', 'thud_selfside', x);
+    local sp = W.choice_row('Your row', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
     if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
     W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
         .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
-    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
-        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
+    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.hp_0,
+        'The row\'s tint, stripe and a faint wash. Theme: the Look page preset\'s HP 0 red. Own: pick one. '
         .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
     if (v[1] and c.timers_on == false) then
         imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');
@@ -1209,7 +1209,8 @@ local function tab_tm_debuffs(c)
     if (c.timers_dmode == 'tbar') then
         imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, by the target '
             .. 'panel. It stays when nothing is targeted. Icon size, which side each row goes, and both rows\' '
-            .. 'colours: Target bar > Debuffs.');
+            .. 'colours:');
+        if (imgui.Button('Target bar > Debuffs##tm_go_tbdeb')) then G.page, G.bar_page = 'bar', 3; end
         return;
     end
     if (row) then

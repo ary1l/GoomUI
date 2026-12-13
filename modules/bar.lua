@@ -61,7 +61,7 @@ local default_cfg = T{
     debuff_panel_mig = false, -- (set once: older saves moved from Theme to Panel colour)
     debuff_times  = true,    -- debuff rows: each icon's time in small text under it
     debuff_inline = true,    -- the mob's debuffs on its name line, after the name (own row only when they don't fit)
-    debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
+    debuff_self_col = false, -- your debuff row colour: false = the theme's HP 0 red (a fainter wash than the mob's), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
     chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
@@ -104,7 +104,7 @@ local default_cfg = T{
     sortie_x = 25, sortie_y = 200,
     sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/goomui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
-    self_side     = 'auto',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
+    self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
     show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
@@ -1502,7 +1502,7 @@ end
 -- DRAW: HP BAR
 ------------------------------------------------------------
 -- Debuff row colours (Target bar > Debuffs > Colour): the mob's row and yours each in one colour, the theme's
--- (mob: HP 0, you: its grey, 'zero'; each icon of yours has a red frame) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
+-- (both HP 0 red, yours a fainter wash; each icon of yours has a red frame) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
 -- shows whatever the Look page's panel style (dark / clear drop the tint). U32s rebuilt only when the colour changes.
 -- (On C: no new main-chunk local.)
 C.ROWS = { mob = {}, self = {} }
@@ -1513,7 +1513,7 @@ function C.row_colors(which)
         r = math.floor(c[1] * 255 + 0.5); g = math.floor((tonumber(c[2]) or 0) * 255 + 0.5)
         b = math.floor((tonumber(c[3]) or 0) * 255 + 0.5)
     else
-        local p = (which == 'mob') and theme.P.hp_0 or theme.P.zero
+        local p = theme.P.hp_0 -- both rows: the preset's HP 0 red (yours: a fainter wash, below)
         r, g, b = p[1], p[2], p[3]
     end
     local e = C.ROWS[which]
@@ -1522,7 +1522,7 @@ function C.row_colors(which)
         local f = math.floor
         e.panel = theme.u32(f(r * 0.15), f(g * 0.15), f(b * 0.15), 160)
         e.acc   = theme.u32(r, g, b)
-        e.wash  = theme.u32(f(r * 0.6), f(g * 0.6), f(b * 0.6), 90)
+        e.wash  = theme.u32(f(r * 0.6), f(g * 0.6), f(b * 0.6), (which == 'self') and 45 or 90)
     end
     return e
 end
@@ -2495,7 +2495,7 @@ function M.render(preview, odyssey)
     -- Your debuffs under the target panel: the panel moves up to make room, so the block's bottom edge stays where
     -- the panel's was (a bar sitting on the hotbar stays clear of it). top0: the target panel's top this frame.
     -- self_up: your row above the target panel (Debuffs tab > Your row; Auto: the other side from the mob's row)
-    local self_up = (cfg.self_side == 'above') or ((cfg.self_side ~= 'below') and (below or down))
+    local self_up = (cfg.self_side == 'above') or ((cfg.self_side == 'auto') and (below or down))
     rcache.lift = (selfs and not (self_up or down)) and (rcache.h_self + DEBUFF_GAP) or 0
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
