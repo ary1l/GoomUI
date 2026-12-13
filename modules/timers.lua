@@ -381,6 +381,35 @@ local function fit(name, max)
     return v;
 end
 
+-- a name made to fit max px by shortening its words, not cutting its end: left to right, each long word to its first
+-- 4 letters and a dot (Flourishes III -> Flou. III), then 3; numerals (III, 2) stay; fit() if that is not enough
+local shortc, shortn = {}, 0;
+local function short(name, max)
+    if ((imgui.CalcTextSize(name) or 0) <= max) then return name; end
+    local key = name .. '\0' .. math.floor(max) .. '\0' .. imgui.GetFontSize();
+    local v = shortc[key];
+    if (v ~= nil) then return v; end
+    local words = {};
+    for wd in name:gmatch('%S+') do words[#words + 1] = wd; end
+    for _, n in ipairs({ 4, 3 }) do
+        for i, wd in ipairs(words) do
+            local core = wd:gsub('[%.:,]+$', '');
+            if (#core > n + 1 and not core:match('^[IVX]+$') and not core:match('%d')) then
+                words[i] = core:sub(1, n) .. '.';
+                v = table.concat(words, ' ');
+                if ((imgui.CalcTextSize(v) or 0) <= max) then break; end
+                v = nil;
+            end
+        end
+        if (v ~= nil) then break; end
+    end
+    v = v or fit(table.concat(words, ' '), max);
+    shortn = shortn + 1;
+    if (shortn > 2000) then shortc, shortn = {}, 0; end
+    shortc[key] = v;
+    return v;
+end
+
 -- per-buff picks: cfg.timers_buff_mode 'all' (all but hidden) / 'only' (only ticked); lists '|id|id|'
 -- (timers_buff_hide / timers_buff_only), read into a set once per list change, not per frame
 local bset_key, bset_mode, bset = nil, nil, {};
@@ -444,15 +473,26 @@ local function draw_buffs(now, save_fn, preview)
         local fs = imgui.GetFontSize();
         local isz = math.floor(fs + 4);
         local rh, gap = isz, theme.px(3);
-        local x0, y0 = imgui.GetCursorScreenPos();
-        VS[1], VS[2] = w, #shown * rh + (#shown - 1) * gap;
+        local bx0, y0 = imgui.GetCursorScreenPos();
+        -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
+        -- Width (the list never gets wider), names shortened to fit (short())
+        local percol = math.floor(tonumber(cfg.timers_rows) or 0);
+        if (percol < 1) then percol = #shown; end
+        local cols = math.ceil(#shown / percol);
+        local nrow = math.min(#shown, percol);
+        local narrow, cg = cols > 1, theme.px(6);
+        VS[1], VS[2] = w, nrow * rh + (nrow - 1) * gap;
+        local x0 = bx0;
         -- plate behind (drawn with the channel order: plate first)
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, x0 + w + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
+        theme.plate(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
         imgui.Dummy(VS);
         local warn = tonumber(cfg.timers_warn) or 10;
+        w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
         for k, r in ipairs(shown) do
-            local y = y0 + (k - 1) * (rh + gap);
+            local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
+            x0 = bx0 + c * (w + cg);
+            local y = y0 + j * (rh + gap);
             local left = math.max(0, r.endt - now);
             local ic = icon(r.id);
             if (ic ~= nil) then
@@ -469,7 +509,8 @@ local function draw_buffs(now, save_fn, preview)
             local tcol = ((left <= warn) and not r.cycle) and C.warn or C.txt;
             local t = r.cycle and 'on' or fmt(left);
             local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
+            local room = bw - tw - theme.px(narrow and 4 or 6);
+            theme.text_outlined(dl, bx, y - 1, C.txt, narrow and short(name_of(r.id), room) or fit(name_of(r.id), room));
             theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
         end
     end
@@ -525,16 +566,16 @@ local function draw_recasts(now, save_fn, preview)
     if (#list == 0) then return; end
     local fs = imgui.GetFontSize();
     local rh, gap = math.floor(fs + 4), theme.px(3);
-    -- more rows than timers_rc_rows (0: no limit) go on in another column, of the same width, beside the first:
-    -- on its left with timers_rc_left, else its right; timers_rx stays the first column's left edge
+    -- more rows than timers_rc_rows (0: no limit) go on in another column; the columns share the one Width (the box
+    -- never gets wider), names shortened to fit (short()); the first (soonest) column on the right with timers_rc_left
     local percol = math.floor(tonumber(cfg.timers_rc_rows) or 0);
     if (percol < 1) then percol = #list; end
     local cols, nrow = math.ceil(#list / percol), math.min(#list, percol);
     local w = theme.px(tonumber(cfg.timers_rw) or 180);
-    local cg = theme.px(12);
+    local cg = theme.px(6);
     local lh = nrow * rh + (nrow - 1) * gap;
     local onleft = cfg.timers_rc_left ~= false;
-    local ox = onleft and (cols - 1) * (w + cg) or 0;
+    local ox = 0;
     -- anchored every frame (see begin_win); with Grow upward, from its bottom edge (timers_rby),
     -- the first time from where the box's bottom is now
     M.rc_h = lh + PAD[2] * 2;
@@ -548,10 +589,12 @@ local function draw_recasts(now, save_fn, preview)
     if (ok) then
         local dl = imgui.GetWindowDrawList();
         local bx0, y0 = imgui.GetCursorScreenPos();
-        VS[1], VS[2] = cols * w + (cols - 1) * cg, lh;
+        VS[1], VS[2] = w, lh;
         local wx, wy = imgui.GetWindowPos();
         theme.plate(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
         imgui.Dummy(VS);
+        local narrow = cols > 1;
+        local w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
         for k, r in ipairs(list) do
             -- column c (0 = first, soonest), row j in it
             local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
@@ -564,7 +607,8 @@ local function draw_recasts(now, save_fn, preview)
                 local a = math.max(0, 1 - (now - r.back) / 0.6);
                 rect(dl, x0, by, x0 + w, y + rh, C.ready, 2);
                 if (a > 0) then rect(dl, x0 - 2, y - 1, x0 + w + 2, y + rh + 1, theme.scale_alpha(C.ready, a * 0.35), 3); end
-                t, tcol = 'READY', C.ready;
+                -- (in narrow columns the full green bar says it: no word, so the name keeps the room)
+                t, tcol = narrow and '' or 'READY', C.ready;
             else
                 local left = math.max(0, r.endt - now);
                 local av, mx, nxt, per = charges(r, left);
@@ -581,7 +625,7 @@ local function draw_recasts(now, save_fn, preview)
                             if (f > 0) then rect(dl, sx, by, sx + segw * f, y + rh, C.rc, 2); end
                         else rect(dl, sx, by, sx + segw, y + rh, C.track, 2); end
                     end
-                    t, tcol = ('%d/%d  %s'):fmt(av, mx, fmt(nxt)), (av > 0) and C.ready or C.warn;
+                    t, tcol = (narrow and '%d/%d %s' or '%d/%d  %s'):fmt(av, mx, fmt(nxt)), (av > 0) and C.ready or C.warn;
                 else
                     local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
                     rect(dl, x0, by, x0 + w, y + rh, C.track, 2);
@@ -589,9 +633,10 @@ local function draw_recasts(now, save_fn, preview)
                     t, tcol = fmt(left), C.txt;
                 end
             end
-            local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, fit(r.name, w - tw - theme.px(6)));
-            theme.text_outlined(dl, x0 + w - tw, y - 1, tcol, t);
+            local tw = (t ~= '') and (imgui.CalcTextSize(t) or 0) or 0;
+            local room = w - tw - theme.px(narrow and 4 or 6);
+            theme.text_outlined(dl, x0, y - 1, (r.back ~= nil) and C.txt or C.dim, narrow and short(r.name, room) or fit(r.name, room));
+            if (t ~= '') then theme.text_outlined(dl, x0 + w - tw, y - 1, tcol, t); end
         end
     end
     end_win();

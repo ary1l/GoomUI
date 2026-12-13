@@ -987,6 +987,9 @@ end
 local function tab_tm_buffs(c)
     W.section('Buff bars');
     slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+    slider(c, 'bar', 'Rows per column##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
+    W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
+        .. 'names are shortened (Haste Samba: Hast. Samba). 0: one column.');
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.hover('The time left changes colour at this many seconds or fewer.');
     imgui.TextDisabled('Kinds shown');
@@ -1025,9 +1028,11 @@ local function tab_tm_recasts(c)
     W.hover('The bottom edge stays put and new rows push the list up, so it can sit on top of the minimap '
         .. 'without leaving a gap when a row goes.');
     slider(c, 'bar', 'Rows per column##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
-    W.hover('More rows than this go on in a second column beside the first, so a long list stays short. 0: one column.');
-    check(c, 'bar', 'New columns on the left##tm_rcleft', 'timers_rc_left');
-    W.hover('Unchecked: on the right. The first column stays where you put it either way.');
+    W.hover('More rows than this go on in another column. The columns share the Width, so the box never gets wider: '
+        .. 'names are shortened (Flourishes III: Flou. III) and READY shows as the full green bar. 0: one column.');
+    check(c, 'bar', 'Soonest column on the right##tm_rcleft', 'timers_rc_left');
+    W.hover('With more than one column: the soonest rows in the right column, nearest a minimap at the bottom right. '
+        .. 'Unchecked: in the left one.');
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');

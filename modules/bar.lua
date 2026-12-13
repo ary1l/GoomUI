@@ -64,7 +64,7 @@ local default_cfg = T{
     zonelines_on  = false,   -- loads the ZoneLines addon with goomui (modules/zonelines.lua)
     hivemind_on   = false,   -- Hivemind: tells and linkshell lines shared between your characters (modules/hivemind.lua)
     timers_locked = true,
-    timers_x = 1500, timers_y = 400, timers_w = 200,
+    timers_x = 1500, timers_y = 400, timers_w = 200, timers_rows = 0,     -- buff list (rows per column; 0: one column)
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = false,
@@ -73,7 +73,7 @@ local default_cfg = T{
     timers_rc = true,  timers_rx = 1500, timers_ry = 250, timers_rw = 180,   -- recasts window
     timers_rc_spells = false, timers_rc_ready = 5,                          -- spells too; READY shown for n s
     timers_rc_up = false,                                                   -- recasts grow upward (bottom edge: timers_rby)
-    timers_rc_rows = 0, timers_rc_left = true,                              -- rows per column (0: one column); more columns on the left
+    timers_rc_rows = 0, timers_rc_left = true,                              -- rows per column (0: one column); soonest column on the right
     timers_rc_sp = true, timers_rc_ja = true, timers_rc_pet = true,         -- recast kinds
     timers_rc_mode = 'all',                                                 -- 'all': all but hidden; 'only': picked only
     timers_rc_hide = '|', timers_rc_only = '|',                             -- '|Name|Name|' lists
