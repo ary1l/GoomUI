@@ -51,9 +51,9 @@ own colour (*Debuffs* tab > *Colour*): the theme's (the mob's: HP 0, yours: spel
 the party list's. *Test mode* on
 that tab, or Move windows, shows a sample mob and sample debuffs on both rows.
 
-## Mob marks
+## Mob info
 
-Target bar page > *Mob marks*. No GoomSwap needed.
+Target bar page > *Mob info* tab. No GoomSwap needed.
 
 - **Treasure Hunter:** `TH 9` is the level from the last TH proc seen on that mob, anyone's. An outlined `TH` means
   you tagged it and no proc is seen yet (shown while GoomSwap's `/th` is on, or you're THF).
@@ -63,7 +63,7 @@ Target bar page > *Mob marks*. No GoomSwap needed.
 
 ## Absorb-TP
 
-Thorny's AbsorbMonitor as a row (Target bar page > *Mob marks* > *Absorb-TP row*): `Absorb-TP  812 TP  WS 2` is the
+Thorny's AbsorbMonitor as a row (Target bar page > *Mob info* > *Absorb-TP row*): `Absorb-TP  812 TP  WS 2` is the
 TP the last Absorb-TP on your target drained (anyone's), and the weapon skills on it since. Shown while your target
 has one on it.
 

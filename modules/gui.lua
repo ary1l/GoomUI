@@ -125,7 +125,7 @@ local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-tar
     { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' } };
 
 -- Target bar page: its tabs (the strip under the page's search box, like Timers)
-local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Marks', 'Position' };
+local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Mob info', 'Position' };
 
 -- Panels: a row per panel, Show and Detach; detached, its X / Y / Width boxes on that row (the next line if it is
 -- too narrow)
@@ -249,8 +249,8 @@ local function tab_tb_debuffs(c, bar)
     end
 end
 
-local function tab_tb_marks(c)
-    W.section('Mob marks');
+local function tab_tb_mobinfo(c)
+    W.section('Mob info', 'What goomui saw happen to your target.');
     check(c, 'bar', 'Treasure Hunter on the name line', 'show_th');
     W.hover('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
         .. 'GoomSwap\'s /th is on or you are THF.');
@@ -283,12 +283,6 @@ local function tab_tb_position(c, bar)
     local h_done = edit_int(c, bar.defaults, 'Height##thud_bh', 'bar_height',   6,  48);
     bar.update_rcache();                     -- live preview while typing
     if (w_done or h_done) then settings.save('bar'); end
-end
-
-local function page_bar(c, bar)
-    local i = G.bar_page;
-    if (i == 2) then tab_tb_target(c); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_marks(c);
-    elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
 
     W.section('Reset');
     if (W.confirm('Reset target bar defaults', 'thud_bar_reset')) then
@@ -296,7 +290,13 @@ local function page_bar(c, bar)
         bar.set_cfg(c);
         settings.save('bar');
     end
-    W.hover('Every tab of this page: Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
+    W.hover('Every tab of this page, position too. Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
+end
+
+local function page_bar(c, bar)
+    local i = G.bar_page;
+    if (i == 2) then tab_tb_target(c); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_mobinfo(c);
+    elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
 end
 
 ----------------------------------------------------------------------------------------------------

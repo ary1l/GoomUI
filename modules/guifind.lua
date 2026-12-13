@@ -16,7 +16,7 @@ local SRC = {
         page_aaev = { 'aaev' }, page_timers = { 'timers' }, page_chat = { 'chat' },
         tab_tm_buffs = { 'timers', 1 }, tab_tm_debuffs = { 'timers', 2 }, tab_tm_recasts = { 'timers', 3 },
         rc_spells = { 'timers', 3 }, tab_tb_panels = { 'bar', 1 }, tab_tb_target = { 'bar', 2 },
-        tab_tb_debuffs = { 'bar', 3 }, tab_tb_marks = { 'bar', 4 }, tab_tb_position = { 'bar', 5 } } },
+        tab_tb_debuffs = { 'bar', 3 }, tab_tb_mobinfo = { 'bar', 4 }, tab_tb_position = { 'bar', 5 } } },
     { 'party.lua', { draw_options = { 'party' }, filter_picker = { 'party' } } },
     { 'hbpage.lua', { page = { 'hotbar' } } },
     { 'aaev.lua', { tab_display = { 'aaev', 1 }, tab_layout = { 'aaev', 2 }, tab_stats = { 'aaev', 3 },
