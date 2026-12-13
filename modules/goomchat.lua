@@ -102,13 +102,14 @@ M.defaults = T{
     fade      = 0,         -- seconds without a new line before the window fades (0 = never)
     chips     = true,      -- a coloured channel mark at the start of each line
     x = 20, y = 520, w = 620, h = 300,
-    tab = 1,
+    x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
+    tab = 1, tab2 = 0,
     tabs = T{
         T{ name = 'All',    ch = T{ 'say', 'shout', 'tell', 'party', 'ls1', 'ls2', 'unity', 'emote', 'npc', 'system' } },
         T{ name = 'Party',  ch = T{ 'party' } },
         T{ name = 'LS',     ch = T{ 'ls1', 'ls2' } },
         T{ name = 'Tell',   ch = T{ 'tell' } },
-        T{ name = 'Combat', ch = T{ 'combat' } },
+        T{ name = 'Combat', ch = T{ 'combat' }, win = 1 },
     },
 };
 
@@ -209,7 +210,6 @@ local lines = { };          -- { t, ch, p (pieces), plain, via, lay (layout cach
 local first, last = 1, 0;   -- lines[first .. last]
 local seen = { };           -- tab index -> last line number seen (unread counts)
 local last_add = 0;         -- os.clock() of the newest line (fade)
-local scroll = 0;           -- lines scrolled up from the bottom (current tab)
 
 -- A line that already starts with its own time ([13:05:23], from the battle log or a timestamp addon): the same
 -- pieces without it (bare), shown while goomChat's own time column is on, so a line never has two.
@@ -364,7 +364,6 @@ end
 local FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoScrollWithMouse,
     ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoFocusOnAppearing,
     ImGuiWindowFlags_NoNav);
-local placed = false;
 local hidden = false;     -- /gchat: window hidden (lines still kept and blocked)
 local V1, V2 = { 0, 0 }, { 0, 0 };
 local ACC = theme.u32(77, 191, 204);
@@ -385,36 +384,56 @@ local function unread(ti)
     return n;
 end
 
-local function draw_tabs(dl, x, y, fs)
+-- Two windows: each tab shows in window 1, or in window 2 when ticked "In window 2" (tab.win == 2). Window 2 is
+-- drawn only while a tab is in it. Each window keeps its own current tab (cfg.tab / cfg.tab2), place and scroll.
+local WIN = {
+    { id = 'goomchat',  name = '##goomui_goomchat',  tab = 'tab',  x = 'x',  y = 'y',  w = 'w',  h = 'h',  scroll = 0, placed = false },
+    { id = 'goomchat2', name = '##goomui_goomchat2', tab = 'tab2', x = 'x2', y = 'y2', w = 'w2', h = 'h2', scroll = 0, placed = false },
+};
+local function win_of(tab) return (tab.win == 2) and 2 or 1; end
+local function cur_tab(wn)
+    local k = cfg[WIN[wn].tab];
+    if (cfg.tabs[k] ~= nil and win_of(cfg.tabs[k]) == wn) then return k; end
+    for ti, tab in ipairs(cfg.tabs) do if (win_of(tab) == wn) then cfg[WIN[wn].tab] = ti; return ti; end end
+    return nil;
+end
+
+local function draw_tabs(dl, x, y, fs, wn)
     local h = fs + theme.px(8);
     local cx = x;
+    local cur = cur_tab(wn);
+    local ws = WIN[wn];
     for ti, tab in ipairs(cfg.tabs) do
-        local name = tab.name or ('Tab ' .. ti);
-        local nu = (ti == cfg.tab) and 0 or unread(ti);
-        local label = (nu > 0) and ('%s %d'):fmt(name, math.min(nu, 99)) or name;
-        local w = tw(label) + fs;
-        imgui.SetCursorScreenPos({ cx, y });
-        local hit = imgui.InvisibleButton('##gc_tab' .. ti, { w, h });
-        local hot = imgui.IsItemHovered();
-        V1[1], V1[2], V2[1], V2[2] = cx, y, cx + w, y + h;
-        local sel = (ti == cfg.tab);
-        local tell = (not sel and nu > 0 and in_tab(tab, 'tell') and #tab.ch == 1);
-        DL.AddRectFilled(dl, V1, V2, A(sel and ACC or (tell and u32(CH.tell.chip, 70) or (hot and theme.u32(255, 255, 255, 30) or TAB_BG))), 4);
-        V1[1], V1[2] = cx + fs * 0.5, y + theme.px(4);
-        DL.AddText(dl, V1, A(sel and ACC_TXT or theme.u32(201, 209, 216)), label);
-        if (hit) then
-            cfg.tab, scroll = ti, 0;
-            pcall(settings.save, 'goomchat');
+        if (win_of(tab) == wn) then
+            local name = tab.name or ('Tab ' .. ti);
+            local nu = (ti == cur) and 0 or unread(ti);
+            local label = (nu > 0) and ('%s %d'):fmt(name, math.min(nu, 99)) or name;
+            local w = tw(label) + fs;
+            imgui.SetCursorScreenPos({ cx, y });
+            local hit = imgui.InvisibleButton('##gc_tab' .. ti, { w, h });
+            local hot = imgui.IsItemHovered();
+            V1[1], V1[2], V2[1], V2[2] = cx, y, cx + w, y + h;
+            local sel = (ti == cur);
+            local tell = (not sel and nu > 0 and in_tab(tab, 'tell') and #tab.ch == 1);
+            DL.AddRectFilled(dl, V1, V2, A(sel and ACC or (tell and u32(CH.tell.chip, 70) or (hot and theme.u32(255, 255, 255, 30) or TAB_BG))), 4);
+            V1[1], V1[2] = cx + fs * 0.5, y + theme.px(4);
+            DL.AddText(dl, V1, A(sel and ACC_TXT or theme.u32(201, 209, 216)), label);
+            if (hit) then
+                cfg[ws.tab], ws.scroll = ti, 0;
+                pcall(settings.save, 'goomchat');
+            end
+            cx = cx + w + theme.px(4);
         end
-        cx = cx + w + theme.px(4);
     end
     return h;
 end
 
-local function draw_body(dl, x, y, w, h, fs)
-    local tab = cfg.tabs[cfg.tab];
-    if (tab == nil) then cfg.tab = 1; tab = cfg.tabs[1]; if (tab == nil) then return; end end
-    seen[cfg.tab] = last;
+local function draw_body(dl, x, y, w, h, fs, wn)
+    local ws = WIN[wn];
+    local ti = cur_tab(wn);
+    if (ti == nil) then return; end
+    local tab = cfg.tabs[ti];
+    seen[ti] = last;
     -- no item over the lines: a left drag there moves the window (snap), as in goomui's other windows
     local hmx, hmy = imgui.GetMousePos();
     local over = imgui.IsWindowHovered() and hmx >= x and hmx < x + w and hmy >= y and hmy < y + h;
@@ -422,14 +441,14 @@ local function draw_body(dl, x, y, w, h, fs)
     local key = width * 1000 + fs + (cfg.chips and 0.5 or 0) + (cfg.time == 'long' and 0.25 or (cfg.time == 'short' and 0.125 or 0));
     -- walk up from the newest line in this tab, skipping `scroll` of them, until the space is full
     local by = y + h;
-    local skipped, shown = 0, 0;
+    local skipped = 0;
     local i = last;
     local more_below = false;
     imgui.PushClipRect({ x, y }, { x + w, y + h }, true);
     while (i >= first and by > y) do
         local l = lines[i];
         if (in_tab(tab, l.ch)) then
-            if (skipped < scroll) then
+            if (skipped < ws.scroll) then
                 skipped = skipped + 1;
                 more_below = true;
             else
@@ -455,12 +474,10 @@ local function draw_body(dl, x, y, w, h, fs)
                     DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]);
                 end
                 -- right-click: copy the line
-                local mx, my = imgui.GetMousePos();
-                if (over and imgui.IsMouseClicked(1) and mx >= x and mx < x + w and my >= top and my < by) then
+                if (over and imgui.IsMouseClicked(1) and hmy >= top and hmy < by) then
                     pcall(imgui.SetClipboardText, l.plain);
                 end
                 by = top - theme.px(2);
-                shown = shown + 1;
             end
         end
         i = i - 1;
@@ -470,8 +487,8 @@ local function draw_body(dl, x, y, w, h, fs)
     if (over) then
         local wheel = imgui.GetIO().MouseWheel or 0;
         if (wheel ~= 0) then
-            scroll = math.max(0, scroll + (wheel > 0 and 3 or -3));
-            if (i < first and by > y and wheel > 0) then scroll = math.max(0, scroll - 3); end  -- top reached
+            ws.scroll = math.max(0, ws.scroll + (wheel > 0 and 3 or -3));
+            if (i < first and by > y and wheel > 0) then ws.scroll = math.max(0, ws.scroll - 3); end  -- top reached
         end
     end
     if (more_below) then
@@ -483,52 +500,60 @@ local function draw_body(dl, x, y, w, h, fs)
         V1[1], V1[2] = px + fs / 2, py + theme.px(3);
         DL.AddText(dl, V1, A(ACC_TXT), label);
         imgui.SetCursorScreenPos({ px, py });
-        if (imgui.InvisibleButton('##gc_newer', { pw, fs + theme.px(6) })) then scroll = 0; end
+        if (imgui.InvisibleButton('##gc_newer', { pw, fs + theme.px(6) })) then ws.scroll = 0; end
     end
 end
 
-function M.render()
-    if (not on or cfg == nil or hidden) then return; end
+local function render_win(wn)
+    local ws = WIN[wn];
+    if (cur_tab(wn) == nil) then ws.placed = false; return; end
+    local X, Y, Wd, Ht = ws.x, ws.y, ws.w, ws.h;
     local alpha = (tonumber(cfg.alpha) or 100) / 100;
-    if ((tonumber(cfg.fade) or 0) > 0 and scroll == 0) then
+    if ((tonumber(cfg.fade) or 0) > 0 and ws.scroll == 0) then
         local idle = os.clock() - last_add;
         if (idle > cfg.fade) then alpha = alpha * math.max(0, 1 - (idle - cfg.fade) / 2); end
         local mx, my = imgui.GetMousePos();
-        if (mx >= cfg.x and mx < cfg.x + cfg.w and my >= cfg.y and my < cfg.y + cfg.h) then alpha = (tonumber(cfg.alpha) or 100) / 100; end
+        if (mx >= cfg[X] and mx < cfg[X] + cfg[Wd] and my >= cfg[Y] and my < cfg[Y] + cfg[Ht]) then alpha = (tonumber(cfg.alpha) or 100) / 100; end
         if (alpha <= 0.01) then return; end
     end
-    if (not placed) then
-        imgui.SetNextWindowPos({ cfg.x, cfg.y }, ImGuiCond_Always);
-        imgui.SetNextWindowSize({ cfg.w, cfg.h }, ImGuiCond_Always);
-        placed = true;
+    if (not ws.placed) then
+        imgui.SetNextWindowPos({ cfg[X], cfg[Y] }, ImGuiCond_Always);
+        imgui.SetNextWindowSize({ cfg[Wd], cfg[Ht] }, ImGuiCond_Always);
+        ws.placed = true;
     end
     imgui.SetNextWindowSizeConstraints({ theme.px(220), theme.px(100) }, { 4000, 3000 });
-    snap.pre('goomchat', true);
+    snap.pre(ws.id, true);
     local flags = FLAGS;
     if (snap.held()) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
     local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
     GA = alpha;
-    if (imgui.Begin('##goomui_goomchat', { true }, flags)) then
+    if (imgui.Begin(ws.name, { true }, flags)) then
         if (hilite.want('goomchat')) then hilite.add_window(); end
-        snap.post('goomchat', true);
+        snap.post(ws.id, true);
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
         local fs = imgui.GetFontSize();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha);
         local pad = theme.px(8);
-        local th = draw_tabs(dl, wx + pad, wy + pad, fs);
-        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6), fs);
+        local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
+        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6), fs, wn);
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
-        if (nx ~= cfg.x or ny ~= cfg.y or nw ~= cfg.w or nh ~= cfg.h) then
-            cfg.x, cfg.y, cfg.w, cfg.h = nx, ny, nw, nh;
+        if (nx ~= cfg[X] or ny ~= cfg[Y] or nw ~= cfg[Wd] or nh ~= cfg[Ht]) then
+            cfg[X], cfg[Y], cfg[Wd], cfg[Ht] = nx, ny, nw, nh;
             M.dirty = true;
         end
         if (M.dirty and imgui.IsMouseReleased(0)) then M.dirty = false; pcall(settings.save, 'goomchat'); end
     end
     imgui.End();
     theme.font_pop(pushed);
+end
+
+function M.render()
+    if (not on or cfg == nil or hidden) then return; end
+    render_win(1);
+    render_win(2);
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -565,7 +590,8 @@ local function command(e)
     elseif (a == 'test') then
         for _, s in ipairs(SAMPLES) do M.add(s[1], s[2]); end
     elseif (a == 'clear') then
-        lines, first, last, seen, scroll = { }, 1, 0, { }, 0;
+        lines, first, last, seen = { }, 1, 0, { };
+        WIN[1].scroll, WIN[2].scroll = 0, 0;
     elseif (a == 'settings') then
         if (M.on_open) then M.on_open(); end
     else
@@ -623,35 +649,62 @@ function M.page()
     end
     imgui.NewLine();
     num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of goomui\'s text size.');
-    num('Opacity %##gc_alpha', 'alpha', 20, 100, 100, 'The whole window.');
-    num('Fade after (s)##gc_fade', 'fade', 0, 600, 0, 'Seconds without a new line before the window fades out; '
-        .. 'the mouse over it brings it back. 0: never.');
-    num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
+    if (W.advanced('goomchat')) then
+        num('Opacity %##gc_alpha', 'alpha', 20, 100, 100, 'The whole window.');
+        num('Fade after (s)##gc_fade', 'fade', 0, 600, 0, 'Seconds without a new line before the window fades out; '
+            .. 'the mouse over it brings it back. 0: never.');
+        num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
+        W.advanced_end();
+    end
 
-    W.section('Tabs', 'Each tab shows the channels ticked for it. Click a tab in the window to switch.');
+    W.section('Tabs', 'One row per tab. Click a channel mark to put that channel in the tab or take it out; '
+        .. '1 / 2 picks the window the tab shows in (window 2 appears only while a tab is in it).');
     local fs = imgui.GetFontSize();
+    local cs = math.floor(fs * 1.35);
+    local dl = imgui.GetWindowDrawList();
+    -- legend: what each mark means
+    imgui.TextDisabled('S say  Y shout/yell  T tell  P party  1 2 linkshells  U unity  E emote  N NPC  ! system  C combat');
     local remove = nil;
     for ti, tab in ipairs(cfg.tabs) do
         imgui.PushID('gc_tab' .. ti);
         tab_name[ti] = tab_name[ti] or { tab.name or '' };
-        imgui.SetNextItemWidth(fs * 8);
+        imgui.AlignTextToFramePadding();
+        imgui.SetNextItemWidth(fs * 6);
         if (imgui.InputText('##name', tab_name[ti], 24)) then tab.name = tab_name[ti][1]; save(); end
-        imgui.SameLine();
-        if (#cfg.tabs > 1 and W.confirm('Remove', 'gc_rm' .. ti)) then remove = ti; end
-        imgui.Indent(fs);
         for ci, c in ipairs(M.CHANNELS) do
+            imgui.SameLine(0, (ci == 1) and fs or theme.px(3));
+            local px, py = imgui.GetCursorScreenPos();
+            local hit = imgui.InvisibleButton('##c' .. ci, { cs, cs });
+            local hot = imgui.IsItemHovered();
+            W.hover(c[2]);
             local has = in_tab(tab, c[1]);
-            local b = { has };
-            if (imgui.Checkbox(c[2] .. '##c' .. ci, b)) then
-                if (b[1]) then tab.ch[#tab.ch + 1] = c[1];
-                else for k = #tab.ch, 1, -1 do if (tab.ch[k] == c[1]) then table.remove(tab.ch, k); end end end
+            V1[1], V1[2], V2[1], V2[2] = px, py, px + cs, py + cs;
+            if (has) then
+                DL.AddRectFilled(dl, V1, V2, u32(c[4]), 4);
+            else
+                DL.AddRectFilled(dl, V1, V2, theme.u32(255, 255, 255, hot and 40 or 14), 4);
+            end
+            V1[1], V1[2] = px + (cs - tw(c[3])) / 2, py + (cs - fs) / 2;
+            DL.AddText(dl, V1, has and theme.u32(16, 20, 24) or theme.u32(110, 118, 126), c[3]);
+            if (hit) then
+                if (has) then for k = #tab.ch, 1, -1 do if (tab.ch[k] == c[1]) then table.remove(tab.ch, k); end end
+                else tab.ch[#tab.ch + 1] = c[1]; end
                 save();
             end
-            if (ci % 4 ~= 0 and ci < #M.CHANNELS) then imgui.SameLine(fs * (1 + (ci % 4) * 9)); end
         end
-        imgui.Unindent(fs);
+        imgui.SameLine(0, fs);
+        for wn = 1, 2 do
+            if (W.choice(tostring(wn), win_of(tab) == wn, 'gc_w' .. wn)) then
+                tab.win = wn;
+                WIN[1].scroll, WIN[2].scroll = 0, 0;
+                save();
+            end
+            W.hover('Show this tab in window ' .. wn .. '.');
+            imgui.SameLine(0, theme.px(3));
+        end
+        imgui.SameLine(0, fs * 0.5);
+        if (#cfg.tabs > 1 and W.confirm('Remove', 'gc_rm' .. ti)) then remove = ti; end
         imgui.PopID();
-        imgui.Separator();
     end
     if (remove ~= nil) then
         table.remove(cfg.tabs, remove);
@@ -659,12 +712,14 @@ function M.page()
         if (cfg.tab > #cfg.tabs) then cfg.tab = #cfg.tabs; end
         save();
     end
+    imgui.Dummy({ 0, fs * 0.3 });
     if (#cfg.tabs < 8 and imgui.Button('Add a tab##gc_add')) then
-        cfg.tabs[#cfg.tabs + 1] = T{ name = 'New', ch = T{ 'say' } };
+        cfg.tabs[#cfg.tabs + 1] = T{ name = 'New', ch = T{ 'say' }, win = 1 };
         save();
     end
+    imgui.SameLine();
     if (W.confirm('Reset tabs', 'gc_reset')) then
-        cfg.tabs, cfg.tab, tab_name, seen = M.defaults.tabs:copy(true), 1, { }, { };
+        cfg.tabs, cfg.tab, cfg.tab2, tab_name, seen = M.defaults.tabs:copy(true), 1, 0, { }, { };
         save();
     end
 end
