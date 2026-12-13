@@ -36,7 +36,8 @@ Each panel has a coloured stripe on its left edge.
 
 A row above a monster's panel: each debuff on it, with seconds left, in the order they landed. Hover an icon for its
 name and time left. While sub-targeting, the sub-target gets its own row. Target bar page: *Mob debuffs* > *Show debuffs on
-the targeted mob*, *Icon size*.
+the targeted mob*, *Icon size*. *Next to the mob's name* (on by default) puts the icons on the name line, after the
+name, timers over the icons, so the bar is shorter; when they don't fit there they get their own row.
 
 ![Debuff row](target_debuffs.png) ![Hovered](target_debuff_tip.png) ![An inferred debuff](target_debuff_inferred.png)
 

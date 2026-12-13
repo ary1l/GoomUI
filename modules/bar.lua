@@ -60,6 +60,7 @@ local default_cfg = T{
     debuff_join     = true,  -- with Colour Panel: the mob's debuff row and the target panel drawn as one box
     debuff_panel_mig = false, -- (set once: older saves moved from Theme to Panel colour)
     debuff_times  = true,    -- debuff rows: each icon's time in small text under it
+    debuff_inline = true,    -- the mob's debuffs on its name line, after the name (own row only when they don't fit)
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
@@ -1671,8 +1672,12 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
         local pad = theme.px(4)
         local pill_w = pill and (text_w(pill) + 2 * pad) or 0
         local line_y = imgui.GetCursorPosY()
-        imgui.TextColored(data.name_color,
-            fit_text(data.display_name, base + bar_width - imgui.GetCursorPosX() - (pill and (pill_w + SP) or 0)))
+        local name_w = base + bar_width - imgui.GetCursorPosX() - (pill and (pill_w + SP) or 0)
+        local name_s = fit_text(data.display_name, name_w)
+        local nx, ny = imgui.GetCursorScreenPos()
+        imgui.TextColored(data.name_color, name_s)
+        -- the mob's debuffs in the space after its name (C.db_inline; else their own row)
+        data.db_in = C.db_inline(data, dl, nx + text_w(name_s) + SP, ny, name_w - text_w(name_s) - SP)
         if pill then
             imgui.SameLine(base + PANEL_PADDING + bar_width - pill_w + pad)
             local tx, ty = imgui.GetCursorScreenPos()
@@ -1718,6 +1723,17 @@ local function debuff_shown(data)
 end
 -- the mob's debuff row joined to the main panel this frame (render sets join_up / join_dn before drawing it)
 function C.joined() return (rcache.join_up or 0) + (rcache.join_dn or 0) > 0 end
+-- Target bar > Debuffs > Next to the name (cfg.debuff_inline): the icons on the name line, in the space between the
+-- name and the TH pill (or the bar's right end), as tall as the line, smaller to fit down to 8 px (scaled); less
+-- room than that: their own row as before. data.db_in = drawn there this frame (render skips the row then).
+function C.db_inline(data, dl, x, y, w)
+    if cfg.debuff_inline == false or not debuff_shown(data) then return false end
+    local fs = imgui.GetFontSize()
+    return mobdebuff.draw_inline(dl, data.sid, x, y, w, math.min(rcache.icon or 18, fs + 2), math.max(6, theme.px(8)),
+        fs, data.raw_name, cfg.debuff_times ~= false)
+end
+-- the mob's own debuff row is wanted (debuffs not on its name line)
+function C.db_row(data) return debuff_shown(data) and not data.db_in end
 local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blue)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD) -- slim: 2px above / below the icons
     -- its own colour (C.row_colors) or its target panel's (Colour: Panel), blue with its panel while a target menu is up
@@ -2504,7 +2520,7 @@ function M.render(preview, odyssey)
         -- One box: the mob's debuff row right against the panel (with the Panel colour). Not under it while the
         -- skillchain panel goes under it (no room above): that panel sits between them.
         rcache.join_up, rcache.join_dn = 0, 0
-        if cfg.debuff_join ~= false and cfg.debuff_mob_col == 'panel' and debuff_shown(main_data) then
+        if cfg.debuff_join ~= false and cfg.debuff_mob_col == 'panel' and C.db_row(main_data) then
             if not (below or down) then rcache.join_up = rcache.h_debuff
             elseif not (prop and y - rcache.h_sc - DEBUFF_GAP < 0) then rcache.join_dn = rcache.h_debuff end
         end
@@ -2525,7 +2541,7 @@ function M.render(preview, odyssey)
                 rcache.h_below = rcache.h_sc + 2 * DEBUFF_GAP
             end
         end
-        if debuff_shown(main_data) then
+        if C.db_row(main_data) then
             if below or down then
                 draw_debuff_row(main_data, px, top0 + rcache.h_main + rcache.h_below, bw, '##thud_debuff', 'h_debuff', force_blue)
                 rcache.h_below = rcache.h_below + rcache.h_debuff
@@ -2587,7 +2603,7 @@ function M.render(preview, odyssey)
 
     if extras and sub_shown then
         -- same mob as the main target: its row is already on the main panel
-        local sub_db = not (main_data and main_data.sid == sub_data.sid) and debuff_shown(sub_data)
+        local sub_db = not (main_data and main_data.sid == sub_data.sid) and C.db_row(sub_data)
         if split_on('sub') then
             -- its debuff row right under it (Below the HP bar) or right above it
             local sx, sy = split_pos('sub')

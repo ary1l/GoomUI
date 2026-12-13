@@ -1128,4 +1128,43 @@ function debuffHandler.draw(dl, sid, x_pad, width, size, mob, times_on)
     theme.font_pop(fp);
 end
 
+-- On the target panel's name line (Target bar > Debuffs > Next to the name): from x0 rightward in `width` px, icons
+-- `size` px (the line's height) or smaller down to `minsz`; centred on the text line at y0 (`line_h` tall). Times
+-- (times_on) in small outlined text over each icon's lower part, the line never taller. Returns false, drawing
+-- nothing, when even `minsz` icons do not fit: the caller gives them their own row instead.
+function debuffHandler.draw_inline(dl, sid, x0, y0, width, size, minsz, line_h, mob, times_on)
+    if (dl == nil or sid == nil or sid == 0 or width < minsz) then return false; end
+    local ids, times, unsure = debuffHandler.GetActiveDebuffs(sid);
+    if (ids == nil or #ids == 0) then return false; end
+    local n, gap = #ids, 2;
+    local s = size;
+    if (n * (size + gap) - gap > width) then s = math.floor((width + gap) / n) - gap; end
+    if (s < minsz) then return false; end
+    local step = s + gap;
+    local y = y0 + math.floor((line_h - s) / 2);
+    local fp = times_on and theme.font_push(0.72) or false;
+    local th = times_on and imgui.GetFontSize() or 0;
+    for i = 1, n do
+        local x = x0 + (i - 1) * step;
+        local ic = icon(ids[i]);
+        if (ic ~= nil) then
+            P1[1], P1[2], P2[1], P2[2] = x, y, x + s, y + s;
+            DL.AddImage(dl, ic.ptr, P1, P2, UV0, UV1, 0xFFFFFFFF);
+        end
+        if (unsure and unsure[ids[i]]) then
+            theme.text_outlined(dl, x + s - imgui.CalcTextSize('?'), y - 3, UNSURE, '?');
+        end
+        if (times_on) then
+            local t = fmt(times[i] or 0);
+            local tw = imgui.CalcTextSize(t) or 0;
+            if (tw <= step + gap) then theme.text_outlined(dl, x + (s - tw) / 2, y + s - th + 1, TXT, t); end
+        end
+        if (ui.mouse_x >= x and ui.mouse_x < x + step and ui.mouse_y >= y and ui.mouse_y < y + s) then
+            tooltip(ids[i], times[i], mob, unsure and unsure[ids[i]]);
+        end
+    end
+    theme.font_pop(fp);
+    return true;
+end
+
 return debuffHandler;
