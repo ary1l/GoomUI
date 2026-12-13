@@ -931,7 +931,8 @@ local function begin_panel(win_id, px, py, panel_col, accent)
     imgui.SetNextWindowSize(v_size, ImGuiCond_Always)
 
     p_open[1] = true
-    if not imgui.Begin(win_id, p_open, FLAGS_LOCKED) then return false, nil, 0 end
+    -- (not drawn: no height, so the callers' `or rcache.h_*` keep last frame's; 0 is true in Lua)
+    if not imgui.Begin(win_id, p_open, FLAGS_LOCKED) then return false, nil, nil end
     if (hilite.want('bar')) then hilite.add_window(); end
 
     local wx, wy = imgui.GetWindowPos()
@@ -2499,13 +2500,13 @@ function M.render(preview, odyssey)
     end
 
     -- Your debuffs: the other side of the target panel from the mob's (under it when those are above), a gap from
-    -- it; with nothing targeted in the same slot.
+    -- it; with nothing targeted in the same slot. Stacking down with no room above (a bar at the screen's top):
+    -- under it too, after the mob's row.
     if selfs then
-        if below or down then
-            if y >= top0 then y = y - DEBUFF_GAP end -- nothing above the target panel yet
-            y = y - rcache.h_self
-            draw_self_row(selfs, px, y)
-            y = y - DEBUFF_GAP
+        local sy = ((y >= top0) and (y - DEBUFF_GAP) or y) - rcache.h_self -- (y >= top0: nothing above it yet)
+        if (below or down) and not (down and sy < 0) then
+            draw_self_row(selfs, px, sy)
+            y = sy - DEBUFF_GAP
         else
             draw_self_row(selfs, px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
             rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_self
