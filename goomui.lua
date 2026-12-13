@@ -1,6 +1,6 @@
 addon.name    = 'goomui';
 addon.author  = 'aryl';
-addon.version = '0.99.0';
+addon.version = '0.99.1';
 -- true only in dev / alpha builds (.github/workflows/dev.yml sets it): the diagnostic commands (DIAG) work there only
 local TEST_BUILD = false;
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
