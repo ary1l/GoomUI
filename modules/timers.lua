@@ -683,7 +683,12 @@ local function icon_list(now, save_fn, shown, o)
     local isz = math.floor(fs + 4);
     local want = o.ksz and tonumber(cfg[o.ksz]) or 0;
     if (want ~= nil and want > 0) then isz = theme.px(math.max(12, want)); end   -- never so small it can't be seen
-    local rh, gap = math.max(isz, math.floor(fs + 4)), theme.px(3);
+    -- Time bar (o.kbar): 'icon' (default) a line under the icon, as wide as it, so the name and time get the whole
+    -- row beside it; 'text' the old bar under the name, from the icon to the row's end
+    local under = cfg[o.kbar] ~= 'text';
+    local uh = under and math.max(2, math.floor(isz * 0.12 + 0.5)) or 0;   -- the line's height, with the icon
+    local ih = under and (isz + uh + 1) or isz;                            -- icon and its line
+    local rh, gap = math.max(ih, math.floor(fs + 4)), theme.px(3);
     -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
     -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
     local percol = math.floor(tonumber(cfg[o.krows]) or 0);
@@ -733,27 +738,30 @@ local function icon_list(now, save_fn, shown, o)
             local y = y0 + (fillup and (nrow - 1 - j) or j) * (rh + gap);
             local left = r.endt and math.max(0, r.endt - now) or nil;   -- nil: no timer (some debuffs)
             local ic = icon(r.id);
+            local iy = y + math.floor((rh - ih) / 2);
             if (ic ~= nil) then
-                V1[1], V1[2], V2[1], V2[2] = x0, y + (rh - isz) / 2, x0 + isz, y + (rh + isz) / 2;
+                V1[1], V1[2], V2[1], V2[2] = x0, iy, x0 + isz, iy + isz;
                 DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
             local bx = x0 + isz + theme.px(5);
             local bw = w - (bx - x0);
-            -- bar under the text: track + drain in the kind colour
-            local by = y + rh - theme.px(4);
-            rect(dl, bx, by, bx + bw, y + rh, C.track, 2);
+            -- the time bar: track + drain in the kind colour, under the icon or under the text
             local frac = r.cycle and 1 or ((left ~= nil and (r.full or 0) > 0) and math.min(1, left / r.full) or 0);
-            if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + rh, KCOL[r.kind] or KCOL.other, 2); end
+            local lx, lw, by, by2 = bx, bw, y + rh - theme.px(4), y + rh;
+            if (under) then lx, lw, by = x0, isz, iy + isz + 1; by2 = by + uh; end
+            rect(dl, lx, by, lx + lw, by2, C.track, under and 1 or 2);
+            if (frac > 0) then rect(dl, lx, by, lx + lw * frac, by2, KCOL[r.kind] or KCOL.other, under and 1 or 2); end
+            local ty = under and (y + math.floor((rh - fs) / 2)) or (y - 1);   -- text: centred when the row is all its own
             local tcol = ((left ~= nil and left <= warn) and not r.cycle) and C.warn or C.txt;
             local sh = narrow or o.noname;
             local t = r.cycle and 'on' or ((left == nil) and '' or (sh and fmts(left) or fmt(left)));
             local tw = imgui.CalcTextSize(t) or 0;
             -- narrow columns (and debuffs): icon, bar and time only (the name is in the hover tip)
             if (not sh) then
-                theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
+                theme.text_outlined(dl, bx, ty, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
             end
             -- right-aligned in the column: on the bar, or over the icon's right side when the bar is too short for it
-            theme.text_outlined(dl, math.max(x0, bx + bw - tw), y - 1, tcol, t);
+            theme.text_outlined(dl, math.max(x0, bx + bw - tw), ty, tcol, t);
             hover(x0, y, x0 + w, y + rh + gap, name_of(r.id), (r.cycle or left == nil) and '' or fmt(left));
         end
         show_tip();
@@ -781,7 +789,7 @@ local function draw_buffs(now, save_fn, preview)
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end   -- empty: no card (Test mode / Move windows fill it with samples)
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
-    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b',
+    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b', kbar = 'timers_bbarpos',
         kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'), box = 'b' });
 end
 
@@ -792,7 +800,7 @@ local function draw_debuffs(now, save_fn, preview)
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
-            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), box = 'd', noname = true, pre = 'timers_d' });
+            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), box = 'd', noname = true, pre = 'timers_d', kbar = 'timers_dbarpos' });
         return;
     end
     local acc = M.accent('d');

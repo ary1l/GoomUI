@@ -81,6 +81,7 @@ local default_cfg = T{
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_bg_b = 100, timers_bg_d = 100, timers_bg_r = 100, -- each timers box's background card opacity, % (0: no card)
     timers_fs_b = 100, timers_fs_d = 100, timers_fs_r = 100, -- each timers box's text size, % of goomui's (Ashita 4.3+)
+    timers_bbarpos = 'icon', timers_dbarpos = 'icon', -- buff / debuff list: time bar under the icon ('icon') or the name ('text')
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = true,
     timers_other = false, timers_debuff = true,
     timers_buff_mode = 'only', timers_buff_hide = '|', timers_buff_only = '|g.song|g.roll|g.sp|g.magic|', -- per-buff picks ('|id|' lists); new: Only ticked, songs, rolls, SP and magic

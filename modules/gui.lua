@@ -1084,6 +1084,14 @@ local function view_mode(c, key, def, id, tbar)
         .. 'there are more than the per-row number. Each box (buffs, debuffs, recasts) has its own.');
     return (c[key] or def) == 'bar';
 end
+-- List: the time bar as a line under the icon (the row beside it all text) or under the name, as before
+local function bar_pos(c, key, id)
+    local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
+    local pick = W.choice_row('Time bar', { { 'icon', 'Under icon' }, { 'text', 'Under name' } }, c[key] or 'icon', id, x);
+    if (pick ~= nil) then c[key] = pick; settings.save('bar'); end
+    W.hover('Under icon: a thin line as wide as the icon, so the name and time get the whole row. '
+        .. 'Under name: the longer bar under the text.');
+end
 -- Grow leftward (row of icons): the right edge (rkey) stays put; the left edge follows it, so nothing to convert off
 local function grow_left(c, key, rkey, id)
     check(c, 'bar', 'Grow leftward##' .. id, key, function () c[rkey] = nil; end);
@@ -1160,6 +1168,7 @@ local function tab_tm_buffs(c)
             if (v > 0 and v < 12) then c[k] = (v > was) and 12 or 0; end
         end);
         W.hover('Bigger icons make taller rows. 0: as tall as the text.');
+        bar_pos(c, 'timers_bbarpos', 'tm_bbar');
     end
     check(c, 'bar', 'Grow upward##tm_bup', 'timers_up', function ()
         -- keep the list where it is: off, its top goes back to where the bottom-anchored list's top is now
@@ -1216,6 +1225,7 @@ local function tab_tm_debuffs(c)
         width_slider(c, 'Width##tm_dw', 'timers_dw');
         slider(c, 'bar', 'Rows per column##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column, sharing the Width. 0: one column.');
+        bar_pos(c, 'timers_dbarpos', 'tm_dbar');
     end
     fixed_card(c, 'timers_d', row, 'tm_dfix');
     check(c, 'bar', 'Grow upward##tm_dup', 'timers_dup', function ()
