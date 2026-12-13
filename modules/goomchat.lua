@@ -402,7 +402,7 @@ local function layout(l, width, fs)
                     word, w = cut, tw(cut);
                 end
                 local after = inline and word:match('^' .. ARROW .. '(%s*)$');
-                if (after ~= nil) then
+                if (after) then   -- a string ('' or spaces) only for the arrow itself
                     -- the glyph in the arrow's place: op text false, colour slot = glyph kind
                     n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x + fs * 0.1, y, false, l.g;
                     x = x + fs * 1.2 + tw(after);
