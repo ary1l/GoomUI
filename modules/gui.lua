@@ -657,26 +657,20 @@ local function page_look()
         W.hover('The coloured bar on a panel\'s left edge.');
         imgui.BeginGroup();
         W.row_label('Apply to', x);
-        -- one button per window, lit while it takes the look; wraps under the first when the row is full
+        -- checkboxes on a grid of fixed cells (lined up row to row); wraps under the first when the row is full
         local avail = imgui.GetContentRegionAvail();
-        local sp = imgui.GetFontSize() * 0.35;
-        local used = 0;
+        local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
+        local cell, col = fs * 9.5, 0;
         for i, m in ipairs(PANEL_FX) do
-            local w = W.button_w(m[2]);
+            local cells = math.max(1, math.ceil(((imgui.CalcTextSize(m[2]) or 0) + fh + fs * 0.8) / cell));
             if (i > 1) then
-                if (used + sp + w > avail) then
-                    imgui.SetCursorPosX(x);
-                    used = 0;
-                else
-                    imgui.SameLine(0, sp);
-                    used = used + sp;
-                end
+                if ((col + cells) * cell > avail) then col = 0; else imgui.SameLine(); end
+                imgui.SetCursorPosX(x + col * cell);
             end
-            used = used + w;
+            col = col + cells;
             local key = 'panel_fx_' .. m[1];
-            if (W.choice(m[2], theme.panel_fx[m[1]] == true, 'gui_' .. key, { w, 0 })) then
-                pc[key] = not (theme.panel_fx[m[1]] == true); extra(true);
-            end
+            local v = { theme.panel_fx[m[1]] == true };
+            if (imgui.Checkbox(m[2] .. '##gui_' .. key, v)) then pc[key] = v[1]; extra(true); end
         end
         imgui.EndGroup();
         W.hover('Windows that take Own colour, Border and Rounding. Off: their usual plate '
@@ -703,17 +697,18 @@ local function page_look()
     -- copy parts of this character's settings to or from other characters on this PC
     W.section('Copy settings', 'Between this character and your others on this PC: tick the parts, then copy to or from.');
     imgui.TextDisabled('Parts:');
-    do  -- one button per part, lit while ticked; wraps when the row is full (as Apply to)
-        local avail, sp, used = imgui.GetContentRegionAvail(), imgui.GetFontSize() * 0.35, 0;
+    do  -- checkboxes on a grid of fixed cells, as Apply to
+        local avail = imgui.GetContentRegionAvail();
+        local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
+        local cell, col, x0 = fs * 9.5, 0, imgui.GetCursorPosX();
         for k, p in ipairs(COPY_PARTS) do
-            local text = p[2]:gsub('##.*$', '');
-            local w = W.button_w(text);
+            local cells = math.max(1, math.ceil(((imgui.CalcTextSize((p[2]:gsub('##.*$', ''))) or 0) + fh + fs * 0.8) / cell));
             if (k > 1) then
-                if (used + sp + w > avail) then used = 0;
-                else imgui.SameLine(0, sp); used = used + sp; end
+                if ((col + cells) * cell > avail) then col = 0; else imgui.SameLine(); end
+                imgui.SetCursorPosX(x0 + col * cell);
             end
-            used = used + w;
-            if (W.choice(text, p[3][1], 'gui_' .. (p[2]:match('##(.*)$') or p[1]), { w, 0 })) then p[3][1] = not p[3][1]; end
+            col = col + cells;
+            imgui.Checkbox(p[2], p[3]);
             if (imgui.IsItemHovered()) then imgui.SetTooltip(p[4]); end
         end
     end

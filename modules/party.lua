@@ -2135,22 +2135,24 @@ local function filter_picker()
     imgui.EndChild();
 end
 
--- Settings rows in the Look page style: "Label   [a] [b] [c]", each a button lit while on; wraps under the first.
--- RB.row() starts one (returns the column for W.row_label); check() and RB.flow() lay its buttons out; RB.rowEnd().
+-- Settings rows: "Label   [x] a   [x] b": checkboxes on a grid of fixed cells, so the rows line up; wraps under the
+-- first. RB.row() starts one (returns the column for W.row_label); check() and RB.flow() place its boxes; RB.rowEnd().
 function RB.row()
-    local x = imgui.GetFontSize() * 12;
-    RB.rw = { x = x, used = 0, n = 0, sp = imgui.GetFontSize() * 0.35 };
-    return x;
+    local fs = imgui.GetFontSize();
+    RB.rw = { x = fs * 12, cell = fs * 9.5, col = 0, n = 0 };
+    return RB.rw.x;
 end
 function RB.rowEnd() RB.rw = nil; end
-function RB.flow(w)
+function RB.flow(text)
     local r = RB.rw;
     if (r.avail == nil) then r.avail = imgui.GetContentRegionAvail(); end
+    local w = (imgui.CalcTextSize(text) or 0) + imgui.GetFrameHeight() + imgui.GetFontSize() * 0.8;
+    local cells = math.max(1, math.ceil(w / r.cell));
     if (r.n > 0) then
-        if (r.used + r.sp + w > r.avail) then imgui.SetCursorPosX(r.x); r.used = 0;
-        else imgui.SameLine(0, r.sp); r.used = r.used + r.sp; end
+        if ((r.col + cells) * r.cell > r.avail) then r.col = 0; else imgui.SameLine(); end
+        imgui.SetCursorPosX(r.x + r.col * r.cell);
     end
-    r.n, r.used = r.n + 1, r.used + w;
+    r.n, r.col = r.n + 1, r.col + cells;
 end
 
 -- Installed font families (GDI EnumFontFamiliesExW, every charset), sorted; read once. Vertical (@) fonts left out.
@@ -2293,17 +2295,7 @@ end
 
 -- Options (drawn on the settings window's Party list page): every change saves this character's settings.lua.
 local function check(label, key, after)
-    if (RB.rw ~= nil) then   -- inside RB.row(): a button lit while on
-        local text = label:match('^(.-)##') or label;
-        local w = W.button_w(text);
-        RB.flow(w);
-        if (W.choice(text, S[key] == true, 'pl_c_' .. key, { w, 0 })) then
-            S[key] = not (S[key] == true);
-            if (after) then after(); end
-            settings.save();
-        end
-        return;
-    end
+    if (RB.rw ~= nil) then RB.flow(label:match('^(.-)##') or label); end   -- inside RB.row(): on its grid
     local v = { S[key] == true };
     if (imgui.Checkbox(label, v)) then
         S[key] = v[1];
@@ -2545,8 +2537,9 @@ function M.draw_options()
 
     W.section('Performance');
     W.row_label('Low-fi', RB.row());
-    RB.flow(W.button_w('On'));
-    if (W.choice('On', S.lowfi == true, 'pl_lowfi', { W.button_w('On'), 0 })) then M.set_lowfi(not (S.lowfi == true)); end
+    RB.flow('On');
+    local lf = { S.lowfi == true };
+    if (imgui.Checkbox('On##pl_lowfi', lf)) then M.set_lowfi(lf[1]); end
     W.hover('This character: text only (no bars), slower poll, no distance, no hover / receive (still sends crew data).');
     check('Allow hover##pl_lh', 'lofiHover');
     W.hover('Opt-in: needs the receive socket.');

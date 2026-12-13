@@ -9,7 +9,7 @@ Party + two alliance lists (based on XivParty).
 Options live on the settings window's *Party list* page (`/goomui`): hide solo / alliance / in cutscenes, distance,
 click to target, TP flash, titles, fixed size, buffs, filters, buffs shown first, crew hover, update rate, bar width,
 text and buff size, cast range, per-list scale, font (a dropdown of your installed fonts, with a filter box). Each
-change saves right away. Hover an option to see what it does. On / off options are buttons, lit while on.
+change saves right away. Hover an option to see what it does. On / off options are checkboxes, lined up in rows.
 
 `/goomui setup` (or *Move lists* on that page) shows a drag box per list and opens the page. `/goomui setup` again,
 *Done: save positions*, or closing the settings window saves the positions.
