@@ -721,6 +721,19 @@ function M.page()
             num('Min lines##gc_minl', 'min_lines', 1, 20, 3, 'Lines shown while shrunk.');
         end
     end
+    -- typed place and size, for a window dragged somewhere it can't be grabbed back from
+    if (imgui.TreeNode('Place and size##gc_place')) then
+        for wn = 1, 2 do
+            local ws = WIN[wn];
+            imgui.TextDisabled((wn == 1) and 'Window 1' or 'Window 2 (shows while a tab is in it)');
+            for _, f in ipairs({ { 'X', ws.x, 0, 8000 }, { 'Y', ws.y, 0, 8000 }, { 'Width', ws.w, 220, 4000 }, { 'Height', ws.h, 60, 3000 } }) do
+                local n = W.number(f[1] .. '##gc_pl' .. wn .. f[1], cfg[f[2]], f[3], f[4], { int = true, def = M.defaults[f[2]] });
+                if (n ~= nil) then cfg[f[2]] = n; ws.placed = false; save(); end
+            end
+        end
+        imgui.TextDisabled('Max lines above sets both windows\' height when not 0.');
+        imgui.TreePop();
+    end
     if (W.advanced('goomchat')) then
         num('Opacity %##gc_alpha', 'alpha', 20, 100, 100, 'The whole window.');
         num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
