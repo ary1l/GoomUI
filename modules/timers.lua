@@ -303,6 +303,7 @@ local C = {
 local KCOL = {
     song  = theme.u32(120, 200, 255), roll = theme.u32(255, 200, 80), sp = theme.u32(255, 120, 200),
     ja    = theme.u32(140, 230, 140), magic = theme.u32(170, 150, 255), other = theme.u32(190, 195, 205),
+    debuff = theme.u32(235, 70, 60),
 };
 
 local function fmt(s)
@@ -514,6 +515,138 @@ local function test_list(which, now)
     return out;
 end
 
+-- "Row of icons" mode (timers_bmode / timers_rcmode 'bar'): cells side by side, the time under each, more than
+-- perrow go on in another row. o: id, list, cw, ch (cell size), perrow, up / left (Grow upward / leftward),
+-- kx, krx, ky, kby (cfg keys: left edge, right edge, top, bottom), plate (colour), cell(dl, r, x, y) -> name, exact time.
+-- Returns the box's outer width and height (for the Grow upward / leftward ticks to keep it in place).
+local function strip(o, save_fn)
+    local list, n = o.list, #o.list;
+    local gap, vgap = theme.px(6), theme.px(4);
+    local perrow = (o.perrow >= 1) and o.perrow or n;
+    local nr, ncol = math.ceil(n / perrow), math.min(n, perrow);
+    VS[1], VS[2] = ncol * o.cw + (ncol - 1) * gap, nr * o.ch + (nr - 1) * vgap;
+    local ow, oh = VS[1] + PAD[1] * 2, VS[2] + PAD[2] * 2;
+    if (o.up and cfg[o.kby] == nil) then cfg[o.kby] = (cfg[o.ky] or 300) + oh; save_fn(); end
+    if (o.left) then
+        if (cfg[o.krx] == nil) then cfg[o.krx] = (cfg[o.kx] or 600) + ow; save_fn(); end
+        cfg[o.kx] = cfg[o.krx] - ow;   -- the left edge follows, for the list mode
+    end
+    if (begin_win(o.id, o.left and o.krx or o.kx, o.up and o.kby or o.ky, save_fn, o.up and oh or 0, o.left and ow or 0)) then
+        local dl = imgui.GetWindowDrawList();
+        local x0, y0 = imgui.GetCursorScreenPos();
+        local bw = VS[1];
+        local wx, wy = imgui.GetWindowPos();
+        theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.plate, 'timers');
+        imgui.Dummy(VS);
+        for k, r in ipairs(list) do
+            local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
+            local x = o.left and (x0 + bw - o.cw - col * (o.cw + gap)) or (x0 + col * (o.cw + gap));
+            local y = y0 + (o.up and (nr - 1 - row) or row) * (o.ch + vgap);
+            local name, t = o.cell(dl, r, x, y);
+            hover(x, y, x + o.cw, y + o.ch, name, t);
+        end
+        show_tip();
+    end
+    end_win();
+    return ow, oh;
+end
+
+local function draw_buff_strip(now, save_fn, shown)
+    local sz = theme.px(tonumber(cfg.timers_bsize) or 32);
+    local fs = imgui.GetFontSize();
+    local warn = tonumber(cfg.timers_warn) or 10;
+    M.b_w, M.b_h = strip({ id = '##goomui_timers', list = shown, cw = sz, ch = sz + fs + 2,
+        perrow = math.floor(tonumber(cfg.timers_rows) or 0), up = cfg.timers_up == true, left = cfg.timers_bleft == true,
+        kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate,
+        cell = function (dl, r, x, y)
+            local left = math.max(0, r.endt - now);
+            local ic = icon(r.id);
+            if (ic ~= nil) then
+                V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            end
+            -- time left as a thin bar in the kind colour along the icon's bottom
+            local frac = r.cycle and 1 or ((r.full > 0) and math.min(1, left / r.full) or 0);
+            local by = y + sz - theme.px(3);
+            rect(dl, x, by, x + sz, y + sz, C.track);
+            if (frac > 0) then rect(dl, x, by, x + sz * frac, y + sz, KCOL[r.kind] or KCOL.other); end
+            local t = r.cycle and 'on' or fmts(left);
+            local tw = imgui.CalcTextSize(t) or 0;
+            theme.text_outlined(dl, x + (sz - tw) / 2, y + sz + 1, ((left <= warn) and not r.cycle) and C.warn or C.txt, t);
+            return name_of(r.id), r.cycle and '' or fmt(left);
+        end }, save_fn);
+end
+
+-- a list of icon rows (buff bars; debuffs in their List mode): icon, a draining bar in the kind colour, name and time.
+-- o: id, kw (width), krows (rows per column), kup (Grow upward), kx, ky, kby (left, top, bottom edge keys), plate.
+-- Returns the box's outer height (for the Grow upward tick to keep it in place).
+local function icon_list(now, save_fn, shown, o)
+    local w = theme.px(tonumber(cfg[o.kw]) or 200);
+    local fs = imgui.GetFontSize();
+    local isz = math.floor(fs + 4);
+    local rh, gap = isz, theme.px(3);
+    -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
+    -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
+    local percol = math.floor(tonumber(cfg[o.krows]) or 0);
+    if (percol < 1) then percol = #shown; end
+    local cols = math.ceil(#shown / percol);
+    local nrow = math.min(#shown, percol);
+    local narrow, cg = cols > 1, theme.px(6);
+    local lh = nrow * rh + (nrow - 1) * gap;
+    -- anchored every frame (see begin_win); with Grow upward, from its bottom edge (timers_by),
+    -- the first time from where the list's bottom is now
+    local oh = lh + PAD[2] * 2;
+    local ok;
+    if (cfg[o.kup] == true) then
+        if (cfg[o.kby] == nil) then cfg[o.kby] = (cfg[o.ky] or 400) + oh; save_fn(); end
+        ok = begin_win(o.id, o.kx, o.kby, save_fn, oh, 0);
+    else
+        ok = begin_win(o.id, o.kx, o.ky, save_fn, 0, 0);
+    end
+    if (ok) then
+        local dl = imgui.GetWindowDrawList();
+        local bx0, y0 = imgui.GetCursorScreenPos();
+        VS[1], VS[2] = w, lh;
+        local x0 = bx0;
+        -- plate behind (drawn with the channel order: plate first)
+        local wx, wy = imgui.GetWindowPos();
+        theme.plate(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.plate, 'timers');
+        imgui.Dummy(VS);
+        local warn = tonumber(cfg.timers_warn) or 10;
+        w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
+        for k, r in ipairs(shown) do
+            local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
+            x0 = bx0 + c * (w + cg);
+            local y = y0 + j * (rh + gap);
+            local left = r.endt and math.max(0, r.endt - now) or nil;   -- nil: no timer (some debuffs)
+            local ic = icon(r.id);
+            if (ic ~= nil) then
+                V1[1], V1[2], V2[1], V2[2] = x0, y, x0 + isz, y + isz;
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            end
+            local bx = x0 + isz + theme.px(5);
+            local bw = w - (bx - x0);
+            -- bar under the text: track + drain in the kind colour
+            local by = y + isz - theme.px(4);
+            rect(dl, bx, by, bx + bw, y + isz, C.track, 2);
+            local frac = r.cycle and 1 or ((left ~= nil and (r.full or 0) > 0) and math.min(1, left / r.full) or 0);
+            if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + isz, KCOL[r.kind] or KCOL.other, 2); end
+            local tcol = ((left ~= nil and left <= warn) and not r.cycle) and C.warn or C.txt;
+            local t = r.cycle and 'on' or ((left == nil) and '' or (narrow and fmts(left) or fmt(left)));
+            local tw = imgui.CalcTextSize(t) or 0;
+            -- narrow columns: icon, bar and time only (the name is in the hover tip)
+            if (not narrow) then
+                theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
+            end
+            theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
+            hover(x0, y, x0 + w, y + rh + gap, name_of(r.id), (r.cycle or left == nil) and '' or fmt(left));
+        end
+        show_tip();
+    end
+    end_win();
+    return oh;
+end
+
 local function draw_buffs(now, save_fn, preview)
     local list = M.test and test_list('b', now) or rows;
     if (preview and #list == 0) then
@@ -532,75 +665,20 @@ local function draw_buffs(now, save_fn, preview)
     end
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end
-    local w = theme.px(tonumber(cfg.timers_w) or 200);
-    local fs = imgui.GetFontSize();
-    local isz = math.floor(fs + 4);
-    local rh, gap = isz, theme.px(3);
-    -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
-    -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
-    local percol = math.floor(tonumber(cfg.timers_rows) or 0);
-    if (percol < 1) then percol = #shown; end
-    local cols = math.ceil(#shown / percol);
-    local nrow = math.min(#shown, percol);
-    local narrow, cg = cols > 1, theme.px(6);
-    local lh = nrow * rh + (nrow - 1) * gap;
-    -- anchored every frame (see begin_win); with Grow upward, from its bottom edge (timers_by),
-    -- the first time from where the list's bottom is now
-    M.b_h = lh + PAD[2] * 2;
-    local ok;
-    if (cfg.timers_up == true) then
-        if (cfg.timers_by == nil) then cfg.timers_by = (cfg.timers_y or 400) + M.b_h; save_fn(); end
-        ok = begin_win('##goomui_timers', 'timers_x', 'timers_by', save_fn, M.b_h, 0);
-    else
-        ok = begin_win('##goomui_timers', 'timers_x', 'timers_y', save_fn, 0, 0);
-    end
-    if (ok) then
-        local dl = imgui.GetWindowDrawList();
-        local bx0, y0 = imgui.GetCursorScreenPos();
-        VS[1], VS[2] = w, lh;
-        local x0 = bx0;
-        -- plate behind (drawn with the channel order: plate first)
-        local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
-        imgui.Dummy(VS);
-        local warn = tonumber(cfg.timers_warn) or 10;
-        w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
-        for k, r in ipairs(shown) do
-            local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
-            x0 = bx0 + c * (w + cg);
-            local y = y0 + j * (rh + gap);
-            local left = math.max(0, r.endt - now);
-            local ic = icon(r.id);
-            if (ic ~= nil) then
-                V1[1], V1[2], V2[1], V2[2] = x0, y, x0 + isz, y + isz;
-                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
-            end
-            local bx = x0 + isz + theme.px(5);
-            local bw = w - (bx - x0);
-            -- bar under the text: track + drain in the kind colour
-            local by = y + isz - theme.px(4);
-            rect(dl, bx, by, bx + bw, y + isz, C.track, 2);
-            local frac = r.cycle and 1 or ((r.full > 0) and math.min(1, left / r.full) or 0);
-            if (frac > 0) then rect(dl, bx, by, bx + bw * frac, y + isz, KCOL[r.kind] or KCOL.other, 2); end
-            local tcol = ((left <= warn) and not r.cycle) and C.warn or C.txt;
-            local t = r.cycle and 'on' or (narrow and fmts(left) or fmt(left));
-            local tw = imgui.CalcTextSize(t) or 0;
-            -- narrow columns: icon, bar and time only (the name is in the hover tip)
-            if (not narrow) then
-                theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
-            end
-            theme.text_outlined(dl, bx + bw - tw, y - 1, tcol, t);
-            hover(x0, y, x0 + w, y + rh + gap, name_of(r.id), r.cycle and '' or fmt(left));
-        end
-        show_tip();
-    end
-    end_win();
+    if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
+    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up',
+        kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate });
 end
 
 local function draw_debuffs(now, save_fn, preview)
     local list = M.test and test_list('d', now) or debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
+    if (cfg.timers_dmode == 'list') then
+        M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
+            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.redbg });
+        return;
+    end
     local sz = theme.px(tonumber(cfg.timers_dsize) or 32);
     local gap, vgap = theme.px(6), theme.px(4);
     local fs = imgui.GetFontSize();
@@ -616,6 +694,7 @@ local function draw_debuffs(now, save_fn, preview)
     M.d_w, M.d_h = VS[1] + PAD[1] * 2, VS[2] + PAD[2] * 2;
     if (up and cfg.timers_dby == nil) then cfg.timers_dby = (cfg.timers_dy or 260) + M.d_h; save_fn(); end
     if (lft and cfg.timers_drx == nil) then cfg.timers_drx = (cfg.timers_dx or 900) + M.d_w; save_fn(); end
+    if (lft) then cfg.timers_dx = cfg.timers_drx - M.d_w; end   -- the left edge follows, for the list mode
     -- anchored every frame (see begin_win)
     if (begin_win('##goomui_timers_deb', lft and 'timers_drx' or 'timers_dx', up and 'timers_dby' or 'timers_dy', save_fn,
             up and M.d_h or 0, lft and M.d_w or 0)) then
@@ -651,6 +730,43 @@ local function draw_debuffs(now, save_fn, preview)
     end_win();
 end
 
+-- recasts as a row: each cell its short name, a bar that fills back up, the time under (no icons for abilities)
+local function draw_recast_strip(now, save_fn, list)
+    local fs = imgui.GetFontSize();
+    local cw = math.floor(fs * 4.5);
+    local bh = theme.px(3);
+    M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = cw, ch = math.floor(fs * 2 + bh + 4),
+        perrow = math.floor(tonumber(cfg.timers_rc_rows) or 0), up = cfg.timers_rc_up == true, left = cfg.timers_rc_bleft == true,
+        kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate,
+        cell = function (dl, r, x, y)
+            local by = y + fs + 2;
+            local t, tcol, tip;
+            if (r.back ~= nil) then
+                rect(dl, x, by, x + cw, by + bh, C.ready, 1);
+                t, tcol, tip = 'READY', C.ready, 'READY';
+            else
+                local left = math.max(0, r.endt - now);
+                local av, mx, nxt = charges(r, left);
+                if (av ~= nil) then
+                    rect(dl, x, by, x + cw, by + bh, C.track, 1);
+                    if (av > 0) then rect(dl, x, by, x + cw * av / mx, by + bh, C.ready, 1); end
+                    t, tcol, tip = ('%d/%d %s'):fmt(av, mx, fmts(nxt)), (av > 0) and C.ready or C.warn, ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
+                else
+                    local frac = (r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
+                    rect(dl, x, by, x + cw, by + bh, C.track, 1);
+                    if (frac > 0) then rect(dl, x, by, x + cw * frac, by + bh, C.rc, 1); end
+                    t, tcol, tip = fmts(left), C.txt, fmt(left);
+                end
+            end
+            local nm = short(r.name, cw);
+            local nw = imgui.CalcTextSize(nm) or 0;
+            theme.text_outlined(dl, x + (cw - nw) / 2, y, (r.back ~= nil) and C.txt or C.dim, nm);
+            local tw = imgui.CalcTextSize(t) or 0;
+            theme.text_outlined(dl, x + (cw - tw) / 2, by + bh + 1, tcol, t);
+            return r.name, tip;
+        end }, save_fn);
+end
+
 local function draw_recasts(now, save_fn, preview)
     -- the Timers page previews it even while it is off, so its place and look can be set first
     if (cfg.timers_rc == false and not preview) then return; end
@@ -661,6 +777,7 @@ local function draw_recasts(now, save_fn, preview)
             { name = 'Mighty Strikes', endt = now + 3480, full = 3600 } };
     end
     if (#list == 0) then return; end
+    if (cfg.timers_rcmode == 'bar') then return draw_recast_strip(now, save_fn, list); end
     local fs = imgui.GetFontSize();
     local rh, gap = math.floor(fs + 4), theme.px(3);
     -- more rows than timers_rc_rows (0: no limit) go on in another column; the columns share the one Width (the box

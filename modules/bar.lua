@@ -66,6 +66,9 @@ local default_cfg = T{
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200, timers_rows = 0,     -- buff list (rows per column; 0: one column)
     timers_up = false,                                                      -- buff list grows upward (bottom edge: timers_by)
+    timers_bmode = 'list', timers_bsize = 32, timers_bleft = false,        -- buffs: 'list' / 'bar' (row of icons), its icon size, grow leftward (timers_brx)
+    timers_dmode = 'bar', timers_dw = 200,                                  -- debuffs: 'bar' (row of icons) / 'list', its width
+    timers_rcmode = 'list', timers_rc_bleft = false,                        -- recasts: 'list' / 'bar', grow leftward in a row (timers_rc_brx)
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
     timers_drow = 0, timers_dup = false, timers_dleft = false,          -- debuffs: icons per row (0: one row); grow upward (timers_dby) / leftward (timers_drx)
     timers_warn   = 10,      -- time text turns amber at this many seconds left

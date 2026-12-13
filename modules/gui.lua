@@ -984,9 +984,26 @@ local function rc_spells(c, timers)
 end
 
 -- the Timers page's tabs (timers.TABS): Buffs, Debuffs, Recasts
+-- Timers: how a box is drawn, 'list' (rows with bars) or 'bar' (one row of icons, the time under each)
+local function view_mode(c, key, def, id)
+    local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
+    local pick = W.choice_row('Show as', { { 'list', 'List' }, { 'bar', 'Row of icons' } }, c[key] or def, id, x);
+    if (pick ~= nil) then c[key] = pick; settings.save('bar'); end
+    W.hover('List: a row per timer with its bar. Row of icons: side by side, the time under each, more rows when '
+        .. 'there are more than the per-row number. Each box (buffs, debuffs, recasts) has its own.');
+    return (c[key] or def) == 'bar';
+end
+-- Grow leftward (row of icons): the right edge (rkey) stays put; the left edge follows it, so nothing to convert off
+local function grow_left(c, key, rkey, id)
+    check(c, 'bar', 'Grow leftward##' .. id, key, function () c[rkey] = nil; end);
+    W.hover('The right edge stays put and new icons go to its left, for a spot with something on its right.');
+end
+
 local function tab_tm_buffs(c)
     W.section('Buff bars');
-    slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true);
+    local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
+    if (row) then slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
+    else slider(c, 'bar', 'Width##tm_w', 'timers_w', 120, 400, '%.0f', true); end
     check(c, 'bar', 'Grow upward##tm_bup', 'timers_up', function ()
         -- keep the list where it is: off, its top goes back to where the bottom-anchored list's top is now
         if (c.timers_up ~= true and c.timers_by ~= nil and timers.b_h ~= nil) then
@@ -996,9 +1013,15 @@ local function tab_tm_buffs(c)
     end);
     W.hover('The bottom edge stays put and the list grows up from it, so it can sit on top of the minimap '
         .. 'and stay there whatever its size.');
-    slider(c, 'bar', 'Rows per column##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
-    W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
-        .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
+    if (row) then
+        grow_left(c, 'timers_bleft', 'timers_brx', 'tm_bleft');
+        slider(c, 'bar', 'Icons per row##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
+        W.hover('More buffs than this go on in another row. 0: one row.');
+    else
+        slider(c, 'bar', 'Rows per column##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
+        W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
+            .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
+    end
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.hover('The time left changes colour at this many seconds or fewer.');
     imgui.TextDisabled('Kinds shown');
@@ -1017,20 +1040,23 @@ local function tab_tm_debuffs(c)
     W.section('Debuffs on you');
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
     W.hover('Bigger icons with a red frame and time left; the frame pulses in the last 10 s. No timer: its name.');
-    slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
-    slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
-    W.hover('More debuffs than this go on in another row. 0: one row.');
+    local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview');
+    if (row) then
+        slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
+        slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
+        W.hover('More debuffs than this go on in another row. 0: one row.');
+    else
+        slider(c, 'bar', 'Width##tm_dw', 'timers_dw', 120, 400, '%.0f', true);
+        slider(c, 'bar', 'Rows per column##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
+        W.hover('More rows than this go on in another column, sharing the Width. 0: one column.');
+    end
     check(c, 'bar', 'Grow upward##tm_dup', 'timers_dup', function ()
         -- keep the strip where it is: off, its top goes back to where the bottom-anchored strip's top is now
         if (c.timers_dup ~= true and c.timers_dby ~= nil and timers.d_h ~= nil) then c.timers_dy = c.timers_dby - timers.d_h; end
         c.timers_dby = nil;
     end);
     W.hover('The bottom edge stays put and new rows go above it, so it can sit on top of the hotbar or minimap.');
-    check(c, 'bar', 'Grow leftward##tm_dleft', 'timers_dleft', function ()
-        if (c.timers_dleft ~= true and c.timers_drx ~= nil and timers.d_w ~= nil) then c.timers_dx = c.timers_drx - timers.d_w; end
-        c.timers_drx = nil;
-    end);
-    W.hover('The right edge stays put and new debuffs go to its left, for a spot with something on its right.');
+    if (row) then grow_left(c, 'timers_dleft', 'timers_drx', 'tm_dleft'); end
 end
 
 local function tab_tm_recasts(c)
@@ -1039,7 +1065,8 @@ local function tab_tm_recasts(c)
     W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in green when one comes back. '
         .. 'Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
-    slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true);
+    local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
+    if (not row) then slider(c, 'bar', 'Width##tm_rw', 'timers_rw', 120, 400, '%.0f', true); end
     check(c, 'bar', 'Grow upward##tm_rcup', 'timers_rc_up', function ()
         -- keep the box where it is: off, its top goes back to where the bottom-anchored box's top is now
         if (c.timers_rc_up ~= true and c.timers_rby ~= nil and timers.rc_h ~= nil) then
@@ -1049,12 +1076,18 @@ local function tab_tm_recasts(c)
     end);
     W.hover('The bottom edge stays put and new rows push the list up, so it can sit on top of the minimap '
         .. 'without leaving a gap when a row goes.');
-    slider(c, 'bar', 'Rows per column##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
-    W.hover('More rows than this go on in another column. The columns share the Width, so the box never gets wider: '
-        .. 'names are shortened (Flourishes III: Flou. III) and READY shows as the full green bar. 0: one column.');
-    check(c, 'bar', 'Soonest column on the right##tm_rcleft', 'timers_rc_left');
-    W.hover('With more than one column: the soonest rows in the right column, nearest a minimap at the bottom right. '
-        .. 'Unchecked: in the left one.');
+    if (row) then
+        grow_left(c, 'timers_rc_bleft', 'timers_rc_brx', 'tm_rcbleft');
+        slider(c, 'bar', 'Per row##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
+        W.hover('More recasts than this go on in another row. 0: one row.');
+    else
+        slider(c, 'bar', 'Rows per column##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
+        W.hover('More rows than this go on in another column. The columns share the Width, so the box never gets wider: '
+            .. 'names are shortened (Flourishes III: Flou. III) and READY shows as the full green bar. 0: one column.');
+        check(c, 'bar', 'Soonest column on the right##tm_rcleft', 'timers_rc_left');
+        W.hover('With more than one column: the soonest rows in the right column, nearest a minimap at the bottom right. '
+            .. 'Unchecked: in the left one.');
+    end
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');
@@ -1096,7 +1129,7 @@ local function page_timers(c, bar)
     W.section('Reset');
     if (W.confirm('Reset timer defaults', 'tm_reset')) then
         reset(c, bar.defaults, function (k) return k:find('^timers_') == nil; end);
-        c.timers_rby, c.timers_by, c.timers_dby, c.timers_drx = nil, nil, nil, nil;   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
+        c.timers_rby, c.timers_by, c.timers_dby, c.timers_drx, c.timers_brx, c.timers_rc_brx = nil, nil, nil, nil, nil, nil;   -- (not defaults: worked out from timers_ry / timers_y while Grow upward is on)
         bar.set_cfg(c);
         settings.save('bar');
     end
