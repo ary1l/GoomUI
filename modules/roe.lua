@@ -215,7 +215,7 @@ local function set_ids(prof, label)
 end
 
 function R.set_profile(name)
-    local prof = cfg.profiles[name];
+    local prof = rawget(cfg.profiles, name);
     if (prof == nil or #prof == 0) then err(('No profile "%s" (or it is empty).'):fmt(tostring(name))); return; end
     set_ids(prof, ('Profile "%s"'):fmt(name));
 end
@@ -232,7 +232,7 @@ end
 function R.unset(name)
     local n = 0;
     if (name ~= nil) then
-        local prof = cfg.profiles[name];
+        local prof = rawget(cfg.profiles, name);
         if (prof == nil) then err(('No profile "%s".'):fmt(name)); return; end
         for _, id in ipairs(prof) do if (cancel(id)) then n = n + 1; end end
     else
@@ -280,7 +280,7 @@ local function import()
         if (ok and type(old) == 'table') then
             local n = 0;
             for name, prof in pairs(old.profiles or { }) do
-                if (type(name) == 'string' and cfg.profiles[name] == nil) then
+                if (type(name) == 'string' and rawget(cfg.profiles, name) == nil) then
                     cfg.profiles[name] = ids_of(prof);
                     n = n + 1;
                 end

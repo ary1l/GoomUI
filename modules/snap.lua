@@ -162,8 +162,8 @@ end
 local function loops(id, g, key, L)
     for _ = 1, 16 do
         if (key == id or (g ~= nil and key == g)) then return true; end
-        local l = L[key];
-        if (l == nil) then return false; end
+        local l = rawget(L, key);
+        if (type(l) ~= 'table') then return false; end
         key = l.to;
     end
     return true;
@@ -173,7 +173,7 @@ end
 local function settle(d)
     local L = links();
     if (L == nil or not follow[d.id] or d.x == nil) then return; end   -- (a click with no move changes nothing)
-    local old = L[d.id];
+    local old = rawget(L, d.id);
     local x, y, w, h = d.x, d.y, d.w, d.h;
     local link = nil;
     if (not imgui.GetIO().KeyShift) then
@@ -202,8 +202,8 @@ end
 -- an attached window's rect from what it is attached to (nil: not attached, or nothing seen of it yet)
 local function attached(id, r)
     local L = links();
-    local l = L and L[id];
-    if (l == nil) then return nil; end
+    local l = L and rawget(L, id);
+    if (type(l) ~= 'table') then return nil; end
     local o = rect_of(l.to, os.clock());
     if (o == nil) then return nil; end
     local d = tonumber(l.d) or 0;
