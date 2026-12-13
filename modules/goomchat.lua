@@ -364,7 +364,11 @@ local function layout(l, width, fs)
     local x0 = 0;
     local ts = time_text(l.t);
     if (ts ~= nil) then x0 = x0 + tw(ts) + fs * 0.5; end
-    if (cfg.chips or (cfg.glyphs and l.g ~= nil)) then x0 = x0 + fs + fs * 0.4; end
+    -- a battle log line's glyph stands in for its target arrow; with no arrow it goes in front
+    local ARROW = '\226\134\146';
+    local inline = cfg.glyphs and l.g ~= nil and (l.plain or ''):find(ARROW, 1, true) ~= nil;
+    l.inline = inline;
+    if ((cfg.chips and l.ch ~= 'combat') or (cfg.glyphs and l.g ~= nil and not inline)) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
     local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
@@ -397,8 +401,16 @@ local function layout(l, width, fs)
                     end
                     word, w = cut, tw(cut);
                 end
-                n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, word, col;
-                x = x + w;
+                local after = inline and word:match('^' .. ARROW .. '(%s*)$');
+                if (after ~= nil) then
+                    -- the glyph in the arrow's place: op text false, colour slot = glyph kind
+                    n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x + fs * 0.1, y, false, l.g;
+                    x = x + fs * 1.2 + tw(after);
+                    inline = false;   -- the first arrow only
+                else
+                    n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, word, col;
+                    x = x + w;
+                end
             end
         end
     end
@@ -561,7 +573,7 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                     DL.AddText(dl, V1, A(DIM), l.ts);
                     ox = ox + tw(l.ts) + fs * 0.5;
                 end
-                if (cfg.glyphs and l.g ~= nil and GLYPH[l.g] ~= nil) then
+                if (cfg.glyphs and l.g ~= nil and GLYPH[l.g] ~= nil and not l.inline) then
                     draw_glyph(dl, l.g, ox, top + theme.px(1), fs);
                 elseif (cfg.chips and l.ch ~= 'combat') then   -- combat lines: no C mark (the space stays, glyphs line up)
                     local c = CH[l.ch];
@@ -572,8 +584,12 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                     DL.AddText(dl, V1, A(theme.u32(16, 20, 24)), c.letter);
                 end
                 for k = 1, #ops, 4 do
-                    V1[1], V1[2] = x + ops[k], top + ops[k + 1];
-                    DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]);
+                    if (ops[k + 2] == false) then
+                        if (GLYPH[ops[k + 3]] ~= nil) then draw_glyph(dl, ops[k + 3], x + ops[k], top + ops[k + 1] + theme.px(1), fs); end
+                    else
+                        V1[1], V1[2] = x + ops[k], top + ops[k + 1];
+                        DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]);
+                    end
                 end
                 -- right-click: copy the line
                 if (over and imgui.IsMouseClicked(1) and hmy >= top and hmy < by) then
