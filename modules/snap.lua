@@ -305,6 +305,18 @@ function S.wanted() return drag ~= nil or (cfg ~= nil and type(cfg.snap_links) =
 -- Move windows on: a bar at the top centre of the screen, in front of every window while no button is held (so
 -- it never hides behind one, and never takes a drag away), saying how it works, with a Done button.
 local W = nil;
+-- Whether a window may be brought to the front this frame: never while a button is held, on the frame it is let go,
+-- while any widget is active or text is being typed. (Focusing another window clears ImGui's active widget, so a
+-- button pressed in the settings window, its X or Done, would never see its release and never fire.)
+function S.front_ok()
+    if (imgui.IsAnyMouseDown() or imgui.IsMouseReleased(0) or imgui.IsMouseReleased(1)) then return false; end
+    if (imgui.IsAnyItemActive()) then return false; end
+    -- (nor while a popup, a combo's list or a colour picker, is open: it would end up behind)
+    local ok, open = pcall(imgui.IsPopupOpen, '', rawget(_G, 'ImGuiPopupFlags_AnyPopup') or 3072);
+    if (ok and open) then return false; end
+    local io = imgui.GetIO();
+    return not io.WantTextInput;
+end
 local BAR_POS, BAR_PIV = { 0, 0 }, { 0.5, 0 };
 local BAR_FLAGS = nil;
 function S.move_bar()
@@ -315,7 +327,7 @@ function S.move_bar()
     local d = imgui.GetIO().DisplaySize;
     BAR_POS[1], BAR_POS[2] = ((d and d.x) or 1280) / 2, theme.px(44);
     imgui.SetNextWindowPos(BAR_POS, ImGuiCond_Always, BAR_PIV);
-    if (not imgui.IsMouseDown(0) and not imgui.GetIO().WantTextInput) then imgui.SetNextWindowFocus(); end
+    if (S.front_ok()) then imgui.SetNextWindowFocus(); end
     local nc, nv = W.style_push();
     if (imgui.Begin('##goomui_move_bar', { true }, BAR_FLAGS)) then
         imgui.TextColored(W.accent(), 'Moving goomui windows');

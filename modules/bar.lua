@@ -1091,8 +1091,6 @@ local function draw_drag_handle(key, kx, ky, h, label)
     if over then
         v_size[1], v_size[2] = pw, math.max(ph or 0, 18)
         imgui.SetNextWindowSize(v_size, ImGuiCond_Always)
-        -- in front of its own panel (and the rest) while no button is held
-        if not imgui.IsMouseDown(0) and not imgui.GetIO().WantTextInput then imgui.SetNextWindowFocus() end
     end
     p_open[1] = true
     if imgui.Begin('##thud_handle' .. ((key == 'main') and '' or ('_' .. key)), p_open, over and FLAGS_OVER or FLAGS_MOVABLE) then
