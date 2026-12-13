@@ -94,7 +94,7 @@ end
 
 M.defaults = T{
     hide_game = true,      -- block the lines goomChat shows, so the game's own log stays empty
-    time      = 'short',   -- 'off' | 'short' (HH:MM) | 'long' (HH:MM:SS)
+    time      = 'long',    -- 'off' | 'short' (HH:MM) | 'long' (HH:MM:SS)
     keep      = 1000,      -- lines kept (all tabs share them)
     fs        = 100,       -- text size, % of goomui's
     alpha     = 100,       -- plate opacity, %
@@ -210,9 +210,27 @@ local seen = { };           -- tab index -> last line number seen (unread counts
 local last_add = 0;         -- os.clock() of the newest line (fade)
 local scroll = 0;           -- lines scrolled up from the bottom (current tab)
 
+-- A line that already starts with its own time ([13:05:23], from the battle log or a timestamp addon): the same
+-- pieces without it (bare), shown while goomChat's own time column is on, so a line never has two.
+local function strip_stamp(p, plain)
+    local stamp = plain:match('^%s*%[%d%d?:%d%d:?%d?%d?%]%s*');
+    if (stamp == nil) then return nil; end
+    local cut, out = #stamp, { };
+    for k = 1, #p, 2 do
+        local t = p[k];
+        if (cut > 0) then
+            local n = math.min(cut, #t);
+            t, cut = t:sub(n + 1), cut - n;
+        end
+        if (t ~= '') then out[#out + 1] = t; out[#out + 1] = p[k + 1]; end
+    end
+    return out;
+end
+M.strip_stamp = strip_stamp;
+
 local function push(ch, p, plain, via)
     last = last + 1;
-    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via };
+    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via, bare = strip_stamp(p, plain) };
     local keep = (cfg and cfg.keep) or 1000;
     while (last - first + 1 > keep) do lines[first] = nil; first = first + 1; end
     last_add = os.clock();
@@ -301,7 +319,7 @@ local function layout(l, width, fs)
     if (cfg.chips) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
-    local p = l.p;
+    local p = (ts ~= nil and l.bare ~= nil) and l.bare or l.p;
     if (l.via ~= nil) then
         n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, '[' .. l.via .. ']', theme.u32(125, 135, 144);
         x = x + tw('[' .. l.via .. ']') + space;
