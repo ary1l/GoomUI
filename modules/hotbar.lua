@@ -219,6 +219,7 @@ local function save()
     disk.text = table.concat(out);
     f:write(disk.text);
     f:close();
+    require('modules/undo').mark(); -- the settings header's "Saved ... ago"
 end
 
 -- Layouts per subjob (before the sub job layer): binds['WAR/SAM'] held a whole copy of WAR's layout (palettes,

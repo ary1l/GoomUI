@@ -1683,6 +1683,16 @@ function G.render(cfg, bar, ring, aaev, party)
         undo_button('undo', 'Undo', undo.can_undo(), undo.undo);
         imgui.SameLine(0, fs * 0.35);
         undo_button('redo', 'Redo', undo.can_redo(), undo.redo);
+        -- every change is written at once: say when the last one was
+        imgui.SameLine(0, fs * 0.8);
+        local ago = undo.saved_ago();
+        if (ago == nil) then imgui.TextDisabled('All saved');
+        elseif (ago < 5) then imgui.TextDisabled('Saved just now');
+        elseif (ago < 60) then imgui.TextDisabled(('Saved %ds ago'):format(ago));
+        elseif (ago < 3600) then imgui.TextDisabled(('Saved %dm ago'):format(math.floor(ago / 60)));
+        else imgui.TextDisabled(('Saved %dh ago'):format(math.floor(ago / 3600))); end
+        W.hover('Every change is saved the moment you make it; there is nothing to press. '
+            .. 'This shows when the last one was written this session.');
         if (G.report ~= nil) then -- the bug, at the header's right end
             imgui.SameLine(0, 0);
             local avail = imgui.GetContentRegionAvail();

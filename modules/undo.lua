@@ -15,6 +15,12 @@ local shadow = {};              -- alias -> copy of the table as last saved
 local undo, redo = {}, {};      -- { alias, before, after }
 local applying = false;
 local save = settings.save;
+local saved_at = nil;           -- os.time() of the last save of any settings file this session (header's "Saved")
+
+-- a settings file was written (here, or the hotbars' own file)
+function U.mark() saved_at = os.time(); end
+-- seconds since the last save, nil when nothing was saved this session
+function U.saved_ago() return saved_at and (os.time() - saved_at); end
 
 local function copy(v)
     if (type(v) ~= 'table') then return v; end
@@ -53,6 +59,7 @@ end
 function U.init(get, on)
     live, adopt = get, on;
     settings.save = function (alias, ...)
+        saved_at = os.time();
         if (not applying and alias ~= nil and live[alias] ~= nil) then
             local ok = save(alias, ...);
             record(alias);
