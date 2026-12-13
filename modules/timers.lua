@@ -588,8 +588,8 @@ local function accent_box(dl, x1, y1, x2, y2, acc)
 end
 
 -- Fixed size (timers_bfix / timers_dfix / timers_rcfix): the box is a card of one size whatever comes and goes. List:
--- Rows per column x Columns; Row of icons: Icons per row x Rows (timers_bfixn / timers_dfixn / timers_rcfixn); it is
--- drawn with nothing in it too, and when more come than fit it only grows longer, never wider: a Row of icons adds
+-- Rows per column x Columns; Row of icons: Icons per row x Rows (timers_bfixn / timers_dfixn / timers_rcfixn); hidden
+-- with nothing in it (Test mode and Move windows show it full of samples), and when more come than fit it only grows longer, never wider: a Row of icons adds
 -- rows, a List adds rows to each of its columns (col true). Returns per, lines (nil: not fixed).
 local function card(pre, per, n, def, col)
     if (pre == nil or cfg[pre .. 'fix'] ~= true) then return nil; end
@@ -771,7 +771,7 @@ local function draw_buffs(now, save_fn, preview)
         end
     end
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
-    if (ns == 0 and cfg.timers_bfix ~= true) then return; end
+    if (ns == 0) then return; end   -- empty: no card (Test mode / Move windows fill it with samples)
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
     M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b',
         kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b') });
@@ -780,7 +780,7 @@ end
 local function draw_debuffs(now, save_fn, preview)
     local list = (M.test or snap.all) and test_list('d', now) or debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
-    if (cfg.timers_debuff == false or (#list == 0 and cfg.timers_dfix ~= true)) then return; end
+    if (cfg.timers_debuff == false or #list == 0) then return; end
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
@@ -902,7 +902,7 @@ local function draw_recasts(now, save_fn, preview)
             { name = 'Hasso', endt = now + 45, full = 60 }, { name = 'Berserk', endt = now + 192, full = 300 },
             { name = 'Mighty Strikes', endt = now + 3480, full = 3600 } };
     end
-    if (#list == 0 and cfg.timers_rcfix ~= true) then return; end
+    if (#list == 0) then return; end
     if (cfg.timers_rcmode == 'bar') then return draw_recast_strip(now, save_fn, list); end
     local fs = imgui.GetFontSize();
     local rh, gap = math.floor(fs + 4), theme.px(3);

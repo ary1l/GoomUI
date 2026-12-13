@@ -1105,9 +1105,9 @@ end
 -- Fixed size: the box keeps one size (a card) whatever comes and goes; its contents fit inside it
 local function fixed_card(c, pre, row, id)
     check(c, 'bar', 'Fixed size##' .. id, pre .. 'fix');
-    W.hover(row and 'The box stays this size, set by Icons per row (0: 8) and Rows, even with nothing in it. '
+    W.hover(row and 'The box stays this size, set by Icons per row (0: 8) and Rows, and hides when empty. '
             .. 'It grows only when more come than fit.'
-        or 'The box stays this size, set by Rows per column (0: 4) and Columns, even with nothing in it, so it never '
+        or 'The box stays this size, set by Rows per column (0: 4) and Columns, and hides when empty, so it never '
             .. 'changes shape as timers come and go. It grows only when more come than fit.');
     if (c[pre .. 'fix'] == true) then
         slider(c, 'bar', (row and 'Rows##' or 'Columns##') .. id .. 'n', pre .. 'fixn', 1, 10, '%.0f', true);
