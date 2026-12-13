@@ -18,6 +18,7 @@ local bit   = require('bit');
 local imgui = require('imgui');
 local theme = require('modules/theme');
 local hilite = require('modules/hilite'); -- settings hover preview
+local snap = require('modules/snap'); -- windows snap together while dragged; Move windows unlocks them all
 local DL = theme.DL;
 local BT    = require('modules/bufftimers');
 local DATA  = require('modules/timerdata');
@@ -342,7 +343,7 @@ local dragging, held = {}, {};
 -- on release cfg[kx], cfg[ky] are saved the same way. h = its height: cfg[ky] is its bottom edge (grows upward);
 -- h = 0: its top. ox: how far it reaches left of cfg[kx] (columns added on the left).
 local function begin_win(id, kx, ky, save_fn, h, ox)
-    local locked = cfg.timers_locked ~= false;
+    local locked = cfg.timers_locked ~= false and not snap.all;
     ox = ox or 0;
     if (h ~= nil) then
         if (locked or not held[id]) then
@@ -353,11 +354,13 @@ local function begin_win(id, kx, ky, save_fn, h, ox)
         V1[1], V1[2] = cfg[kx] or 600, cfg[ky] or 300;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
     end
+    snap.pre(id);   -- while dragged: where it snaps (wins over the place above)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, PAD);
     p_open[1] = true;
     local flags = locked and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     local open = imgui.Begin(id, p_open, flags);
     if (open and hilite.want('timers')) then hilite.add_window(); end
+    if (open) then snap.post(id, not locked); end
     if (open and not locked and h ~= nil) then
         if (not held[id] and imgui.IsWindowHovered() and imgui.IsMouseClicked(0)) then held[id] = true; end
         if (held[id]) then

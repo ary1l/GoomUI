@@ -2085,12 +2085,15 @@ local function drawSetup()
                 imgui.SetNextWindowPos({ L.x, L.y }, ImGuiCond_Always);
                 dragInit[li] = true;
             end
+            hilite.snap.pre(listKeys[li]);   -- while dragged: where it snaps (grouped: the lists move together, not snapped to each other)
             imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
             imgui.PushStyleColor(ImGuiCol_WindowBg, { 1, 1, 0, 0.15 });
             if (imgui.Begin(('goomui drag %d'):fmt(li), true, bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoSavedSettings))) then
+                hilite.snap.post(listKeys[li], true, S.group and 'party' or nil);
                 local x, y = imgui.GetWindowPos();
                 x, y = floor(x), floor(y);
                 if (x ~= L.x or y ~= L.y) then
+                    dragInit.moved = true;
                     local dx, dy = x - L.x, y - L.y;
                     L.x, L.y = x, y;
                     if (S.group) then
@@ -2108,6 +2111,8 @@ local function drawSetup()
             imgui.PopStyleColor(1);
         end
     end
+    -- Move windows (no setup): saved on release, as there is no Done to press
+    if (dragInit.moved and not setup and not imgui.IsMouseDown(0)) then dragInit.moved = false; clampLists(); settings.save(); end
 end
 
 -------------------------------------------------------------------------------
@@ -2335,7 +2340,8 @@ local function present()
         drawFrame();
         crumb.step('party list: hover tip');
         hoverTip();
-        if (hilite.want('party')) then
+        local hl, sn = hilite.want('party'), hilite.snap.dragging();
+        if (hl or sn) then
             local pt = AshitaCore:GetMemoryManager():GetParty();
             for li = 0, 2 do
                 local on = (li == 0);
@@ -2345,12 +2351,13 @@ local function present()
                 if (on) then
                     local L = S[listKeys[li]];
                     local w, h = listSize(li);
-                    hilite.add(L.x, L.y, w, h);
+                    if (hl) then hilite.add(L.x, L.y, w, h); end
+                    if (sn) then hilite.snap.note(listKeys[li], S.group and 'party' or nil, L.x, L.y, w, h); end
                 end
             end
         end
     end
-    if (setup) then crumb.step('party list: setup window'); drawSetup(); end
+    if (setup or hilite.snap.all) then crumb.step('party list: setup window'); drawSetup(); end
 end
 -- Whole frame guarded (hover tip, setup window): an error is printed with its Lua stack instead of
 -- Ashita unloading goomui.

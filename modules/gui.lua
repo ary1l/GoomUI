@@ -19,6 +19,7 @@ local boxpick  = require('modules/boxpick');   -- which characters a copy goes t
 local guifind  = require('modules/guifind');   -- the search box: where each option is
 local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
 local hilite   = require('modules/hilite');    -- hover preview: a page's name outlines its part on screen
+local snap     = require('modules/snap');      -- Move windows: every goomui window unlocked, snapping together
 local chatpage = require('modules/chatpage');  -- Battle log page: the battle log's messages, filters, colours
 local ffi      = require('ffi');
 local d3d8     = require('d3d8');
@@ -1280,6 +1281,10 @@ local function page_home(cfg, party)
         if (k ~= 'map' or cfg.map ~= nil) then n_sw = n_sw + 1; if (f(cfg)) then n_on = n_on + 1; end end
     end
     imgui.TextDisabled(('%d of %d switches on'):fmt(n_on, n_sw));
+    if (imgui.Button(snap.all and 'Done moving windows##gui_layout' or 'Move windows##gui_layout')) then snap.toggle(); end
+    W.hover('Unlocks every goomui window at once: target bar, timers, party list, hotbars, minimap. A window you drag '
+        .. 'snaps to the edges of the others and of the screen; hold Shift to place it freely. Each one\'s own lock '
+        .. 'comes back when you press Done or close this window. Also /goomui move.');
     imgui.EndGroup();
     imgui.Dummy({ 0, fs * 0.4 });
 
@@ -1551,6 +1556,7 @@ function G.render(cfg, bar, ring, aaev, party)
         settings.save('aaev');
         if (cfg.map ~= nil) then settings.save('minimap'); end
         if (party ~= nil and party.in_setup()) then party.toggle_setup(); end
+        if (snap.all) then snap.toggle(); end   -- Move windows ends with the window too (hotbars fire again)
     end
 end
 

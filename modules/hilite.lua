@@ -14,6 +14,8 @@ local imgui = require('imgui');
 local theme = require('modules/theme');
 
 local H = { };
+-- snap.lua through here too, for party.lua (its main chunk is at LuaJIT's 200 locals: no room for its own require)
+H.snap = require('modules/snap');
 local DL = theme.DL;
 local cur, nxt = nil, nil;
 local n = 0;

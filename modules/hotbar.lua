@@ -46,6 +46,7 @@ local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
 local hilite = require('modules/hilite'); -- settings hover preview
+local snap = require('modules/snap'); -- windows snap together while dragged; Move windows unlocks them all
 local DL = theme.DL;
 local W        = require('modules/widgets');
 local mobmarks = require('modules/mobmarks');   -- skillchain resonance per mob (hints on weapon skills)
@@ -101,6 +102,7 @@ local function defaults()
 end
 
 local S = defaults();
+local function locked() return S.locked and not snap.all; end   -- Move windows (snap.lua) unlocks the bars too
 local loaded_path = nil;
 -- the file's text as goomui last read or wrote it: GoomSwap's app (its Hotbars view) writes this file too, and a
 -- different text on disk is reloaded (M.render checks every 2 s)
@@ -1512,7 +1514,7 @@ function H.lib_drag(entry, label) if (drag == nil) then drag = { from = 'lib', e
 function H.dragging() return drag ~= nil; end
 
 local function reveal()   -- empty slots drawn (also while nothing is bound at all: right-click one to bind it)
-    return S.show_empty or editing or not S.locked or drag ~= nil or F.none or (ui ~= nil and ui.library_open());
+    return S.show_empty or editing or not locked() or drag ~= nil or F.none or (ui ~= nil and ui.library_open());
 end
 
 local SMALL = 0.8;   -- key, cost and label text: this much of the bar's font
@@ -1758,7 +1760,7 @@ local tip = { key = nil, t = 0, seen = false };   -- the hovered slot and since 
 local function slot_input(dl, b, n, x, y, sz)
     -- left click: fires (bars locked), picks the library's target (library open) or edits (settings open);
     -- right click: the slot menu. Unlocked: no buttons, so a drag anywhere moves the bar.
-    if (S.locked) then
+    if (locked()) then
         VP[1], VP[2] = x, y;
         imgui.SetCursorScreenPos(VP);
         VS[1], VS[2] = sz, sz;
@@ -1820,15 +1822,18 @@ local function slot_menu()
     W.style_pop(nc, nv);
 end
 
+local BSNAP = { };   -- bar id -> its snap id
 -- window placement shared by bars and the crossbar; returns open, font pushed
 local function bar_begin(b)
     local flags = FLAGS;
-    if (S.locked) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove); end
+    if (locked()) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove); end
     if (b.force or not moved[b.id]) then
         V1[1], V1[2] = b.x, b.y;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
         b.force = nil;
     end
+    if (BSNAP[b.id] == nil) then BSNAP[b.id] = 'hb_' .. b.id; end
+    snap.pre(BSNAP[b.id]);   -- while dragged: where it snaps
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
     local wid = BWIN[b.id];
@@ -1843,12 +1848,13 @@ end
 
 local function bar_end(b, open, fp)
     if (open) then
+        snap.post(BSNAP[b.id], not locked());
         local rx, ry = imgui.GetWindowPos();
         local rw, rh = imgui.GetWindowSize();
         local br = bar_rect[b.id];
         if (br == nil) then br = {}; bar_rect[b.id] = br; end
         br[1], br[2], br[3], br[4], br[5] = rx, ry, rx + rw, ry + rh, F.frame;
-        if (not S.locked) then
+        if (not locked()) then
             -- moved by dragging the window: keep it, save on release
             local wx, wy = imgui.GetWindowPos();
             local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
@@ -1871,7 +1877,7 @@ end
 local function draw_bar(b, now)
     -- out of combat (b.calm): shown, dimmed or hidden; shown while editing, unlocked, dragging or binding
     local calm = (not F.fight) and b.calm or nil;
-    if (calm == 'hide' and S.locked and not editing and drag == nil and not ui.library_open()) then return; end
+    if (calm == 'hide' and locked() and not editing and drag == nil and not ui.library_open()) then return; end
     local sc = tonumber(b.scale) or 1.0;
     local sz, gap = theme.px((b.size or 44) * sc), theme.px((b.gap or 4) * sc);
     local nr, nc = b.rows, b.cols;
@@ -1914,7 +1920,7 @@ local function draw_cross(b, now)
     local mode = pad.mode();
     local idle = b.idle or 'show';
     local binding = pad.bind_mode();
-    if (mode == 0 and idle == 'hide' and S.locked and not editing and not binding and not ui.library_open()) then return; end
+    if (mode == 0 and idle == 'hide' and locked() and not editing and not binding and not ui.library_open()) then return; end
     local sc = tonumber(b.scale) or 1.0;
     local sz, gap = theme.px((b.size or 44) * sc), theme.px((b.gap or 4) * sc);
     local o = math.floor(sz * 1.3 + gap + 0.5);         -- diamond centre -> element centre
@@ -2189,7 +2195,7 @@ function M.render(settings_open)
     end
     if (not tip.seen) then tip.key = nil; end
     if (drag ~= nil) then
-        if (drag.from == 'slot' and not S.locked) then
+        if (drag.from == 'slot' and not locked()) then
             drag = nil;
         else
             local mx, my = imgui.GetMousePos();

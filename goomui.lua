@@ -41,6 +41,7 @@ local report   = require('modules/report');   -- /goomui bug: the bug report win
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
+local snap     = require('modules/snap');    -- /goomui move: every goomui window unlocked, snapping together
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
 local ja0      = require('modules/ja0');
@@ -646,6 +647,7 @@ local HELP = {
     '/goomui  (or /gui)              toggle settings window',
     '/goomui bug                     send a bug report to the dev (data collected on the press; no GitHub account or email)',
     '/goomui setup                   party list setup: drag lists, list options (again = save)',
+    '/goomui move                    move windows: unlock every goomui window, dragged ones snap together (again = done)',
     '/goomui lowfi | crew            party: low-fi toggle / crew link status',
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
     '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
@@ -697,6 +699,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         return;
     elseif (sub == 'ja0') then
         ja0.command(args[3]);
+    elseif (sub == 'move' or sub == 'layout') then
+        say(snap.toggle() and 'Move windows on: drag any goomui window, it snaps to the others and the screen edges (Shift: no snap). /goomui move again when done.'
+            or 'Move windows off: each window is back to its own lock.');
     elseif (sub == 'bug' or sub == 'report') then
         report.open();
     elseif (sub == 'pool') then

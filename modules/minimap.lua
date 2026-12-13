@@ -48,6 +48,7 @@ local imgui    = require('imgui');
 local settings = require('settings');
 local theme    = require('modules/theme');
 local hilite = require('modules/hilite'); -- settings hover preview
+local snap = require('modules/snap'); -- windows snap together while dragged; Move windows unlocks them all
 local DL = theme.DL;
 local ui       = require('modules/ui');
 local textload = require('modules/textload');
@@ -1220,9 +1221,12 @@ function M.render()
     imgui.SetNextWindowSize(V2, ImGuiCond_Always);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
     p_open[1] = true;
-    local flags = cfg.lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
+    local lock = cfg.lock and not snap.all;
+    local flags = lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
+    snap.pre('map');   -- while dragged: where it snaps
     if (imgui.Begin('##goomui_minimap', p_open, flags)) then
         if (hilite.want('map')) then hilite.add_window(); end
+        snap.post('map', not lock);
         local wx, wy = imgui.GetWindowPos();
         st.x, st.y = wx + 1, wy + 1;
         local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);

@@ -10,6 +10,7 @@ local imgui    = require('imgui')
 local settings = require('settings')
 local theme    = require('modules/theme')
 local hilite = require('modules/hilite') -- settings hover preview
+local snap = require('modules/snap') -- windows snap together while dragged; Move windows unlocks them all
 local DL = theme.DL
 local dupes    = require('modules/dupes') -- resent 0x028 (modules/dupes.lua)
 local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.lua)
@@ -909,6 +910,16 @@ local function display_size()
     return nil
 end
 
+-- Each panel's rect is a snap target (snap.lua): the target bar's stacked panels as one group (moved together, not
+-- snapped to each other), a detached panel with its own (the sub-target's debuff row goes with it).
+local SPLIT_OF = { ['##thud_pet'] = 'pet', ['##thud_sub'] = 'sub', ['##thud_debuff_sub'] = 'sub', ['##thud_cast'] = 'cast',
+    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu' }
+local SNAP_ID = setmetatable({}, { __index = function (t, k) local v = 'bar' .. k; rawset(t, k, v); return v end })
+local function snap_group(k)
+    if k ~= nil and cfg['split_' .. k] == true and not cfg.single_bar then return 'bar_' .. k end
+    return 'bar'
+end
+
 local function begin_panel(win_id, px, py, panel_col, accent)
     v_pos[1], v_pos[2] = px, py
     imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
@@ -922,6 +933,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
 
     local wx, wy = imgui.GetWindowPos()
     local ww, wh = imgui.GetWindowSize()
+    snap.note(SNAP_ID[win_id], snap_group(SPLIT_OF[win_id]), wx, wy, ww, wh)
     local dl = imgui.GetWindowDrawList()
     if dl then
         -- The stripe and frame sit on the window edges, outside imgui's own clip rect (half the padding /
@@ -1061,8 +1073,15 @@ local function draw_drag_handle(key, kx, ky, h, label)
         imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
         hs.force = false
     end
+    -- snap: the panel's rect is what snaps (the handle under it goes along); its width as push_w gives it
+    local sid = SNAP_ID['##thud_' .. key]
+    snap.pre(sid)
     p_open[1] = true
     if imgui.Begin('##thud_handle' .. ((key == 'main') and '' or ('_' .. key)), p_open, FLAGS_MOVABLE) then
+        local pw = (key ~= 'main') and tonumber(cfg[key .. '_w']) or 0
+        pw = (pw > 0) and (theme.px(math.max(100, math.min(800, pw))) + theme.px(16)) or rcache.win_w
+        snap.post(sid, true, snap_group(key ~= 'main' and key or nil), tonumber(cfg[kx]) or cfg.pos_x,
+            tonumber(cfg[ky]) or cfg.pos_y, pw, (key == 'main') and rcache.h_main or math.max(h, 18))
         local wx, wy = imgui.GetWindowPos()
         local ww, wh = imgui.GetWindowSize()
         local dl = imgui.GetWindowDrawList()
@@ -1090,6 +1109,7 @@ local function draw_drag_handle(key, kx, ky, h, label)
 end
 
 local function draw_drag_handles()
+    if cfg.locked and not snap.all then return end -- (Move windows unlocks them too)
     draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'goomui - drag to move  -  re-check Lock when done')
     for _, k in ipairs(SPLIT) do
         if split_on(k) then
@@ -2470,7 +2490,7 @@ function M.render(preview, odyssey)
         end
     end
 
-    if not cfg.locked then draw_drag_handles() end
+    draw_drag_handles() -- (none while locked)
 end
 
 return M
