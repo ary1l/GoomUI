@@ -704,18 +704,16 @@ local function icon_list(now, save_fn, shown, o)
     if (ok) then
         local dl = imgui.GetWindowDrawList();
         local bx0, y0 = imgui.GetCursorScreenPos();
-        -- one column's width; short times (narrow columns, debuffs) never narrower than icon + '88m', so the time is
-        -- never cut at the box's edge: the box gets wider than Width instead (Fixed size: the icon gets smaller)
+        -- one column's width. The icon keeps its size: a tight column (narrow columns, debuffs) has the time slide
+        -- over the icon's right side instead. The narrowest a column can be: the icon and a little bar, and never
+        -- narrower than a short time ('88m'), so the time is never cut at the box's edge.
         local tw = theme.px(5) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2;
-        local cmin = ((fp ~= nil) and math.min(isz, theme.px(10)) or isz) + tw;   -- the narrowest a column can be
+        local cmin = math.max(isz + theme.px(9), tw);
         local wmin = cmin * cols + cg * (cols - 1);
         M.minw[o.kw] = wmin / theme.ui_scale;
         w = math.max(w, wmin);
         local cw = math.floor((w - cg * (cols - 1)) / cols);
-        if (narrow or o.noname) then
-            if (fp ~= nil) then isz = math.max(math.min(isz, theme.px(10)), math.min(isz, cw - tw)); end
-            cw = math.max(cw, isz + tw);
-        end
+        cw = math.max(cw, cmin);
         w = math.max(w, cw * cols + cg * (cols - 1));
         VS[1], VS[2] = w, lh;
         local x0 = bx0;
@@ -751,8 +749,8 @@ local function icon_list(now, save_fn, shown, o)
             if (not sh) then
                 theme.text_outlined(dl, bx, y - 1, C.txt, fit(name_of(r.id), bw - tw - theme.px(6)));
             end
-            -- right-aligned on the bar, but never over the icon when the column is narrower than the time
-            theme.text_outlined(dl, math.max(bx, bx + bw - tw), y - 1, tcol, t);
+            -- right-aligned in the column: on the bar, or over the icon's right side when the bar is too short for it
+            theme.text_outlined(dl, math.max(x0, bx + bw - tw), y - 1, tcol, t);
             hover(x0, y, x0 + w, y + rh + gap, name_of(r.id), (r.cycle or left == nil) and '' or fmt(left));
         end
         show_tip();
