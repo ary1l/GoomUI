@@ -1008,6 +1008,10 @@ local function page_timers(c, bar)
     end);
     W.hover('The bottom edge stays put and new rows push the list up, so it can sit on top of the minimap '
         .. 'without leaving a gap when a row goes.');
+    slider(c, 'bar', 'Rows per column##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
+    W.hover('More rows than this go on in a second column beside the first, so a long list stays short. 0: one column.');
+    check(c, 'bar', 'New columns on the left##tm_rcleft', 'timers_rc_left');
+    W.hover('Unchecked: on the right. The first column stays where you put it either way.');
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');

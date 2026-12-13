@@ -317,13 +317,15 @@ end
 
 local dragging, held = {}, {};
 -- A window at cfg[kx], cfg[ky]; draggable while unlocked (position saved on release by save_fn).
--- h given: the window grows upward. cfg[ky] is then its bottom edge, and it is placed there every frame
--- (h = its height this frame) except while the mouse holds it; on release the new bottom is saved.
-local function begin_win(id, kx, ky, save_fn, h)
+-- h given: an anchored window, placed every frame at cfg[kx] - ox, cfg[ky] - h except while the mouse holds it;
+-- on release cfg[kx], cfg[ky] are saved the same way. h = its height: cfg[ky] is its bottom edge (grows upward);
+-- h = 0: its top. ox: how far it reaches left of cfg[kx] (columns added on the left).
+local function begin_win(id, kx, ky, save_fn, h, ox)
     local locked = cfg.timers_locked ~= false;
+    ox = ox or 0;
     if (h ~= nil) then
         if (locked or not held[id]) then
-            V1[1], V1[2] = cfg[kx] or 600, (cfg[ky] or 300) - h;
+            V1[1], V1[2] = (cfg[kx] or 600) - ox, (cfg[ky] or 300) - h;
             imgui.SetNextWindowPos(V1, ImGuiCond_Always);
         end
     elseif (locked or not dragging[id]) then
@@ -339,7 +341,7 @@ local function begin_win(id, kx, ky, save_fn, h)
         if (not held[id] and imgui.IsWindowHovered() and imgui.IsMouseClicked(0)) then held[id] = true; end
         if (held[id]) then
             local wx, wy = imgui.GetWindowPos();
-            local nx, nb = math.floor(wx + 0.5), math.floor(wy + h + 0.5);
+            local nx, nb = math.floor(wx + ox + 0.5), math.floor(wy + h + 0.5);
             if (nx ~= cfg[kx] or nb ~= cfg[ky]) then cfg[kx], cfg[ky] = nx, nb; held[id] = 'moved'; end
             if (not imgui.IsMouseDown(0)) then
                 if (held[id] == 'moved') then save_fn(); end
@@ -500,26 +502,38 @@ local function draw_recasts(now, save_fn, preview)
     if (#list == 0) then return; end
     local fs = imgui.GetFontSize();
     local rh, gap = math.floor(fs + 4), theme.px(3);
-    local lh = #list * rh + (#list - 1) * gap;
-    local up, ok = (cfg.timers_rc_up == true), nil;
-    if (up) then
-        -- grows upward from its bottom edge (timers_rby); first time from where the box's bottom is now
-        M.rc_h = lh + PAD[2] * 2;
+    -- more rows than timers_rc_rows (0: no limit) go on in another column, of the same width, beside the first:
+    -- on its left with timers_rc_left, else its right; timers_rx stays the first column's left edge
+    local percol = math.floor(tonumber(cfg.timers_rc_rows) or 0);
+    if (percol < 1) then percol = #list; end
+    local cols, nrow = math.ceil(#list / percol), math.min(#list, percol);
+    local w = theme.px(tonumber(cfg.timers_rw) or 180);
+    local cg = theme.px(12);
+    local lh = nrow * rh + (nrow - 1) * gap;
+    local onleft = cfg.timers_rc_left ~= false;
+    local ox = onleft and (cols - 1) * (w + cg) or 0;
+    -- anchored every frame (see begin_win); with Grow upward, from its bottom edge (timers_rby),
+    -- the first time from where the box's bottom is now
+    M.rc_h = lh + PAD[2] * 2;
+    local ok;
+    if (cfg.timers_rc_up == true) then
         if (cfg.timers_rby == nil) then cfg.timers_rby = (cfg.timers_ry or 250) + M.rc_h; save_fn(); end
-        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_rby', save_fn, M.rc_h);
+        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_rby', save_fn, M.rc_h, ox);
     else
-        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn);
+        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn, 0, ox);
     end
     if (ok) then
         local dl = imgui.GetWindowDrawList();
-        local w = theme.px(tonumber(cfg.timers_rw) or 180);
-        local x0, y0 = imgui.GetCursorScreenPos();
-        VS[1], VS[2] = w, lh;
+        local bx0, y0 = imgui.GetCursorScreenPos();
+        VS[1], VS[2] = cols * w + (cols - 1) * cg, lh;
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, x0 + w + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
+        theme.plate(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
-            local y = y0 + (k - 1) * (rh + gap);
+            -- column c (0 = first, soonest), row j in it
+            local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
+            local x0 = bx0 + (onleft and (cols - 1 - c) or c) * (w + cg);
+            local y = y0 + j * (rh + gap);
             local by = y + rh - theme.px(4);
             local t, tcol;
             if (r.back ~= nil) then
