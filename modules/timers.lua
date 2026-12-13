@@ -580,13 +580,17 @@ function M.accent(which)
     return theme.U[a[3]];
 end
 local AV1, AV2 = { 0, 0 }, { 0, 0 };
-local function accent_box(dl, x1, y1, x2, y2, acc)
+-- A box's card: the plate, then its accent wash and stripe, times Background (timers_bg, 0-100 %; 0: no card).
+function M.card(dl, x1, y1, x2, y2, col, acc)
+    local m = (tonumber(cfg.timers_bg) or 100) / 100;
+    if (m <= 0) then return; end
+    theme.plate(dl, x1, y1, x2, y2, col, 'timers', m);
     if (acc == nil) then return; end
     AV1[1], AV1[2], AV2[1], AV2[2] = x1, y1, x2, y2;
-    DL.AddRectFilled(dl, AV1, AV2, theme.scale_alpha(acc, 0.28), theme.panel_round or 4);
+    DL.AddRectFilled(dl, AV1, AV2, theme.scale_alpha(acc, 0.28 * m), theme.panel_round or 4);
     if (theme.panel_stripe) then
         AV1[1], AV1[2], AV2[1], AV2[2] = x1, y1 + 2, x1 + theme.px(3), y2 - 2;
-        DL.AddRectFilled(dl, AV1, AV2, acc);
+        DL.AddRectFilled(dl, AV1, AV2, theme.scale_alpha(acc, m));
     end
 end
 
@@ -626,8 +630,7 @@ local function strip(o, save_fn)
         local x0, y0 = imgui.GetCursorScreenPos();
         local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.plate, 'timers');
-        accent_box(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.acc);
+        M.card(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], o.plate, o.acc);
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
             local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
@@ -719,8 +722,7 @@ local function icon_list(now, save_fn, shown, o)
         local x0 = bx0;
         -- plate behind (drawn with the channel order: plate first)
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.plate, 'timers');
-        accent_box(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.acc);
+        M.card(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.plate, o.acc);
         imgui.Dummy(VS);
         local warn = tonumber(cfg.timers_warn) or 10;
         w = cw;
@@ -818,8 +820,7 @@ local function draw_debuffs(now, save_fn, preview)
         local x0, y0 = imgui.GetCursorScreenPos();
         local bw = VS[1];
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
-        accent_box(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], acc);
+        M.card(dl, wx, wy, x0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, acc);
         imgui.Dummy(VS);
         for k, r in ipairs(list) do
             local row, col = math.floor((k - 1) / perrow), (k - 1) % perrow;
@@ -943,8 +944,7 @@ local function draw_recasts(now, save_fn, preview)
         w = math.max(w, wmin);
         VS[1], VS[2] = w, lh;
         local wx, wy = imgui.GetWindowPos();
-        theme.plate(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, 'timers');
-        accent_box(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], M.accent('r'));
+        M.card(dl, wx, wy, bx0 + VS[1] + PAD[1], y0 + VS[2] + PAD[2], C.plate, M.accent('r'));
         imgui.Dummy(VS);
         local narrow = cols > 1;
         local cw0 = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width

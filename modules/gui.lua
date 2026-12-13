@@ -1288,6 +1288,9 @@ local function page_timers(c, bar)
     if (imgui.Checkbox('Test mode##tm_test', tv)) then timers.test = tv[1]; end
     W.hover('Fills the buff list, the debuff strip and the recast list with lots of sample timers, their count '
         .. 'going up and down, to see how each box grows and shrinks. Turns off when you leave this page.');
+    slider(c, 'bar', 'Background##tm_bg', 'timers_bg', 0, 100, '%.0f%%', true);
+    W.hover('How solid the card behind the buff list, debuff strip and recast list is. 0: no card, the icons and '
+        .. 'text only. Times the Look page\'s panel Opacity.');
 
     local i = G.timers_page;
     if (i == 2) then tab_tm_debuffs(c); elseif (i == 3) then tab_tm_recasts(c); else tab_tm_buffs(c); end

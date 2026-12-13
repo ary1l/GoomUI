@@ -398,18 +398,19 @@ end
 -- A panel's plate: background (own colour, else col) times the panel opacity, then the border inside the rect.
 local PV1, PV2 = { 0, 0 }, { 0, 0 };
 -- mod: the window's key in T.panel_fx; off for it = col, 4 px corners, no border (the look before these options).
-function T.plate(dl, x1, y1, x2, y2, col, mod)
+-- mul: an extra opacity for this plate (timers' Background), 1 if nil.
+function T.plate(dl, x1, y1, x2, y2, col, mod, mul)
     local on = T.panel_fx[mod] == true;
     local c, bg, round = col, on and T.panel_bg or nil, on and T.panel_round or 4.0;
     if (bg ~= nil) then
         c = (T.panel_style == 'clear') and T.scale_alpha(bg, 0.45) or bg;
     end
     PV1[1], PV1[2], PV2[1], PV2[2] = x1, y1, x2, y2;
-    DL.AddRectFilled(dl, PV1, PV2, T.scale_alpha(c, T.panel_alpha), round);
+    DL.AddRectFilled(dl, PV1, PV2, T.scale_alpha(c, T.panel_alpha * (mul or 1)), round);
     if (on and T.panel_border ~= nil) then
         local h = T.panel_border_w / 2;
         PV1[1], PV1[2], PV2[1], PV2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
-        DL.AddRect(dl, PV1, PV2, T.panel_border, round, 0, T.panel_border_w);
+        DL.AddRect(dl, PV1, PV2, (mul == nil) and T.panel_border or T.scale_alpha(T.panel_border, mul), round, 0, T.panel_border_w);
     end
 end
 

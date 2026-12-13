@@ -78,6 +78,7 @@ local default_cfg = T{
     timers_dx = 900, timers_dy = 260, timers_dsize = 32,
     timers_drow = 0, timers_dup = false, timers_dleft = false,          -- debuffs: icons per row (0: one row); grow upward (timers_dby) / leftward (timers_drx)
     timers_warn   = 10,      -- time text turns amber at this many seconds left
+    timers_bg     = 100,     -- the timers' boxes' background card opacity, % (0: no card)
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = true,
     timers_other = false, timers_debuff = true,
     timers_buff_mode = 'only', timers_buff_hide = '|', timers_buff_only = '|g.song|g.roll|g.sp|g.magic|', -- per-buff picks ('|id|' lists); new: Only ticked, songs, rolls, SP and magic
