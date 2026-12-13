@@ -221,7 +221,7 @@ local function poll()
     job = nil;
     local n = tonumber(a:match('"number"%s*:%s*(%d+)'));
     if (n ~= nil) then
-        ui.said, ui.bad = ('Got it, thank you! It is report #%d on GitHub.'):fmt(n), false;
+        ui.said, ui.bad = ('Got it, thank you! It is report #%d.'):fmt(n), false;
         ui.text[1] = '';
         print(chat.header(addon.name):append(chat.message(('Bug report sent (#%d).'):fmt(n))));
     else
@@ -292,6 +292,9 @@ function R.render()
         imgui.SameLine(0, fs * 0.4);
         if (imgui.Button('Cancel##rep_cancel', { -1, fs * 1.8 })) then ui.open[1] = false; end
         W.hover('Close without sending. What you wrote stays for next time.');
+        if (go and not can and job == nil) then
+            ui.said, ui.bad = ('Not sent yet: write at least 10 characters about what happened (%d so far).'):fmt(#text), true;
+        end
         if (go and can) then
             local err = send(text);
             if (err ~= nil) then ui.said, ui.bad = 'Not sent: ' .. err .. '.', true; else ui.said = nil; end
@@ -304,7 +307,7 @@ function R.render()
         if (imgui.SmallButton((ui.show and 'Hide what gets sent' or 'What gets sent') .. '##rep_show')) then
             ui.show = not ui.show;
         end
-        W.hover('Goes to GoomSuite\'s public bug list on GitHub, without your name or email.');
+        W.hover('Goes to GoomSuite\'s private bug list, without your name or email.');
         if (ui.show) then
             imgui.BeginChild('##rep_prev', { 0, fs * 9 }, true);
             imgui.PushTextWrapPos(0);
