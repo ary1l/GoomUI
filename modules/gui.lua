@@ -1286,8 +1286,9 @@ local function page_home(cfg, party)
     imgui.TextDisabled(('%d of %d switches on'):fmt(n_on, n_sw));
     if (imgui.Button(snap.all and 'Done moving windows##gui_layout' or 'Move windows##gui_layout')) then snap.toggle(); end
     W.hover('Unlocks every goomui window at once: target bar, timers, party list, hotbars, minimap. A window you drag '
-        .. 'snaps to the edges of the others and of the screen; hold Shift to place it freely. Each one\'s own lock '
-        .. 'comes back when you press Done or close this window. Also /goomui move.');
+        .. 'snaps to the edges of the others and of the screen; hold Shift to place it freely. Let go flush on an edge, it '
+        .. 'stays attached and moves when that window grows; drag it off to detach. The timers show sample timers meanwhile. '
+        .. 'Each one\'s own lock comes back when you press Done or close this window. Also /goomui move.');
     imgui.EndGroup();
     imgui.Dummy({ 0, fs * 0.4 });
 

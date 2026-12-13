@@ -473,7 +473,7 @@ end
 local SHOWN = {};
 local KEY = { song = 'timers_song', roll = 'timers_roll', sp = 'timers_sp', ja = 'timers_ja', magic = 'timers_magic',
     other = 'timers_other', debuff = 'timers_debuff' };
--- Test mode (M.test, set on the Timers page, off as soon as that page is left): lots of sample timers that count
+-- Test mode (M.test, set on the Timers page, off as soon as that page is left; also on while Move windows is): lots of sample timers that count
 -- down on a loop, the count going up and down every 1.5 s, so each box shows how it grows and shrinks
 M.test = false;
 local TB = { { 33, 'magic', 180 }, { 40, 'magic', 1800 }, { 41, 'magic', 1800 }, { 116, 'magic', 180 }, { 43, 'magic', 150 },
@@ -690,7 +690,7 @@ local function icon_list(now, save_fn, shown, o)
 end
 
 local function draw_buffs(now, save_fn, preview)
-    local list = M.test and test_list('b', now) or rows;
+    local list = (M.test or snap.all) and test_list('b', now) or rows;
     if (preview and #list == 0) then
         -- one or two of each kind (ids from timerdata.lua), one under the amber time
         list = { { id = 33, kind = 'magic', endt = now + 170, full = 180 }, { id = 40, kind = 'magic', endt = now + 1500, full = 1800 },
@@ -713,7 +713,7 @@ local function draw_buffs(now, save_fn, preview)
 end
 
 local function draw_debuffs(now, save_fn, preview)
-    local list = M.test and test_list('d', now) or debs;
+    local list = (M.test or snap.all) and test_list('d', now) or debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
     if (cfg.timers_dmode == 'list') then
@@ -826,7 +826,7 @@ end
 local function draw_recasts(now, save_fn, preview)
     -- the Timers page previews it even while it is off, so its place and look can be set first
     if (cfg.timers_rc == false and not preview) then return; end
-    local list = M.test and test_list('r', now) or rlist;
+    local list = (M.test or snap.all) and test_list('r', now) or rlist;
     if (preview and (#list == 0 or cfg.timers_rc == false)) then
         list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Stratagems', endt = now + 50, full = 165, pv = { 3, 5, 17, 33 } },
             { name = 'Hasso', endt = now + 45, full = 60 }, { name = 'Berserk', endt = now + 192, full = 300 },
