@@ -187,6 +187,8 @@ local C = {
     ACC_PET      = theme.u32(100, 180, 180),
     ACC_MOB      = theme.u32(196,  84,  74),
     ACC_PC       = theme.u32( 93, 143, 194),
+    PANEL_SELF   = theme.u32(34, 27,  8, 160),  -- your debuffs (Timers > Debuffs > Show as: On target bar): amber
+    ACC_SELF     = theme.u32(214, 178, 92),
     PANEL_CAST   = theme.u32(10, 16, 20, 130),
     PANEL_ITEM   = theme.u32(20, 14, 28, 130),
     PANEL_JA     = theme.u32(10, 20, 14, 130),
@@ -367,7 +369,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, bar_dx = 12, dock_h = 0 }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, bar_dx = 12, dock_h = 0 }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -1652,6 +1654,39 @@ local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blu
     if win_h and win_h > 0 then rcache[hkey] = win_h end
 end
 
+-- Your own debuffs (Timers > Debuffs > Show as: On target bar; modules/timers.lua gives the list and draws the icons):
+-- a row on the other side of the target panel from the mob's debuffs, amber with a 'You' tag, so the two never mix.
+-- It stays with nothing targeted, in the same slot, so it does not jump when you target something.
+local timers_mod
+local function self_list(preview)
+    timers_mod = timers_mod or require('modules/timers')
+    return timers_mod.self_debuffs(preview)
+end
+local function draw_self_row(list, px, top)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
+    local opened, dl, win_h = begin_panel('##thud_self', px, top, C.PANEL_SELF, C.ACC_SELF)
+    if opened then
+        crumb.sub('target bar: your debuffs')
+        local size = rcache.icon or 18
+        local tag = 'You'
+        local tw = text_w(tag)
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
+        local x0, y0 = imgui.GetCursorScreenPos()
+        local w = rcache.bw - tw - SP
+        local h = math.max(size, timers_mod.self_row_h(#list, w, size))
+        v_size[1], v_size[2] = rcache.bw, h
+        imgui.Dummy(v_size)
+        if dl then
+            theme.text_outlined(dl, x0, y0 + (size - imgui.GetFontSize()) / 2, C.ACC_SELF, tag)
+            timers_mod.draw_self_row(dl, list, x0 + tw + SP, y0, w, size)
+        end
+        crumb.back()
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+    if win_h and win_h > 0 then rcache.h_self = win_h end
+end
+
 -- Absorb-TP row (modules/absorb.lua): the last Absorb-TP that landed on your target, anyone's: TP drained, weapon
 -- skills on it since, time since at the right edge. In the target panel's colours (one block with it and its debuff
 -- row). First of the extra panels: right above the main debuff row (up), under it (down). Strings rebuilt only when
@@ -2307,6 +2342,7 @@ function M.render(preview, odyssey)
     -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
+    local selfs = self_list(preview) -- your debuffs on the target bar (Timers > Debuffs > Show as), or nil
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
@@ -2316,7 +2352,7 @@ function M.render(preview, odyssey)
             + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)
             + (split_on('menu') and 0 or rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
-            + (sheol_row and rcache.h_sheol or 0)
+            + (sheol_row and rcache.h_sheol or 0) + (selfs and (rcache.h_self + 2 * DEBUFF_GAP) or 0)
         down = cfg.pos_y < tallest
     end
     local y = cfg.pos_y
@@ -2364,6 +2400,20 @@ function M.render(preview, odyssey)
                 draw_debuff_row(main_data, px, y, bw, '##thud_debuff', 'h_debuff', force_blue)
                 y = y - DEBUFF_GAP
             end
+        end
+    end
+
+    -- Your debuffs: the other side of the target panel from the mob's (under it when those are above), a gap from
+    -- it; with nothing targeted in the same slot.
+    if selfs then
+        if below or down then
+            if y >= cfg.pos_y then y = y - DEBUFF_GAP end -- nothing above the target panel yet
+            y = y - rcache.h_self
+            draw_self_row(selfs, px, y)
+            y = y - DEBUFF_GAP
+        else
+            draw_self_row(selfs, px, cfg.pos_y + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+            rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_self
         end
     end
 

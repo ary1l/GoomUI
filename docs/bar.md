@@ -5,12 +5,13 @@
 The target panel, with extra panels stacked above it: the mob's debuffs, Absorb-TP, Odyssey resistances, pet,
 sub-target (with its own debuffs), cast, job ability and menu recast. The AAEV chart can dock under it (AAEV > Layout).
 
-Target bar page:
+Target bar page, in tabs:
 
-- **Move:** untick *Lock position*, drag the handle, tick it again (or type X / Y). **Size:** Width / Height.
-- **Extra panels stack:** *Auto* (up, or down when they don't fit above), *Down* or *Up*. *Single bar*: the target
-  panel and its rows only.
-- **Mob debuffs > Below the HP bar:** each mob's debuff row under its panel instead.
+- **Panels:** each extra panel's *Show* and *Detach* (its own X, Y and width, out of the stack). *Extra panels stack*:
+  *Auto* (up, or down when they don't fit above), *Down* or *Up*. *Single bar*: the target panel and its rows only.
+- **Debuffs:** the mob's row *Above* or *Below* the target panel, one icon size for both rows, and *Show your debuffs
+  on the target bar*.
+- **Position:** untick *Lock position*, drag the handle, tick it again (or type X / Y); *Reset position*. Width / Height.
 - **Shows:** distance (coloured by range; *Range colours account for hitbox size*), height (optional), HP %, the name
   coloured by claim.
 - **Menu recast:** hover a spell, ability or mount in the game's menus for its cost and recast, with charges for
@@ -43,6 +44,9 @@ the targeted mob*, *Icon size*.
   enfeebling merits and job points count toward your own.
 - Times are estimates. **`?`** means it was inferred from a hit (an added effect, Weapon Bash, a stun WS).
 - Only what happens near you is seen; reloading goomui forgets what was on.
+
+**Your debuffs** can sit on the target bar too (*Debuffs* tab, or Timers > Debuffs > Show as: *On target bar*): an amber
+row with a `You` tag, on the other side of the target panel from the mob's row. It stays when nothing is targeted.
 
 ## Mob marks
 

@@ -41,7 +41,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, timers_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, timers_page = 1, bar_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -124,58 +124,67 @@ local STACK_ITEMS = { { 'auto', 'Auto' }, { 'up', 'Up' }, { 'down', 'Down' } };
 local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-target' }, { 'cast', 'Cast bar' },
     { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' } };
 
-local function page_bar(c, bar)
+-- Target bar page: its tabs (the strip under the page's search box, like Timers)
+local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Marks', 'Position' };
+
+-- Panels: a row per panel, Show and Detach; detached, its X / Y / Width boxes on that row (the next line if it is
+-- too narrow)
+local function tab_tb_panels(c, bar)
     W.section('Panels');
     check(c, 'bar', 'Single bar', 'single_bar');
     W.hover('Only the target panel: no pet, sub-target, cast, JA or menu panel.');
-    if (c.single_bar ~= true) then
-        local fs = imgui.GetFontSize();
-        if (imgui.BeginTable('##thud_panels', 2, ImGuiTableFlags_SizingFixedFit)) then
-            imgui.TableSetupColumn('Panel', ImGuiTableColumnFlags_WidthFixed, fs * 12, 0);
-            imgui.TableSetupColumn('Own place', ImGuiTableColumnFlags_WidthFixed, fs * 6, 0);
-            imgui.TableHeadersRow();
-            for i, d in ipairs(SPLIT_ITEMS) do
-                local k = d[1];
-                imgui.TableNextRow();
-                imgui.TableNextColumn();
-                if (d[3] ~= nil) then
-                    check(c, 'bar', d[2] .. '##thud_show_' .. k, d[3]);
-                else
-                    imgui.AlignTextToFramePadding();
-                    imgui.Text(d[2]);
-                    W.hover('Shows when there is one.');
-                end
-                imgui.TableNextColumn();
-                check(c, 'bar', '##thud_split_' .. k, 'split_' .. k, function ()
-                    -- first detach: start next to the target bar, each a step above the last
-                    if (c['split_' .. k] and c[k .. '_x'] == nil) then
-                        c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i;
-                    end
-                    bar.force_handle();
-                end);
-                W.hover('Own place and width, out of the stack. Unlock the position (below) to drag it by its own handle.');
-            end
-            imgui.EndTable();
+    if (c.single_bar == true) then return; end
+    local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
+    local names = {};
+    for i, d in ipairs(SPLIT_ITEMS) do names[i] = d[2]; end
+    local ncol = label_col(unpack(names)) + fh + fs * 0.5;
+    local dcol = ncol + fh + (imgui.CalcTextSize('Detach') or 0) + fs;
+    local boxw = fh * 2 + fs * 4.5 + 4;
+    local need = 3 * (boxw + (imgui.CalcTextSize('Width') or 0) + fs * 0.9);
+    for i, d in ipairs(SPLIT_ITEMS) do
+        local k = d[1];
+        local wide = (imgui.GetContentRegionAvail() or 0) >= dcol + need;
+        local x0 = imgui.GetCursorPosX();
+        if (d[3] ~= nil) then
+            check(c, 'bar', d[2] .. '##thud_show_' .. k, d[3]);
+        else
+            imgui.AlignTextToFramePadding();
+            imgui.Text(d[2]);
+            W.hover('Shows when there is one.');
         end
-        local pick = W.choice_row('Extra panels stack', STACK_ITEMS, c.stack or 'auto', 'thud_stack',
-            label_col('Extra panels stack'));
-        W.hover('Auto: above the target panel, or under it when they would not all fit above the bar.');
-        if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
-        for i, d in ipairs(SPLIT_ITEMS) do
-            local k = d[1];
-            if (c['split_' .. k]) then
-                imgui.TextDisabled(d[2] .. ', own place');
-                imgui.Indent();
-                if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
-                if (edit_int(c, bar.defaults, 'X##thud_sx_' .. k, k .. '_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
-                if (edit_int(c, bar.defaults, 'Y##thud_sy_' .. k, k .. '_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
-                if (edit_int(c, bar.defaults, 'Width##thud_sw_' .. k, k .. '_w', 0, 800)) then settings.save('bar'); end
-                W.hover('0: the target bar\'s width. Else 100 - 800.');
-                imgui.Unindent();
+        imgui.SameLine(x0 + ncol);
+        check(c, 'bar', 'Detach##thud_split_' .. k, 'split_' .. k, function ()
+            -- first detach: start next to the target bar, each a step above the last
+            if (c['split_' .. k] and c[k .. '_x'] == nil) then
+                c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i;
+            end
+            bar.force_handle();
+        end);
+        W.hover('Its own place and width, out of the stack. Unlock the position (Position tab) to drag it by its own handle.');
+        if (c['split_' .. k]) then
+            if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
+            if (wide) then imgui.SameLine(x0 + dcol); else imgui.SetCursorPosX(x0 + fs * 1.5); end
+            for j, b in ipairs({ { 'X', '_x', -8192, 16384 }, { 'Y', '_y', -8192, 16384 }, { 'Width', '_w', 0, 800 } }) do
+                if (j > 1) then imgui.SameLine(0, fs * 0.6); end
+                imgui.AlignTextToFramePadding();
+                imgui.Text(b[1]);
+                imgui.SameLine(0, fs * 0.3);
+                if (edit_int(c, bar.defaults, '##thud_s' .. b[2] .. '_' .. k, k .. b[2], b[3], b[4])) then
+                    if (b[2] ~= '_w') then bar.force_handle(); end
+                    settings.save('bar');
+                end
+                if (b[2] == '_w') then W.hover('0: the target bar\'s width. Else 100 - 800.'); end
             end
         end
     end
+    imgui.Dummy({ 0, fs * 0.3 });
+    local pick = W.choice_row('Extra panels stack', STACK_ITEMS, c.stack or 'auto', 'thud_stack',
+        label_col('Extra panels stack'));
+    W.hover('Panels not detached. Auto: above the target panel, or under it when they would not all fit above the bar.');
+    if (pick ~= nil) then c.stack = pick; settings.save('bar'); end
+end
 
+local function tab_tb_target(c)
     W.section('Target');
     check(c, 'bar', 'Distance', 'show_distance');
     check(c, 'bar', 'Height offset', 'show_height');
@@ -183,13 +192,34 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Range colours account for hitbox size', 'dynamic_range');
     W.hover('Off: fixed 22 / 30 yalm colour cuts.');
     slider(c, 'bar', 'Hold finished cast / JA (s)##thud_linger', 'cast_linger', 0.5, 6.0, '%.1f', false);
+end
 
+local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
+local function tab_tb_debuffs(c)
     W.section('Mob debuffs');
     check(c, 'bar', 'Show debuffs on the targeted mob', 'show_debuffs');
-    check(c, 'bar', 'Below the HP bar', 'debuffs_below');
-    W.hover('Off: above the HP bar. Other panels still stack up.');
+    local x = label_col('Mob\'s row', 'Icon size');
+    local pick = W.choice_row('Mob\'s row', SIDE_ITEMS, (c.debuffs_below == true) and 'below' or 'above', 'thud_dbside', x);
+    if (pick ~= nil) then c.debuffs_below = (pick == 'below'); settings.save('bar'); end
+    W.hover('Above or below the target panel. Extra panels stacking down (Panels tab) puts it below either way.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
+    W.hover('For both rows: the mob\'s and yours.');
 
+    W.section('Your debuffs');
+    local v = { c.timers_dmode == 'tbar' };
+    if (imgui.Checkbox('Show your debuffs on the target bar##thud_self', v)) then
+        c.timers_dmode = v[1] and 'tbar' or 'bar';
+        if (v[1]) then c.timers_debuff = true; end
+        settings.save('bar');
+    end
+    W.hover('Their own row, amber with a You tag, on the other side of the target panel from the mob\'s debuffs. '
+        .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
+    if (v[1] and c.timers_on == false) then
+        imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');
+    end
+end
+
+local function tab_tb_marks(c)
     W.section('Mob marks');
     check(c, 'bar', 'Treasure Hunter on the name line', 'show_th');
     W.hover('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
@@ -200,7 +230,9 @@ local function page_bar(c, bar)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.hover('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
+end
 
+local function tab_tb_position(c, bar)
     W.section('Position and size', 'Pixels.');
     local lk = { c.locked };
     if (imgui.Checkbox('Lock position', lk)) then
@@ -208,12 +240,25 @@ local function page_bar(c, bar)
         if (c.locked) then settings.save('bar'); else bar.force_handle(); end
     end
     W.hover('Uncheck to drag the bar.');
+    imgui.SameLine(0, imgui.GetFontSize() * 2);
+    if (imgui.Button('Reset position##thud_pos_reset')) then
+        c.pos_x, c.pos_y = bar.defaults.pos_x, bar.defaults.pos_y;
+        bar.force_handle();
+        settings.save('bar');
+    end
+    W.hover('Back to where it starts. Detached panels stay where they are.');
     if (edit_int(c, bar.defaults, 'X##thud_pos', 'pos_x', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
     if (edit_int(c, bar.defaults, 'Y##thud_pos', 'pos_y', -8192, 16384)) then bar.force_handle(); settings.save('bar'); end
     local w_done = edit_int(c, bar.defaults, 'Width##thud_bw',  'bar_width',  100, 800);
     local h_done = edit_int(c, bar.defaults, 'Height##thud_bh', 'bar_height',   6,  48);
     bar.update_rcache();                     -- live preview while typing
     if (w_done or h_done) then settings.save('bar'); end
+end
+
+local function page_bar(c, bar)
+    local i = G.bar_page;
+    if (i == 2) then tab_tb_target(c); elseif (i == 3) then tab_tb_debuffs(c); elseif (i == 4) then tab_tb_marks(c);
+    elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
 
     W.section('Reset');
     if (W.confirm('Reset target bar defaults', 'thud_bar_reset')) then
@@ -221,7 +266,7 @@ local function page_bar(c, bar)
         bar.set_cfg(c);
         settings.save('bar');
     end
-    W.hover('This page only: Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
+    W.hover('Every tab of this page: Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -986,9 +1031,11 @@ end
 
 -- the Timers page's tabs (timers.TABS): Buffs, Debuffs, Recasts
 -- Timers: how a box is drawn, 'list' (rows with bars) or 'bar' (one row of icons, the time under each)
-local function view_mode(c, key, def, id)
+local VIEW_MODES = { { 'list', 'List' }, { 'bar', 'Row of icons' } };
+local VIEW_MODES_TB = { { 'list', 'List' }, { 'bar', 'Row of icons' }, { 'tbar', 'On target bar' } };
+local function view_mode(c, key, def, id, tbar)
     local x = imgui.CalcTextSize('Show as') + imgui.GetFontSize() * 2;
-    local pick = W.choice_row('Show as', { { 'list', 'List' }, { 'bar', 'Row of icons' } }, c[key] or def, id, x);
+    local pick = W.choice_row('Show as', tbar and VIEW_MODES_TB or VIEW_MODES, c[key] or def, id, x);
     if (pick ~= nil) then c[key] = pick; settings.save('bar'); end
     W.hover('List: a row per timer with its bar. Row of icons: side by side, the time under each, more rows when '
         .. 'there are more than the per-row number. Each box (buffs, debuffs, recasts) has its own.');
@@ -1042,7 +1089,13 @@ local function tab_tm_debuffs(c)
     check(c, 'bar', 'Debuff strip##tm_deb', 'timers_debuff');
     W.hover('Icon and time left on a red box, no names (hover an icon for its name and exact time). '
         .. 'Row of icons: a red frame that pulses in the last 10 s.');
-    local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview');
+    local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview', true);
+    if (c.timers_dmode == 'tbar') then
+        imgui.TextWrapped('Your debuffs get their own row on the target bar: amber, with a You tag, on the other side '
+            .. 'of the target panel from the mob\'s debuffs. It stays when nothing is targeted. Icon size and which side '
+            .. 'the mob\'s row goes: Target bar > Debuffs.');
+        return;
+    end
     if (row) then
         slider(c, 'bar', 'Icon size##tm_dsz', 'timers_dsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
@@ -1260,7 +1313,8 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     local tabs, cur, key = nil, nil, nil;
     if (G.page == 'aaev' and aaev_on) then tabs, cur, key = aaev.CONFIG_PAGES, G.aaev_page, 'aaev_page';
     elseif (G.page == 'chat' and chat_on) then tabs, cur, key = chatpage.TABS, G.chat_page, 'chat_page';
-    elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page'; end
+    elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page';
+    elseif (G.page == 'bar') then tabs, cur, key = BAR_TABS, G.bar_page, 'bar_page'; end
     if (tabs ~= nil) then
         for i, n in ipairs(tabs) do
             if (i > 1) then imgui.SameLine(0, fs * 0.35); end
@@ -1338,7 +1392,8 @@ end
 local function page_name(id, sub)
     for _, p in ipairs(PAGES) do
         if (p[1] == id) then
-            local names = (id == 'chat') and chatpage.TABS or (id == 'timers') and timers.TABS or G.aaev_names;
+            local names = (id == 'chat') and chatpage.TABS or (id == 'timers') and timers.TABS
+                or (id == 'bar') and BAR_TABS or G.aaev_names;
             return (sub ~= nil) and (p[2] .. ' > ' .. (names[sub] or '')) or p[2];
         end
     end
@@ -1358,6 +1413,7 @@ local function find_results(party)
                 if (r[4] ~= nil) then
                     if (r[3] == 'chat') then G.chat_page = r[4];
                     elseif (r[3] == 'timers') then G.timers_page = r[4];
+                    elseif (r[3] == 'bar') then G.bar_page = r[4];
                     else G.aaev_page = r[4]; end
                 end
                 if (r[5] ~= nil) then W.jump(r[5]); end

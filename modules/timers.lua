@@ -716,6 +716,7 @@ local function draw_debuffs(now, save_fn, preview)
     local list = (M.test or snap.all) and test_list('d', now) or debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
+    if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
             kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.redbg, noname = true });
@@ -922,6 +923,51 @@ local function draw_recasts(now, save_fn, preview)
     end_win();
 end
 
+-- Show as 'On target bar': the target bar (modules/bar.lua) draws your debuffs in a row of its own. The list to draw
+-- (nil: none, or another Show as). preview: a sample while nothing is on you (Target bar or Timers page open).
+local SELF_SAMPLE = { { id = 4, kind = 'debuff', full = 60, dt = 42 }, { id = 15, kind = 'debuff', full = 30, dt = 6 },
+    { id = 13, kind = 'debuff', full = 180, dt = 120 } };
+function M.self_debuffs(preview)
+    if (cfg == nil or cfg.timers_on == false or cfg.timers_debuff == false or cfg.timers_dmode ~= 'tbar') then return nil; end
+    local now = os.clock();
+    local list = (M.test or snap.all) and test_list('d', now) or debs;
+    if (#list == 0 and (preview or M.tb_preview)) then
+        for _, r in ipairs(SELF_SAMPLE) do r.endt = now + r.dt; end
+        list = SELF_SAMPLE;
+    end
+    return (#list > 0) and list or nil;
+end
+-- One row of them at x0, y0 inside a target bar panel, laid out like the mob's debuff row (icon, its time beside it;
+-- more rows past width). Hover: name and exact time (the panels take no mouse input: modules/ui's mouse position).
+-- Returns the rows' height, for the panel's Dummy.
+local ui;
+function M.self_row_h(n, width, size)
+    local per = math.max(1, math.floor((width + 6) / (size + 2 + (imgui.CalcTextSize('59m') or 0) + 6)));
+    return math.ceil(n / per) * (size + 2) - 2;
+end
+function M.draw_self_row(dl, list, x0, y0, width, size)
+    ui = ui or require('modules/ui');
+    local now, fs = os.clock(), imgui.GetFontSize();
+    local cellW = size + 2 + (imgui.CalcTextSize('59m') or 0) + 6;
+    local per = math.max(1, math.floor((width + 6) / cellW));
+    for i, r in ipairs(list) do
+        local x, y = x0 + ((i - 1) % per) * cellW, y0 + math.floor((i - 1) / per) * (size + 2);
+        local ic = icon(r.id);
+        if (ic ~= nil) then
+            V1[1], V1[2], V2[1], V2[2] = x, y, x + size, y + size;
+            DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+        end
+        local left = r.endt and math.max(0, r.endt - now) or nil;
+        if (left ~= nil) then
+            theme.text_outlined(dl, x + size + 2, y + (size - fs) / 2, (left <= 10) and C.warn or C.txt, fmts(left));
+        end
+        if (ui.mouse_x ~= nil and ui.mouse_x >= x and ui.mouse_x < x + cellW and ui.mouse_y >= y and ui.mouse_y < y + size) then
+            local t = left and fmt(left) or '';
+            imgui.SetTooltip((((t ~= '') and (name_of(r.id) .. '  ' .. t) or name_of(r.id)):gsub('%%', '%%%%')));
+        end
+    end
+end
+
 -- settings_open: preview rows / icons while the settings window is on the Timers page and nothing is up
 function M.render(save_fn, preview)
     if (cfg == nil or cfg.timers_on == false) then return; end
@@ -929,6 +975,7 @@ function M.render(save_fn, preview)
     if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
     local now = os.clock();
     if (M.test and not preview) then M.test = false; end
+    M.tb_preview = preview == true;
     if (now >= next_read) then
         next_read = now + 0.5;
         read(now);
