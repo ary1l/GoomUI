@@ -1100,9 +1100,16 @@ function M.render(save_fn, preview)
         read(now);
         if (cfg.timers_rc ~= false) then read_recasts(now); end
     end
+    -- each box's Text size (% of goomui's text; Ashita 4.3+): pushed before the box measures itself
+    local fp = theme.font_push((tonumber(cfg.timers_fs_b) or 100) / 100);
     draw_buffs(now, save_fn, preview);
+    theme.font_pop(fp);
+    fp = theme.font_push((tonumber(cfg.timers_fs_d) or 100) / 100);
     draw_debuffs(now, save_fn, preview);
+    theme.font_pop(fp);
+    fp = theme.font_push((tonumber(cfg.timers_fs_r) or 100) / 100);
     draw_recasts(now, save_fn, preview);
+    theme.font_pop(fp);
 end
 
 return M;

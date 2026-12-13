@@ -1115,6 +1115,9 @@ local function box_colour(c, which, on_key, col_key, id)
     slider(c, 'bar', 'Background##tm_card_' .. which, 'timers_bg_' .. which, 0, 100, '%.0f%%', true);
     W.hover('How solid this box\'s card is: its background and the Colour wash over it. 0: no card, the icons and '
         .. 'text only. Times the Look page\'s panel Opacity.');
+    slider(c, 'bar', 'Text size##tm_fs_' .. which, 'timers_fs_' .. which, 50, 200, '%.0f%%', true);
+    W.hover('This box\'s names and times, as a % of goomui\'s text size (UI scale on the Look page). '
+        .. 'Rows grow or shrink to fit. Needs Ashita 4.3 or later.');
 end
 
 -- Width's low end: the narrowest the box can be drawn as it is now (timers.minw; 60 before it has been drawn).
