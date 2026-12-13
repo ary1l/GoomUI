@@ -2635,15 +2635,12 @@ function LATE.mask()
     local c, w, h = LATE.cut, tr.vw, tr.vh;
     DV.SetRS(dev, C.D3DRS_ZWRITEENABLE, 1);
     DV.SetRS(dev, C.D3DRS_ZFUNC, 8);          -- D3DCMP_ALWAYS
-    local col = 0;
-    if (LATE.show) then -- /goomui ring cuts: the boxes tinted red, to see where they land in the world picture
-        DV.SetRS(dev, C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
-        DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
-        col = 0x66FF2020;
-    else
-        DV.SetRS(dev, C.D3DRS_SRCBLEND, 1);   -- D3DBLEND_ZERO
-        DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
-    end
+    -- Same blend with or without the red: in game (1169) the boxes only held the rings back while tinted. A
+    -- ZERO/ONE blend (no colour change) or a zero alpha may be skipped by the wrapper, so the plain boxes use
+    -- alpha 1/255 black: no visible change, drawn like the red ones.
+    DV.SetRS(dev, C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
+    DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
+    local col = LATE.show and 0x66FF2020 or 0x01000000; -- /goomui ring cuts: tinted red to see where they land
     tr.count = 0;
     for k = 0, LATE.ncut - 1 do
         local i = k * 4;
