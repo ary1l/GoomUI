@@ -69,6 +69,11 @@ local defaults = T{
     buffGap      = 6,     -- px between the list edge and the buff icons (raise if big text overlaps)
     whitelist    = false,
     filters      = T{ },  -- [buffId] = true
+    priority     = T{ },  -- buff ids shown first, in this order (then the rest in game order)
+    clickTarget  = true,  -- left-click a member's row (in zone) to target them
+    tpFlash      = true,  -- TP bar flashes once as TP reaches 1000 / 2000 / 3000 (bigger each step)
+    titles       = false, -- Party A / B / C label above each list
+    fixedRows    = false, -- a list's panel is always 6 rows tall (Look page panel colour / border)
     jobColors    = true,  -- main/sub job text in GoomSwap's job colours (theme.JOB_ARGB)
     leaderStar   = true,  -- star after party / alliance leader names
     crewShare    = true,  -- send own recasts to other goomui boxes (localhost UDP)
@@ -131,7 +136,7 @@ local function reportErr(where, err)
 end
 
 -- row geometry (unscaled px)
-local P = { h = 50, jw = 50, x0 = 56 };
+local P = { h = 50, jw = 50, x0 = 56, th = 14 }; -- th: Party A / B / C title strip above any list (S.titles)
 local A = { h = 26, jw = 30, x0 = 34 };
 -- low-fi: one text line per member, no bars
 local PL = { h = 40, w = 236 };
@@ -332,21 +337,31 @@ local DEBUFF = require('modules/debuffs'); -- [id] = true
 local rawBuffs, shownBuffs = {}, {};
 local selfRaw, selfShown   = {}, { b = {}, d = {}, bk = {}, dk = {} };
 
--- filtered, game order (no sorting); out.b = buffs, out.d = debuffs. Runs only when a list changes.
--- out.bk / out.dk: which copy of its id each icon is (1, 2.. : two Marches), for the hover tip's timer.
+-- filtered; out.b = buffs, out.d = debuffs. Runs only when a list changes.
+-- Order: the Show first ids (S.priority, in its order), then the rest in game order.
+-- out.bk / out.dk: which copy of its id each icon is (1, 2.. : two Marches), for the hover tip's timer. Copies of
+-- one id keep their game order whichever pass places them, so the copy number still matches its timer.
 local derive;
 do
-local occ = {};
+local occ, first = {}, {};
 function derive(raw, out)
     local nb, nd, wl, f = 0, 0, S.whitelist, S.filters;
     local ob, od, obk, odk = out.b, out.d, out.bk, out.dk;
     for k in pairs(occ) do occ[k] = nil; end
-    for i = 1, #raw do
-        local id = raw[i];
-        if ((f[id] == true) == wl) then
-            local k = (occ[id] or 0) + 1;
-            occ[id] = k;
-            if (DEBUFF[id]) then nd = nd + 1; od[nd], odk[nd] = id, k; else nb = nb + 1; ob[nb], obk[nb] = id, k; end
+    for k in pairs(first) do first[k] = nil; end
+    local pr = S.priority;
+    for p = 1, #pr + 1 do -- the Show first ids, then (p = #pr + 1) every other id in game order
+        local want = tonumber(pr[p]);
+        if (p > #pr or (want ~= nil and not first[want])) then
+            if (want ~= nil) then first[want] = true; end
+            for i = 1, #raw do
+                local id = raw[i];
+                if ((id == want or (want == nil and not first[id])) and (f[id] == true) == wl) then
+                    local k = (occ[id] or 0) + 1;
+                    occ[id] = k;
+                    if (DEBUFF[id]) then nd = nd + 1; od[nd], odk[nd] = id, k; else nb = nb + 1; ob[nb], obk[nb] = id, k; end
+                end
+            end
         end
     end
     for i = #ob, nb + 1, -1 do ob[i], obk[i] = nil, nil; end
@@ -1262,7 +1277,7 @@ end
 local function hideAll()
     visible = false;
     if (F == nil) then return; end
-    for idx = 0, 17 do hideRow(F.rows[idx]); end
+    for idx = 0, 20 do hideRow(F.rows[idx]); end -- 18 .. 20: the list titles
     F.nR, F.nI, F.nHit, F.nO, F.nBuf = 0, 0, 0, 0, 0;
 end
 
@@ -1308,7 +1323,7 @@ local function initRenderer()
           RX = {}, RY = {}, RW = {}, RH = {}, RC = {}, nR = 0, RT = {}, RU = {}, RV = {}, discs = {}, caps = {}, parts = {},
           OX = {}, OY = {}, OW = {}, OH = {}, OC = {}, nO = 0,
           IE = {}, IX = {}, IY = {}, IS = {}, IC = {}, nI = 0,
-          HX = {}, HY = {}, HW = {}, HH = {}, HN = {}, nHit = 0,
+          HX = {}, HY = {}, HW = {}, HH = {}, HN = {}, HS = {}, nHit = 0,
           BX = {}, BY = {}, BS = {}, BI = {}, BK = {}, BM = {}, nBuf = 0 }; -- buff icon hits: x, y, size, id, copy, sid
     F.dev = d3d.get_device();
     createSprite();
@@ -1473,10 +1488,12 @@ local function qmBorder(o, d)
     if (w > 0 and o.cy ~= nil) then box(o.x - 2, o.cy - o.px * 0.6, w + 4, o.px * 1.2, col); end -- around glyphs
 end
 
-local function addHit(x, y, w, h, nameL)
+-- sid: the member's server id when a click can target them (in zone, not a setup dummy), else 0
+local function addHit(x, y, w, h, nameL, d)
     local n = F.nHit + 1;
     F.nHit = n;
     F.HX[n], F.HY[n], F.HW[n], F.HH[n], F.HN[n] = x, y, w, h, nameL;
+    F.HS[n] = (d.inZone and not setup) and d.sid or 0;
 end
 
 -- dark plate behind an in-bar number (clamped to the bar's right edge)
@@ -1487,6 +1504,38 @@ local function plate(R, key, y, h, maxX, s)
     local w = math.min(o.w + 2 * s, maxX - x);
     rect(x, y, w, h, S.color.plate);
 end
+
+-- TP flash (Party list > Show > TP flash): as a member's TP reaches a new 1000 (1000, 2000, 3000) the TP bar flashes
+-- once, a little brighter, longer and wider at each step (3000 the largest). The step is kept per row; a row that
+-- shows a new member (or shows for the first time) takes it quietly, so loading or zoning flashes nothing.
+-- gl: glow scale (1 party, 0.5 the thin alliance bar).
+function RB.tpFlash(R, d, x, y, w, h, s, m, gl)
+    local tier = (d.tp >= 3000) and 3 or floor(d.tp / 1000);
+    if (R.tfSid ~= d.sid) then R.tfSid, R.tfTier, R.tfT = d.sid, tier, nil; return; end
+    if (S.tpFlash and tier > (R.tfTier or 0)) then R.tfT, R.tfK = tickNow, tier; end
+    R.tfTier = tier;
+    if (R.tfT == nil) then return; end
+    local k = R.tfK;
+    local dur = 450 + 150 * k; -- ms: 600 / 750 / 900
+    local e = tickNow - R.tfT;
+    if (e >= dur or not S.tpFlash) then R.tfT = nil; return; end
+    local a = 1 - e / dur;
+    a = a * a * (0.25 + 0.15 * k); -- peak alpha 0.40 / 0.55 / 0.70, easing out
+    local g = floor((k - 1) * s * gl + 0.5); -- reaches 0 / 1 / 2 px past the bar
+    local c = fade(floor(a * 255) * 0x1000000 + 0xFFFFFF, m);
+    x, y, w, h = floor(x) - g, floor(y) - g, floor(w + 0.5) + 2 * g, floor(h + 0.5) + 2 * g;
+    local r = theme.bar_round; -- rounded bars (Look page > Bar look > Rounding): the flash rounds with them
+    if (r ~= nil and r > 0 and not theme.frame) then rrect(x, y, w, h, c, x, y, w, h, r + g); else rect(x, y, w, h, c); end
+end
+
+-- Party A / B / C title (S.titles) at the list's top-left; text slots in F.rows[18 .. 20]
+function RB.title(li, L, s, on)
+    local R = F.rows[18 + li];
+    if (R == nil) then R = newRow(true); F.rows[18 + li] = R; end
+    if (not on) then hideRow(R); return; end
+    put(R, 'name', RB.TITLES[li], L.x, L.y + P.th * s / 2, fsz(10, s), 0xFFB8B8B8, nil, true);
+end
+RB.TITLES = { [0] = 'Party A', 'Party B', 'Party C' };
 
 local function lofiOff(R)
     R.mark.on, R.l1.on, R.l2.on, R.l3.on, R.sl.on = false, false, false, false, false;
@@ -1518,6 +1567,7 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
         tbar(nx, hy, bw * s, 13 * s, d.hpp / 100, theme.HP_ARGB[lutPct(d.hpp)], m);
         tbar(nx, my, half * s, 13 * s, d.mpp / 100, theme.A.MP, m);
         tbar(tx, my, half * s, 13 * s, math.min(d.tp, 3000) / 3000, theme.tp_argb(d.tp), m);
+        RB.tpFlash(R, d, tx, my, half * s, 13 * s, s, m, 1);
         rect(tx + half * s / 3, my, 1, 13 * s, theme.A.TICK);     -- 1000 tick
         rect(tx + half * s * 2 / 3, my, 1, 13 * s, theme.A.TICK); -- 2000 tick
         -- numbers: colored per bar (HP by %, MP light blue, TP white/green/gold) on a dark plate so they
@@ -1541,7 +1591,7 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
     end
 
     if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(d.buffs, ox, oy, P.h, W, s, 32, d.sid); end
-    addHit(ox, oy, W * s, P.h * s, R.nmL);
+    addHit(ox, oy, W * s, P.h * s, R.nmL, d);
 end
 
 -- full alliance row (26 px): NIN  Name  2544 / HP bar / TP bar
@@ -1561,13 +1611,14 @@ local function layAlly(R, d, ox, oy, s, sel, sub, c)
     if (d.inZone) then
         tbar(nx, oy + 15 * s, bw * s, 5 * s, d.hpp / 100, theme.HP_ARGB[lutPct(d.hpp)], m);
         tbar(nx, oy + 21 * s, bw * s, 3 * s, math.min(d.tp, 3000) / 3000, theme.tp_argb(d.tp), m);
+        RB.tpFlash(R, d, nx, oy + 21 * s, bw * s, 3 * s, s, m, 0.5);
         put(R, 'hp', R.hpT, 0, cy, fsz(10, s), hpColor(d.hpp), nx + bw * s, true);
         R.zone.on = false;
     else
         R.hp.on = false;
         put(R, 'zone', d.zoneName or zoneName(d.zone), nx, oy + 19 * s, fsz(9, s), 0xFF909090, nil, true);
     end
-    addHit(ox, oy, W * s, A.h * s, R.nmL);
+    addHit(ox, oy, W * s, A.h * s, R.nmL, d);
 end
 
 -- low-fi name color: alliance leader > party leader > QM green > white (no boxes/bars)
@@ -1644,7 +1695,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
         put(R, 'zone', d.zoneName or zoneName(d.zone), ox + 14 * s, cy2, f10, 0xFF909090, nil, true);
     end
     if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(d.buffs, ox, oy, PL.h, PL.w, s, 16, d.sid); end
-    addHit(ox, oy, PL.w * s, PL.h * s, R.nmL);
+    addHit(ox, oy, PL.w * s, PL.h * s, R.nmL, d);
 end
 
 -- low-fi alliance row (18 px):  NIN  Name        HP 2544  TP 1956
@@ -1668,7 +1719,7 @@ local function layAllyLo(R, d, ox, oy, s, sel, sub, c)
         R.l1.on, R.l3.on, R.hp.on, R.tp.on = false, false, false, false;
         put(R, 'zone', d.zoneName or zoneName(d.zone), 0, cy, f10, 0xFF909090, ox + AL.w * s, true);
     end
-    addHit(ox, oy, AL.w * s, AL.h * s, R.nmL);
+    addHit(ox, oy, AL.w * s, AL.h * s, R.nmL, d);
 end
 
 -- List plate (Look page > Panels: Own colour / Border): reserved before a list's rows so it draws under them
@@ -1718,6 +1769,7 @@ local function fullTick(party, c)
         local enabled = (li == 0) or not S.hideAlliance;
         local pi = (enabled and theme.panel_fx.party and (theme.panel_bg_argb ~= nil or theme.panel_border_argb ~= nil))
             and plateReserve() or nil;
+        local ty = S.titles and P.th * s or 0; -- rows start under the title strip
         for k = 0, 5 do
             local idx = li * 6 + k;
             if (enabled and (setup or party:GetMemberIsActive(idx) ~= 0)) then
@@ -1734,12 +1786,12 @@ local function fullTick(party, c)
                 local sub = (c.stIdx == idx) or (d.tidx ~= 0 and d.tidx == c.tSub);
                 local R = getRow(idx);
                 if (S.lowfi) then
-                    if (li == 0) then layPartyLo(R, d, L.x, L.y + n * PL.h * s, s, sel, sub, c);
-                    else layAllyLo(R, d, L.x, L.y + n * AL.h * s, s, sel, sub, c); end
+                    if (li == 0) then layPartyLo(R, d, L.x, L.y + ty + n * PL.h * s, s, sel, sub, c);
+                    else layAllyLo(R, d, L.x, L.y + ty + n * AL.h * s, s, sel, sub, c); end
                 elseif (li == 0) then
-                    layParty(R, d, L.x, L.y + n * P.h * s, s, sel, sub, c);
+                    layParty(R, d, L.x, L.y + ty + n * P.h * s, s, sel, sub, c);
                 else
-                    layAlly(R, d, L.x, L.y + n * A.h * s, s, sel, sub, c);
+                    layAlly(R, d, L.x, L.y + ty + n * A.h * s, s, sel, sub, c);
                 end
                 n = n + 1;
             else
@@ -1754,8 +1806,10 @@ local function fullTick(party, c)
             else
                 rw, rh = (li == 0) and pW() or aW(), (li == 0) and P.h or A.h;
             end
-            plateFill(pi, L.x - 4 * s, L.y - 3 * s, (rw + 8) * s, n * rh * s + 4 * s);
+            local rows = S.fixedRows and 6 or n; -- Fixed size: the panel keeps 6 rows' height
+            plateFill(pi, L.x - 4 * s, L.y - 3 * s, (rw + 8) * s, rows * rh * s + ty + 4 * s);
         end
+        RB.title(li, L, s, S.titles and n > 0);
     end
 end
 
@@ -1849,6 +1903,38 @@ local function hoverTip()
     end
 end
 
+-- Click to target (Party list > Show): over an in-zone member's row an invisible ImGui button takes the left click
+-- (so the game does not get it) and targets them by server id, the way XIUI's party list does
+-- ('/target <server id>'). The window sits behind every other ImGui window (NoBringToFrontOnFocus puts it at the
+-- back), so settings or other goomui windows over the list keep their clicks. Off in setup and Move windows.
+RB.CPOS, RB.CSIZE, RB.ZERO = { 0, 0 }, { 0, 0 }, { 0, 0 };
+RB.CFLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove,
+    ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
+    ImGuiWindowFlags_NoBringToFrontOnFocus);
+function RB.clickTarget()
+    if (not S.clickTarget or setup or hilite.snap.all or F == nil) then return; end
+    local mx, my = ui.mouse_x, ui.mouse_y;
+    for i = 1, F.nHit do
+        local x, y, w, h = F.HX[i], F.HY[i], F.HW[i], F.HH[i];
+        if (mx >= x and mx < x + w and my >= y and my < y + h) then
+            local sid = F.HS[i];
+            if (sid == nil or sid == 0) then return; end
+            RB.CPOS[1], RB.CPOS[2], RB.CSIZE[1], RB.CSIZE[2] = x, y, w, h;
+            imgui.SetNextWindowPos(RB.CPOS, ImGuiCond_Always);
+            imgui.SetNextWindowSize(RB.CSIZE, ImGuiCond_Always);
+            imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, RB.ZERO);
+            if (imgui.Begin('##goomui_pl_click', true, RB.CFLAGS)) then
+                if (imgui.InvisibleButton('##pl_ct', RB.CSIZE)) then
+                    AshitaCore:GetChatManager():QueueCommand(-1, '/target ' .. tostring(sid));
+                end
+            end
+            imgui.End();
+            imgui.PopStyleVar(1);
+            return;
+        end
+    end
+end
+
 -------------------------------------------------------------------------------
 -- tick
 -------------------------------------------------------------------------------
@@ -1906,12 +1992,13 @@ end
 
 local function listSize(li)
     local s = S[listKeys[li]].scale * theme.ui_scale;
+    local ty = S.titles and P.th * s or 0; -- the Party A / B / C strip
     if (S.lowfi) then
-        if (li == 0) then return PL.w * s, PL.h * 6 * s; end
-        return AL.w * s, AL.h * 6 * s;
+        if (li == 0) then return PL.w * s, PL.h * 6 * s + ty; end
+        return AL.w * s, AL.h * 6 * s + ty;
     end
-    if (li == 0) then return pW() * s, P.h * 6 * s; end
-    return aW() * s, A.h * 6 * s;
+    if (li == 0) then return pW() * s, P.h * 6 * s + ty; end
+    return aW() * s, A.h * 6 * s + ty;
 end
 
 -- alliance1 above party (right edges aligned), alliance2 left of alliance1
@@ -2043,6 +2130,57 @@ local function filter_picker()
     end
     if (shown == 0) then imgui.TextDisabled((q == '') and 'Type a buff or debuff name to find it.' or 'Nothing by that name.'); end
     imgui.EndChild();
+end
+
+-- Show first (S.priority): buffs and debuffs picked by name; on every row they come before the rest, in this order
+-- (buffs on the buff line, debuffs on the debuff line). Saved as ids.
+RB.prioQ = { '' };
+function RB.prioPicker()
+    local fs, pr = imgui.GetFontSize(), S.priority;
+    imgui.Text('Show first');
+    W.hover('These come first on every row, in this order, before the rest (game order). Type a name to add one.');
+    local act, at = nil, nil;
+    for i = 1, #pr do
+        local id = tonumber(pr[i]) or 0;
+        local n = AshitaCore:GetResourceManager():GetString('buffs.names', id);
+        imgui.Text(('%d. %s'):fmt(i, (n ~= nil and n ~= '') and n or ('#' .. id)));
+        imgui.SameLine();
+        if (i > 1 and imgui.SmallButton('Up##pl_pu' .. i)) then act, at = 'up', i; end
+        if (i > 1 and i < #pr) then imgui.SameLine(); end
+        if (i < #pr and imgui.SmallButton('Down##pl_pd' .. i)) then act, at = 'down', i; end
+        imgui.SameLine();
+        if (imgui.SmallButton('Remove##pl_px' .. i)) then act, at = 'del', i; end
+    end
+    imgui.PushItemWidth(fs * 12);
+    imgui.InputText('Add##pl_pq', RB.prioQ, 48);
+    imgui.PopItemWidth();
+    local q = (RB.prioQ[1] or ''):lower();
+    if (q ~= '') then
+        imgui.BeginChild('##pl_pl', { 0, fs * 6 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
+        local shown = 0;
+        for _, e in ipairs(statuses()) do
+            if (e.low:find(q, 1, true)) then
+                if (shown >= 100) then imgui.TextDisabled('... type more to narrow'); break; end
+                shown = shown + 1;
+                if (imgui.Selectable(e.name .. (DEBUFF[e.id] and '  (debuff)' or '') .. '##pl_pa' .. e.id)) then
+                    act, at = 'add', e.id;
+                end
+            end
+        end
+        if (shown == 0) then imgui.TextDisabled('Nothing by that name.'); end
+        imgui.EndChild();
+    end
+    if (act == nil) then return; end
+    if (act == 'up') then pr[at], pr[at - 1] = pr[at - 1], pr[at];
+    elseif (act == 'down') then pr[at], pr[at + 1] = pr[at + 1], pr[at];
+    elseif (act == 'del') then table.remove(pr, at);
+    else
+        for i = 1, #pr do if (tonumber(pr[i]) == at) then at = nil; break; end end
+        if (at ~= nil) then pr[#pr + 1] = at; end
+        RB.prioQ[1] = '';
+    end
+    rederiveAll();
+    settings.save();
 end
 
 -- Options (drawn on the settings window's Party list page): every change saves this character's settings.lua.
@@ -2243,6 +2381,14 @@ function M.draw_options()
     check('Job colours', 'jobColors');
     W.hover('Main / sub job text in the GoomSwap job colours.');
     check('Leader star', 'leaderStar');
+    check('Click to target', 'clickTarget');
+    W.hover('Left-click a member in this zone to target them (not while moving windows).');
+    check('TP flash', 'tpFlash');
+    W.hover('The TP bar flashes once as TP reaches 1000, 2000 and 3000, a bit bigger each time. Not in low-fi.');
+    check('Titles (Party A / B / C)', 'titles', clampLists);
+    W.hover('A small label at the top of each list. With full alliances, Snap alliances above party re-spaces them.');
+    check('Fixed size (6 rows)', 'fixedRows');
+    W.hover('The list panel (Look page > Panels) stays 6 rows tall however many are in the party.');
 
     W.section('Buffs');
     check('Show buffs', 'showBuffs');
@@ -2254,6 +2400,7 @@ function M.draw_options()
     sliderI('Gap to the list##pl_bgap', S, 'buffGap', 0, 60);
     W.hover('Raise it if big text overlaps the icons.');
     filter_picker();
+    RB.prioPicker();
     check('Timers on hover', 'buffTips');
     W.hover('Hover a buff icon: name (#id), time left. Exact for you and crew boxes; others estimated (~).');
 
@@ -2290,7 +2437,8 @@ function M.dock()
                     if (setup or party:GetMemberIsActive(k) ~= 0) then n = n + 1; end
                 end
                 if (n > 0) then
-                    local bottom = L.y + n * (S.lowfi and AL.h or A.h) * L.scale * theme.ui_scale;
+                    local ls = L.scale * theme.ui_scale;
+                    local bottom = L.y + (S.titles and P.th * ls or 0) + n * (S.lowfi and AL.h or A.h) * ls;
                     if (above == nil or bottom > above) then above = bottom; end
                     if (stack == nil or L.y < stack) then stack = L.y; end
                 end
@@ -2340,6 +2488,8 @@ local function present()
         drawFrame();
         crumb.step('party list: hover tip');
         hoverTip();
+        crumb.step('party list: click to target');
+        RB.clickTarget();
         local hl, sn = hilite.want('party'), hilite.snap.wanted();
         if (hl or sn) then
             local pt = AshitaCore:GetMemoryManager():GetParty();

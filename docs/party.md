@@ -7,8 +7,8 @@ Party + two alliance lists (based on XivParty).
 ## Setup
 
 Options live on the settings window's *Party list* page (`/goomui`): hide solo / alliance / in cutscenes, distance,
-buffs, filters, crew hover, update rate, bar width, text and buff size, cast range, per-list scale, font. Each change
-saves right away. Hover an option to see what it does.
+click to target, TP flash, titles, fixed size, buffs, filters, buffs shown first, crew hover, update rate, bar width,
+text and buff size, cast range, per-list scale, font. Each change saves right away. Hover an option to see what it does.
 
 `/goomui setup` (or *Move lists* on that page) shows a drag box per list and opens the page. `/goomui setup` again,
 *Done: save positions*, or closing the settings window saves the positions.
@@ -49,6 +49,18 @@ WAR55  [HP 5114 ==============]
 ![Alliance leader (orange name, star) who is also alliance quartermaster (teal box) (names pixelated)](party_leader_qm.png)
 
 Cast and target range are settings; the defaults are FFXIclopedia's ("Distance").
+
+**Show** section:
+
+- *Click to target* (on): left-click a member in your zone to target them (`/target` with their server id, as XIUI's
+  party list does). The click does not reach the game. Off while moving windows.
+- *TP flash* (on): the TP bar flashes once as TP reaches 1000, 2000 and 3000, a bit brighter and wider each step.
+  Full mode only.
+- *Titles (Party A / B / C)* (off): a small label at the top of each list.
+- *Fixed size (6 rows)* (off): the list panel (Look page > Panels) stays 6 rows tall.
+
+**Buffs** section: *Show first* puts the buffs and debuffs you pick (by name) ahead of the rest on every row, in your
+order (*Up* / *Down* / *Remove*). The rest stay in game order.
 
 ## Low-fi
 
