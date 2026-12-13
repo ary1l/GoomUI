@@ -516,7 +516,7 @@ local function columns()
     local cw = 0;
     for _, e in ipairs(NAMED) do cw = math.max(cw, imgui.CalcTextSize(e[2]) or 0); end
     cw = cw + fs * 1.6;
-    local ex = who + fs * 2.2 + math.max(imgui.CalcTextSize('Each') or 0, imgui.CalcTextSize('Hide') or 0);
+    local ex = who + fs * 2.2 + math.max(imgui.CalcTextSize('Show each') or 0, imgui.CalcTextSize('One row') or 0);
     COLS = { each = who + fs * 0.8, colour = ex, w = cw, example = ex + cw + fs,
         right = imgui.GetCursorPosX() + (imgui.GetContentRegionAvail() or 600) };
 end
@@ -578,8 +578,8 @@ local function tab_colours(co)
         and 'The colours are your game\'s own, as it shows them. Click a colour to change it.'
         or 'Your game\'s colours could not be read here, so they are named, not shown: each one you pick prints the '
             .. 'example in your chat log in that colour.');
-    W.warn('Abilities, weapon skills, spells (healing ones too) and items: the Spells, abilities row (Each for one of '
-        .. 'them). Damage colours the numbers. Heal amounts keep your game\'s own healing colour (its Font Colors, '
+    W.warn('Abilities, weapon skills, spells (healing ones too) and items: the Spells, abilities row (Show each gives '
+        .. 'each its own colour). Damage colours the numbers. Heal amounts keep your game\'s own healing colour (its Font Colors, '
         .. 'HP/MP recovered); the battle log does not change it.', true);
     columns();
     imgui.TextDisabled('Who');
@@ -590,7 +590,7 @@ local function tab_colours(co)
         for _, r in ipairs(g[2]) do rows[r[1]] = true; lines[#lines + 1] = example(r[1]); end
         local _, rest = colour_row(co, 'g' .. gi, g[3] or g[1], rows, lines[1], lines, false);
         imgui.SameLine(COLS.each);
-        if (imgui.SmallButton((each[gi] and 'Hide' or 'Each') .. '##cl_ge' .. gi)) then each[gi] = not each[gi]; end
+        if (imgui.SmallButton((each[gi] and 'One row' or 'Show each') .. '##cl_ge' .. gi)) then each[gi] = not each[gi]; end
         W.hover(each[gi] and 'One colour for all of them again shown as one row (their colours stay).'
             or ('A colour for each of them: %s.'):fmt((function ()
                 local t = { };
