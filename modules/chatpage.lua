@@ -48,6 +48,10 @@ local function tab_messages(s)
             'Starts the line with {3}: when there is more than one target.');
         cfg_check('Same names once, with a count##cl_tname', m, 'condensetargetname', 'settings',
             'Five targets with one name: the name once, then {5}.');
+        local va = { m.condenseamounts ~= false };
+        if (imgui.Checkbox('Different amounts too##cl_camt', va)) then m.condenseamounts = va[1]; cl.save('settings'); end
+        W.hover('A Curaga or an area nuke that lands for different amounts: still one line, each amount after its '
+            .. 'target and the total in front. Short battle lines only.');
         cfg_check('Oxford comma##cl_oxford', m, 'oxford', 'settings', 'A, B, and C.');
         cfg_check('Commas only##cl_comma', m, 'commamode', 'settings', 'A, B, C (no "and").');
         imgui.Unindent(fs);

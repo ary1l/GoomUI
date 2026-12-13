@@ -277,6 +277,7 @@ static_settings = T{
 	mode = T{
 		condensedamage = true,
 		condensetargets = true,
+		condenseamounts = true,
 		cancelmultimsg = true,
 		oxford = true,
 		commamode = false,

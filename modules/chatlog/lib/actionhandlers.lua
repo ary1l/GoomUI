@@ -213,6 +213,22 @@ actionhandlers.parse_action_packet = function(act)
                     m.target[#m.target+1] = v.target[1]
                     v.target[1] = nil
                     v.actions[1].message = 0
+                elseif gProfileSettings.mode.simplify and gProfileSettings.mode.condenseamounts ~= false
+                    and v.actions[1].message ~= 0 and v.target[1] ~= nil
+                    and (v.actions[1].message == m.actions[1].message or (message_map[m.actions[1].message] and message_map[m.actions[1].message]:contains(v.actions[1].message)))
+                    and res_actmsg[m.actions[1].message] ~= nil
+                    and (res_actmsg[m.actions[1].message].color == 'D' or res_actmsg[m.actions[1].message].color == 'H') then
+                    -- goomui: same action, different amounts (a Curaga, an area nuke): one line, each amount after its name
+                    local a = m.actions[1]
+                    if a.amts == nil then
+                        a.amts = {}
+                        for _, t in pairs(m.target) do a.amts[t] = a.param end
+                    end
+                    a.amts[v.target[1]] = v.actions[1].param
+                    m.target[#m.target+1] = v.target[1]
+                    v.target[1] = nil
+                    v.actions[1].message = 0
+                    break
                 end
             end
         end
@@ -222,7 +238,7 @@ actionhandlers.parse_action_packet = function(act)
         for n, m in pairs(v.actions) do
             if m.message ~= 0 and res_actmsg[m.message] ~= nil then
                 local col = res_actmsg[m.message].color
-                local targ =  gActionHandlers.AssembleTargets(act.actor, v.target, act.category, m.message)
+                local targ =  gActionHandlers.AssembleTargets(act.actor, v.target, act.category, m.message, nil, m.amts)
                 local color = gActionHandlers.ColorFilt(col, v.target[1].server_id == gStatus.PlayerId)
                 if gProfileSettings.lang.msg_text == 'jp' then
                     if m.reaction == 11 and act.category == 1 then m.simp_name = UTF8toSJIS:UTF8_to_SJIS_str_cnv('によって受け流された')
@@ -375,7 +391,12 @@ actionhandlers.parse_action_packet = function(act)
                 if not gProfileColor[act.actor.owner or act.actor.type] then
                     gFuncs.Error('Missing filter: '..tostring(act.actor.owner)..' '..tostring(act.actor.type))
                 end
-                if m.fields.status then numb = m.status else numb = gActionHandlers.PrefSuf((m.message == 674 and m.add_effect_param or m.cparam or m.param), m.message,act.actor.damage, col) end
+                local amount = (m.message == 674 and m.add_effect_param or m.cparam or m.param)
+                if m.amts then   -- goomui: the total of the condensed amounts
+                    amount = 0
+                    for _, t in pairs(v.target) do amount = amount + (tonumber(m.amts[t] or m.param) or 0) end
+                end
+                if m.fields.status then numb = m.status else numb = gActionHandlers.PrefSuf(amount, m.message,act.actor.damage, col) end
 
                 if msg and m.message == 70 and not gProfileSettings.mode.simplify and gProfileSettings.lang.msg_text ~= 'jp' then -- fix pronoun on parry
                     if v.target[1].race == 0 then
@@ -863,7 +884,7 @@ actionhandlers.SimplifyMessage = function (msg_ID)
     return msg
 end
 
-actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effect)
+actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effect, amts)
     local targets = {}
     local samename = {}
     local total = 0
@@ -895,6 +916,7 @@ actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effe
             article = common_nouns:contains(v.id) and (not gProfileSettings.mode.simplify or msg == 206) and 'The ' or ''
         end
         local numb = gProfileSettings.mode.condensetargetname and samename[v.name] > 1 and ' {'..samename[v.name]..'}' or ''
+        if amts and amts[v] ~= nil then numb = numb..' '..tostring(amts[v]) end   -- goomui: this target's amount
         if i == 1 then
             name = gFuncs.ColorIt(name, gProfileColor[v.owner or v.type])..v.owner_name
             if samename[v.name] > 1 then

@@ -8,6 +8,7 @@ local settings = T{
 	mode = T{
 		condensedamage = true,
 		condensetargets = true,
+		condenseamounts = true, -- goomui: one line for many targets with different amounts (each amount after its name)
 		cancelmultimsg = true,
 		oxford = true,
 		commamode = false,
