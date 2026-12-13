@@ -1086,7 +1086,7 @@ local function tooltip(id, left, mob, uncertain)
     imgui.EndTooltip();
 end
 
-function debuffHandler.draw(dl, sid, x_pad, width, size, mob)
+function debuffHandler.draw(dl, sid, x_pad, width, size, mob, times_on)
     if (dl == nil or sid == nil or sid == 0) then return; end
     local ids, times, unsure = debuffHandler.GetActiveDebuffs(sid);
     if (ids == nil) then return; end
@@ -1098,7 +1098,11 @@ function debuffHandler.draw(dl, sid, x_pad, width, size, mob)
     local step = s + gap;
     imgui.SetCursorPosX(imgui.GetCursorPosX() + x_pad);
     local x0, y0 = imgui.GetCursorScreenPos();
-    V2[1], V2[2] = width, size;
+    -- times_on (Target bar > Debuffs > Timers under icons): each one's time in small text under it, the row that
+    -- much taller (left off under an icon too narrow for it)
+    local fp = times_on and theme.font_push(0.72) or false;
+    local th = times_on and imgui.GetFontSize() or 0;
+    V2[1], V2[2] = width, size + th;
     imgui.Dummy(V2);
     local y = y0 + math.floor((size - s) / 2);
     for i = 1, n do
@@ -1112,10 +1116,16 @@ function debuffHandler.draw(dl, sid, x_pad, width, size, mob)
         if (unsure and unsure[ids[i]]) then
             theme.text_outlined(dl, x + s - imgui.CalcTextSize('?'), y - 3, UNSURE, '?');
         end
-        if (ui.mouse_x >= x and ui.mouse_x < x + step and ui.mouse_y >= y0 and ui.mouse_y < y0 + size) then
+        if (times_on) then
+            local t = fmt(times[i] or 0);
+            local tw = imgui.CalcTextSize(t) or 0;
+            if (tw <= step + gap) then theme.text_outlined(dl, x + (s - tw) / 2, y0 + size, TXT, t); end
+        end
+        if (ui.mouse_x >= x and ui.mouse_x < x + step and ui.mouse_y >= y0 and ui.mouse_y < y0 + size + th) then
             tooltip(ids[i], times[i], mob, unsure and unsure[ids[i]]);
         end
     end
+    theme.font_pop(fp);
 end
 
 return debuffHandler;

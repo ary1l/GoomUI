@@ -1026,10 +1026,16 @@ end
 -- more rows past width). Hover: name and exact time (the panels take no mouse input: modules/ui's mouse position).
 -- Returns the rows' height, for the panel's Dummy.
 local ui;
-function M.self_row_h(n, width, size)
-    return size; -- one line, always (draw_self_row shrinks the icons instead)
+-- times_on (Target bar > Debuffs > Timers under icons): the small time text's height added under the line
+local SMALL_T = 0.72;
+function M.self_row_h(n, width, size, times_on)
+    if (not times_on) then return size; end -- one line, always (draw_self_row shrinks the icons instead)
+    local fp = theme.font_push(SMALL_T);
+    local h = imgui.GetFontSize();
+    theme.font_pop(fp);
+    return size + h;
 end
-function M.draw_self_row(dl, list, x0, y0, width, size)
+function M.draw_self_row(dl, list, x0, y0, width, size, times_on)
     ui = ui or require('modules/ui');
     -- one line at `width`, never taller: icons only, `size` px until they no longer fit, then smaller (centred in
     -- the line); name and exact time on hover
@@ -1038,6 +1044,8 @@ function M.draw_self_row(dl, list, x0, y0, width, size)
     if (n * (size + gap) - gap > width) then s = math.max(6, math.floor((width + gap) / n) - gap); end
     local step = s + gap;
     local y = y0 + math.floor((size - s) / 2);
+    local fp = times_on and theme.font_push(SMALL_T) or false;
+    local th = times_on and imgui.GetFontSize() or 0;
     for i, r in ipairs(list) do
         local x = x0 + (i - 1) * step;
         if (x + s > x0 + width + 0.5) then break; end -- (past 6 px icons: the rest left off)
@@ -1056,11 +1064,19 @@ function M.draw_self_row(dl, list, x0, y0, width, size)
             V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
             DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
         end
-        if (ui.mouse_x ~= nil and ui.mouse_x >= x - gap / 2 and ui.mouse_x < x + s + gap / 2 and ui.mouse_y >= y0 and ui.mouse_y < y0 + size) then
+        if (times_on and left ~= nil) then
+            local t = fmts(left);
+            local tw = imgui.CalcTextSize(t) or 0;
+            if (tw <= step + gap) then
+                theme.text_outlined(dl, x + (s - tw) / 2, y0 + size + 1, (left <= 10) and C.warn or C.txt, t);
+            end
+        end
+        if (ui.mouse_x ~= nil and ui.mouse_x >= x - gap / 2 and ui.mouse_x < x + s + gap / 2 and ui.mouse_y >= y0 and ui.mouse_y < y0 + size + th) then
             local t = left and fmt(left) or '';
             imgui.SetTooltip((((t ~= '') and (name_of(r.id) .. '  ' .. t) or name_of(r.id)):gsub('%%', '%%%%')));
         end
     end
+    theme.font_pop(fp);
 end
 
 -- settings_open: preview rows / icons while the settings window is on the Timers page and nothing is up

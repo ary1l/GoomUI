@@ -47,7 +47,7 @@ the targeted mob*, *Icon size*.
 
 **Your debuffs** can sit on the target bar too (*Debuffs* tab, or Timers > Debuffs > Show as: *On target bar*): their own
 row, on the other side of the target panel from the mob's row. It stays when nothing is targeted. Both rows are one
-line at the bar's width, icons only: past what fits, the icons get smaller; hover one for its name and time. Each row has its
+line at the bar's width, icons only: past what fits, the icons get smaller; hover one for its name and time. *Timers under icons* (on by default) puts each one's time in small text under it. Each row has its
 own colour (*Debuffs* tab > *Colour*): the theme's (the mob's: HP 0, yours: its grey) or one you pick. Each of your icons has a frame in the debuff colour, like
 the party list's. *Test mode* on
 that tab, or Move windows, shows a sample mob and sample debuffs on both rows.

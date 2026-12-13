@@ -230,6 +230,8 @@ local function tab_tb_debuffs(c, bar)
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
     W.hover('For both rows: the mob\'s and yours. Each row is one line at the bar\'s width: past what fits, '
         .. 'the icons get smaller. Hover an icon for its name and time.');
+    check(c, 'bar', 'Timers under icons##thud_dbtimes', 'debuff_times');
+    W.hover('Each icon\'s time in small text under it, both rows. Left off under an icon too small for it.');
     row_colour(c, 'debuff_mob_col', 'thud_dbcol', x, theme.P.hp_0,
         'The row\'s tint, stripe and wash. Theme: the Look page preset\'s HP 0 colour. Own: pick one.');
 

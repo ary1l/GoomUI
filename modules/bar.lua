@@ -56,6 +56,7 @@ local default_cfg = T{
     show_debuffs  = true,    -- debuffs on the targeted mob, under its HP bar (modules/mobdebuff.lua)
     debuff_icon   = 18,      -- their icon size, px
     debuff_mob_col  = false, -- the mob's debuff row colour: false = the theme's (HP 0), else { r, g, b } 0-1
+    debuff_times  = true,    -- debuff rows: each icon's time in small text under it
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
@@ -1699,7 +1700,8 @@ local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blu
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
             DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
         end
-        mobdebuff.draw(dl, data.sid, rcache.bar_dx - DEBUFF_PAD[1], bar_width, rcache.icon or 18, data.raw_name)
+        mobdebuff.draw(dl, data.sid, rcache.bar_dx - DEBUFF_PAD[1], bar_width, rcache.icon or 18, data.raw_name,
+            cfg.debuff_times ~= false)
         crumb.back()
     end
     imgui.End()
@@ -1726,7 +1728,7 @@ local function draw_self_row(list, px, top)
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
         local w = rcache.bw
-        local h = math.max(size, timers_mod.self_row_h(#list, w, size))
+        local h = math.max(size, timers_mod.self_row_h(#list, w, size, cfg.debuff_times ~= false))
         v_size[1], v_size[2] = rcache.bw, h
         imgui.Dummy(v_size)
         if dl then
@@ -1735,7 +1737,7 @@ local function draw_self_row(list, px, top)
             local ww, wh = imgui.GetWindowSize()
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
             DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
-            timers_mod.draw_self_row(dl, list, x0, y0, w, size)
+            timers_mod.draw_self_row(dl, list, x0, y0, w, size, cfg.debuff_times ~= false)
         end
         crumb.back()
     end
