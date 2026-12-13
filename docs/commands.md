@@ -82,7 +82,7 @@
 | Command | Does |
 |---|---|
 | `/goomui ring` | ring status |
-| `/goomui ring on\|off\|arrow\|runes\|fade\|flip` | toggles |
+| `/goomui ring on\|off\|arrow\|runes\|fade\|flip\|under` | toggles (`under`: rings under the game UI and windows) |
 | `/goomui ring scale <n>` \| `slices <n>` | size / smoothness |
 | `/goomui ring range on\|off\|geo\|hitbox` | range fill toggles |
 | `/goomui ring range base <n>` \| `fill <n>` | range in yalms / fill strength |

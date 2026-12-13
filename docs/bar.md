@@ -63,7 +63,8 @@ Target bar page > *Mob info* tab. No GoomSwap needed.
 - **Treasure Hunter:** `TH 9` is the level from the last TH proc seen on that mob, anyone's. An outlined `TH` means
   you tagged it and no proc is seen yet (shown while GoomSwap's `/th` is on, or you're THF).
 - **Skillchain:** a panel above the target with the property, its level, the step, the burst elements and
-  `MB 7.4s` counting down (orange in the last 3 s). Main target only. When the next weapon skill can continue the
+  `MB 7.4s` counting down (orange in the last 3 s). Main target only. The MB time always keeps its place: on a narrow bar the step
+  goes first, then the element chips shorten to two letters, then to colour only (hover for names). When the next weapon skill can continue the
   chain isn't shown: sources disagree on that timing.
 
 ## Absorb-TP

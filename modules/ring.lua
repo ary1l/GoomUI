@@ -161,6 +161,7 @@ local GLYPH = {
 
 local default_settings = T{
     enabled = true,
+    under   = true,     -- ground rings (target + GEO) under the game's UI and every window (LATE); false = old top layer
     arrow   = true,
     runes   = true,
     fade    = true,
@@ -2456,7 +2457,9 @@ end
 -- Events
 ----------------------------------------------------------------------------------------------------
 -- One frame's rings and cursors, between begin_state and end_state.
-local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, first, pick)
+-- ground: false when the late draw already put the rings under the UI this frame (cursor only).
+local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, first, pick, ground)
+  if (ground) then
     -- Fills first, under a normal alpha blend. Additive fill vanished against
     -- bright terrain, which made the in-range wash unreadable outdoors.
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
@@ -2485,6 +2488,7 @@ local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, fir
     end
 
     flush();
+  end
 
     if (has_cursor) then -- over everything: normal blend, no depth test
         DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
@@ -2492,6 +2496,131 @@ local function draw_frame(has_geo, has_target, has_cursor, index, index_sub, fir
         draw_cursor(index, pick and cfg.cursor_sub or cfg.cursor_color, 0);
         draw_cursor(first, cfg.cursor_color, CUR_RAISE);
         flush();
+    end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Ground layer under the game's UI
+----------------------------------------------------------------------------------------------------
+-- At present time the back buffer already holds the game's menus, chat log and party list and the windows drawn
+-- before Rings, so ground rings drawn there cover them. FFXI draws the world into its own surface and copies it
+-- onto the back buffer with a DrawPrimitiveUP before its UI; ZoneLines draws its world effects just before that
+-- copy (modules/zl/late.lua, BeginScene 2 = the world pass, modules/zonelines.lua). The target and GEO ground
+-- rings go there too, so the game's UI and every goomui / GoomSwap window draw over them. The cursor stays on top.
+-- Any frame the late draw does not happen (world on the back buffer, no copy seen, an error), present draws the
+-- rings as before, so they never vanish. /goomui ring under: on / off.
+local LATE = { pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
+    rt = nil, ds = nil, bb = nil, geo = false, target = false, index = 0, index_sub = nil,
+    out = ffi.new('IDirect3DSurface8*[1]'), dw = ffi.new('DWORD[1]'), save_vp = ffi.new('D3DVIEWPORT8[1]') };
+
+function LATE.drop()
+    local L = LATE;
+    if (L.rt ~= nil) then L.rt.lpVtbl.Release(L.rt); L.rt = nil; end
+    if (L.ds ~= nil) then L.ds.lpVtbl.Release(L.ds); L.ds = nil; end
+    if (L.bb ~= nil) then L.bb.lpVtbl.Release(L.bb); L.bb = nil; end
+end
+
+-- BeginScene: on the world pass, hold its surface, camera and viewport.
+function LATE.scene()
+    local L = LATE;
+    L.pass = L.pass + 1;
+    if (L.pass ~= 2 or L.broken or cfg.under == false or not (L.geo or L.target)) then return; end
+    if (L.armed) then L.armed = false; L.drop(); end
+    local vt, o = dev.lpVtbl, L.out;
+    if (vt.GetRenderTarget(dev, o) ~= 0 or o[0] == nil) then return; end
+    L.rt = o[0];
+    if (vt.GetBackBuffer(dev, 0, 0, o) ~= 0 or o[0] == nil) then L.drop(); return; end
+    L.bb = o[0];
+    if (L.rt == L.bb) then L.drop(); return; end -- the world is on the back buffer: present draws
+    if (vt.GetDepthStencilSurface(dev, o) == 0) then L.ds = o[0]; end
+    if (not update_matrices()) then L.drop(); return; end -- the camera; the viewport is read when drawing
+    L.armed = true;
+end
+
+-- Into the world surface, with the world's camera and viewport; every state it touches goes back.
+function LATE.draw(vt)
+    local L, o, dw = LATE, LATE.out, LATE.dw;
+    local cur_rt, cur_ds = nil, nil;
+    if (vt.GetRenderTarget(dev, o) == 0) then cur_rt = o[0]; end
+    if (vt.GetDepthStencilSurface(dev, o) == 0) then cur_ds = o[0]; end
+    vt.GetViewport(dev, L.save_vp);
+    local ps = (vt.GetPixelShader(dev, dw) == 0) and dw[0] or nil;
+    local c1 = (DV.GetTSS(dev, 1, C.D3DTSS_COLOROP, dw) == 0) and dw[0] or nil;
+    local a1 = (DV.GetTSS(dev, 1, C.D3DTSS_ALPHAOP, dw) == 0) and dw[0] or nil;
+    local ok, err = false, 'SetRenderTarget failed';
+    if (vt.SetRenderTarget(dev, L.rt, L.ds) == 0) then
+        -- SetRenderTarget sets the viewport to the whole surface; ZoneLines draws there the same way
+        if (DV.GetVP(dev, DV.vport) == C.S_OK) then
+            tr.vx, tr.vy, tr.vw, tr.vh = DV.vpu[0], DV.vpu[1], DV.vpu[2], DV.vpu[3];
+        end
+        vt.SetPixelShader(dev, 0);
+        DV.SetTSS(dev, 1, C.D3DTSS_COLOROP, C.D3DTOP_DISABLE);
+        DV.SetTSS(dev, 1, C.D3DTSS_ALPHAOP, C.D3DTOP_DISABLE);
+        tr.ent = AshitaCore:GetMemoryManager():GetEntity();
+        tr.count = 0;
+        tr.pulse = ring_pulse();
+        begin_state();
+        ok, err = xpcall(draw_frame, debug.traceback, L.geo, L.target, false, L.index, L.index_sub, nil, false, true);
+        tr.count = 0;
+        end_state();
+    end
+    vt.SetRenderTarget(dev, cur_rt, cur_ds);
+    vt.SetViewport(dev, L.save_vp);
+    if (c1 ~= nil) then DV.SetTSS(dev, 1, C.D3DTSS_COLOROP, c1); end
+    if (a1 ~= nil) then DV.SetTSS(dev, 1, C.D3DTSS_ALPHAOP, a1); end
+    if (ps ~= nil) then vt.SetPixelShader(dev, ps); end
+    if (cur_rt ~= nil) then cur_rt.lpVtbl.Release(cur_rt); end
+    if (cur_ds ~= nil) then cur_ds.lpVtbl.Release(cur_ds); end
+    if (not ok) then error(err, 0); end
+end
+
+-- DrawPrimitiveUP: the first one onto the back buffer after the world pass is the copy; draw just before it.
+-- Our own draws also come through here (busy).
+function LATE.dpup()
+    local L = LATE;
+    if (not L.armed or L.busy) then return; end
+    local vt, o = dev.lpVtbl, L.out;
+    if (vt.GetRenderTarget(dev, o) ~= 0) then return; end
+    local cur = o[0];
+    local hit = (cur ~= nil and cur == L.bb);
+    if (cur ~= nil) then cur.lpVtbl.Release(cur); end
+    if (not hit) then return; end
+    L.armed, L.busy = false, true;
+    local ok, err = pcall(L.draw, vt);
+    L.busy = false;
+    L.drop();
+    if (ok) then
+        L.fired = true;
+    else
+        L.broken = true; -- present draws them from now on (until reload)
+        print(chat.header(addon.name):append(chat.error(
+            'Rings: drawing under the game UI failed, back to the top layer (please report this line): '
+            .. (tostring(err):match('^[^\n]*') or '?'))));
+    end
+end
+
+ashita.events.register('d3d_beginscene', 'goomui_ring_scene', function ()
+    local ok = pcall(LATE.scene);
+    if (not ok) then LATE.armed = false; pcall(LATE.drop); end
+end);
+
+-- Each present, first thing: did the late draw happen this frame? Nothing planned for the next one yet
+-- (an early return in M.render leaves it so: no rings while zoning, dead, or the UI hides them).
+function LATE.frame()
+    local L = LATE;
+    local fired = L.fired;
+    L.fired, L.pass = false, 0;
+    if (L.armed) then L.armed = false; L.drop(); end
+    L.geo, L.target = false, false;
+    return fired and cfg.under ~= false and not L.broken;
+end
+
+function LATE.plan(has_geo, has_target, index, index_sub)
+    local L = LATE;
+    L.geo, L.target, L.index, L.index_sub = has_geo, has_target, index, index_sub;
+    if ((has_geo or has_target) and not L.hooked and cfg.under ~= false) then
+        L.hooked = true; -- only once rings are wanted: a callback on every DrawPrimitiveUP otherwise
+        ashita.events.register('d3d_dpup', 'goomui_ring_dpup', L.dpup);
     end
 end
 
@@ -2517,6 +2646,7 @@ local function note_skipped_frame(err, index)
 end
 
 function M.render()
+    local under = LATE.frame(); -- ground rings already drawn under the UI this frame
     local want_cursor = (cfg.cursor ~= false);
     if (not cfg.enabled and not cfg.geo and not want_cursor) then return; end
 
@@ -2574,6 +2704,8 @@ function M.render()
     local has_target = cfg.enabled and (index ~= 0 or index_sub ~= nil);
     local has_cursor = want_cursor and (index ~= 0 or first ~= nil);
     local has_geo = (cfg.geo and (geo.count > 0 or geo.bubble_n > 0)) and not (cfg.geo_town ~= false and towns.now());
+    LATE.plan(has_geo, has_target, index, index_sub);
+    if (under) then has_geo, has_target = false, false; end
     if (not has_target and not has_geo and not has_cursor) then return; end
     if (not update_matrices()) then return; end
 
@@ -2581,7 +2713,7 @@ function M.render()
     tr.count = 0;
     tr.pulse = ring_pulse();
     begin_state();
-    local ok, err = xpcall(draw_frame, debug.traceback, has_geo, has_target, has_cursor, index, index_sub, first, pick);
+    local ok, err = xpcall(draw_frame, debug.traceback, has_geo, has_target, has_cursor, index, index_sub, first, pick, true);
     tr.count = 0; -- a batch cut short by an error is dropped
     end_state();  -- always: the device states go back even when a draw errors
     if (ok) then
@@ -2767,6 +2899,8 @@ function M.command(args)
         cfg.fade = not cfg.fade;
     elseif (sub == 'flip') then
         cfg.flip = not cfg.flip;
+    elseif (sub == 'under') then
+        cfg.under = (cfg.under == false);
     elseif (sub == 'scale' and args[3] ~= nil) then
         cfg.scale = math.max(0.1, math.min(8.0, tonumber(args[3]) or 1.0));
     elseif (sub == 'slices' and args[3] ~= nil) then

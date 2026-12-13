@@ -9,7 +9,9 @@ Rings on the ground under your target and sub-target: facing arrow, runes, rear 
 
 - **Range fill:** the ring fills when the target is within *Base range* (center to center). *Add both hitboxes*
   adds your hitbox and the target's.
-- Rings draw over terrain (no depth test).
+- Rings draw over terrain (no depth test), but under the game's menus, chat log and party list and under every
+  goomui and GoomSwap window: they go into the game's world picture before its UI is drawn. `/goomui ring under`
+  turns that off (back to drawing on top). GEO bubbles and rings follow the same rule.
 - Hidden when the game interface is hidden, in cutscenes, and while the map or expanded log menus are open.
 
 ## Target cursor
