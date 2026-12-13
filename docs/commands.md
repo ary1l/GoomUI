@@ -227,6 +227,8 @@ On when Settings > goomChat > Use goomChat is ticked, on each character. Its win
 with "Send chat to goomChat only" on, the game's own log gets no new lines (NPC talk still goes there for its dialog
 box), and "Hide the game's chat log" hides the game's log windows themselves.
 Hivemind's relayed lines go into it straight. Mouse wheel scrolls, right-click copies a line.
+Unload other chat-log addons (FancyChat and the like) while it is on. A line's own time from another addon
+(timestamp) is dropped; goomChat's Time setting decides.
 
 | Command | |
 |---|---|
