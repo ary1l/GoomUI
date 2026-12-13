@@ -55,6 +55,8 @@ local default_cfg = T{
     show_jabar    = true,
     show_debuffs  = true,    -- debuffs on the targeted mob, under its HP bar (modules/mobdebuff.lua)
     debuff_icon   = 18,      -- their icon size, px
+    debuff_mob_col  = false, -- the mob's debuff row colour: false = the theme's (HP 0), else { r, g, b } 0-1
+    debuff_self_col = false, -- your debuff row colour: false = the theme's (TP max), else { r, g, b } 0-1
     -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
     chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
@@ -187,10 +189,6 @@ local C = {
     ACC_PET      = theme.u32(100, 180, 180),
     ACC_MOB      = theme.u32(196,  84,  74),
     ACC_PC       = theme.u32( 93, 143, 194),
-    PANEL_SELF   = theme.u32(34, 27,  8, 160),  -- your debuffs (Timers > Debuffs > Show as: On target bar): amber
-    ACC_SELF     = theme.u32(232, 186, 72),
-    SELF_WASH    = theme.u32(150, 105, 20, 110), -- over the row's plate
-    SELF_TAG_TXT = theme.u32(28, 20, 4),
     PANEL_CAST   = theme.u32(10, 16, 20, 130),
     PANEL_ITEM   = theme.u32(20, 14, 28, 130),
     PANEL_JA     = theme.u32(10, 20, 14, 130),
@@ -1452,6 +1450,32 @@ end
 ------------------------------------------------------------
 -- DRAW: HP BAR
 ------------------------------------------------------------
+-- Debuff row colours (Target bar > Debuffs > Colour): the mob's row and yours each in one colour, the theme's
+-- (mob: HP 0, you: TP max) or the player's own; a dark plate tint, the stripe, and a wash over the whole row that
+-- shows whatever the Look page's panel style (dark / clear drop the tint). U32s rebuilt only when the colour changes.
+-- (On C: no new main-chunk local.)
+C.ROWS = { mob = {}, self = {} }
+function C.row_colors(which)
+    local c = cfg[(which == 'mob') and 'debuff_mob_col' or 'debuff_self_col']
+    local r, g, b
+    if type(c) == 'table' and tonumber(c[1]) then
+        r = math.floor(c[1] * 255 + 0.5); g = math.floor((tonumber(c[2]) or 0) * 255 + 0.5)
+        b = math.floor((tonumber(c[3]) or 0) * 255 + 0.5)
+    else
+        local p = (which == 'mob') and theme.P.hp_0 or theme.P.tp_max
+        r, g, b = p[1], p[2], p[3]
+    end
+    local e = C.ROWS[which]
+    if e.r ~= r or e.g ~= g or e.b ~= b then
+        e.r, e.g, e.b = r, g, b
+        local f = math.floor
+        e.panel = theme.u32(f(r * 0.15), f(g * 0.15), f(b * 0.15), 160)
+        e.acc   = theme.u32(r, g, b)
+        e.wash  = theme.u32(f(r * 0.6), f(g * 0.6), f(b * 0.6), 90)
+    end
+    return e
+end
+
 -- Panel tint and stripe by target kind (a debuff row takes its target panel's, so they read as one block).
 local function panel_colors(data, force_blue)
     if force_blue then             return C.PANEL_BLUE, C.ACC_BLUE
@@ -1644,10 +1668,19 @@ local function debuff_shown(data)
 end
 local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blue)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD) -- slim: 2px above / below the icons
-    local panel_col, accent = panel_colors(data, force_blue)
+    -- its own colour (C.row_colors), blue with its panel while a target menu is up
+    local rc = C.row_colors('mob')
+    local panel_col, accent = rc.panel, rc.acc
+    if force_blue then panel_col, accent = panel_colors(data, true) end
     local opened, dl, win_h = begin_panel(win_id, px, top, panel_col, accent)
     if opened then
         crumb.sub('target bar: debuff icons')
+        if dl and not force_blue then
+            local wx, wy = imgui.GetWindowPos()
+            local ww, wh = imgui.GetWindowSize()
+            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
+            DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
+        end
         mobdebuff.draw(dl, data.sid, rcache.bar_dx - DEBUFF_PAD[1], bar_width, rcache.icon or 18, data.raw_name)
         crumb.back()
     end
@@ -1657,7 +1690,8 @@ local function draw_debuff_row(data, px, top, bar_width, win_id, hkey, force_blu
 end
 
 -- Your own debuffs (Timers > Debuffs > Show as: On target bar; modules/timers.lua gives the list and draws the icons):
--- a row on the other side of the target panel from the mob's debuffs, amber with a 'You' tag, so the two never mix.
+-- a row on the other side of the target panel from the mob's debuffs, in its own colour (C.row_colors), so the two
+-- never mix.
 -- It stays with nothing targeted, in the same slot, so it does not jump when you target something.
 local timers_mod
 local function self_list(preview, test)
@@ -1666,32 +1700,24 @@ local function self_list(preview, test)
 end
 local function draw_self_row(list, px, top)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
-    local opened, dl, win_h = begin_panel('##thud_self', px, top, C.PANEL_SELF, C.ACC_SELF)
+    local rc = C.row_colors('self')
+    local opened, dl, win_h = begin_panel('##thud_self', px, top, rc.panel, rc.acc)
     if opened then
         crumb.sub('target bar: your debuffs')
         local size = rcache.icon or 18
-        local tag = 'YOU'
-        local tw = text_w(tag)
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
-        local w = rcache.bw - tw - SP
+        local w = rcache.bw
         local h = math.max(size, timers_mod.self_row_h(#list, w, size))
         v_size[1], v_size[2] = rcache.bw, h
         imgui.Dummy(v_size)
         if dl then
-            -- an amber wash over the whole row whatever the Look page's panel style (dark / clear drop the tint),
-            -- and the tag as a filled amber pill with dark text: yours at a glance, never the mob's
+            -- a wash over the whole row whatever the Look page's panel style (dark / clear drop the tint)
             local wx, wy = imgui.GetWindowPos()
             local ww, wh = imgui.GetWindowSize()
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
-            DL.AddRectFilled(dl, v_p1, v_p2, C.SELF_WASH, 3.0)
-            local fs = imgui.GetFontSize()
-            local ty = y0 + (size - fs) / 2
-            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = x0 - 3, ty - 1, x0 + tw + 3, ty + fs + 1
-            DL.AddRectFilled(dl, v_p1, v_p2, C.ACC_SELF, 3.0)
-            v_p1[1], v_p1[2] = x0, ty
-            DL.AddText(dl, v_p1, C.SELF_TAG_TXT, tag)
-            timers_mod.draw_self_row(dl, list, x0 + tw + SP, y0, w, size)
+            DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
+            timers_mod.draw_self_row(dl, list, x0, y0, w, size)
         end
         crumb.back()
     end

@@ -195,6 +195,26 @@ local function tab_tb_target(c)
 end
 
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
+local COL_ITEMS = { { 'theme', 'Theme' }, { 'own', 'Own' } };
+-- a debuff row's colour: the theme's (def: its rgb 0-255, the Look page's preset) or the player's own (a picker)
+local function row_colour(c, key, id, x, def, tip)
+    local own = type(c[key]) == 'table';
+    local pick = W.choice_row('Colour', COL_ITEMS, own and 'own' or 'theme', id, x);
+    if (pick ~= nil) then
+        if (pick == 'own' and not own) then c[key] = T{ def[1] / 255, def[2] / 255, def[3] / 255 };
+        elseif (pick == 'theme') then c[key] = false; end
+        settings.save('bar');
+    end
+    W.hover(tip);
+    if (type(c[key]) == 'table') then
+        local v = { tonumber(c[key][1]) or 1, tonumber(c[key][2]) or 1, tonumber(c[key][3]) or 1, 1.0 };
+        imgui.SameLine();
+        local changed = imgui.ColorEdit4('##' .. id .. '_col', v,
+            bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs));
+        if (changed) then c[key] = T{ v[1], v[2], v[3] }; end
+        if (W.released(changed)) then settings.save('bar'); end
+    end
+end
 local function tab_tb_debuffs(c, bar)
     local tv = { bar.test == true };
     if (imgui.Checkbox('Test mode##thud_test', tv)) then bar.test = tv[1]; end
@@ -203,12 +223,14 @@ local function tab_tb_debuffs(c, bar)
         .. 'Move windows shows them too.');
     W.section('Mob debuffs');
     check(c, 'bar', 'Show debuffs on the targeted mob', 'show_debuffs');
-    local x = label_col('Mob\'s row', 'Icon size');
+    local x = label_col('Mob\'s row', 'Icon size', 'Colour');
     local pick = W.choice_row('Mob\'s row', SIDE_ITEMS, (c.debuffs_below == true) and 'below' or 'above', 'thud_dbside', x);
     if (pick ~= nil) then c.debuffs_below = (pick == 'below'); settings.save('bar'); end
     W.hover('Above or below the target panel. Extra panels stacking down (Panels tab) puts it below either way.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
     W.hover('For both rows: the mob\'s and yours.');
+    row_colour(c, 'debuff_mob_col', 'thud_dbcol', x, theme.P.hp_0,
+        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s HP 0 colour. Own: pick one.');
 
     W.section('Your debuffs');
     local v = { c.timers_dmode == 'tbar' };
@@ -217,8 +239,10 @@ local function tab_tb_debuffs(c, bar)
         if (v[1]) then c.timers_debuff = true; end
         settings.save('bar');
     end
-    W.hover('Their own row, amber with a You tag, on the other side of the target panel from the mob\'s debuffs. '
+    W.hover('Their own row, in their own colour, on the other side of the target panel from the mob\'s debuffs. '
         .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
+    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.tp_max,
+        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s TP max colour. Own: pick one.');
     if (v[1] and c.timers_on == false) then
         imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');
     end
@@ -1096,9 +1120,9 @@ local function tab_tm_debuffs(c)
         .. 'Row of icons: a red frame that pulses in the last 10 s.');
     local row = view_mode(c, 'timers_dmode', 'bar', 'tm_dview', true);
     if (c.timers_dmode == 'tbar') then
-        imgui.TextWrapped('Your debuffs get their own row on the target bar: amber, with a You tag, on the other side '
+        imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, on the other side '
             .. 'of the target panel from the mob\'s debuffs. It stays when nothing is targeted. Icon size and which side '
-            .. 'the mob\'s row goes: Target bar > Debuffs.');
+            .. 'the mob\'s row goes, and both rows\' colours: Target bar > Debuffs.');
         return;
     end
     if (row) then

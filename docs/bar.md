@@ -45,8 +45,10 @@ the targeted mob*, *Icon size*.
 - Times are estimates. **`?`** means it was inferred from a hit (an added effect, Weapon Bash, a stun WS).
 - Only what happens near you is seen; reloading goomui forgets what was on.
 
-**Your debuffs** can sit on the target bar too (*Debuffs* tab, or Timers > Debuffs > Show as: *On target bar*): an amber
-row with a `You` tag, on the other side of the target panel from the mob's row. It stays when nothing is targeted.
+**Your debuffs** can sit on the target bar too (*Debuffs* tab, or Timers > Debuffs > Show as: *On target bar*): their own
+row, on the other side of the target panel from the mob's row. It stays when nothing is targeted. Each row has its
+own colour (*Debuffs* tab > *Colour*): the theme's (the mob's: HP 0, yours: TP max) or one you pick. *Test mode* on
+that tab, or Move windows, shows a sample mob and sample debuffs on both rows.
 
 ## Mob marks
 
