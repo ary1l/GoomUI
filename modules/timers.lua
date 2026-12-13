@@ -354,7 +354,7 @@ local function begin_win(id, kx, ky, save_fn, h, ox)
         V1[1], V1[2] = cfg[kx] or 600, cfg[ky] or 300;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
     end
-    snap.pre(id, true);   -- while dragged: where it snaps; attached: on that edge (wins over the place above)
+    snap.pre(id, true, (h or 0) > 0, ox > 0);   -- dragged: where it snaps; attached: on that edge (wins over the place above)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, PAD);
     p_open[1] = true;
     local flags = locked and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;

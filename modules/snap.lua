@@ -22,7 +22,9 @@
 * (the target bar's skillchain or sub-target panels) or is moved. A group (the target bar's stack) counts as one rect,
 * the box round its panels. Dragged off the edge: detached. Saved in the bar settings (snap_links: id -> link). Only
 * windows drawn from their own window's place can be attached (S.pre(id, true)); the target bar and the party lists,
-* drawn from their saved place, are only attached to.
+* drawn from their saved place, are only attached to. Along the edge it keeps its place from the other's start (left or
+* top), or from its end for a window that grows that way (S.pre(id, true, up, left)): a list that grows upward beside
+* another keeps its bottom level with the other's. Move windows on: a green line marks each attached edge.
 ]]--
 
 require('common');
@@ -36,7 +38,7 @@ local floor, abs = math.floor, math.abs;
 
 local rects = { };      -- id -> { x, y, w, h, at = os.clock(), g = group, dx, dy (its window - the rect) }
 local boxes = { };      -- group -> { x, y, w, h }: the box round its members' rects (last seen)
-local follow = { };     -- id -> true: may be attached (S.pre(id, true))
+local follow = { };     -- id -> { up, left }: may be attached (S.pre(id, true, up, left)); grows upward / leftward
 local cfg = nil;        -- the bar settings (S.set_cfg): cfg.snap_links
 local drag = nil;       -- { id, ox, oy (mouse - part), dx, dy (window - part), w, h, g, x, y (snapped part) }
 local STALE = 0.3;      -- a rect not noted for this long is gone (part hidden)
@@ -189,7 +191,9 @@ local function settle(d)
             elseif (oy and abs(x - (o.x + o.w)) <= 1) then side = 'right'; end
             if (side ~= nil and not loops(d.id, d.g, TK[i], L)) then
                 local vert = (side == 'above' or side == 'below');
-                link = { to = TK[i], side = side, d = vert and (x - o.x) or (y - o.y) };
+                -- d: from the other's start edge, e: from its end edge (a window that grows up / left keeps e)
+                link = { to = TK[i], side = side, d = vert and (x - o.x) or (y - o.y),
+                    e = vert and ((x + w) - (o.x + o.w)) or ((y + h) - (o.y + o.h)) };
                 if (vert) then break; end   -- a top / bottom edge before a side
             end
         end
@@ -199,6 +203,22 @@ local function settle(d)
     pcall(settings.save, 'bar');
 end
 
+-- Move windows on: a green line along the edge an attached window shares with what it is attached to
+local function mark(x, y, w, h, o)
+    local dl = imgui.GetForegroundDrawList();
+    local col = theme.u32(90, 220, 120, 230);
+    local x1, x2 = math.max(x, o.x), math.min(x + w, o.x + o.w);
+    local y1, y2 = math.max(y, o.y), math.min(y + h, o.y + o.h);
+    if (x2 - x1 >= 2) then          -- above / below: the shared top / bottom edge
+        local ey = (abs(y + h - o.y) <= 1) and o.y or (o.y + o.h);
+        V1[1], V1[2], V2[1], V2[2] = x1, ey, x2, ey;
+    elseif (y2 - y1 >= 2) then      -- beside: the shared side
+        local ex = (abs(x + w - o.x) <= 1) and o.x or (o.x + o.w);
+        V1[1], V1[2], V2[1], V2[2] = ex, y1, ex, y2;
+    else return; end
+    DL.AddLine(dl, V1, V2, col, 3);
+end
+
 -- an attached window's rect from what it is attached to (nil: not attached, or nothing seen of it yet)
 local function attached(id, r)
     local L = links();
@@ -206,27 +226,41 @@ local function attached(id, r)
     if (type(l) ~= 'table') then return nil; end
     local o = rect_of(l.to, os.clock());
     if (o == nil) then return nil; end
-    local d = tonumber(l.d) or 0;
-    if (l.side == 'above') then return o.x + d, o.y - r.h;
-    elseif (l.side == 'below') then return o.x + d, o.y + o.h;
-    elseif (l.side == 'left') then return o.x - r.w, o.y + d;
-    elseif (l.side == 'right') then return o.x + o.w, o.y + d; end
+    local f = follow[id];
+    local d, e = tonumber(l.d) or 0, tonumber(l.e);
+    -- along the edge: kept from the other's start, or from its end for a window that grows that way (so a list that
+    -- grows upward beside another keeps its bottom on the other's, and one that grows leftward keeps its right edge)
+    if (l.side == 'above' or l.side == 'below') then
+        local x = (f and f.left and e ~= nil) and (o.x + o.w + e - r.w) or (o.x + d);
+        return x, (l.side == 'above') and (o.y - r.h) or (o.y + o.h), o;
+    elseif (l.side == 'left' or l.side == 'right') then
+        local y = (f and f.up and e ~= nil) and (o.y + o.h + e - r.h) or (o.y + d);
+        return (l.side == 'left') and (o.x - r.w) or (o.x + o.w), y, o;
+    end
     return nil;
 end
 
 -- before Begin: while this window is dragged, put it where its snapped part goes; attached (follow: it may be),
 -- on the edge it is attached to. True when it set the place.
-function S.pre(id, can_follow)
-    if (can_follow) then follow[id] = true; end
+function S.pre(id, can_follow, up, left)
+    if (can_follow) then
+        local f = follow[id];
+        if (f == nil) then f = { }; follow[id] = f; end
+        f.up, f.left = up == true, left == true;
+    end
     if (drag == nil or drag.id ~= id) then
         local r = rects[id];
         if (not can_follow or r == nil) then return false; end
-        local x, y = attached(id, r);
+        local x, y, o = attached(id, r);
         if (x == nil) then return false; end
-        V1[1], V1[2] = floor(x + r.dx + 0.5), floor(y + r.dy + 0.5);
+        x, y = floor(x + 0.5), floor(y + 0.5);
+        if (S.all) then mark(x, y, r.w, r.h, o); end
+        V1[1], V1[2] = x + r.dx, y + r.dy;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
         return true;
     end
+    local cur = rects[id];   -- its size now (a timer list grows and shrinks while it is dragged)
+    if (cur ~= nil and os.clock() - cur.at <= STALE) then drag.w, drag.h = cur.w, cur.h; end
     if (not imgui.IsMouseDown(0)) then
         local d = drag;
         drag = nil;     -- released: the window stays where it was put last frame
