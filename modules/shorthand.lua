@@ -428,19 +428,19 @@ local function add_entry_box()
         end
     end
     W.row_label('Name', fs * 5);
-    imgui.PushItemWidth(-fs * 9);
-    imgui.InputText('##sh_nname', st.new_name, 64);
+    imgui.PushItemWidth(-fs * 3.5);
+    local ent = imgui.InputText('##sh_nname', st.new_name, 64, ImGuiInputTextFlags_EnterReturnsTrue);
     imgui.PopItemWidth();
     W.hover('A short name: you type //name (or /item name, /ma name...). Case, spaces and punctuation do not matter.');
     imgui.SameLine();
-    if (imgui.Button('Add with this name##sh_nadd') and clean('name', st.new_name[1]) ~= '') then add('name', st.new_name); return; end
+    if ((imgui.Button('Add##sh_nadd') or ent) and clean('name', st.new_name[1]) ~= '') then add('name', st.new_name); return; end
     W.row_label('Command', fs * 5);
-    imgui.PushItemWidth(-fs * 11);
-    imgui.InputText('##sh_ncmd', st.new_cmd, 256);
+    imgui.PushItemWidth(-fs * 3.5);
+    local entc = imgui.InputText('##sh_ncmd', st.new_cmd, 256, ImGuiInputTextFlags_EnterReturnsTrue);
     imgui.PopItemWidth();
     W.hover('What you type to use it, like /castcure. Anything after it is the target. (Thorny\'s processinput.cpp)');
     imgui.SameLine();
-    if (imgui.Button('Add with this command##sh_ncadd') and trim(st.new_cmd[1]) ~= '') then add('command', st.new_cmd); end
+    if ((imgui.Button('Add##sh_ncadd') or entc) and trim(st.new_cmd[1]) ~= '') then add('command', st.new_cmd); end
 end
 
 function S.page()
@@ -560,7 +560,7 @@ function S.page()
     end
     local en = selected();
     if (st.adding) then
-        imgui.TextColored(W.accent(), 'Add an item, ability, spell or weaponskill');
+        imgui.TextColored(W.accent(), 'Add new');
         add_entry_box();
     elseif (en ~= nil) then
         editor(en);
