@@ -215,8 +215,8 @@ local first, last = 1, 0;   -- lines[first .. last]
 local seen = { };           -- tab index -> last line number seen (unread counts)
 local last_add = 0;         -- os.clock() of the newest line (fade)
 
--- A line that already starts with its own time ([13:05:23], from the battle log or a timestamp addon): the same
--- pieces without it (bare), shown while goomChat's own time column is on, so a line never has two.
+-- A line that already starts with its own time ([13:05:23], from the battle log or Ashita's timestamp addon): the
+-- same pieces without it (bare). goomChat always shows bare, so its Time setting alone decides (Off: no time).
 local function strip_stamp(p, plain)
     local stamp = plain:match('^%s*%[%d%d?:%d%d:?%d?%d?%]%s*');
     if (stamp == nil) then return nil; end
@@ -336,7 +336,7 @@ local function layout(l, width, fs)
     if (cfg.chips) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
-    local p = (ts ~= nil and l.bare ~= nil) and l.bare or l.p;
+    local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
     if (l.via ~= nil) then
         n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, '[' .. l.via .. ']', theme.u32(125, 135, 144);
         x = x + tw('[' .. l.via .. ']') + space;
