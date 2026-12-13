@@ -2135,6 +2135,111 @@ local function filter_picker()
     imgui.EndChild();
 end
 
+-- Settings rows in the Look page style: "Label   [a] [b] [c]", each a button lit while on; wraps under the first.
+-- RB.row() starts one (returns the column for W.row_label); check() and RB.flow() lay its buttons out; RB.rowEnd().
+function RB.row()
+    local x = imgui.GetFontSize() * 12;
+    RB.rw = { x = x, used = 0, n = 0, sp = imgui.GetFontSize() * 0.35 };
+    return x;
+end
+function RB.rowEnd() RB.rw = nil; end
+function RB.flow(w)
+    local r = RB.rw;
+    if (r.avail == nil) then r.avail = imgui.GetContentRegionAvail(); end
+    if (r.n > 0) then
+        if (r.used + r.sp + w > r.avail) then imgui.SetCursorPosX(r.x); r.used = 0;
+        else imgui.SameLine(0, r.sp); r.used = r.used + r.sp; end
+    end
+    r.n, r.used = r.n + 1, r.used + w;
+end
+
+-- Installed font families (GDI EnumFontFamiliesExW, every charset), sorted; read once. Vertical (@) fonts left out.
+function RB.fontList()
+    if (RB.fonts ~= nil) then return RB.fonts; end
+    RB.fonts = {};
+    local ffi = require('ffi');
+    for _, d in ipairs({
+        'typedef struct { int32_t h, w, esc, ori, weight; uint8_t it, ul, so, cs, op, cp, q, pf; uint16_t face[32]; } goom_LOGFONTW;',
+        'typedef int (__stdcall *goom_FONTENUMPROCW)(const goom_LOGFONTW*, const void*, uint32_t, intptr_t);',
+        'void* __stdcall GetDC(void* hwnd);',
+        'int __stdcall ReleaseDC(void* hwnd, void* hdc);',
+        'int __stdcall EnumFontFamiliesExW(void* hdc, goom_LOGFONTW* lf, goom_FONTENUMPROCW proc, intptr_t lp, uint32_t flags);',
+        'int __stdcall WideCharToMultiByte(uint32_t cp, uint32_t fl, const uint16_t* w, int wn, char* s, int sn, const char* d, int* u);',
+    }) do pcall(ffi.cdef, d); end
+    local seen, buf = {}, ffi.new('char[128]');
+    local ok, err = pcall(function ()
+        local cb = ffi.cast('goom_FONTENUMPROCW', function (lf)
+            local n = ffi.C.WideCharToMultiByte(65001, 0, lf.face, -1, buf, 128, nil, nil);
+            if (n > 1) then
+                local s = ffi.string(buf, n - 1);
+                if (s:sub(1, 1) ~= '@' and not seen[s]) then seen[s] = true; RB.fonts[#RB.fonts + 1] = s; end
+            end
+            return 1;
+        end);
+        local lf = ffi.new('goom_LOGFONTW');
+        lf.cs = 1;   -- DEFAULT_CHARSET: every family, any charset
+        local dc = ffi.C.GetDC(nil);
+        ffi.C.EnumFontFamiliesExW(dc, lf, cb, 0, 0);
+        ffi.C.ReleaseDC(nil, dc);
+        cb:free();
+    end);
+    if (not ok) then say('Font list unavailable: ' .. tostring(err)); end
+    table.sort(RB.fonts, function (a, b) return a:lower() < b:lower(); end);
+    return RB.fonts;
+end
+
+-- Font: a dropdown of the installed fonts, with a filter box at its top.
+RB.fontQ = { '' };
+function RB.fontPicker()
+    local fs = imgui.GetFontSize();
+    W.row_label('Font', fs * 12);
+    imgui.SetNextItemWidth(fs * 14);
+    if (imgui.BeginCombo('##pl_font', S.font or 'Arial')) then
+        if (imgui.IsWindowAppearing()) then RB.fontQ[1] = ''; imgui.SetKeyboardFocusHere(); end
+        imgui.SetNextItemWidth(-1);
+        imgui.InputTextWithHint('##pl_fontq', 'filter', RB.fontQ, 64);
+        local q = RB.fontQ[1]:lower();
+        for _, f in ipairs(RB.fontList()) do
+            if (q == '' or f:lower():find(q, 1, true)) then
+                if (imgui.Selectable(f .. '##pl_f_' .. f, f == S.font)) then
+                    if (gdi == nil or gdi:get_font_available(f)) then
+                        S.font = f; fontBuf[1] = f; applyFont(); settings.save();
+                    else say(f .. ': not usable here.'); end
+                end
+            end
+        end
+        imgui.EndCombo();
+    end
+    W.hover('The party list\'s font: your installed fonts. Type in the box at the top of the list to filter it.');
+end
+
+-- Low-fi on every other character on this PC (their settings.lua in config/addons/goomui/<Name>_<id>/), off here;
+-- logged-in boxes reload via /mss (Multisend). Characters without a party list file yet are left as they are.
+function RB.lowfiOthers()
+    local root, me = settings.settings_path():match('^(.*\\)([^\\]+)\\$');
+    if (root == nil or me == nil or not me:match('^%a+_%d+$')) then say('Log in first.'); return; end
+    local n, skip = 0, 0;
+    for _, dir in ipairs(ashita.fs.get_directory(root) or {}) do
+        if (dir ~= me and dir:match('^%a+_%d+$')) then
+            local path = ('%s%s\\settings.lua'):fmt(root, dir);
+            local f = io.open(path, 'rb');
+            local body = f and f:read('*a');
+            if (f) then f:close(); end
+            local out, k = nil, 0;
+            if (body ~= nil) then
+                out, k = body:gsub('\nsettings%["lowfi"%] = %a+;', '\nsettings["lowfi"] = true;', 1);
+                if (k == 0) then out, k = body:gsub('\nreturn settings;', '\nsettings["lowfi"] = true;\nreturn settings;', 1); end
+            end
+            local o = (k > 0) and io.open(path, 'wb') or nil;
+            if (o ~= nil) then o:write(out); o:close(); n = n + 1; else skip = skip + 1; end
+        end
+    end
+    M.set_lowfi(false);
+    AshitaCore:GetChatManager():QueueCommand(-1, '/mss /goomui reloadcfg');
+    say(('Low-fi on for %d other character(s), off here.%s Logged-in boxes reload via /mss.'):fmt(n,
+        (skip > 0) and (' %d have no party list settings yet.'):fmt(skip) or ''));
+end
+
 -- Show first (S.priority): buffs and debuffs picked by name; on every row they come before the rest, in this order
 -- (buffs on the buff line, debuffs on the debuff line). Saved as ids.
 RB.prioQ = { '' };
@@ -2188,6 +2293,17 @@ end
 
 -- Options (drawn on the settings window's Party list page): every change saves this character's settings.lua.
 local function check(label, key, after)
+    if (RB.rw ~= nil) then   -- inside RB.row(): a button lit while on
+        local text = label:match('^(.-)##') or label;
+        local w = W.button_w(text);
+        RB.flow(w);
+        if (W.choice(text, S[key] == true, 'pl_c_' .. key, { w, 0 })) then
+            S[key] = not (S[key] == true);
+            if (after) then after(); end
+            settings.save();
+        end
+        return;
+    end
     local v = { S[key] == true };
     if (imgui.Checkbox(label, v)) then
         S[key] = v[1];
@@ -2355,10 +2471,12 @@ function M.draw_options()
     W.hover('Drag boxes for party / alliance 1 / alliance 2. Hover Member2 for a recast preview.');
     imgui.SameLine();
     if (imgui.Button('Snap alliances above party##pl_snap')) then snapLists(); settings.save(); end
-    check('Move lists together', 'group');
+    W.row_label('Lists', RB.row());
+    check('Move together##pl_grp', 'group');
     W.hover('Dragging one list moves all three.');
-    check('Snap stacks alliances vertically', 'allyStack', snapLists);
-    W.hover('Off: alliance 2 sits left of alliance 1.');
+    check('Stack alliances##pl_stack', 'allyStack', snapLists);
+    W.hover('Snap puts alliance 2 above alliance 1. Off: alliance 2 sits left of alliance 1.');
+    RB.rowEnd();
 
     W.section('Size', 'On top of the Look page UI scale.');
     sliderF('Party scale##pl_s0', S.party, 'scale', 0.5, 2.5);
@@ -2366,38 +2484,49 @@ function M.draw_options()
     sliderF('Alliance 2 scale##pl_s2', S.alliance2, 'scale', 0.5, 2.5);
     sliderI('Bar width##pl_barw', S, 'barW', 80, 320);
     sliderF('Text size##pl_text', S, 'textScale', 0.6, 1.6, applyFont);
-    local changed = imgui.InputText('Font##pl_font', fontBuf, 64);
-    if (changed and fontBuf[1] ~= '' and gdi ~= nil and gdi:get_font_available(fontBuf[1])) then
-        S.font = fontBuf[1];
-        applyFont();
-    end
-    if (W.released(changed)) then settings.save(); end
-    W.hover('Font family name. Applied once the name matches an installed font.');
+    RB.fontPicker();
 
     W.section('Show');
-    check('Hide solo', 'hideSolo');
-    check('Hide alliance', 'hideAlliance');
-    check('Hide in cutscene / map', 'hideCutscene');
-    check('Distance', 'showDist');
+    W.row_label('Hide', RB.row());
+    check('Solo##pl_hs', 'hideSolo');
+    W.hover('No list while you are not in a party.');
+    check('Alliance##pl_ha', 'hideAlliance');
+    W.hover('Only your own party list.');
+    check('Cutscene / map##pl_hc', 'hideCutscene');
+    W.hover('Hidden during cutscenes and while the map is open.');
+    RB.rowEnd();
+    W.row_label('Show', RB.row());
+    check('Distance##pl_sd', 'showDist');
+    W.hover('Distance to each member. Members past the cast range below dim.');
+    check('Job colours##pl_jc', 'jobColors');
+    W.hover('Main / sub job text in the GoomSwap job colours.');
+    check('Leader star##pl_ls', 'leaderStar');
+    check('Titles##pl_ti', 'titles', clampLists);
+    W.hover('Party A / B / C at the top of each list. With full alliances, Snap alliances above party re-spaces them.');
+    RB.rowEnd();
+    W.row_label('Extras', RB.row());
+    check('Click to target##pl_ct', 'clickTarget');
+    W.hover('Left-click a member in this zone to target them (not while moving windows).');
+    check('TP flash##pl_tf', 'tpFlash');
+    W.hover('The TP bar pulses for 3, 4 or 5 s as TP reaches 1000, 2000 or 3000; the TP number keeps a colour per '
+        .. '1000. Not in low-fi.');
+    check('Fixed size (6 rows)##pl_fr', 'fixedRows');
+    W.hover('The list panel (Look page > Panels) stays 6 rows tall however many are in the party.');
+    RB.rowEnd();
     sliderF('Cast range##pl_range', S, 'castRange', 5, 30, nil, '%.1f');
     W.hover(("Distance is green up to this, yellow to %d', grey beyond. With Distance on, members past it dim. "
         .. "Most spells: 21.8' (varies with target size)."):fmt(S.targetRange));
-    check('Job colours', 'jobColors');
-    W.hover('Main / sub job text in the GoomSwap job colours.');
-    check('Leader star', 'leaderStar');
-    check('Click to target', 'clickTarget');
-    W.hover('Left-click a member in this zone to target them (not while moving windows).');
-    check('TP flash', 'tpFlash');
-    W.hover('The TP bar flashes once as TP reaches 1000, 2000 and 3000, a bit bigger each time. Not in low-fi.');
-    check('Titles (Party A / B / C)', 'titles', clampLists);
-    W.hover('A small label at the top of each list. With full alliances, Snap alliances above party re-spaces them.');
-    check('Fixed size (6 rows)', 'fixedRows');
-    W.hover('The list panel (Look page > Panels) stays 6 rows tall however many are in the party.');
 
     W.section('Buffs');
-    check('Show buffs', 'showBuffs');
-    check('Debuffs on their own line (tinted red)', 'debuffLine');
-    check('Buffs on the right side', 'buffRight');
+    W.row_label('Buffs', RB.row());
+    check('Show##pl_sb', 'showBuffs');
+    check('Debuffs on own line##pl_dl', 'debuffLine');
+    W.hover('Debuffs on a second line, tinted red.');
+    check('Right side##pl_br', 'buffRight');
+    W.hover('Icons on the right of the list instead of the left.');
+    check('Timers on hover##pl_bt', 'buffTips');
+    W.hover('Hover a buff icon: name (#id), time left. Exact for you and crew boxes; others estimated (~).');
+    RB.rowEnd();
     sliderI('Icon size##pl_bsz', S, 'buffSize', 10, 32);
     sliderI('Icons per line##pl_bpr', S, 'buffsPerRow', 4, 32);
     if (S.buffGap == nil) then S.buffGap = 6; end
@@ -2405,19 +2534,27 @@ function M.draw_options()
     W.hover('Raise it if big text overlaps the icons.');
     filter_picker();
     RB.prioPicker();
-    check('Timers on hover', 'buffTips');
-    W.hover('Hover a buff icon: name (#id), time left. Exact for you and crew boxes; others estimated (~).');
 
     W.section('Crew', 'Other goomui boxes on this PC (localhost UDP). /goomui crew = link status.');
-    check('Share my recasts', 'crewShare');
-    check('Show their recasts on hover', 'crewHover');
+    W.row_label('Recasts', RB.row());
+    check('Share mine##pl_cs', 'crewShare');
+    W.hover('Send this character\'s recasts to your other boxes.');
+    check('Show theirs on hover##pl_ch', 'crewHover');
+    W.hover('Hover a box\'s row: its recasts.');
+    RB.rowEnd();
 
     W.section('Performance');
-    local lf = { S.lowfi == true };
-    if (imgui.Checkbox('Low-fi##pl_lowfi', lf)) then M.set_lowfi(lf[1]); end
+    W.row_label('Low-fi', RB.row());
+    RB.flow(W.button_w('On'));
+    if (W.choice('On', S.lowfi == true, 'pl_lowfi', { W.button_w('On'), 0 })) then M.set_lowfi(not (S.lowfi == true)); end
     W.hover('This character: text only (no bars), slower poll, no distance, no hover / receive (still sends crew data).');
-    check('Low-fi: allow hover', 'lofiHover');
+    check('Allow hover##pl_lh', 'lofiHover');
     W.hover('Opt-in: needs the receive socket.');
+    RB.rowEnd();
+    imgui.SetCursorPosX(imgui.GetFontSize() * 12);
+    if (W.confirm('Set low-fi on my other characters', 'pl_lfo')) then RB.lowfiOthers(); end
+    W.hover('Low-fi on for every other character on this PC, off on this one. Logged-in boxes switch now (Multisend); '
+        .. 'Copy settings leaves each character\'s low-fi as it is.');
     sliderI('Update ms##pl_ums', S, 'updateMs', 16, 250);
     sliderI('Low-fi update ms##pl_lms', S, 'lofiMs', 100, 1000);
 end

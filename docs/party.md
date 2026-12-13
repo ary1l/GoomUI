@@ -8,7 +8,8 @@ Party + two alliance lists (based on XivParty).
 
 Options live on the settings window's *Party list* page (`/goomui`): hide solo / alliance / in cutscenes, distance,
 click to target, TP flash, titles, fixed size, buffs, filters, buffs shown first, crew hover, update rate, bar width,
-text and buff size, cast range, per-list scale, font. Each change saves right away. Hover an option to see what it does.
+text and buff size, cast range, per-list scale, font (a dropdown of your installed fonts, with a filter box). Each
+change saves right away. Hover an option to see what it does. On / off options are buttons, lit while on.
 
 `/goomui setup` (or *Move lists* on that page) shows a drag box per list and opens the page. `/goomui setup` again,
 *Done: save positions*, or closing the settings window saves the positions.
@@ -54,9 +55,9 @@ Cast and target range are settings; the defaults are FFXIclopedia's ("Distance")
 
 - *Click to target* (on): left-click a member in your zone to target them (`/target` with their server id, as XIUI's
   party list does). The click does not reach the game. Off while moving windows.
-- *TP flash* (on): the TP bar flashes once as TP reaches 1000, 2000 and 3000, a bit brighter and wider each step.
-  Full mode only.
-- *Titles (Party A / B / C)* (off): a small label at the top of each list.
+- *TP flash* (on): the TP bar pulses for 3, 4 or 5 s as TP reaches 1000, 2000 or 3000, brighter each step. The TP
+  number has a colour per 1000 (lavender, peach, gold). Full mode only.
+- *Titles* (off): Party A / B / C, a small label at the top of each list.
 - *Fixed size (6 rows)* (off): the list panel (Look page > Panels) stays 6 rows tall.
 
 **Buffs** section: *Show first* puts the buffs and debuffs you pick (by name) ahead of the rest on every row, in your
@@ -70,7 +71,11 @@ order (*Up* / *Down* / *Remove*). The rest stay in game order.
 
 `>` before a name = your target (gold), or your sub-target (blue).
 
-Hover is opt-in (*Low-fi: allow hover*); crew recasts are still sent.
+Hover is opt-in (Performance > Low-fi *Allow hover*); crew recasts are still sent.
+
+*Set low-fi on my other characters* (Performance, click twice) turns low-fi on for every other character on this PC
+and off on this one; logged-in boxes switch at once through Multisend (`/mss`). Copy settings (Look page) leaves each
+character's low-fi as it is, so copying the party list from your main keeps your boxes low-fi.
 
 ## Crew recast hover
 
@@ -87,7 +92,7 @@ member's row to see what is on cooldown.
 ## Buff timers on hover
 
 Hover a buff icon (any row): `Name (#id)`, then time left. *Timers on hover* (Buffs section) turns it off; low-fi
-needs *Low-fi: allow hover*.
+needs Low-fi *Allow hover*.
 
 The game sends timers for your own buffs only, so other members' times are estimates:
 

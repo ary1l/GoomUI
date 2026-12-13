@@ -243,6 +243,17 @@ end
 -- Copies this character's files over the other <Name>_<id> folders (targets: folder -> true, nil = all; parts: alias
 -- -> true, nil = all), then asks logged-in boxes (/mss, MultiSend) to reload from disk so their open tables do not save
 -- the old values back (a box not copied to reloads its own files: no change).
+-- The party list's low-fi stays each character's own when its settings are copied: body (the copied settings.lua)
+-- with the low-fi line of old (the file it replaces), when old has one.
+local function keep_lowfi(body, old)
+    local v = old and old:match('\nsettings%["lowfi"%] = (%a+);');
+    if (v == nil) then return body; end
+    local line = '\nsettings["lowfi"] = ' .. v .. ';';
+    local out, k = body:gsub('\nsettings%["lowfi"%] = %a+;', line, 1);
+    if (k == 0) then out = body:gsub('\nreturn settings;', line .. '\nreturn settings;', 1); end
+    return out;
+end
+
 local function apply_all(targets, parts)
     local src = char_folder();
     if (src == 'defaults') then say('Log in first: nothing to copy from.'); return; end
@@ -263,7 +274,12 @@ local function apply_all(targets, parts)
     for _, dir in ipairs(ashita.fs.get_directory(root) or { }) do
         if (dir ~= src and dir:match('^%a+_%d+$') and (targets == nil or targets[dir])) then
             for a, body in pairs(data) do
-                local f = io.open(('%s%s\\%s.lua'):fmt(root, dir, a), 'wb');
+                local path = ('%s%s\\%s.lua'):fmt(root, dir, a);
+                if (a == 'settings') then
+                    local o = io.open(path, 'rb');
+                    if (o ~= nil) then body = keep_lowfi(body, o:read('*a')); o:close(); end
+                end
+                local f = io.open(path, 'wb');
                 if (f ~= nil) then f:write(body); f:close(); end
             end
             if (chat_too) then copy_chatlog(root, src, dir); end
@@ -298,7 +314,12 @@ local function copy_from(from, parts)
             local body = f and f:read('*a');
             if (f) then f:close(); end
             if (body ~= nil and body ~= '') then
-                local o = io.open(('%s%s.lua'):fmt(settings.settings_path(), a), 'wb');
+                local mine = ('%s%s.lua'):fmt(settings.settings_path(), a);
+                if (a == 'settings') then
+                    local c = io.open(mine, 'rb');
+                    if (c ~= nil) then body = keep_lowfi(body, c:read('*a')); c:close(); end
+                end
+                local o = io.open(mine, 'wb');
                 if (o ~= nil) then o:write(body); o:close(); n = n + 1; settings.reload(a); end
             end
         end
