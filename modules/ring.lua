@@ -228,8 +228,11 @@ local tr = {
     zsel    = 0.0,      -- 1 while zpull is in use (ground_ring's branchless points)
     zpull   = 0.0,      -- yalms the depth is pulled toward the camera (LATE's depth test; 0 = depth as is)
     persp   = false,
-    p33     = 0.0,
-    p43     = 0.0,
+    p33     = 0.0,      -- _33 / _34
+    p43     = 0.0,      -- _43
+    pk      = 1.0,      -- |_34|: clip w per yalm of view depth
+    p34     = 0.0,      -- raw _34 / _44 (shown by /goomui ring cuts)
+    p44     = 0.0,
 };
 
 local geo = {
@@ -336,10 +339,14 @@ local function update_matrices()
     end
 
     tr.vx, tr.vy, tr.vw, tr.vh = DV.vpu[0], DV.vpu[1], DV.vpu[2], DV.vpu[3];
-    -- perspective projection (_34 = 1, _44 = 0): clip w is view depth, so a depth nearer by tr.zpull is
-    -- _33 + _43 / (w - zpull) (LATE: depth-tested rings)
-    tr.persp = (mp[11] == 1.0 and mp[15] == 0.0);
-    tr.p33, tr.p43 = mp[10], mp[14];
+    -- perspective projection (_44 = 0, _34 != 0; FFXI's _34 isn't exactly 1): clip w = _34 * view depth, so a
+    -- depth nearer by d yalms is _33/_34 + _43 / (w - |_34| * d) (LATE: depth-tested rings; tr.zpull is in w units)
+    local p34, p44 = mp[11], mp[15];
+    tr.p34, tr.p44 = p34, p44;
+    tr.persp = (math.abs(p34) > 1e-6 and math.abs(p44) <= 1e-5 * math.abs(p34));
+    if (tr.persp) then
+        tr.p33, tr.p43, tr.pk = mp[10] / p34, mp[14], math.abs(p34);
+    end
 
     return tr.vw > 0 and tr.vh > 0;
 end
@@ -2591,7 +2598,7 @@ function LATE.draw(vt)
         if (L.ds ~= nil and tr.persp) then
             DV.SetRS(dev, C.D3DRS_ZENABLE, 1);
             DV.SetRS(dev, C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
-            tr.zpull, tr.zsel = L.ZPULL, 1.0;
+            tr.zpull, tr.zsel = L.ZPULL * tr.pk, 1.0;
             L.drawn_cuts = L.ncut;
             if (L.ncut > 0) then
                 ok, err = pcall(L.mask);
@@ -2941,8 +2948,9 @@ function M.command(args)
         local ids, out = { }, { };
         local n = LATE.snap.cuts(out, ids);
         local w = LATE.wvp;
-        print(('goomui ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d'):fmt(
-            LATE.show and 'on' or 'off', n, LATE.drawn_cuts, LATE.mask_state, d.x or 0, d.y or 0, w[1], w[2], w[3], w[4]));
+        print(('goomui ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d | proj _33 %.4g _34 %.4g _43 %.4g _44 %.4g'):fmt(
+            LATE.show and 'on' or 'off', n, LATE.drawn_cuts, LATE.mask_state, d.x or 0, d.y or 0, w[1], w[2], w[3], w[4],
+            tr.p33 * tr.p34, tr.p34, tr.p43, tr.p44));
         for k = 0, n - 1 do
             local i = k * 4;
             print(('  %s: %d,%d %dx%d'):fmt(tostring(ids[k + 1]), out[i + 1] * (d.x or 0), out[i + 2] * (d.y or 0),
