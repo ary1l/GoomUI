@@ -135,6 +135,8 @@ status.LoadColors = function()
 		-- Attempt to load color file.
 		local colors = TryLoadFile(colorsPath);
 		if colors then
+			-- (goomui) keys added since this file was saved (heal colours) take the built-in value
+			for k, v in pairs(static_colors) do if colors[k] == nil then colors[k] = v; end end
 			gProfileColor = colors;
 			return;
 		end

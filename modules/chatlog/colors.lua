@@ -35,6 +35,13 @@ local colors = T{
 	allydmg = 0,
 	otherdmg = 0,
 	
+	-- (goomui) heal amounts, by who healed; 0: the game's own healing colour, as before
+	mobheal = 0,
+	myheal = 0,
+	partyheal = 0,
+	allyheal = 0,
+	otherheal = 0,
+	
 	spellcol = 0,
 	mobspellcol = 0,
 	abilcol = 0,

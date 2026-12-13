@@ -165,6 +165,8 @@ local GROUPS = {
     { 'Others', { { 'other', 'Other players' }, { 'mob', 'Monsters' } } },
     { 'Damage numbers', { { 'mydmg', 'Yours' }, { 'partydmg', 'Party' }, { 'allydmg', 'Alliance' }, { 'otherdmg', 'Others' },
         { 'mobdmg', 'Monsters' } } },
+    { 'Heal numbers', { { 'myheal', 'Yours' }, { 'partyheal', 'Party' }, { 'allyheal', 'Alliance' },
+        { 'otherheal', 'Others' }, { 'mobheal', 'Monsters' } }, nil, true },
     { 'Action names', { { 'spellcol', 'Spells' }, { 'mobspellcol', 'Monster spells' }, { 'abilcol', 'Abilities' },
         { 'wscol', 'Weapon skills' }, { 'mobwscol', 'Monster TP moves' }, { 'statuscol', 'Status effects' },
         { 'enfeebcol', 'Enfeebles' }, { 'itemcol', 'Items' } }, 'Spells, abilities' },
@@ -218,6 +220,11 @@ local function example(key)
         allydmg = { { member(6) or 'Member 1', 'al0' }, { ' hits for ' }, { '87', 'allydmg' } },
         otherdmg = { { 'Someone', 'other' }, { ' hits for ' }, { '35', 'otherdmg' } },
         mobdmg = { { 'Goblin', 'mob' }, { ' hits you for ' }, { '30', 'mobdmg' } },
+        myheal = { { me, 'p0' }, { ' heals for ' }, { '350', 'myheal' } },
+        partyheal = { { member(1) or 'Member 2', 'p1' }, { ' heals for ' }, { '280', 'partyheal' } },
+        allyheal = { { member(6) or 'Member 1', 'al0' }, { ' heals for ' }, { '240', 'allyheal' } },
+        otherheal = { { 'Someone', 'other' }, { ' heals for ' }, { '150', 'otherheal' } },
+        mobheal = { { 'Goblin', 'mob' }, { ' heals for ' }, { '90', 'mobheal' } },
         spellcol = { { me, 'p0' }, { ' casts ' }, { 'Fire IV', 'spellcol' } },
         mobspellcol = { { 'Goblin', 'mob' }, { ' casts ' }, { 'Blizzard', 'mobspellcol' } },
         abilcol = { { me, 'p0' }, { ' uses ' }, { 'Provoke', 'abilcol' } },
@@ -374,10 +381,13 @@ local function picker(cur, on_pick)
     end
 end
 
--- Colour code: 'GOOMCOL1:' then each key of GROUPS, in order, as two base-36 digits (0-508)
+-- Colour code: 'GOOMCOL1:' then each key of GROUPS, in order, as two base-36 digits (0-508); groups marked newer
+-- (g[4]: Heal numbers) after all the others, so a code from before them (shorter) still reads, leaving theirs as they are
 local CODE, B36 = 'GOOMCOL1:', '0123456789abcdefghijklmnopqrstuvwxyz';
 local KEYS = { };
-for _, g in ipairs(GROUPS) do for _, r in ipairs(g[2]) do KEYS[#KEYS + 1] = r[1]; end end
+for _, g in ipairs(GROUPS) do if (not g[4]) then for _, r in ipairs(g[2]) do KEYS[#KEYS + 1] = r[1]; end end end
+local OLD_KEYS = #KEYS;
+for _, g in ipairs(GROUPS) do if (g[4]) then for _, r in ipairs(g[2]) do KEYS[#KEYS + 1] = r[1]; end end end
 
 local function code_of(co)
     local out = { CODE };
@@ -393,9 +403,10 @@ end
 -- key -> number, or nil when the text is not a whole colour code
 local function code_read(text)
     local body = (text or ''):match('GOOMCOL1:(%w+)');
-    if (body == nil or #body ~= #KEYS * 2) then return nil; end
+    if (body == nil or (#body ~= #KEYS * 2 and #body ~= OLD_KEYS * 2)) then return nil; end
     local t = { };
     for i, k in ipairs(KEYS) do
+        if (i * 2 > #body) then break; end
         local n = tonumber(body:sub(i * 2 - 1, i * 2), 36);
         if (n == nil or n > 508) then return nil; end
         t[k] = n;
@@ -579,8 +590,8 @@ local function tab_colours(co)
         or 'Your game\'s colours could not be read here, so they are named, not shown: each one you pick prints the '
             .. 'example in your chat log in that colour.');
     W.warn('Abilities, weapon skills, spells (healing ones too) and items: the Spells, abilities row (Show each gives '
-        .. 'each its own colour). Damage colours the numbers. Heal amounts keep your game\'s own healing colour (its Font Colors, '
-        .. 'HP/MP recovered); the battle log does not change it.', true);
+        .. 'each its own colour). Damage numbers and Heal numbers colour the amounts, by who dealt or healed; Game\'s own '
+        .. 'leaves heal amounts in your game\'s healing colour.', true);
     columns();
     imgui.TextDisabled('Who');
     imgui.SameLine(COLS.colour); imgui.TextDisabled('Colour');

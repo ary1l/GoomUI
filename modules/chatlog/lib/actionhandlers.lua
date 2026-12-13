@@ -743,7 +743,12 @@ actionhandlers.StringToAct = function(packet)
 end
 
 actionhandlers.PrefSuf = function (param, msg_ID, actor_dmg, col)
-    local outstr = (col == 'D' or dmg_drain_msg:contains(msg_ID)) and gFuncs.ColorIt(tostring(param), gProfileColor[actor_dmg]) or tostring(param)
+    -- (goomui) a heal amount (colour H) takes the healer's heal colour (mydmg -> myheal ...), only when one is set:
+    -- 0 leaves it the game's own healing colour, as before
+    local heal = (col == 'H' and type(actor_dmg) == 'string') and tonumber(gProfileColor[(actor_dmg:gsub('dmg$', 'heal'))]) or nil
+    if heal ~= nil and heal <= 0 then heal = nil end
+    local outstr = (col == 'D' or dmg_drain_msg:contains(msg_ID)) and gFuncs.ColorIt(tostring(param), gProfileColor[actor_dmg])
+        or (heal ~= nil and gFuncs.ColorIt(tostring(param), heal)) or tostring(param)
     local msg = res_actmsg[msg_ID] or nil
     if msg then
         if msg.prefix then
