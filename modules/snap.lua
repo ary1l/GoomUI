@@ -72,17 +72,19 @@ function S.cover(id)
     r.x, r.y, r.w, r.h, r.at = x, y, w, h, os.clock();
 end
 -- out[4k+1..4k+4] = x, y, w, h as fractions of the screen; returns k (0 when the screen size is unknown).
-function S.cuts(out)
+-- ids (optional, /goomui ring cuts): ids[k] = that window's id.
+function S.cuts(out, ids)
     local d = imgui.GetIO().DisplaySize;
     local dw, dh = d.x, d.y;
     if (dw == nil or dh == nil or dw <= 0 or dh <= 0) then return 0; end
     local now, n = os.clock(), 0;
     for pass = 1, 2 do
-        for _, r in pairs((pass == 1) and rects or covers) do
+        for id, r in pairs((pass == 1) and rects or covers) do
             if (r.at ~= nil and now - r.at <= STALE and r.w ~= nil and r.w > 0 and r.h > 0) then
                 local i = n * 4;
                 out[i + 1], out[i + 2], out[i + 3], out[i + 4] = r.x / dw, r.y / dh, r.w / dw, r.h / dh;
                 n = n + 1;
+                if (ids ~= nil) then ids[n] = id; end
             end
         end
     end

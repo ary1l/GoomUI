@@ -2529,9 +2529,11 @@ end
 -- rings go there too, so the game's UI and every goomui / GoomSwap window draw over them. The cursor stays on top.
 -- Any frame the late draw does not happen (world on the back buffer, no copy seen, an error), present draws the
 -- rings as before, so they never vanish. /goomui ring under: on / off.
-local LATE = { ZPULL = 0.3, live = false, snap = require('modules/snap'), cut = { }, ncut = 0, pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
+local LATE = { ZPULL = 0.3, live = false, snap = require('modules/snap'), cut = { }, ncut = 0, cut_ids = { }, drawn_cuts = 0, mask_state = 'none yet', show = false, wvp = { 0, 0, 0, 0 }, pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
     rt = nil, ds = nil, bb = nil, geo = false, target = false, index = 0, index_sub = nil,
     out = ffi.new('IDirect3DSurface8*[1]'), dw = ffi.new('DWORD[1]'), save_vp = ffi.new('D3DVIEWPORT8[1]') };
+
+LATE.RS_STENCIL = 52; -- D3DRS_STENCILENABLE (D3D8 D3DRENDERSTATETYPE)
 
 function LATE.drop()
     local L = LATE;
@@ -2567,13 +2569,16 @@ function LATE.draw(vt)
     local ps = (vt.GetPixelShader(dev, dw) == 0) and dw[0] or nil;
     local c1 = (DV.GetTSS(dev, 1, C.D3DTSS_COLOROP, dw) == 0) and dw[0] or nil;
     local a1 = (DV.GetTSS(dev, 1, C.D3DTSS_ALPHAOP, dw) == 0) and dw[0] or nil;
+    local st = (DV.GetRS(dev, L.RS_STENCIL, dw) == 0) and dw[0] or nil; -- the world pass may leave a stencil test on
     local ok, err = false, 'SetRenderTarget failed';
     if (vt.SetRenderTarget(dev, L.rt, L.ds) == 0) then
         -- SetRenderTarget sets the viewport to the whole surface; ZoneLines draws there the same way
         if (DV.GetVP(dev, DV.vport) == C.S_OK) then
             tr.vx, tr.vy, tr.vw, tr.vh = DV.vpu[0], DV.vpu[1], DV.vpu[2], DV.vpu[3];
         end
+        L.wvp[1], L.wvp[2], L.wvp[3], L.wvp[4] = tr.vx, tr.vy, tr.vw, tr.vh;
         vt.SetPixelShader(dev, 0);
+        if (st ~= nil and st ~= 0) then DV.SetRS(dev, L.RS_STENCIL, 0); end
         DV.SetTSS(dev, 1, C.D3DTSS_COLOROP, C.D3DTOP_DISABLE);
         DV.SetTSS(dev, 1, C.D3DTSS_ALPHAOP, C.D3DTOP_DISABLE);
         ok, err = true, nil;
@@ -2587,7 +2592,16 @@ function LATE.draw(vt)
             DV.SetRS(dev, C.D3DRS_ZENABLE, 1);
             DV.SetRS(dev, C.D3DRS_ZFUNC, C.D3DCMP_LESSEQUAL);
             tr.zpull, tr.zsel = L.ZPULL, 1.0;
-            if (L.ncut > 0) then ok, err = pcall(L.mask); end
+            L.drawn_cuts = L.ncut;
+            if (L.ncut > 0) then
+                ok, err = pcall(L.mask);
+                L.mask_state = ok and 'drawn' or ('error: ' .. (tostring(err):match('^[^\n]*') or '?'));
+            else
+                L.mask_state = 'no windows';
+            end
+        else
+            L.drawn_cuts = 0;
+            L.mask_state = (L.ds == nil) and 'no depth surface' or 'odd projection';
         end
         if (ok) then
             ok, err = xpcall(draw_frame, debug.traceback, L.geo, L.target, false, L.index, L.index_sub, nil, false, true);
@@ -2598,6 +2612,7 @@ function LATE.draw(vt)
     end
     vt.SetRenderTarget(dev, cur_rt, cur_ds);
     vt.SetViewport(dev, L.save_vp);
+    if (st ~= nil and st ~= 0) then DV.SetRS(dev, L.RS_STENCIL, st); end
     if (c1 ~= nil) then DV.SetTSS(dev, 1, C.D3DTSS_COLOROP, c1); end
     if (a1 ~= nil) then DV.SetTSS(dev, 1, C.D3DTSS_ALPHAOP, a1); end
     if (ps ~= nil) then vt.SetPixelShader(dev, ps); end
@@ -2612,16 +2627,23 @@ function LATE.mask()
     local c, w, h = LATE.cut, tr.vw, tr.vh;
     DV.SetRS(dev, C.D3DRS_ZWRITEENABLE, 1);
     DV.SetRS(dev, C.D3DRS_ZFUNC, 8);          -- D3DCMP_ALWAYS
-    DV.SetRS(dev, C.D3DRS_SRCBLEND, 1);       -- D3DBLEND_ZERO
-    DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
+    local col = 0;
+    if (LATE.show) then -- /goomui ring cuts: the boxes tinted red, to see where they land in the world picture
+        DV.SetRS(dev, C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
+        DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
+        col = 0x66FF2020;
+    else
+        DV.SetRS(dev, C.D3DRS_SRCBLEND, 1);   -- D3DBLEND_ZERO
+        DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_ONE);
+    end
     tr.count = 0;
     for k = 0, LATE.ncut - 1 do
         local i = k * 4;
         local x1, y1 = tr.vx + c[i + 1] * w, tr.vy + c[i + 2] * h;
         local x2, y2 = x1 + c[i + 3] * w, y1 + c[i + 4] * h;
         room();
-        vert(x1, y1, 0.0, 1.0, 0); vert(x2, y1, 0.0, 1.0, 0); vert(x2, y2, 0.0, 1.0, 0);
-        vert(x1, y1, 0.0, 1.0, 0); vert(x2, y2, 0.0, 1.0, 0); vert(x1, y2, 0.0, 1.0, 0);
+        vert(x1, y1, 0.0, 1.0, col); vert(x2, y1, 0.0, 1.0, col); vert(x2, y2, 0.0, 1.0, col);
+        vert(x1, y1, 0.0, 1.0, col); vert(x2, y2, 0.0, 1.0, col); vert(x1, y2, 0.0, 1.0, col);
     end
     flush();
     DV.SetRS(dev, C.D3DRS_ZWRITEENABLE, 0);
@@ -2793,7 +2815,8 @@ end
 local function status_line()
     return ('goomui ring: %s | under %s | scale %.2f | slices %d | arrow %s | runes %s | fade %s | flip %s | geo %s | range %s'):fmt(
         cfg.enabled and 'on' or 'off',
-        (cfg.under == false) and 'off' or (LATE.broken and 'failed' or (LATE.live and 'working' or 'not seen')),
+        (cfg.under == false) and 'off' or (LATE.broken and 'failed' or (LATE.live == nil and 'starting'
+            or (LATE.live and ('working, cuts ' .. LATE.drawn_cuts .. ' ' .. LATE.mask_state) or 'not seen'))),
         cfg.scale,
         cfg.slices,
         cfg.arrow and 'on' or 'off',
@@ -2912,6 +2935,22 @@ function M.command(args)
         return;
     end
 
+    if (sub == 'cuts') then
+        LATE.show = not LATE.show;
+        local d = require('imgui').GetIO().DisplaySize;
+        local ids, out = { }, { };
+        local n = LATE.snap.cuts(out, ids);
+        local w = LATE.wvp;
+        print(('goomui ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d'):fmt(
+            LATE.show and 'on' or 'off', n, LATE.drawn_cuts, LATE.mask_state, d.x or 0, d.y or 0, w[1], w[2], w[3], w[4]));
+        for k = 0, n - 1 do
+            local i = k * 4;
+            print(('  %s: %d,%d %dx%d'):fmt(tostring(ids[k + 1]), out[i + 1] * (d.x or 0), out[i + 2] * (d.y or 0),
+                out[i + 3] * (d.x or 0), out[i + 4] * (d.y or 0)));
+        end
+        return;
+    end
+
     if (sub == 'geo') then
         local opt = (#args >= 3) and args[3]:lower() or 'status';
         local val = tonumber(args[4]);
@@ -2964,6 +3003,7 @@ function M.command(args)
         cfg.flip = not cfg.flip;
     elseif (sub == 'under') then
         cfg.under = (cfg.under == false);
+        LATE.live = nil; -- 'starting' until a frame has drawn (the status prints before one runs)
     elseif (sub == 'scale' and args[3] ~= nil) then
         cfg.scale = math.max(0.1, math.min(8.0, tonumber(args[3]) or 1.0));
     elseif (sub == 'slices' and args[3] ~= nil) then
