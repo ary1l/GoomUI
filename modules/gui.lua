@@ -195,7 +195,12 @@ local function tab_tb_target(c)
 end
 
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
-local function tab_tb_debuffs(c)
+local function tab_tb_debuffs(c, bar)
+    local tv = { bar.test == true };
+    if (imgui.Checkbox('Test mode##thud_test', tv)) then bar.test = tv[1]; end
+    W.hover('Shows a sample mob in place of your target, its debuffs counting down and their count going up and down, '
+        .. 'and sample debuffs on your row (when it is on), to see the layout. Turns off when you leave this page. '
+        .. 'Move windows shows them too.');
     W.section('Mob debuffs');
     check(c, 'bar', 'Show debuffs on the targeted mob', 'show_debuffs');
     local x = label_col('Mob\'s row', 'Icon size');
@@ -257,7 +262,7 @@ end
 
 local function page_bar(c, bar)
     local i = G.bar_page;
-    if (i == 2) then tab_tb_target(c); elseif (i == 3) then tab_tb_debuffs(c); elseif (i == 4) then tab_tb_marks(c);
+    if (i == 2) then tab_tb_target(c); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_marks(c);
     elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
 
     W.section('Reset');

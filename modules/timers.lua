@@ -927,10 +927,11 @@ end
 -- (nil: none, or another Show as). preview: a sample while nothing is on you (Target bar or Timers page open).
 local SELF_SAMPLE = { { id = 4, kind = 'debuff', full = 60, dt = 42 }, { id = 15, kind = 'debuff', full = 30, dt = 6 },
     { id = 13, kind = 'debuff', full = 180, dt = 120 } };
-function M.self_debuffs(preview)
+-- tbtest: the target bar's own Test mode (Target bar > Debuffs): the same looping samples as this page's
+function M.self_debuffs(preview, tbtest)
     if (cfg == nil or cfg.timers_on == false or cfg.timers_debuff == false or cfg.timers_dmode ~= 'tbar') then return nil; end
     local now = os.clock();
-    local list = (M.test or snap.all) and test_list('d', now) or debs;
+    local list = (M.test or snap.all or tbtest) and test_list('d', now) or debs;
     if (#list == 0 and (preview or M.tb_preview)) then
         for _, r in ipairs(SELF_SAMPLE) do r.endt = now + r.dt; end
         list = SELF_SAMPLE;

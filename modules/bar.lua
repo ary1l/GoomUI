@@ -1660,9 +1660,9 @@ end
 -- a row on the other side of the target panel from the mob's debuffs, amber with a 'You' tag, so the two never mix.
 -- It stays with nothing targeted, in the same slot, so it does not jump when you target something.
 local timers_mod
-local function self_list(preview)
+local function self_list(preview, test)
     timers_mod = timers_mod or require('modules/timers')
-    return timers_mod.self_debuffs(preview)
+    return timers_mod.self_debuffs(preview, test)
 end
 local function draw_self_row(list, px, top)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
@@ -2182,7 +2182,16 @@ end
 local PREVIEW_SID = 0x7FFFFFF0
 local PREVIEW_DEBUFFS = { { 4, 95 }, { 13, 170 }, { 5, 60 }, { 6, 25 }, { 134, 9 } }
 local preview_cache = nil
-local function preview_mob(odyssey)
+-- Test mode (M.test: the Target bar > Debuffs tab's tick, off as soon as the Target bar page is left; also on while
+-- Move windows is): the sample mob in place of whatever is targeted, with eight debuffs, their count going up and
+-- down every 1.5 s like the Timers page's test, so the row's wrap and the panels around it show.
+M.test = false
+local PREVIEW_TEST = { { 4, 95 }, { 13, 170 }, { 5, 60 }, { 6, 25 }, { 134, 9 }, { 3, 40 }, { 15, 30 }, { 12, 120 } }
+function M.testing(preview)
+    if M.test and not preview then M.test = false end
+    return M.test or snap.all == true
+end
+local function preview_mob(odyssey, test)
     -- (the Odyssey, Sortie, Pool page: a Nostos mob, so its resistance row shows)
     local name = odyssey and 'Nostos Ahriman' or 'Sample Mob'
     if preview_cache ~= nil and preview_cache.raw_name ~= name then preview_cache = nil end
@@ -2195,16 +2204,19 @@ local function preview_mob(odyssey)
     if cfg.show_height then preview_cache.hgt_str, preview_cache.hgt_color = '+0.4', C.HEIGHT_OK
     else preview_cache.hgt_str = nil end
     local now = os.time()
-    local t = mobdebuff.enemies[PREVIEW_SID]
-    if t == nil or not mobdebuff.has(PREVIEW_SID) then
-        t = {}
-        for i, d in ipairs(PREVIEW_DEBUFFS) do t[d[1]] = { expiry = now + d[2], seq = -100 + i } end
-        mobdebuff.enemies[PREVIEW_SID] = t
-    else
-        for i, d in ipairs(PREVIEW_DEBUFFS) do -- each one back to full when it runs out
-            if (t[d[1]] == nil or t[d[1]].expiry <= now) then t[d[1]] = { expiry = now + d[2], seq = -100 + i } end
-        end
+    local list, n = PREVIEW_DEBUFFS, #PREVIEW_DEBUFFS
+    if test then
+        list = PREVIEW_TEST
+        local k = math.floor(os.clock() / 1.5) % (2 * #list)
+        n = math.max(1, (k <= #list) and k or (2 * #list - k))
     end
+    local t = mobdebuff.enemies[PREVIEW_SID]
+    if t == nil then t = {}; mobdebuff.enemies[PREVIEW_SID] = t end
+    for i, d in ipairs(list) do -- each one back to full when it runs out; past n: gone (test mode)
+        if i > n then t[d[1]] = nil
+        elseif (t[d[1]] == nil or t[d[1]].expiry <= now) then t[d[1]] = { expiry = now + d[2], seq = -100 + i } end
+    end
+    if not test then for i = n + 1, #PREVIEW_TEST do t[PREVIEW_TEST[i][1]] = nil end end
     return preview_cache
 end
 
@@ -2340,7 +2352,9 @@ function M.render(preview, odyssey)
         pet.data  = nil
     end
     -- settings open on Target bar with nothing targeted: a sample mob with debuffs, to see the look
-    if preview and main_data == nil then main_data = preview_mob(odyssey) end
+    -- Test mode: the sample mob in place of the target, and sample debuffs on your row
+    local test = M.testing(preview)
+    if test or (preview and main_data == nil) then main_data = preview_mob(odyssey, test) end
 
     -- Panels stack from pos_y: the target panel at pos_y, the extra panels (pet, sub-target, cast, JA, menu) above it
     -- ('up') or under it ('down'). 'auto' stacks down when the tallest stack would not fit above the bar, so a bar near
@@ -2355,7 +2369,7 @@ function M.render(preview, odyssey)
     -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
-    local selfs = self_list(preview) -- your debuffs on the target bar (Timers > Debuffs > Show as), or nil
+    local selfs = self_list(preview, test) -- your debuffs on the target bar (Timers > Debuffs > Show as), or nil
     local mode = cfg.stack or 'auto'
     local down = (mode == 'down')
     if mode == 'auto' then
