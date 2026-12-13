@@ -974,22 +974,23 @@ local function draw_recasts(now, save_fn, preview)
                 local left = math.max(0, r.endt - now);
                 local av, mx, nxt, per = charges(r, left);
                 if (av ~= nil) then
-                    -- charges: one segment each; full ones lit, the next one filling; count + time to the next
-                    local sg = theme.px(2);
-                    local segw = (w - sg * (mx - 1)) / mx;
-                    -- (empty ones outlined, so every charge shows as a pip on any box colour: 3/5 reads as 5 pips)
+                    -- charges: a dot each, along the bottom from the left. Full: filled. The next one: a ring with a
+                    -- dot growing in it as it comes back. Empty: a ring (on any box colour: 3/5 reads as 5 dots).
+                    -- count + time to the next
+                    local pr = math.max(2.5, theme.px(3));
+                    local step = math.min(2 * pr + theme.px(3), w / mx);
                     local edge = theme.scale_alpha(C.ready, 0.55);
+                    V1[2] = y + rh - pr;
                     for s = 1, mx do
-                        local sx = x0 + (s - 1) * (segw + sg);
-                        if (s <= av) then rect(dl, sx, by, sx + segw, y + rh, C.ready, 2);
+                        V1[1] = x0 + pr + (s - 1) * step;
+                        if (s <= av) then DL.AddCircleFilled(dl, V1, pr, C.ready, 12);
                         else
-                            rect(dl, sx, by, sx + segw, y + rh, C.track, 2);
+                            DL.AddCircleFilled(dl, V1, pr, C.track, 12);
                             if (s == av + 1 and per > 0) then
                                 local f = 1 - math.min(1, nxt / per);
-                                if (f > 0) then rect(dl, sx, by, sx + segw * f, y + rh, C.rc, 2); end
+                                if (f > 0) then DL.AddCircleFilled(dl, V1, pr * f, C.rc, 12); end
                             end
-                            V1[1], V1[2], V2[1], V2[2] = sx, by, sx + segw, y + rh;
-                            DL.AddRect(dl, V1, V2, edge, 2, 0, 1);
+                            DL.AddCircle(dl, V1, pr, edge, 12, 1);
                         end
                     end
                     t, tcol = (narrow and '%d/%d %s' or '%d/%d  %s'):fmt(av, mx, narrow and fmts(nxt) or fmt(nxt)), (av > 0) and C.ready or C.warn;
