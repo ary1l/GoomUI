@@ -162,6 +162,7 @@ local GLYPH = {
 local default_settings = T{
     enabled = true,
     under   = true,     -- ground rings (target + GEO) under the game's UI and every window (LATE); false = old top layer
+    hide    = T{ },     -- boxes rings stay out of (the game's own chat log etc): x, y, w, h per box, fractions of the screen
     arrow   = true,
     runes   = true,
     fade    = true,
@@ -2715,6 +2716,65 @@ end
 -- entity manager object that GetStatus had just used in the same frame. Cause unknown, so the first skipped
 -- frame prints the error and whether that object and a freshly fetched one still answer.
 local frame = { fails = 0, noted = false };
+-- Hide boxes (/goomui ring hide): boxes the player lays over the game's own windows (chat log etc), which goomui
+-- can't see. Added to the cuts like goomui windows. cfg.hide = x, y, w, h per box as fractions of the screen.
+function LATE.add_hide(out, n, ids)
+    local h = cfg.hide;
+    if (type(h) ~= 'table') then return n; end
+    for k = 0, math.floor(#h / 4) - 1 do
+        local i, o = k * 4, n * 4;
+        if ((h[i + 3] or 0) > 0 and (h[i + 4] or 0) > 0) then
+            out[o + 1], out[o + 2], out[o + 3], out[o + 4] = h[i + 1], h[i + 2], h[i + 3], h[i + 4];
+            n = n + 1;
+            if (ids ~= nil) then ids[n] = 'hide box ' .. (k + 1); end
+        end
+    end
+    return n;
+end
+LATE.editing, LATE.gen = false, 0;
+function LATE.edit_draw()
+    local imgui = require('imgui');
+    local d = imgui.GetIO().DisplaySize;
+    local dw, dh = d.x or 0, d.y or 0;
+    if (dw <= 0 or dh <= 0) then return; end
+    if (type(cfg.hide) ~= 'table') then cfg.hide = T{ }; end
+    local h, gone, add, done = cfg.hide, nil, false, false;
+    local cond = ImGuiCond_Appearing or 8;
+    for k = 0, math.floor(#h / 4) - 1 do
+        local i = k * 4;
+        imgui.SetNextWindowPos({ h[i + 1] * dw, h[i + 2] * dh }, cond);
+        imgui.SetNextWindowSize({ h[i + 3] * dw, h[i + 4] * dh }, cond);
+        imgui.PushStyleColor(ImGuiCol_WindowBg, { 0.85, 0.10, 0.10, 0.40 });
+        if (imgui.Begin(('Ring hide box %d##ring_hide_%d_%d'):fmt(k + 1, LATE.gen, k), nil, ImGuiWindowFlags_NoCollapse)) then
+            imgui.TextUnformatted('Rings stay out of this box.');
+            if (imgui.Button('Remove##ring_hide_rm')) then gone = k; end
+            local x, y = imgui.GetWindowPos();
+            local w, hh = imgui.GetWindowSize();
+            h[i + 1], h[i + 2], h[i + 3], h[i + 4] = x / dw, y / dh, w / dw, hh / dh;
+        end
+        imgui.End();
+        imgui.PopStyleColor(1);
+    end
+    imgui.SetNextWindowPos({ dw * 0.4, dh * 0.15 }, ImGuiCond_FirstUseEver);
+    if (imgui.Begin('Ring hide boxes##ring_hide_ctl', nil, ImGuiWindowFlags_AlwaysAutoResize)) then
+        imgui.TextUnformatted('Drag and resize each red box over a game window, like the chat log.');
+        imgui.TextUnformatted('Ground rings stay out of the boxes. Only seen while this is open.');
+        if (imgui.Button('Add box##ring_hide_add')) then add = true; end
+        imgui.SameLine();
+        if (imgui.Button('Done##ring_hide_done')) then done = true; end
+    end
+    imgui.End();
+    if (gone ~= nil) then
+        for _ = 1, 4 do table.remove(h, gone * 4 + 1); end
+        LATE.gen = LATE.gen + 1; -- new window ids: each box opens at its own saved place
+    end
+    if (add) then
+        local n = #h;
+        h[n + 1], h[n + 2], h[n + 3], h[n + 4] = 0.02, 0.55, 0.30, 0.40;
+    end
+    if (done) then LATE.editing = false; settings.save('ring'); end
+end
+
 local function note_skipped_frame(err, index)
     local line = (tostring(err):match('^[^\n]*') or '?'):gsub('^.-[\\/]addons[\\/]', '');
     local diag = '';
@@ -2731,6 +2791,7 @@ local function note_skipped_frame(err, index)
 end
 
 function M.render()
+    if (LATE.editing) then LATE.edit_draw(); end
     local under = LATE.frame(); -- ground rings already drawn under the UI this frame
     local want_cursor = (cfg.cursor ~= false);
     if (not cfg.enabled and not cfg.geo and not want_cursor) then return; end
@@ -2795,6 +2856,7 @@ function M.render()
     if ((has_geo or has_target) and cfg.under ~= false) then
         local cok, n = pcall(LATE.snap.cuts, LATE.cut); -- goomui windows now: the next late draw keeps out of them
         if (cok) then LATE.ncut = n; end
+        LATE.ncut = LATE.add_hide(LATE.cut, LATE.ncut, nil);
     end
     if (under) then has_geo, has_target = false, false; end
     if (not has_target and not has_geo and not has_cursor) then return; end
@@ -2942,11 +3004,31 @@ function M.command(args)
         return;
     end
 
+    if (sub == 'hide') then
+        local opt = (#args >= 3) and args[3]:lower() or '';
+        if (opt == 'clear') then
+            cfg.hide = T{ };
+            LATE.gen = LATE.gen + 1;
+            settings.save('ring');
+            print('goomui ring hide: all boxes removed');
+            return;
+        end
+        LATE.editing = not LATE.editing;
+        if (LATE.editing) then
+            if (type(cfg.hide) ~= 'table' or #cfg.hide < 4) then cfg.hide = T{ 0.02, 0.55, 0.30, 0.40 }; end
+            print('goomui ring hide: drag the red boxes over the game\'s chat log (or other game windows), then Done');
+        else
+            settings.save('ring');
+            print(('goomui ring hide: %d box(es) saved'):fmt(math.floor(#cfg.hide / 4)));
+        end
+        return;
+    end
+
     if (sub == 'cuts') then
         LATE.show = not LATE.show;
         local d = require('imgui').GetIO().DisplaySize;
         local ids, out = { }, { };
-        local n = LATE.snap.cuts(out, ids);
+        local n = LATE.add_hide(out, LATE.snap.cuts(out, ids), ids);
         local w = LATE.wvp;
         print(('goomui ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d | proj _33 %.4g _34 %.4g _43 %.4g _44 %.4g'):fmt(
             LATE.show and 'on' or 'off', n, LATE.drawn_cuts, LATE.mask_state, d.x or 0, d.y or 0, w[1], w[2], w[3], w[4],
