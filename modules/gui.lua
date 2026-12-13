@@ -1101,6 +1101,18 @@ local function box_colour(c, which, on_key, col_key, id)
     end
 end
 
+-- Fixed size: the box keeps one size (a card) whatever comes and goes; its contents fit inside it
+local function fixed_card(c, pre, row, id)
+    check(c, 'bar', 'Fixed size##' .. id, pre .. 'fix');
+    W.hover(row and 'The box stays this size, set by Icons per row (0: 8) and Rows, even with nothing in it. '
+            .. 'It grows only when more come than fit.'
+        or 'The box stays this size, set by Rows per column (0: 4) and Columns, even with nothing in it, so it never '
+            .. 'changes shape as timers come and go. It grows only when more come than fit.');
+    if (c[pre .. 'fix'] == true) then
+        slider(c, 'bar', (row and 'Rows##' or 'Columns##') .. id .. 'n', pre .. 'fixn', 1, 10, '%.0f', true);
+    end
+end
+
 local function tab_tm_buffs(c)
     W.section('Buff bars');
     local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
@@ -1128,6 +1140,7 @@ local function tab_tm_buffs(c)
         W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
             .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
     end
+    fixed_card(c, 'timers_b', row, 'tm_bfix');
     slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
     W.hover('The time left changes colour at this many seconds or fewer.');
     imgui.TextDisabled('Kinds shown');
@@ -1164,6 +1177,7 @@ local function tab_tm_debuffs(c)
         slider(c, 'bar', 'Rows per column##tm_drow', 'timers_drow', 0, 20, '%.0f', true);
         W.hover('More rows than this go on in another column, sharing the Width. 0: one column.');
     end
+    fixed_card(c, 'timers_d', row, 'tm_dfix');
     check(c, 'bar', 'Grow upward##tm_dup', 'timers_dup', function ()
         -- keep the strip where it is: off, its top goes back to where the bottom-anchored strip's top is now
         if (c.timers_dup ~= true and c.timers_dby ~= nil and timers.d_h ~= nil) then c.timers_dy = c.timers_dby - timers.d_h; end
@@ -1205,6 +1219,7 @@ local function tab_tm_recasts(c)
         W.hover('With more than one column: the soonest rows in the right column, nearest a minimap at the bottom right. '
             .. 'Unchecked: in the left one.');
     end
+    fixed_card(c, 'timers_rc', row, 'tm_rcfix');
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');

@@ -585,15 +585,28 @@ local function accent_box(dl, x1, y1, x2, y2, acc)
     end
 end
 
+-- Fixed size (timers_bfix / timers_dfix / timers_rcfix): the box is a card of one size whatever comes and goes. List:
+-- Rows per column x Columns; Row of icons: Icons per row x Rows (timers_bfixn / timers_dfixn / timers_rcfixn); it is
+-- drawn with nothing in it too, and grows only when more than fit. Returns per, lines (nil: not fixed).
+local function card(pre, per, n, def)
+    if (pre == nil or cfg[pre .. 'fix'] ~= true) then return nil; end
+    if (per < 1) then per = def; end
+    local m = math.max(1, math.floor(tonumber(cfg[pre .. 'fixn']) or 2));
+    return per, math.max(m, math.ceil(n / per));
+end
+
 -- "Row of icons" mode (timers_bmode / timers_rcmode 'bar'): cells side by side, the time under each, more than
 -- perrow go on in another row. o: id, list, cw, ch (cell size), perrow, up / left (Grow upward / leftward),
--- kx, krx, ky, kby (cfg keys: left edge, right edge, top, bottom), plate (colour), cell(dl, r, x, y) -> name, exact time.
+-- kx, krx, ky, kby (cfg keys: left edge, right edge, top, bottom), plate (colour), cell(dl, r, x, y) -> name, exact time,
+-- pre (cfg key start for Fixed size: timers_b / timers_rc).
 -- Returns the box's outer width and height (for the Grow upward / leftward ticks to keep it in place).
 local function strip(o, save_fn)
     local list, n = o.list, #o.list;
     local gap, vgap = theme.px(6), theme.px(4);
     local perrow = (o.perrow >= 1) and o.perrow or n;
     local nr, ncol = math.ceil(n / perrow), math.min(n, perrow);
+    local fp, fl = card(o.pre, o.perrow, n, 8);
+    if (fp ~= nil) then perrow, nr, ncol = fp, fl, fp; end
     VS[1], VS[2] = ncol * o.cw + (ncol - 1) * gap, nr * o.ch + (nr - 1) * vgap;
     local ow, oh = VS[1] + PAD[1] * 2, VS[2] + PAD[2] * 2;
     if (o.up and cfg[o.kby] == nil) then cfg[o.kby] = (cfg[o.ky] or 300) + oh; save_fn(); end
@@ -626,7 +639,7 @@ local function draw_buff_strip(now, save_fn, shown)
     local sz = theme.px(tonumber(cfg.timers_bsize) or 32);
     local fs = imgui.GetFontSize();
     local warn = tonumber(cfg.timers_warn) or 10;
-    M.b_w, M.b_h = strip({ id = '##goomui_timers', list = shown, cw = sz, ch = sz + fs + 2,
+    M.b_w, M.b_h = strip({ id = '##goomui_timers', list = shown, cw = sz, ch = sz + fs + 2, pre = 'timers_b',
         perrow = math.floor(tonumber(cfg.timers_rows) or 0), up = cfg.timers_up == true, left = cfg.timers_bleft == true,
         kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate,
         cell = function (dl, r, x, y)
@@ -650,7 +663,7 @@ end
 
 -- a list of icon rows (buff bars; debuffs in their List mode): icon, a draining bar in the kind colour, name and time.
 -- o: id, kw (width), krows (rows per column), kup (Grow upward), kx, ky, kby (left, top, bottom edge keys), plate,
--- noname (icon, bar and short time only).
+-- noname (icon, bar and short time only), pre (cfg key start for Fixed size: timers_b / timers_d).
 -- Returns the box's outer height (for the Grow upward tick to keep it in place).
 local function icon_list(now, save_fn, shown, o)
     local w = theme.px(tonumber(cfg[o.kw]) or 200);
@@ -663,9 +676,12 @@ local function icon_list(now, save_fn, shown, o)
     -- more rows than timers_rows (0: no limit) go on in another column, left to right; the columns share the one
     -- Width (the list never gets wider), each row icon, bar and short time (23m, 38s), name and exact time on hover
     local percol = math.floor(tonumber(cfg[o.krows]) or 0);
+    local fp, fl = card(o.pre, percol, #shown, 4);
     if (percol < 1) then percol = #shown; end
     local cols = math.ceil(#shown / percol);
     local nrow = math.min(#shown, percol);
+    if (fp ~= nil) then percol, cols, nrow = fp, fl, fp; end
+    local fillup = fp ~= nil and cfg[o.kup] == true;   -- a card that grows upward fills from its bottom row
     local narrow, cg = cols > 1, theme.px(6);
     local lh = nrow * rh + (nrow - 1) * gap;
     -- anchored every frame (see begin_win); with Grow upward, from its bottom edge (timers_by),
@@ -698,7 +714,7 @@ local function icon_list(now, save_fn, shown, o)
         for k, r in ipairs(shown) do
             local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
             x0 = bx0 + c * (w + cg);
-            local y = y0 + j * (rh + gap);
+            local y = y0 + (fillup and (nrow - 1 - j) or j) * (rh + gap);
             local left = r.endt and math.max(0, r.endt - now) or nil;   -- nil: no timer (some debuffs)
             local ic = icon(r.id);
             if (ic ~= nil) then
@@ -747,20 +763,20 @@ local function draw_buffs(now, save_fn, preview)
         end
     end
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
-    if (ns == 0) then return; end
+    if (ns == 0 and cfg.timers_bfix ~= true) then return; end
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
-    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize',
+    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b',
         kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate });
 end
 
 local function draw_debuffs(now, save_fn, preview)
     local list = (M.test or snap.all) and test_list('d', now) or debs;
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
-    if (cfg.timers_debuff == false or #list == 0) then return; end
+    if (cfg.timers_debuff == false or (#list == 0 and cfg.timers_dfix ~= true)) then return; end
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
         M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
-            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), noname = true });
+            kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), noname = true, pre = 'timers_d' });
         return;
     end
     local acc = M.accent('d');
@@ -772,8 +788,10 @@ local function draw_debuffs(now, save_fn, preview)
     -- more icons than timers_drow (0: no limit) go on in another row; Grow upward: the first row at the bottom edge
     -- (timers_dby), more rows above it; Grow leftward: the right edge (timers_drx) stays put, rows line up on it
     local perrow = math.floor(tonumber(cfg.timers_drow) or 0);
+    local fp, fl = card('timers_d', perrow, n, 8);
     if (perrow < 1) then perrow = n; end
     local nr, ncol = math.ceil(n / perrow), math.min(n, perrow);
+    if (fp ~= nil) then perrow, nr, ncol = fp, fl, fp; end
     local up, lft = cfg.timers_dup == true, cfg.timers_dleft == true;
     VS[1], VS[2] = ncol * sz + (ncol - 1) * gap, nr * ch + (nr - 1) * vgap;
     M.d_w, M.d_h = VS[1] + PAD[1] * 2, VS[2] + PAD[2] * 2;
@@ -824,7 +842,7 @@ local function draw_recast_strip(now, save_fn, list)
     local fs = imgui.GetFontSize();
     local sz = theme.px(tonumber(cfg.timers_rsize) or 32);
     local bh = theme.px(3);
-    M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = sz, ch = sz + fs + 2,
+    M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = sz, ch = sz + fs + 2, pre = 'timers_rc',
         perrow = math.floor(tonumber(cfg.timers_rc_rows) or 0), up = cfg.timers_rc_up == true, left = cfg.timers_rc_bleft == true,
         kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate, acc = M.accent('r'),
         cell = function (dl, r, x, y)
@@ -876,15 +894,18 @@ local function draw_recasts(now, save_fn, preview)
             { name = 'Hasso', endt = now + 45, full = 60 }, { name = 'Berserk', endt = now + 192, full = 300 },
             { name = 'Mighty Strikes', endt = now + 3480, full = 3600 } };
     end
-    if (#list == 0) then return; end
+    if (#list == 0 and cfg.timers_rcfix ~= true) then return; end
     if (cfg.timers_rcmode == 'bar') then return draw_recast_strip(now, save_fn, list); end
     local fs = imgui.GetFontSize();
     local rh, gap = math.floor(fs + 4), theme.px(3);
     -- more rows than timers_rc_rows (0: no limit) go on in another column; the columns share the one Width (the box
     -- never gets wider), names shortened to fit (short()); the first (soonest) column on the right with timers_rc_left
     local percol = math.floor(tonumber(cfg.timers_rc_rows) or 0);
+    local fp, fl = card('timers_rc', percol, #list, 4);
     if (percol < 1) then percol = #list; end
     local cols, nrow = math.ceil(#list / percol), math.min(#list, percol);
+    if (fp ~= nil) then percol, cols, nrow = fp, fl, fp; end
+    local fillup = fp ~= nil and cfg.timers_rc_up == true;   -- a card that grows upward fills from its bottom row
     local w = theme.px(tonumber(cfg.timers_rw) or 180);
     local cg = theme.px(6);
     local lh = nrow * rh + (nrow - 1) * gap;
@@ -914,7 +935,7 @@ local function draw_recasts(now, save_fn, preview)
             -- column c (0 = first, soonest), row j in it
             local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
             local cx = bx0 + (onleft and (cols - 1 - c) or c) * (cw0 + cg);
-            local y = y0 + j * (rh + gap);
+            local y = y0 + (fillup and (nrow - 1 - j) or j) * (rh + gap);
             -- the hotbar's picture first (dimmed while on recast); the bar, name and time beside it
             local x0, w = cx, cw0;
             if (rc_img(dl, r, cx, y, rh, (r.back ~= nil) and 0xFFFFFFFF or 0xFF9A9A9A)) then
