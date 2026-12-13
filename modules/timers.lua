@@ -678,6 +678,11 @@ local function icon_list(now, save_fn, shown, o)
     if (ok) then
         local dl = imgui.GetWindowDrawList();
         local bx0, y0 = imgui.GetCursorScreenPos();
+        -- one column's width; short times (narrow columns, debuffs) never narrower than icon + '88m', so the time is
+        -- never cut at the box's edge: the box gets wider than Width instead
+        local cw = math.floor((w - cg * (cols - 1)) / cols);
+        if (narrow or o.noname) then cw = math.max(cw, isz + theme.px(5) + math.ceil(imgui.CalcTextSize('88m') or 0) + 2); end
+        w = math.max(w, cw * cols + cg * (cols - 1));
         VS[1], VS[2] = w, lh;
         local x0 = bx0;
         -- plate behind (drawn with the channel order: plate first)
@@ -686,7 +691,7 @@ local function icon_list(now, save_fn, shown, o)
         accent_box(dl, wx, wy, bx0 + w + PAD[1], y0 + VS[2] + PAD[2], o.acc);
         imgui.Dummy(VS);
         local warn = tonumber(cfg.timers_warn) or 10;
-        w = math.floor((w - cg * (cols - 1)) / cols);   -- one column's width
+        w = cw;
         for k, r in ipairs(shown) do
             local c, j = math.floor((k - 1) / percol), (k - 1) % percol;
             x0 = bx0 + c * (w + cg);
