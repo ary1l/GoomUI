@@ -98,5 +98,50 @@ function U.redo()
     undo[#undo + 1] = s;
 end
 
+-- What the next undo (which = 'undo') or redo would change, for the button's hover: "panel alpha 0.4 -> 0.55",
+-- up to 3 settings (top-level keys, '_' read as spaces), then how many more. nil when there is nothing.
+local function show(v)
+    if (type(v) == 'boolean') then return v and 'on' or 'off'; end
+    if (type(v) == 'number') then
+        if (v == math.floor(v)) then return tostring(v); end
+        return (('%.2f'):format(v):gsub('0+$', ''));
+    end
+    if (v == nil) then return 'unset'; end
+    return tostring(v);
+end
+local said = setmetatable({}, { __mode = 'k' }); -- step -> { undo text, redo text } (worked out once)
+function U.describe(which)
+    local list = (which == 'redo') and redo or undo;
+    local s = list[#list];
+    if (s == nil) then return nil; end
+    local c = said[s];
+    if (c == nil) then c = {}; said[s] = c; end
+    if (c[which] ~= nil) then return c[which], #list; end
+    local from, to = s[2], s[3];
+    local keys, seen = {}, {};
+    for _, t in ipairs({ from, to }) do
+        for k in pairs(t) do
+            if (not seen[k] and not same(from[k], to[k])) then seen[k] = true; keys[#keys + 1] = k; end
+        end
+    end
+    table.sort(keys, function (x, y) return tostring(x) < tostring(y); end);
+    local lines = {};
+    for i = 1, math.min(3, #keys) do
+        local k = keys[i];
+        local name = (tostring(k):gsub('_', ' '));
+        local a, b = from[k], to[k];
+        if (type(a) == 'table' or type(b) == 'table') then
+            lines[#lines + 1] = name .. ' (a list)';
+        else
+            if (which == 'undo') then a, b = b, a; end -- undo goes from the after value back to the before
+            lines[#lines + 1] = ('%s: %s -> %s'):format(name, show(a), show(b));
+        end
+    end
+    if (#keys > 3) then lines[#lines + 1] = ('and %d more'):format(#keys - 3); end
+    if (#lines == 0) then lines[1] = 'a change'; end
+    c[which] = table.concat(lines, '\n');
+    return c[which], #list;
+end
+
 U.copy = copy; -- (deep copy keeping metatables: gui.lua's resets use it too)
 return U;

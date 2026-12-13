@@ -1346,6 +1346,20 @@ local function welcome(cfg, ring, aaev, party)
     end
 end
 
+-- Undo / Redo in the header: a filled button while there is a step (hover: what it changes), greyed when not.
+local function undo_button(which, label, can, run)
+    if (not can) then
+        imgui.BeginDisabled();
+        imgui.Button(label .. '##gui_' .. which);
+        imgui.EndDisabled();
+        return;
+    end
+    local what, n = undo.describe(which);
+    if (W.choice(('%s (%d)'):fmt(label, n or 0), true, 'gui_' .. which)) then run(); end
+    W.hover(((which == 'undo') and 'Undo sets back:\n' or 'Redo sets again:\n') .. (what or 'a change') .. '\n\nUp to 30 steps. Party list and hotbar changes are '
+        .. 'not included.');
+end
+
 function G.render(cfg, bar, ring, aaev, party)
     hilite.draw(); -- last frame's hover: outline what the parts measured this frame (nothing when not hovered)
     welcome(cfg, ring, aaev, party);
@@ -1375,14 +1389,9 @@ function G.render(cfg, bar, ring, aaev, party)
         W.hover('Saved per character, in config/addons/goomui/' .. char_folder() .. '/');
         -- Undo / Redo: the last 30 saved changes (party list and hotbars not included)
         imgui.SameLine(0, fs * 1.5);
-        if (undo.can_undo()) then
-            if (imgui.SmallButton('Undo##gui_undo')) then undo.undo(); end
-        else imgui.TextDisabled('Undo'); end
-        imgui.SameLine();
-        if (undo.can_redo()) then
-            if (imgui.SmallButton('Redo##gui_redo')) then undo.redo(); end
-        else imgui.TextDisabled('Redo'); end
-        W.hover('Undo / redo your last changes on these pages (up to 30). Party list and hotbar changes are not included.');
+        undo_button('undo', 'Undo', undo.can_undo(), undo.undo);
+        imgui.SameLine(0, fs * 0.35);
+        undo_button('redo', 'Redo', undo.can_redo(), undo.redo);
         if (G.report ~= nil) then -- the bug, at the header's right end
             imgui.SameLine(0, 0);
             local avail = imgui.GetContentRegionAvail();
