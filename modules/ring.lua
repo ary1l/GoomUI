@@ -163,6 +163,7 @@ local default_settings = T{
     enabled = true,
     under   = true,     -- ground rings (target + GEO) under the game's UI and every window (LATE); false = old top layer
     hide    = T{ },     -- boxes rings stay out of (the game's own chat log etc): x, y, w, h per box, fractions of the screen
+    hide_log = true,    -- rings stay out of the game's own chat logs, at their size each moment (modules/ui.lua game_windows)
     arrow   = true,
     runes   = true,
     fade    = true,
@@ -2728,6 +2729,27 @@ function LATE.add_hide(out, n, ids)
     end
     return n;
 end
+-- The game's own chat logs (both log windows and the expanded log), read from its window list (modules/ui.lua),
+-- so the cut follows the log as it grows, shrinks and goes away. Re-read at most every 0.1 s.
+LATE.LOGS = { ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };
+LATE.gw, LATE.gw_n, LATE.gw_t = { }, 0, -1;
+function LATE.add_game(out, n, ids, dump)
+    if (cfg.hide_log == false) then return n; end
+    local now = os.clock();
+    if (dump or now - LATE.gw_t >= 0.1 or now < LATE.gw_t) then
+        LATE.gw_t = now;
+        local ok, m = pcall(ui.game_windows, LATE.LOGS, LATE.gw, dump);
+        LATE.gw_n = ok and m or 0;
+    end
+    local g = LATE.gw;
+    for k = 0, LATE.gw_n - 1 do
+        local i, o = k * 5, n * 4;
+        out[o + 1], out[o + 2], out[o + 3], out[o + 4] = g[i + 2], g[i + 3], g[i + 4] - g[i + 2], g[i + 5] - g[i + 3];
+        n = n + 1;
+        if (ids ~= nil) then ids[n] = 'game ' .. g[i + 1]; end
+    end
+    return n;
+end
 LATE.editing, LATE.gen = false, 0;
 function LATE.edit_draw()
     local imgui = require('imgui');
@@ -2853,7 +2875,7 @@ function M.render()
     if ((has_geo or has_target) and cfg.under ~= false) then
         local cok, n = pcall(LATE.snap.cuts, LATE.cut); -- goomui windows now: the next late draw keeps out of them
         if (cok) then LATE.ncut = n; end
-        LATE.ncut = LATE.add_hide(LATE.cut, LATE.ncut, nil);
+        LATE.ncut = LATE.add_game(LATE.cut, LATE.add_hide(LATE.cut, LATE.ncut, nil), nil);
     end
     if (under) then has_geo, has_target = false, false; end
     if (not has_target and not has_geo and not has_cursor) then return; end
@@ -3003,6 +3025,13 @@ function M.command(args)
 
     if (sub == 'hide') then
         local opt = (#args >= 3) and args[3]:lower() or '';
+        if (opt == 'log') then
+            cfg.hide_log = (cfg.hide_log == false);
+            settings.save('ring');
+            print(('goomui ring hide log: %s (rings stay out of the game\'s chat logs at their current size)'):fmt(
+                cfg.hide_log and 'on' or 'off'));
+            return;
+        end
         if (opt == 'clear') then
             cfg.hide = T{ };
             LATE.gen = LATE.gen + 1;
@@ -3025,7 +3054,7 @@ function M.command(args)
         LATE.show = not LATE.show;
         local d = require('imgui').GetIO().DisplaySize;
         local ids, out = { }, { };
-        local n = LATE.add_hide(out, LATE.snap.cuts(out, ids), ids);
+        local n = LATE.add_game(out, LATE.add_hide(out, LATE.snap.cuts(out, ids), ids), ids, true);
         local w = LATE.wvp;
         print(('goomui ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d | proj _33 %.4g _34 %.4g _43 %.4g _44 %.4g'):fmt(
             LATE.show and 'on' or 'off', n, LATE.drawn_cuts, LATE.mask_state, d.x or 0, d.y or 0, w[1], w[2], w[3], w[4],

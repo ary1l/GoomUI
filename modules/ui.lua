@@ -2,6 +2,10 @@
 * goomui: client UI state shared by the party list, the rings and the mob debuff row.
 *   hidden / event / menu: signatures from Tirem's statushelpers (credit Velyn), as XIUI uses them.
 *   mouse: WM_MOUSEMOVE (512) position, as atom0s' crosshair addon reads it.
+*   list: the game's open-window list, signature and layout as XIUI+ reads them (Team-XIUI/XIUIplus,
+*         src/host/native_menu_controller.cpp): node +0 next, +0x10 window, +0x14 removed; window +4 resource
+*         (name at +0x46, as 'menu' above), +0x3A frame (int16 left, top, right, bottom), +0x70 closed;
+*         list +0x80 the frame coordinates' reference size (int16 w, h).
 --]]
 
 local U = { mouse_x = -1, mouse_y = -1 };
@@ -10,8 +14,9 @@ local SIGS = {
     menu   = { '8B480C85C974??8B510885D274??3B05', 16 },
     event  = { 'A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0 },
     hidden = { '8B4424046A016A0050B9????????E8????????F6D81BC040C3', 0 },
+    list   = { '32DBB9????????E8????????85C08944240C74??8D44240CB9????????50E8????????8BF0', 0 },
 };
-local ORDER = { 'menu', 'event', 'hidden' };
+local ORDER = { 'menu', 'event', 'hidden', 'list' };
 local ptr = {};
 
 local function find(k)
@@ -58,6 +63,49 @@ function U.menu()
     p = ashita.memory.read_uint32(p + 4);
     if (p == 0) then return ''; end
     return ((ashita.memory.read_string(p + 0x46, 16) or ''):gsub('%z', ''));
+end
+
+-- Open game windows whose names (the 8 characters after 'menu    ', e.g. 'logwindo') are keys of want.
+-- Fills out with name, left, top, right, bottom per window as fractions of the screen; returns the count.
+-- A window also counts as gone while its two visibility bytes (+0x69, +0x6A: what Ashita's hideparty clears) read 0.
+-- Reads only on the game's own thread (render events), where the list isn't changing under us.
+-- dump: print every window named in want with its raw state (for /goomui ring cuts).
+local rd32, rd16, rd8 = ashita.memory.read_uint32, ashita.memory.read_int16, ashita.memory.read_uint8;
+function U.game_windows(want, out, dump)
+    local p = find('list');
+    if (p == 0) then return 0; end
+    local list = rd32(p + 3);
+    if (list == 0) then return 0; end
+    local rw, rh = rd16(list + 0x80), rd16(list + 0x82);
+    if (dump) then print(('  game window list: reference %dx%d'):fmt(rw, rh)); end
+    if (rw < 320 or rh < 240) then return 0; end
+    local node, n, seen = rd32(list), 0, 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        if (win ~= 0 and rd8(node + 0x14) == 0) then
+            local res = rd32(win + 4);
+            local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            if (name ~= nil and name:sub(1, 8) == 'menu    ') then
+                local id = name:sub(9, 16);
+                if (want[id]) then
+                    local l, t, r, b = rd16(win + 0x3A), rd16(win + 0x3C), rd16(win + 0x3E), rd16(win + 0x40);
+                    local closed, v1, v2 = rd8(win + 0x70), rd8(win + 0x69), rd8(win + 0x6A);
+                    if (dump) then
+                        print(('  game window %s: frame %d,%d to %d,%d | closed %d | visible %d %d'):fmt(id, l, t, r, b, closed, v1, v2));
+                    end
+                    if (closed == 0 and (v1 ~= 0 or v2 ~= 0) and r > l and b > t) then
+                        local o = n * 5;
+                        out[o + 1], out[o + 2], out[o + 3], out[o + 4], out[o + 5] = id, l / rw, t / rh, r / rw, b / rh;
+                        n = n + 1;
+                    end
+                end
+            end
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    return n;
 end
 
 ashita.events.register('mouse', 'goomui_ui_mouse', require('modules/report').wrap('Mouse', function (e)

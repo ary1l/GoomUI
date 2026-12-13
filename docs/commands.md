@@ -85,6 +85,7 @@
 | `/goomui ring on\|off\|arrow\|runes\|fade\|flip\|under` | toggles (`under`: rings under the game UI and windows) |
 | `/goomui ring cuts` | test: tints the goomui window boxes rings stay out of red, and lists them |
 | `/goomui ring hide [clear]` | boxes over game windows (chat log) that rings stay out of: drag them, then Done; `clear` removes them |
+| `/goomui ring hide log` | rings stay out of the game's chat logs at their live size: on / off (on by default) |
 | `/goomui ring scale <n>` \| `slices <n>` | size / smoothness |
 | `/goomui ring range on\|off\|geo\|hitbox` | range fill toggles |
 | `/goomui ring range base <n>` \| `fill <n>` | range in yalms / fill strength |
