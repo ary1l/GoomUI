@@ -1,20 +1,16 @@
-## goomui 0.99.0
+## goomui 0.99.1
 
-A new Settings window, Timers you can shape box by box, your debuffs on the target bar, and Move windows to place every goomui window at once.
+Target and GEO rings now sit under the game's windows and goomui's, people and mobs hide the part of a ring behind them, and many windows get their own text sizes and colours.
 
 **New**
-- Settings: a Home page with a tile per page; Undo and Redo buttons (hover says what they change); "Saved ... ago" by them, as every change saves at once.
-- Move windows (Settings > Home, `/goomui move`): unlocks every goomui window; a dragged window snaps to the others and the screen's edges, and let go on an edge (green line) it stays attached. A hotbar attached under the target bar stays put while the bar grows and shrinks above it. GoomSwap's gear grid snaps too.
-- Timers: Buffs, Debuffs and Recasts tabs; each box as a List or a Row of icons, Fixed size, Grow upward / leftward, Rows per column, its own Colour and Background (0: no card); Test mode fills them with samples.
-- Target bar: your debuffs on their own row (Your row: Auto / Above / Below); the mob's debuff row in its panel's colour, drawn as one box with it; each icon's time under it; Test mode on the Debuffs tab.
-- Recast list: charges as dots (Stratagems and the like).
-- Party list: click a member to target them; Buffs > Yours to show only debuffs on your own row; TP flash at 1000 / 2000 / 3000; Party A / B / C titles.
-- Battle log: heal number colours.
-- Colour presets: the same 16 as GoomSwap's app (Onyx, Meeble, Daifuku added).
+- Rings under the UI (`/goomui ring under`, on by default): target and GEO ground rings draw before the game's menus, chat log and party list, so those and every goomui and GoomSwap window cover them. The cursor stays on top.
+- Rings are depth-tested: people and mobs in front of a ring hide that part of it.
+- The game's chat log keeps rings out at its live size as it grows, shrinks or hides (`/goomui ring hide log`). `/goomui ring hide` adds your own boxes over other game windows; `/goomui ring hide clear` removes them.
+- GEO: Disable in towns (was Hide) turns GEO tracking off there entirely.
+- Timers: Text size per box (Buffs, Debuffs, Recasts), the Time bar under the icon or under the name, and Text, Warning and Flash colours per box. The three tabs share one layout.
+- Target bar: the mob's debuffs next to its name (on by default), your debuffs Below by default with a frame in the debuff colour, and Text size, Text colour and Warning colour.
+- Own text colours (Theme or Own, unset keeps today's look) for Hotbars, Party list, Target bar and Treasure pool.
+- Skillchain panel: the MB countdown keeps its room on a narrow panel; step names, then element names, shorten first.
 
 **Fixed**
-- The bug report window no longer errors on Ashita 4.3 when it shows what gets sent.
-- Recast icons no longer stop the timers with an error; the minimap no longer turns off after being moved next to another window.
-- Narrow timer columns keep their icons full size and the time readable.
-- The party list's low-fi rows are as tall as the full list's, so a list in a screen corner stays put when you switch.
-- Shorthand page: Add new, search and warnings tidied.
+- Lock all on Settings Home now shows each window's own Lock position box ticked and greyed, and keeps that window's own setting for when Lock all is off.
