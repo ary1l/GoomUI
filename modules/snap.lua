@@ -3,8 +3,8 @@
 *
 * Each part notes its rect every frame it draws; a window being dragged snaps its rect's edges to the edges of the
 * others near it and to the screen's edges, within SNAP px, with a guide line where it snapped. Shift held: no snap.
-* Only goomui's own windows: Ashita's ImGui (one GuiManager for every addon, libs/imgui.lua) has no call that reads
-* another window's position, so other addons' windows are not seen.
+* Only goomui's own windows, and GoomSwap's gear grid: Ashita's ImGui (one GuiManager for every addon, libs/imgui.lua)
+* has no call that reads another window's position, so GoomSwap writes the grid's to a file (goomswap.lua M.grid).
 *
 *   before Begin ..... S.pre(id)                    sets the window's place while it is dragged (after the part's own
 *                                                   SetNextWindowPos, so it wins)
@@ -296,6 +296,22 @@ function S.post(id, movable, g, x, y, w, h)
         local mx, my = imgui.GetMousePos();
         drag = { id = id, g = g, ox = mx - x, oy = my - y, dx = wx - x, dy = wy - y, w = w, h = h };
     end
+end
+
+-- a part drawn by another addon (GoomSwap's gear grid, goomswap.lua): where the edge it is attached to puts it (nil:
+-- not attached), and dropping its link (moved over there)
+function S.attached_at(id)
+    local r = rects[id];
+    if (r == nil) then return nil; end
+    local x, y = attached(id, r);
+    if (x == nil) then return nil; end
+    return floor(x + 0.5), floor(y + 0.5);
+end
+function S.detach(id)
+    local L = links();
+    if (L == nil or rawget(L, id) == nil) then return; end
+    L[id] = nil;
+    pcall(settings.save, 'bar');
 end
 
 function S.dragging(id) return drag ~= nil and (id == nil or drag.id == id); end

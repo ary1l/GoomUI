@@ -42,6 +42,7 @@ local hidegame = require('modules/hidegame'); -- the game's own party / alliance
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
 local snap     = require('modules/snap');    -- /goomui move: every goomui window unlocked, snapping together
+local goomswap = require('modules/goomswap'); -- GoomSwap's gear grid snaps with them (its rect through a file)
 local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
 local ja0      = require('modules/ja0');
@@ -599,7 +600,7 @@ ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', funct
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_report_draw', guard('Bug report window', function () report.render(); end));
-ashita.events.register('d3d_present', 'thud_move_draw', guard('Move windows bar', function () snap.move_bar(); end));
+ashita.events.register('d3d_present', 'thud_move_draw', guard('Move windows bar', function () goomswap.grid(snap); snap.move_bar(); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
 
 -- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the

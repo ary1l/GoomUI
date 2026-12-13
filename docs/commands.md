@@ -29,7 +29,7 @@
 | Command | Does |
 |---|---|
 | `/goomui setup` | drag boxes + list options; again (or *Done: save positions*, or closing Settings) saves |
-| `/goomui move` | Move windows: unlocks every goomui window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
+| `/goomui move` | Move windows: unlocks every goomui window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. GoomSwap's gear grid (`/gcgrid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in GoomSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
 | `/goomui lowfi` | text-only mode for this character |
 | `/goomui crew` | crew link: receive port, boxes seen |
 | `/goomui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
