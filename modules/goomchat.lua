@@ -61,7 +61,7 @@ M.CHANNELS = {
     { 'combat', 'Combat',       'C', {  90, 100, 112 }, { 201, 209, 216 } },
 };
 local CH = { };
-for i, c in ipairs(M.CHANNELS) do CH[c[1]] = { i = i, name = c[2], letter = c[3], chip = c[4], text = c[5] }; end
+for i, c in ipairs(M.CHANNELS) do CH[c[1]] = { i = i, name = c[2], letter = c[3], chip = c[4], text = c[5], def = c[5] }; end
 
 local MODE = { };
 local function modes(ch, list) for _, m in ipairs(list) do MODE[m] = ch; end end
@@ -111,6 +111,9 @@ M.defaults = T{
     max_lines = 0,         -- window height in lines (0 = as dragged)
     chips     = true,      -- a coloured channel mark at the start of each line
     marks_off = T{ combat = true },   -- channels that get no mark
+    colors    = T{ },      -- channel -> { r, g, b } text colour (0-255), in place of the built-in one
+    glyph_col = T{ },      -- glyph kind -> { r, g, b }
+    glyph_size = 100,      -- action glyphs, % of the text size
     input_bar = true,      -- while typing: goomChat's own bar shows what you type (the game still does the typing)
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
@@ -382,6 +385,12 @@ function M.set_cfg(s)
     cfg = s;
     if (type(cfg.tabs) ~= 'table' or #cfg.tabs == 0) then cfg.tabs = M.defaults.tabs:copy(true); end
     if (type(cfg.marks_off) ~= 'table') then cfg.marks_off = T{ combat = true }; end
+    if (type(cfg.colors) ~= 'table') then cfg.colors = T{ }; end
+    if (type(cfg.glyph_col) ~= 'table') then cfg.glyph_col = T{ }; end
+    for k, c in pairs(CH) do
+        local o = cfg.colors[k];
+        c.text = (type(o) == 'table' and tonumber(o[1]) and tonumber(o[2]) and tonumber(o[3])) and { o[1], o[2], o[3] } or c.def;
+    end
     for _, k in ipairs({ 'x3', 'y3', 'w3', 'h3', 'x4', 'y4', 'w4', 'h4', 'lines1', 'lines2', 'lines3', 'lines4', 'tab3', 'tab4' }) do
         if (type(cfg[k]) ~= 'number') then cfg[k] = M.defaults[k]; end
     end
@@ -406,6 +415,7 @@ end
 local function tw(s) return imgui.CalcTextSize(s) or 0; end
 
 -- ops: { x, y, text, col } flat; returns ops, height
+local function gscale() return math.min(1.4, math.max(0.6, (tonumber(cfg.glyph_size) or 100) / 100)); end
 local function layout(l, width, fs)
     local ops, n = { }, 0;
     local lh = fs + theme.px(2);
@@ -416,7 +426,9 @@ local function layout(l, width, fs)
     local ARROW = '\226\134\146';
     local inline = cfg.glyphs and l.g ~= nil and (l.plain or ''):find(ARROW, 1, true) ~= nil;
     l.inline = inline;
-    if ((cfg.chips and not cfg.marks_off[l.ch]) or (cfg.glyphs and l.g ~= nil and not inline)) then x0 = x0 + fs + fs * 0.4; end
+    local gs = fs * gscale();
+    if (cfg.glyphs and l.g ~= nil and not inline) then x0 = x0 + math.max(fs, gs) + fs * 0.4;
+    elseif (cfg.chips and not cfg.marks_off[l.ch]) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
     local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
@@ -453,7 +465,7 @@ local function layout(l, width, fs)
                 if (after) then   -- a string ('' or spaces) only for the arrow itself
                     -- the glyph in the arrow's place: op text false, colour slot = glyph kind
                     n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x + fs * 0.1, y, false, l.g;
-                    x = x + fs * 1.2 + tw(after);
+                    x = x + gs + fs * 0.2 + tw(after);
                     inline = false;   -- the first arrow only
                 else
                     n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, word, col;
@@ -565,7 +577,8 @@ M.GLYPH = GLYPH;
 local GV1, GV2, GV3 = { 0, 0 }, { 0, 0 }, { 0, 0 };
 local function draw_glyph(dl, kind, x, y, s)
     local g = GLYPH[kind];
-    local col = A(theme.u32(g[1], g[2], g[3]));
+    local o = cfg and cfg.glyph_col and cfg.glyph_col[kind];
+    local col = (type(o) == 'table') and A(theme.u32(o[1], o[2], o[3])) or A(theme.u32(g[1], g[2], g[3]));
     local k = s / 16;
     local t = math.max(1.2, s * 0.11);
     for _, ln in ipairs(g[4] or { }) do
@@ -605,7 +618,7 @@ local function draw_body(dl, x, y, w, h, fs, wn)
     local hmx, hmy = imgui.GetMousePos();
     local over = imgui.IsWindowHovered() and hmx >= x and hmx < x + w and hmy >= y and hmy < y + h;
     local width = w;
-    local key = width * 1000 + fs + (cfg.chips and 0.5 or 0) + (cfg.time == 'long' and 0.25 or (cfg.time == 'short' and 0.125 or 0));
+    local key = width * 1000 + fs + gscale() * 0.01 + (cfg.chips and 0.5 or 0) + (cfg.time == 'long' and 0.25 or (cfg.time == 'short' and 0.125 or 0));
     -- walk up from the newest line in this tab, skipping `scroll` of them, until the space is full
     local by = y + h;
     local skipped = 0;
@@ -629,7 +642,8 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                     ox = ox + tw(l.ts) + fs * 0.5;
                 end
                 if (cfg.glyphs and l.g ~= nil and GLYPH[l.g] ~= nil and not l.inline) then
-                    draw_glyph(dl, l.g, ox, top + theme.px(1), fs);
+                    local gs = fs * gscale();
+                    draw_glyph(dl, l.g, ox, top + theme.px(1) + (fs - gs) / 2, gs);
                 elseif (cfg.chips and not cfg.marks_off[l.ch]) then
                     local c = CH[l.ch];
                     local cs = fs;
@@ -640,7 +654,8 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                 end
                 for k = 1, #ops, 4 do
                     if (ops[k + 2] == false) then
-                        if (GLYPH[ops[k + 3]] ~= nil) then draw_glyph(dl, ops[k + 3], x + ops[k], top + ops[k + 1] + theme.px(1), fs); end
+                        local gs = fs * gscale();
+                        if (GLYPH[ops[k + 3]] ~= nil) then draw_glyph(dl, ops[k + 3], x + ops[k], top + ops[k + 1] + theme.px(1) + (fs - gs) / 2, gs); end
                     else
                         V1[1], V1[2] = x + ops[k], top + ops[k + 1];
                         DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]);
@@ -996,7 +1011,7 @@ function M.page(pg)
     if (imgui.Checkbox('Typing bar##gc_inbar', vb)) then cfg.input_bar = vb[1]; save(); end
     W.hover('While you type, a bar under goomChat shows the line in goomChat\'s look: the channel it goes to, '
         .. 'auto-translate braces, the cursor. The game still does the typing and sending.');
-        check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
+    check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
         .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
         .. 'defeat. Needs "Send chat to goomChat only".');
     imgui.AlignTextToFramePadding();
@@ -1057,6 +1072,81 @@ function M.page(pg)
         W.advanced_end();
     end
 
+    end
+    if (cfg ~= nil and pg == 3) then
+        local fs = imgui.GetFontSize();
+        local flags = bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs);
+        W.section('Chat colours', 'Each channel\'s text colour in goomChat. Battle lines take theirs from the battle '
+            .. 'log colours below.');
+        local col_w = fs * 9;
+        local n = 0;
+        for _, c in ipairs(M.CHANNELS) do
+            if (c[1] ~= 'combat') then
+                if (n % 4 ~= 0) then imgui.SameLine(n % 4 * col_w); end
+                n = n + 1;
+                local ch = CH[c[1]];
+                local v = { ch.text[1] / 255, ch.text[2] / 255, ch.text[3] / 255, 1 };
+                local changed = imgui.ColorEdit4('##gc_col_' .. c[1], v, flags);
+                if (changed) then
+                    local old = u32(ch.text);
+                    ch.text = { math.floor(v[1] * 255 + 0.5), math.floor(v[2] * 255 + 0.5), math.floor(v[3] * 255 + 0.5) };
+                    cfg.colors[c[1]] = T{ ch.text[1], ch.text[2], ch.text[3] };
+                    local new = u32(ch.text);
+                    for _, l in pairs(lines) do   -- lines already shown take the new colour too
+                        if (l.ch == c[1]) then
+                            for _, p in ipairs({ l.p, l.p0, l.bare }) do
+                                if (p ~= nil) then for k = 2, #p, 2 do if (p[k] == old) then p[k] = new; end end end
+                            end
+                            l.key = nil;
+                        end
+                    end
+                end
+                if (W.released(changed)) then save(); end
+                imgui.SameLine();
+                imgui.Text(c[2]);
+            end
+        end
+        if (W.confirm('Default channel colours', 'gc_col_reset')) then
+            cfg.colors = T{ };
+            for _, ch in pairs(CH) do ch.text = ch.def; end
+            save();
+        end
+        W.hover('Back to goomChat\'s own colours (new lines).');
+
+        W.section('Action glyphs', 'The small pictures on battle lines (Window tab > Action glyphs). Click a colour '
+            .. 'to change it.');
+        num('Glyph size %##gc_gsz', 'glyph_size', 60, 140, 100, 'Of the text size.');
+        local kinds = { { 'melee', 'Melee' }, { 'crit', 'Critical' }, { 'miss', 'Miss' }, { 'ranged', 'Ranged' },
+            { 'ws', 'Weapon skill' }, { 'nuke', 'Offensive magic' }, { 'spell', 'Other magic' }, { 'heal', 'Healing' },
+            { 'ja', 'Ability' }, { 'buff', 'Buff' }, { 'debuff', 'Debuff' }, { 'resist', 'Resist' },
+            { 'sc', 'Skillchain' }, { 'mb', 'Magic burst' }, { 'defeat', 'Defeat' } };
+        local dl = imgui.GetWindowDrawList();
+        n = 0;
+        for _, kd in ipairs(kinds) do
+            local g = GLYPH[kd[1]];
+            if (g ~= nil) then
+                if (n % 4 ~= 0) then imgui.SameLine(n % 4 * col_w); end
+                n = n + 1;
+                local o = cfg.glyph_col[kd[1]];
+                local rgb = (type(o) == 'table') and o or { g[1], g[2], g[3] };
+                local v = { rgb[1] / 255, rgb[2] / 255, rgb[3] / 255, 1 };
+                local changed = imgui.ColorEdit4('##gc_gcol_' .. kd[1], v, flags);
+                if (changed) then
+                    cfg.glyph_col[kd[1]] = T{ math.floor(v[1] * 255 + 0.5), math.floor(v[2] * 255 + 0.5), math.floor(v[3] * 255 + 0.5) };
+                end
+                if (W.released(changed)) then save(); end
+                imgui.SameLine();
+                local gx, gy = imgui.GetCursorScreenPos();
+                GA = 1;
+                draw_glyph(dl, kd[1], gx, gy + theme.px(2), fs);
+                imgui.Dummy({ fs, fs });
+                W.hover(kd[2]);
+                imgui.SameLine();
+                imgui.TextDisabled(kd[2]);
+            end
+        end
+        if (W.confirm('Default glyph colours', 'gc_gcol_reset')) then cfg.glyph_col = T{ }; save(); end
+        return;
     end
     if (cfg == nil or pg ~= 2) then return; end
     W.section('Tabs', 'One row per tab. Click a channel mark to put that channel in the tab or take it out; '

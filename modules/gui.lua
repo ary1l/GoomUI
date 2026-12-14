@@ -1831,7 +1831,9 @@ function G.render(cfg, bar, ring, aaev, party)
         elseif (p == 'autojoin' and G.autojoin ~= nil) then G.autojoin.page();
         elseif (p == 'tourist' and G.tourist ~= nil) then G.tourist.page();
         elseif (p == 'hivemind' and G.hivemind ~= nil) then G.hivemind.page();
-        elseif (p == 'goomchat' and G.gc_page >= 3) then page_chat(bar_cfg, G.gc_page - 2);
+        elseif (p == 'goomchat' and G.gc_page >= 3) then
+            if (G.gc_page == 5 and G.goomchat ~= nil) then G.goomchat.page(3); W.section('Battle log colours'); end
+            page_chat(bar_cfg, G.gc_page - 2);
         elseif (p == 'goomchat' and G.goomchat ~= nil) then G.goomchat.page(G.gc_page);
         elseif (p == 'zonelines' and G.zonelines ~= nil) then G.zonelines.page(G.zl_page);
         elseif (p == 'jobchange' and G.jobchange ~= nil) then G.jobchange.page();
