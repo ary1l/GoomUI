@@ -3,8 +3,8 @@
 *
 * While the game's Equipment menu is open (opened from the game's menus as always), its windows are hidden and this
 * window is drawn where it was. The game's menu stays open underneath: Escape / the game's back key closes it, and
-* this window goes with it. Keys and gamepad still move the game's hidden cursor ("Hidden artwork does not mean its
-* input is free", XIUI+ docs/reference/game-hud.md), so this window is used with the mouse.
+* this window goes with it. Keys and gamepad (modules/menukeys.lua): arrows move over the slots, Enter opens a slot's
+* list, Right from the last column / Left go between slots and list, Enter in the list equips, Escape steps back.
 *
 * Sources:
 *   open windows . the game's window list (modules/ui.lua U.game_windows, XIUI+ layout); names 'equip' (Equipment
@@ -28,6 +28,7 @@ local bit   = require('bit');
 local theme = require('modules/theme');
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
+local MK    = require('modules/menukeys');
 local settings = require('settings');
 local DL = theme.DL;
 
@@ -59,6 +60,8 @@ local icons = {};
 local was_open = false;
 local P_OPEN = { true };
 local moved = false;
+-- keys / pad (modules/menukeys.lua): on once one was used; col 'grid' (k: 1-16, GRID order) or 'list' (lrow)
+local kb = { on = false, col = 'grid', k = 1, lrow = 1, scroll = false };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -202,7 +205,8 @@ local function draw_grid(inv, sz, gap)
         else
             theme.text_outlined(dl, x + 3, y + 2, DIM, NAMES[slot + 1]:sub(1, 4));
         end
-        if (sel == slot or hov) then
+        local key = kb.on and kb.col == 'grid' and kb.k == k;
+        if (sel == slot or hov or key) then
             V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
             DL.AddRect(dl, V1, V2, (sel == slot) and SLOT_SEL or SLOT_HOV, 3, 0, 2);
         end
@@ -238,12 +242,51 @@ local function draw_list(inv, job, lvl, w, h)
                 DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
             imgui.SameLine();
-            local label = e.name .. ((e.c ~= 0) and ('  (' .. (BAG_NAME[e.c] or e.c) .. ')') or '') .. '##geq_it' .. n;
-            if (imgui.Selectable(label, on)) then send(sel, e.c, e.i); end
+            local key = kb.on and kb.col == 'list' and kb.lrow == n;
+            local label = (key and '> ' or '') .. e.name .. ((e.c ~= 0) and ('  (' .. (BAG_NAME[e.c] or e.c) .. ')') or '')
+                .. '##geq_it' .. n;
+            if (imgui.Selectable(label, on or key)) then send(sel, e.c, e.i); end
+            if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
             if (imgui.IsItemHovered()) then tip(e.res); end
         end
     end
     imgui.EndChild();
+end
+
+-- keys and pad, while a game menu is open under this window (modules/menukeys.lua)
+local function keys(inv, job, lvl)
+    MK.claim('equip', sel ~= nil);
+    local q = MK.pop('equip');
+    if (q == nil) then return; end
+    kb.on = true;
+    for _, c in ipairs(q) do
+        local list = (sel ~= nil) and choices(inv, sel, job, lvl) or nil;
+        if (list == nil) then kb.col = 'grid'; end
+        if (kb.col == 'grid') then
+            local col, row = (kb.k - 1) % 4, math.floor((kb.k - 1) / 4);
+            if (c == 'up') then row = math.max(0, row - 1);
+            elseif (c == 'down') then row = math.min(3, row + 1);
+            elseif (c == 'left') then col = math.max(0, col - 1);
+            elseif (c == 'right') then
+                if (col == 3 and list ~= nil) then kb.col = 'list'; else col = math.min(3, col + 1); end
+            elseif (c == 'back') then sel = nil;
+            elseif (c == 'ok' and not snap.all) then
+                sel, filter[1] = GRID[kb.k], '';
+                kb.col, kb.lrow, kb.scroll = 'list', 1, true;
+            end
+            kb.k = row * 4 + col + 1;
+        else
+            if (c == 'up' or c == 'down') then
+                kb.lrow = math.max(1, math.min(math.max(#list, 1), kb.lrow + ((c == 'up') and -1 or 1)));
+                kb.scroll = true;
+            elseif (c == 'left' or c == 'back') then
+                kb.col = 'grid';
+            elseif (c == 'ok' and not snap.all and list[kb.lrow] ~= nil) then
+                local e = list[kb.lrow];
+                send(sel, e.c, e.i);
+            end
+        end
+    end
 end
 
 local draw;   -- (below) the window itself; native: the game's menu is open (hidden) under it
@@ -263,6 +306,7 @@ function M.render()
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); end   -- (open ones the game keeps: shown again)
         was_open, sel = false, nil;
+        kb.on, kb.col, kb.k, kb.lrow = false, 'grid', 1, 1;
         for k in pairs(base) do base[k] = nil; end
         for k in pairs(ids) do base[k] = true; end
         return;
@@ -289,6 +333,7 @@ draw = function (native)
     local inv, pl = mm:GetInventory(), mm:GetPlayer();
     if (inv == nil or pl == nil) then return; end
     local job, lvl = pl:GetMainJob(), pl:GetMainJobLevel();
+    keys(inv, job, lvl);
     local d = imgui.GetIO().DisplaySize;
     -- The game still draws the menu's empty slot boxes after its window's visibility bytes are cleared (seen in game
     -- 12-14): a solid patch over the game's equipment window, under every ImGui window, so they don't show through

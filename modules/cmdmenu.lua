@@ -5,7 +5,8 @@
 * that open with it (the help strip at the top...) are hidden, and this menu is drawn where it was: the game's
 * entries on the left, and a list for Magic, Abilities, Trust and Items on the right. A click sends the same text
 * command the game's menu would use. The game's menu stays open underneath: Escape closes it, and this menu with it.
-* Keys and gamepad still move the game's hidden cursor (as modules/equipwin.lua), so this menu is used with the mouse.
+* Keys and gamepad (modules/menukeys.lua): arrows / numpad 8 2 4 6 move, Enter picks, Right / Left go between the
+* entries and the list, Escape closes the list (then the game's menu); the pad's crossbar library buttons the same.
 * /goomui cmd open shows it without the game's menu (and closes it again).
 *
 * Sources:
@@ -38,6 +39,7 @@ local settings = require('settings');
 local theme = require('modules/theme');
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
+local MK    = require('modules/menukeys');
 local DL = theme.DL;
 
 local M = { free = false };
@@ -52,6 +54,8 @@ local filter = { '' };
 local was_open = false;
 local moved = false;
 local P_OPEN = { true };
+-- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
+local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -211,7 +215,9 @@ local function draw_list(c, w, h)
         imgui.Dummy({ sz, sz });
         imgui.SameLine();
         local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '') .. '##gcmd_e' .. n;
-        if (imgui.Selectable(label, false)) then use(e); end
+        local key = kb.on and kb.col == 'right' and kb.lrow == n;
+        if (imgui.Selectable(label, key)) then use(e); end
+        if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
         if (imgui.IsItemHovered()) then tip(e); end
     end
     imgui.EndChild();
@@ -251,6 +257,45 @@ local function entries()
     return t;
 end
 
+-- an entry picked (click, Enter, pad confirm): its function, or its list opened / closed
+local function pick(act)
+    if (type(act) == 'function') then act();
+    else cat = (cat == act) and nil or act; filter[1] = ''; view.key = nil; end
+end
+
+-- keys and pad, while the game's menu is open under this one (modules/menukeys.lua)
+local function keys(ents)
+    MK.claim('cmd', cat ~= nil);
+    local q = MK.pop('cmd');
+    if (q == nil) then return; end
+    kb.on = true;
+    for _, c in ipairs(q) do
+        local list = (cat ~= nil) and build(cat) or nil;
+        if (list == nil) then kb.col = 'left'; end
+        if (c == 'up' or c == 'down') then
+            local d = (c == 'up') and -1 or 1;
+            if (kb.col == 'left') then kb.row = math.max(1, math.min(#ents, kb.row + d));
+            else kb.lrow = math.max(1, math.min(math.max(#list, 1), kb.lrow + d)); kb.scroll = true; end
+        elseif (c == 'right') then
+            if (list ~= nil) then kb.col = 'right'; end
+        elseif (c == 'left') then
+            kb.col = 'left';
+        elseif (c == 'back') then
+            cat, kb.col = nil, 'left';
+        elseif (c == 'ok' and not snap.all) then
+            if (kb.col == 'left') then
+                local e = ents[kb.row];
+                if (e ~= nil) then
+                    pick(e[2]);
+                    if (cat ~= nil and cat == e[2]) then kb.col, kb.lrow, kb.scroll = 'right', 1, true; end
+                end
+            elseif (list ~= nil and list[kb.lrow] ~= nil) then
+                use(list[kb.lrow]);
+            end
+        end
+    end
+end
+
 local function draw(native)
     local d = imgui.GetIO().DisplaySize;
     -- no dark patch over the game's menu place any more: with the menu hidden it was the black box left behind this
@@ -278,13 +323,15 @@ local function draw(native)
         imgui.BeginGroup();
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Commands');
         local bw = theme.px(110);
-        for _, e in ipairs(entries()) do
+        local ents = entries();
+        if (native) then keys(ents); end
+        kb.row = math.max(1, math.min(#ents, kb.row));
+        for i, e in ipairs(ents) do
             local act = e[2];
-            if (imgui.Selectable(e[1] .. '##gcmd_' .. e[1], type(act) == 'string' and cat == act, 0, { bw, 0 })) then
-                if (not snap.all) then
-                    if (type(act) == 'function') then act();
-                    else cat = (cat == act) and nil or act; filter[1] = ''; view.key = nil; end
-                end
+            local key = kb.on and kb.col == 'left' and kb.row == i;
+            if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
+                (type(act) == 'string' and cat == act) or key, 0, { bw, 0 })) then
+                if (not snap.all) then pick(act); end
             end
         end
         if (not native) then
@@ -316,6 +363,7 @@ function M.render()
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); end
         was_open = false;
         if (not M.free) then cat = nil; end
+        kb.on, kb.col, kb.row, kb.lrow = false, 'left', 1, 1;
         for k in pairs(base) do base[k] = nil; end
         for k in pairs(ids) do base[k] = true; end
         if (M.free) then draw(false); end

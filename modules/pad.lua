@@ -144,6 +144,8 @@ function P.face_label(k)
 end
 
 local INV = { ['menu    inventor'] = true, ['menu    bank    '] = true };
+local MNAV = { BindingUp = true, BindingDown = true, BindingPrevious = true, BindingNext = true, BindingConfirm = true,
+    BindingCancel = true };
 local NAV = { 'BindingUp', 'BindingDown', 'BindingNext', 'BindingPrevious', 'BindingConfirm', 'BindingCancel', 'BindingTab',
     'BindingScopePrev', 'BindingScopeNext', 'BindingFrom', 'BindingType', 'BindingTarget' };
 
@@ -190,6 +192,17 @@ local function trigger(name, down)
             if (name == pn and C.mode == 2) then cb.pal(1); end
         end
         if (C.mode ~= 0) then return true; end
+    end
+    -- a goom menu in a game menu's place (goom Commands / equipment, modules/menukeys.lua): the library's
+    -- up / down / previous / next / confirm / cancel buttons drive it
+    if (C.mode == 0) then
+        for k in pairs(MNAV) do
+            if (name == ct(k)) then
+                local okm, mk = pcall(require, 'modules/menukeys');
+                if (okm and mk.pad(k, down)) then return true; end
+                break;
+            end
+        end
     end
     -- library open in bind mode, no combo held: the library's buttons drive it
     if (C.mode == 0 and bind.on and cb.nav_on ~= nil and cb.nav_on()) then

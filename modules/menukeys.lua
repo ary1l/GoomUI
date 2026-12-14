@@ -1,0 +1,100 @@
+--[[
+* goomui: keys and gamepad for the goom menus that take the place of a game menu (goom Commands, goom equipment).
+*
+* While such a goom menu is up and a game menu has focus (the game's own menu, hidden under it), the arrow keys,
+* numpad 8 / 2 / 4 / 6 and Enter / numpad Enter move and pick in the goom menu, and the game does not get them (so its
+* hidden cursor stays put and its hidden menu does not act). Escape goes to the goom menu only while it has a list or
+* a slot open (it closes that, as the game's menus step back); otherwise the game gets it and closes its menu.
+* Typing in a goom filter box: every key is left alone.
+*
+* Gamepad: through the crossbar's controller (modules/pad.lua, crossbar on), its library buttons (Settings > Hotbars
+* > Controller: Library up / down / previous / next / confirm / cancel), as the action library uses them.
+*
+* Sources:
+*   key_data .... Ashita's keyboard event as modules/hbui.lua uses it: e.key a DirectInput key code (kb:D2S), e.down,
+*                 e.blocked = true keeps it from the game.
+*   key codes ... DirectInput DIK_ values (dinput.h): ESCAPE 0x01, RETURN 0x1C, NUMPAD8 0x48, NUMPAD4 0x4B,
+*                 NUMPAD6 0x4D, NUMPAD2 0x50, NUMPADENTER 0x9C, UP 0xC8, LEFT 0xCB, RIGHT 0xCD, DOWN 0xD0.
+*   menu focus .. modules/ui.lua U.menu() (the focused game menu's name, '' when none).
+--]]
+
+local U = require('modules/ui');
+
+local M = {};
+
+local KEYS = { [0xC8] = 'up', [0x48] = 'up', [0xD0] = 'down', [0x50] = 'down', [0xCB] = 'left', [0x4B] = 'left',
+    [0xCD] = 'right', [0x4D] = 'right', [0x1C] = 'ok', [0x9C] = 'ok', [0x01] = 'back' };
+local PAD = { BindingUp = 'up', BindingDown = 'down', BindingPrevious = 'left', BindingNext = 'right',
+    BindingConfirm = 'ok', BindingCancel = 'back' };
+local RANK = { equip = 2, cmd = 1 };   -- both up (equipment opened from goom Commands): equipment gets the keys
+
+local claims = {};    -- owner -> { t = os.clock() of its last claim, back = it has something Escape closes }
+local queue = {};     -- commands not yet taken
+local qowner = nil;
+local held = {};      -- key code -> true while its press was kept from the game (its release is kept too)
+
+-- Each frame a goom menu is drawn in a game menu's place: it wants the keys. back: Escape / cancel would close
+-- something in it (a list, a picked slot).
+function M.claim(owner, back)
+    local c = claims[owner];
+    if (c == nil) then c = {}; claims[owner] = c; end
+    c.t, c.back = os.clock(), back == true;
+end
+
+-- The goom menu that has the keys now, or nil.
+local function owner()
+    local now, best, rank = os.clock(), nil, 0;
+    for o, c in pairs(claims) do
+        if (now - c.t < 0.25 and (RANK[o] or 0) > rank) then best, rank = o, RANK[o] or 0; end
+    end
+    if (best == nil) then return nil; end
+    local ok, name = pcall(U.menu);
+    if (not ok or name == nil or name == '' or name == 'menu    inline  ') then return nil; end
+    return best;
+end
+M.owner = owner;
+
+local function typing()
+    local ok, io = pcall(function () return require('imgui').GetIO(); end);
+    return ok and io ~= nil and io.WantTextInput == true;
+end
+
+-- cmd for the owner; true when the game must not get it
+local function take(cmd, down)
+    local o = owner();
+    if (o == nil) then return false; end
+    if (cmd == 'back' and not claims[o].back) then return false; end
+    if (down) then
+        if (qowner ~= o) then queue, qowner = {}, o; end
+        if (#queue < 8) then queue[#queue + 1] = cmd; end
+    end
+    return true;
+end
+
+-- The commands queued for this goom menu since its last call (up / down / left / right / ok / back), oldest first.
+function M.pop(o)
+    if (qowner ~= o or #queue == 0) then return nil; end
+    local q = queue;
+    queue = {};
+    return q;
+end
+
+-- From modules/pad.lua: a library button (its control name) changed; true = the game must not see it.
+function M.pad(control, down)
+    local cmd = PAD[control];
+    if (cmd == nil) then return false; end
+    return take(cmd, down);
+end
+
+ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').wrap('Menu keys', function (e)
+    local cmd = KEYS[e.key];
+    if (cmd == nil) then return; end
+    if (not e.down) then
+        if (held[e.key]) then held[e.key] = nil; e.blocked = true; end
+        return;
+    end
+    if (typing()) then return; end
+    if (take(cmd, true)) then held[e.key] = true; e.blocked = true; end
+end));
+
+return M;
