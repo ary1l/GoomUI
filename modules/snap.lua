@@ -383,6 +383,18 @@ function S.post(id, movable, g, x, y, w, h)
     end
 end
 
+-- With Move windows on, start a drag on a click anywhere in the window's rect as noted by S.post this frame, even
+-- over its items (S.post leaves a click on an item to the item). For a window whose items are inert while moving.
+function S.grab(id)
+    if (not S.all or drag ~= nil or not imgui.IsMouseClicked(0)) then return false; end
+    local r = rects[id];
+    if (r == nil or os.clock() - (r.at or -1) > 0.05) then return false; end
+    local mx, my = imgui.GetMousePos();
+    if (mx < r.x or my < r.y or mx > r.x + r.w or my > r.y + r.h) then return false; end
+    drag = { id = id, g = r.g, ox = mx - r.x, oy = my - r.y, dx = r.dx or 0, dy = r.dy or 0, w = r.w, h = r.h };
+    return true;
+end
+
 -- a part drawn by another addon (GoomSwap's gear grid, goomswap.lua): where the edge it is attached to puts it (nil:
 -- not attached), and dropping its link (moved over there)
 function S.attached_at(id)

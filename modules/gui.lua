@@ -849,6 +849,9 @@ local function page_gameui(c)
     W.hover('A strip on gooMinimap, as wide as the map: the day\'s colour dot, time, day, weather icons. Off, or with '
         .. 'the minimap hidden: drag it anywhere.');
     if (c.vclock_on_map ~= false) then
+        check(c, 'bar', 'Icons only##gui_vclock_icons', 'vclock_icons');
+        W.hover('A dot in the day\'s colour and the weather\'s icon; the time, day and weather in words when you '
+            .. 'hover it. Off: the time and day in words too, across the map.');
         local x = label_col('Strip', 'Background', 'Frame');
         local pick = W.choice_row('Strip', SIDE_ITEMS, (c.vclock_map_top == true) and 'above' or 'below', 'gui_vclock_side', x);
         if (pick ~= nil) then c.vclock_map_top = (pick == 'above'); settings.save('bar'); end
@@ -872,6 +875,8 @@ local function page_gameui(c)
                 if (W.released(changed)) then settings.save('bar'); end
             end
         end
+        slider(c, 'bar', 'Background opacity##vclock_bg_op', 'vclock_bg_op', 0, 100, '%.0f%%', true);
+        slider(c, 'bar', 'Frame opacity##vclock_frame_op', 'vclock_frame_op', 0, 100, '%.0f%%', true);
     end
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');

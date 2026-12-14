@@ -64,6 +64,7 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 170);
+local COVER    = theme.u32(14, 12, 6, 250);
 local SLOT_BG  = theme.u32(40, 40, 46, 200);
 local SLOT_SEL = theme.u32(255, 210, 90, 255);
 local SLOT_HOV = theme.u32(150, 200, 255, 255);
@@ -278,6 +279,15 @@ function M.render()
     if (inv == nil or pl == nil) then return; end
     local job, lvl = pl:GetMainJob(), pl:GetMainJobLevel();
     local d = imgui.GetIO().DisplaySize;
+    -- The game still draws the menu's empty slot boxes after its window's visibility bytes are cleared (seen in game
+    -- 12-14): a solid patch over the game's equipment window, under every ImGui window, so they don't show through
+    -- (or show at the game's spot when this window is moved away).
+    do
+        local bl = imgui.GetBackgroundDrawList();
+        V1[1], V1[2] = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
+        V2[1], V2[2] = math.ceil(out[4] * d.x), math.ceil(out[5] * d.y);
+        DL.AddRectFilled(bl, V1, V2, COVER, theme.px(4));
+    end
     -- where it was moved to (Move windows: dragged like the other goomui windows), else where the game's menu is
     local ex, ey = tonumber(cfg.equip_x), tonumber(cfg.equip_y);
     if (ex == nil or ey == nil) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y); end
@@ -286,6 +296,7 @@ function M.render()
     local fp = theme.font_push((tonumber(cfg.equip_fs) or 100) / 100);
     if (imgui.Begin('##goomui_equip', P_OPEN, FLAGS)) then
         snap.post('equip', snap.all);   -- only with Move windows on, so a click on a slot never starts a drag
+        snap.grab('equip');             -- (and then from anywhere in it, slots too: they do nothing while moving)
         local wx, wy = imgui.GetWindowPos();
         if (snap.dragging('equip')) then
             if (wx ~= cfg.equip_x or wy ~= cfg.equip_y) then cfg.equip_x, cfg.equip_y, moved = wx, wy, true; end
