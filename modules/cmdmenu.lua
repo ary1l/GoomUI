@@ -57,7 +57,8 @@ local equip_ours = false; -- goom equipment opened from this menu (it closes wit
 local moved = false;
 local P_OPEN = { true };
 -- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
-local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false };
+-- find: the list's Find box was being typed in last frame; to_find / from_find: go into it / out of it next frame
+local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false, find = false, to_find = false, from_find = false };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -195,8 +196,17 @@ local function tip(e)
 end
 
 local function draw_list(c, w, h)
-    imgui.SetNextItemWidth(w);
-    imgui.InputTextWithHint('##gcmd_find', 'Find...', filter, 64);
+    -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the
+    -- box is left out for one frame, so ImGui lets go of it (an active item not drawn in a frame is dropped).
+    if (kb.from_find) then
+        kb.from_find, kb.find = false, false;
+        imgui.Dummy({ w, imgui.GetFrameHeight() });
+    else
+        if (kb.to_find) then imgui.SetKeyboardFocusHere(); kb.to_find = false; end
+        imgui.SetNextItemWidth(w);
+        imgui.InputTextWithHint('##gcmd_find', 'Find...', filter, 64);
+        kb.find = imgui.IsItemActive() == true;
+    end
     local list = build(c);
     imgui.BeginChild('##gcmd_list', { w, h }, BORDER);
     local h2 = hotbar();
@@ -267,14 +277,19 @@ end
 
 -- keys and pad, while the game's menu is open under this one (modules/menukeys.lua)
 local function keys(ents)
-    MK.claim('cmd', cat ~= nil);
-    local q = MK.pop('cmd');
+    MK.claim('cmd', cat ~= nil, cat ~= nil and kb.find);
+    local q, qp = MK.pop('cmd');
     if (q == nil) then return; end
     kb.on = true;
-    for _, c in ipairs(q) do
+    for i, c in ipairs(q) do
         local list = (cat ~= nil) and build(cat) or nil;
         if (list == nil) then kb.col = 'left'; end
-        if (c == 'up' or c == 'down') then
+        if (kb.find and list ~= nil) then   -- out of the Find box, to the list's first row (Escape also empties it)
+            if (c == 'back') then filter[1] = ''; end
+            kb.from_find, kb.find, kb.col, kb.lrow, kb.scroll = true, false, 'right', 1, true;
+        elseif (c == 'up' and kb.col == 'right' and kb.lrow == 1 and list ~= nil and not (qp and qp[i])) then
+            kb.to_find = true;   -- keyboard Up on the list's first row: into Find
+        elseif (c == 'up' or c == 'down') then
             local d = (c == 'up') and -1 or 1;
             if (kb.col == 'left') then kb.row = math.max(1, math.min(#ents, kb.row + d));
             else kb.lrow = math.max(1, math.min(math.max(#list, 1), kb.lrow + d)); kb.scroll = true; end
@@ -409,7 +424,7 @@ function M.render()
         if (was_open) then equip_ours = false; end
         was_open = false;
         if (not M.free) then cat = nil; end
-        kb.on, kb.col, kb.row, kb.lrow = false, 'left', 1, 1;
+        kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find = false, 'left', 1, 1, false, false, false;
         for k in pairs(base) do base[k] = nil; end
         for k in pairs(ids) do base[k] = true; end
         if (M.free) then draw(false); end

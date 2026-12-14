@@ -35,15 +35,17 @@ local RANK = { equip = 2, cmd = 1 };   -- both up (equipment opened from goom Co
 
 local claims = {};    -- owner -> { t = os.clock() of its last claim, back = it has something Escape closes }
 local queue = {};     -- commands not yet taken
+local qpad = {};      -- qpad[i]: queue[i] came from the pad
 local qowner = nil;
 local held = {};      -- key code -> true while its press was kept from the game (its release is kept too)
 
 -- Each frame a goom menu is drawn in a game menu's place: it wants the keys. back: Escape / cancel would close
--- something in it (a list, a picked slot).
-function M.claim(owner, back)
+-- something in it (a list, a picked slot). find: its own Find box is the text box being typed in (its Down / Enter /
+-- Escape then come to it, to leave the box).
+function M.claim(owner, back, find)
     local c = claims[owner];
     if (c == nil) then c = {}; claims[owner] = c; end
-    c.t, c.back = os.clock(), back == true;
+    c.t, c.back, c.find = os.clock(), back == true, find == true;
 end
 
 -- The goom menu that has the keys now, or nil.
@@ -78,16 +80,18 @@ local function take(cmd, down, src)
     if (src ~= nil and not down) then rep[src] = nil; end
     local o = owner();
     if (o == nil) then return false; end
-    if (src ~= nil and down and MOVE[cmd]) then rep[src] = { cmd = cmd, next = os.clock() + REP_WAIT }; end
+    local pad = type(src) == 'string';
+    if (src ~= nil and down and MOVE[cmd]) then rep[src] = { cmd = cmd, pad = pad, next = os.clock() + REP_WAIT }; end
     if (cmd == 'back' and not claims[o].back) then return false; end
     if (down) then
-        if (qowner ~= o) then queue, qowner = {}, o; end
-        if (#queue < 8) then queue[#queue + 1] = cmd; end
+        if (qowner ~= o) then queue, qpad, qowner = {}, {}, o; end
+        if (#queue < 8) then queue[#queue + 1] = cmd; qpad[#queue] = pad; end
     end
     return true;
 end
 
--- The commands queued for this goom menu since its last call (up / down / left / right / ok / back), oldest first.
+-- The commands queued for this goom menu since its last call (up / down / left / right / ok / back), oldest first,
+-- and which of them came from the pad (second return, [i] = true).
 function M.pop(o)
     if (next(rep) ~= nil) then
         if (owner() ~= o) then
@@ -96,17 +100,17 @@ function M.pop(o)
             local now = os.clock();
             for _, r in pairs(rep) do
                 if (now >= r.next) then
-                    if (qowner ~= o) then queue, qowner = {}, o; end
-                    if (#queue < 8) then queue[#queue + 1] = r.cmd; end
+                    if (qowner ~= o) then queue, qpad, qowner = {}, {}, o; end
+                    if (#queue < 8) then queue[#queue + 1] = r.cmd; qpad[#queue] = r.pad; end
                     r.next = now + REP_EVERY;
                 end
             end
         end
     end
     if (qowner ~= o or #queue == 0) then return nil; end
-    local q = queue;
-    queue = {};
-    return q;
+    local q, p = queue, qpad;
+    queue, qpad = {}, {};
+    return q, p;
 end
 
 -- From modules/pad.lua: a library button (its control name) changed; true = the game must not see it.
@@ -133,7 +137,9 @@ ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
     local t = typing();
     local k = ffi.cast('uint8_t*', e.data_raw);
     for code, cmd in pairs(KEYS) do
-        if (k[code] ~= 0 and (cmd ~= 'back' or (not t and (claims[o].back or held[code])))) then k[code] = 0; end
+        if (k[code] ~= 0 and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
+            k[code] = 0;
+        end
     end
 end);
 
@@ -146,7 +152,16 @@ ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').
         return;
     end
     if (typing()) then   -- typing in a Find box: not for the goom cursor, and still not for the hidden game menu
-        if (cmd ~= 'back' and owner() ~= nil) then held[e.key] = true; e.blocked = true; end
+        local o = owner();
+        if (o == nil) then return; end
+        -- the goom menu's own Find box: Down / Enter / Escape go back to its list (aryl 12-14)
+        if (claims[o].find and (cmd == 'down' or cmd == 'ok' or cmd == 'back')) then
+            if (qowner ~= o) then queue, qpad, qowner = {}, {}, o; end
+            if (#queue < 8) then queue[#queue + 1] = cmd; qpad[#queue] = false; end
+            held[e.key] = true; e.blocked = true;
+            return;
+        end
+        if (cmd ~= 'back') then held[e.key] = true; e.blocked = true; end
         return;
     end
     if (take(cmd, true, e.key)) then held[e.key] = true; e.blocked = true; end
