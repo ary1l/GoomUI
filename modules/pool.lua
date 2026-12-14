@@ -16,6 +16,9 @@
                      0x0D2; items already in the pool at load / zone-in show no timer.
     Lots made before goomui loaded (or before you zoned in) are not known; the leader still comes from memory.
 
+    Look (2026-12): drawn like goomTimers on the theme plate: per item its icon, name, time left and a draining bar for the
+    5 minutes, Lot / Pass pills (or your lot / Passed), then who lotted (leader gold, you green), who passed, how many wait.
+
     Docked (pool_dock, the default): a one-line summary (items, how many you have not acted on, soonest time left)
     sits between the party list and alliance 1; clicking it shows or hides the full window. Not docked: the window.
 
@@ -38,6 +41,8 @@
 --]]
 
 local imgui    = require('imgui');
+local ffi      = require('ffi');
+local d3d8     = require('d3d8');
 local settings = require('settings');
 local theme    = require('modules/theme');
 local hilite = require('modules/hilite'); -- settings hover preview
@@ -65,6 +70,7 @@ local placed = false;      -- window position applied since it last appeared (th
 local moved = false;
 local passAllAt = -100;    -- 'Pass all' asks for a second click within 3 s
 local p_open = { true };
+local WIN_PAD = { 8, 6 };
 
 local COL = {
     title  = { 0.85, 0.75, 0.45, 1.0 },
@@ -328,8 +334,108 @@ local function demo_rows()
 end
 
 ------------------------------------------------------------
--- draw
+-- draw: the goomTimers look. Theme plate + stripe, outlined text, the item's icon, the 5 minutes as a draining
+-- bar, small pill buttons. Laid out on the window's draw list; each button is an InvisibleButton over its pill, so
+-- the window still drags from anywhere off them.
 ------------------------------------------------------------
+local V1, V2, UV0, UV1, VS = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 }, { 0, 0 };
+local U = {};                                 -- COL as U32 for outlined text (M.render, every frame)
+local TRACK  = theme.u32(0, 0, 0, 130);
+local SEP    = theme.u32(255, 255, 255, 34);
+local BTN = { lot = theme.u32(70, 150, 80), pass = theme.u32(95, 95, 108), all = ACCENT };
+local tip = nil;                              -- tooltip asked for this frame (shown once, after the rows)
+
+local function rect(dl, x1, y1, x2, y2, c, r)
+    V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
+    if (r) then DL.AddRectFilled(dl, V1, V2, c, r); else DL.AddRectFilled(dl, V1, V2, c); end
+end
+
+local function hovering(x1, y1, x2, y2)
+    if (not imgui.IsWindowHovered()) then return false; end
+    local mx, my = imgui.GetMousePos();
+    return mx >= x1 and mx < x2 and my >= y1 and my < y2;
+end
+
+-- item icon: the client's own bitmap (IItem.Bitmap / ImageSize, Ashita v4 SDK), as modules/equipwin.lua loads it
+local icons = {};
+local function icon(id)
+    local e = icons[id];
+    if (e ~= nil) then return e or nil; end
+    icons[id] = false;
+    local dev = d3d8.get_device();
+    local res = AshitaCore:GetResourceManager():GetItemById(id);
+    if (dev == nil or res == nil or res.Bitmap == nil or (res.ImageSize or 0) <= 0) then return nil; end
+    local tp = ffi.new('IDirect3DTexture8*[1]');
+    if (ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, res.Bitmap, res.ImageSize, 0xFFFFFFFF, 0xFFFFFFFF, 1, 0,
+        ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0xFF000000, nil, nil, tp) ~= ffi.C.S_OK) then
+        return nil;
+    end
+    local t = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
+    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)) };
+    icons[id] = e;
+    return e;
+end
+
+-- s cut to max px (ending '..'); cached per text, width and font size
+local fitc, fitn = {}, 0;
+local function fit(s, max)
+    local key = s .. '\0' .. math.floor(max) .. '\0' .. imgui.GetFontSize();
+    local v = fitc[key];
+    if (v ~= nil) then return v; end
+    v = s;
+    if (imgui.CalcTextSize(v) > max) then
+        local n = #s;
+        while (n > 1 and imgui.CalcTextSize(s:sub(1, n) .. '..') > max) do n = n - 1; end
+        v = (s:sub(1, n):gsub('%s+$', '')) .. '..';
+    end
+    fitn = fitn + 1;
+    if (fitn > 500) then fitc, fitn = {}, 0; end
+    fitc[key] = v;
+    return v;
+end
+
+-- a pill button at x, y (h tall); returns clicked, its width. Nothing is drawn behind a fake() row's send.
+local function pill(dl, id, label, x, y, h, col, hint)
+    local tw, th = imgui.CalcTextSize(label);
+    local w = tw + theme.px(12);
+    V1[1], V1[2] = x, y;
+    imgui.SetCursorScreenPos(V1);
+    VS[1], VS[2] = w, h;
+    local hit = imgui.InvisibleButton(id, VS);
+    local hov = imgui.IsItemHovered();
+    local r = theme.px(3);
+    rect(dl, x, y, x + w, y + h, theme.scale_alpha(col, hov and 1.0 or 0.6), r);
+    if (hov) then
+        V1[1], V1[2], V2[1], V2[2] = x, y, x + w, y + h;
+        DL.AddRect(dl, V1, V2, U.item, r, 0, 1.0);
+        if (hint ~= nil) then tip = hint; end
+    end
+    theme.text_outlined(dl, math.floor(x + (w - tw) / 2), math.floor(y + (h - th) / 2), U.item, label);
+    return hit, w;
+end
+local function pill_w(label) return imgui.CalcTextSize(label) + theme.px(12); end
+
+-- Text pieces flowing left to right from (x, y), a new line when the next does not fit in w px; a piece wider than
+-- the line is cut to it. Returns the piece's rect (hover tips).
+local fl = { x0 = 0, x = 0, y = 0, w = 0, lh = 0, first = true };
+local function flow_start(x, y, w, lh) fl.x0, fl.x, fl.y, fl.w, fl.lh, fl.first = x, x, y, w, lh, true; end
+local function flow(dl, col, s)
+    local gap = theme.px(8);
+    local w = imgui.CalcTextSize(s);
+    if (w > fl.w) then s = fit(s, fl.w); w = imgui.CalcTextSize(s); end
+    if (fl.first) then
+        fl.first = false;
+    elseif (fl.x + gap + w <= fl.x0 + fl.w) then
+        fl.x = fl.x + gap;
+    else
+        fl.x, fl.y = fl.x0, fl.y + fl.lh;
+    end
+    local x1, y1 = fl.x, fl.y;
+    theme.text_outlined(dl, x1, y1, col, s);
+    fl.x = fl.x + w;
+    return x1, y1, x1 + w, y1 + fl.lh;
+end
+
 local list = {};
 local function sorted_lots(h)
     for i = #list, 1, -1 do list[i] = nil; end
@@ -338,70 +444,94 @@ local function sorted_lots(h)
     return list;
 end
 
--- A row's lots, passes and waiting count flow left to right and start a new line when the next piece does not fit
--- (always on the same line, a piece near the edge wrapped one letter per line). A piece wider than the row wraps
--- from a line start (the window's wrap position), and the next one starts below it.
-local ROW_W = WIDTH - 24; -- inside the window padding and the row indent (rescaled in M.render)
-local lineX = 0;          -- px used on the current line
-local function inline(col, s, first)
-    local w = imgui.CalcTextSize(s);
-    local gap = theme.px(6);
-    if (not first) and (lineX + gap + w <= ROW_W) then
-        imgui.SameLine(0, gap);
-        lineX = lineX + gap + w;
-    else
-        lineX = (w > ROW_W) and ROW_W or w;
-    end
-    imgui.TextColored(col, s);
-end
-
-local function draw_row(r, party, myName, myZone)
+-- One item: icon | name ... time [Lot] [Pass] (or your lot / Passed), the draining bar under, then who lotted
+-- (high to low: leader gold, you green), who passed, and how many still to act. Returns the y under it.
+local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
     local h = r.h;
-    local name = item_name(h.item);
-    -- [Lot] while you have not acted, [Pass] until you passed; then the name; time left at the right edge
+    local fs = imgui.GetFontSize();
+    local isz = lh + theme.px(6);                -- icon: the name line and the bar
+    local tx = x0 + isz + theme.px(6);           -- text column
+    local xr = x0 + W;
     local sid = tostring(r.slot);
-    if (r.my == 0) then
-        if (imgui.SmallButton('Lot##goomui_pool_lot' .. sid)) then lot(r.slot); end
-        imgui.SameLine(0, 4);
-    end
+
+    -- buttons / state, right to left
+    local bh = lh;
+    local bx = xr;
     if (r.my ~= 65535) then
-        if (imgui.SmallButton('Pass##goomui_pool_pass' .. sid)) then pass(r.slot); end
-        imgui.SameLine(0, 6);
+        bx = bx - pill_w('Pass');
+        if (pill(dl, '##goomui_pool_pass' .. sid, 'Pass', bx, y, bh, BTN.pass)) then pass(r.slot); end
+        bx = bx - theme.px(4);
     end
-    imgui.TextColored(COL.item, name);
-    if (h.seen ~= nil) then
-        local left = math.max(0, POOL_SECS - (now() - h.seen));
-        local t = ('%d:%02d'):fmt(math.floor(left / 60), math.floor(left % 60));
-        imgui.SameLine(WIDTH - theme.px(12) - imgui.CalcTextSize(t));
-        imgui.PushTextWrapPos(-1); -- never wrap the timer
-        imgui.TextColored(left < 60 and COL.urgent or COL.timer, t);
-        imgui.PopTextWrapPos();
+    if (r.my == 0) then
+        bx = bx - pill_w('Lot');
+        if (pill(dl, '##goomui_pool_lot' .. sid, 'Lot', bx, y, bh, BTN.lot)) then lot(r.slot); end
+        bx = bx - theme.px(6);
+    else
+        local s = (r.my == 65535) and 'Passed' or ('Lotted ' .. r.my);
+        local w = imgui.CalcTextSize(s);
+        bx = bx - w;
+        theme.text_outlined(dl, bx, y + math.floor((lh - fs) / 2), (r.my == 65535) and U.pass or U.me, s);
+        bx = bx - theme.px(8);
     end
 
-    -- who acted: lots high to low (leader gold, you green), then passes, then members still to act
-    local acted, first = {}, true;
-    imgui.Indent(8);
+    -- time left
+    local left = (h.seen ~= nil) and math.max(0, POOL_SECS - (now() - h.seen)) or nil;
+    if (left ~= nil) then
+        local t = ('%d:%02d'):fmt(math.floor(left / 60), math.floor(left % 60));
+        local w = imgui.CalcTextSize(t);
+        bx = bx - w;
+        theme.text_outlined(dl, bx, y + math.floor((lh - fs) / 2), (left < 60) and U.urgent or U.timer, t);
+        bx = bx - theme.px(8);
+    end
+
+    -- icon and name
+    local ic = icon(h.item);
+    if (ic ~= nil) then
+        V1[1], V1[2], V2[1], V2[2] = x0, y, x0 + isz, y + isz;
+        DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+    else
+        rect(dl, x0, y, x0 + isz, y + isz, TRACK, theme.px(3));
+    end
+    local name = item_name(h.item);
+    local shown = fit(name, math.max(theme.px(20), bx - tx));
+    theme.text_outlined(dl, tx, y + math.floor((lh - fs) / 2), U.item, shown);
+    if (shown ~= name and hovering(x0, y, bx, y + isz)) then tip = name; end
+
+    -- the 5 minutes, draining (unknown start: no bar)
+    local by = y + lh + theme.px(1);
+    local bb = y + isz;
+    if (left ~= nil) then
+        rect(dl, tx, by, xr, bb, TRACK, theme.px(2));
+        local f = left / POOL_SECS;
+        if (f > 0) then rect(dl, tx, by, tx + (xr - tx) * f, bb, (left < 60) and U.urgent or ACCENT, theme.px(2)); end
+    end
+
+    -- who acted
+    flow_start(tx, bb + theme.px(3), xr - tx, lh);
+    local acted, any = {}, false;
     local lots = sorted_lots(h);
     local mineShown = false;
     for i = 1, #lots do
         local l = lots[i];
         acted[l.name] = true;
-        local col = (l.name == myName) and COL.me or ((l.name == r.lead or (i == 1 and r.lead == '')) and COL.lead or COL.lot);
+        local col = (l.name == myName) and U.me or ((l.name == r.lead or (i == 1 and r.lead == '')) and U.lead or U.lot);
         if (l.name == myName) then mineShown = true; end
-        inline(col, ('%s %d'):fmt(l.name, l.lot), first); first = false;
+        flow(dl, col, ('%s %d'):fmt(l.name, l.lot)); any = true;
     end
     if (not mineShown and r.my > 0 and r.my < 65535) then -- own lot from memory (e.g. made before goomui saw it)
-        inline(COL.me, ('%s %d'):fmt(myName, r.my), first); first = false; acted[myName] = true;
+        flow(dl, U.me, ('%s %d'):fmt(myName, r.my)); any = true; acted[myName] = true;
     end
     if (#lots == 0 and r.lead ~= '' and r.leadLot > 0 and not acted[r.lead]) then
-        inline(COL.lead, ('%s %d'):fmt(r.lead, r.leadLot), first); first = false; acted[r.lead] = true;
+        flow(dl, U.lead, ('%s %d'):fmt(r.lead, r.leadLot)); any = true; acted[r.lead] = true;
     end
     local ps = {};
     for _, nm in pairs(h.pass) do acted[nm] = true; ps[#ps + 1] = nm; end
     if (r.my == 65535 and not acted[myName]) then acted[myName] = true; ps[#ps + 1] = myName; end -- own pass (memory)
     if (#ps > 0) then
         table.sort(ps);
-        inline(COL.pass, 'pass: ' .. table.concat(ps, ', '), first); first = false;
+        local x1, y1, x2, y2 = flow(dl, U.pass, (#ps <= 2) and ('pass ' .. table.concat(ps, ', ')) or (#ps .. ' passed'));
+        if (#ps > 2 and hovering(x1, y1, x2, y2)) then tip = 'Passed: ' .. table.concat(ps, ', '); end
+        any = true;
     end
     if (party ~= nil and not fake()) then
         -- members in this zone still to act; trusts (entity index 1792+, XiPackets 0x00E: spawnables) never lot.
@@ -420,25 +550,19 @@ local function draw_row(r, party, myName, myZone)
             end
         end
         if (#w > 0) then -- a count; the names on hover (an alliance's 17 names were most of the window)
-            inline(COL.wait, ('waiting %d'):fmt(#w), first); first = false;
-            if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(w, ', ')); end
+            local x1, y1, x2, y2 = flow(dl, U.wait, ('%d waiting'):fmt(#w));
+            if (hovering(x1, y1, x2, y2)) then tip = 'Still to lot or pass: ' .. table.concat(w, ', '); end
+            any = true;
         end
-        if (#cant > 0) then inline(COL.cant, "can't: " .. table.concat(cant, ', '), first); first = false; end
+        if (#cant > 0) then flow(dl, U.cant, "can't: " .. table.concat(cant, ', ')); any = true; end
     end
-    if (first) then imgui.TextColored(COL.wait, 'no lots yet'); end
-    imgui.Unindent(8);
-end
-
-local function draw_rows(n, party, myName, myZone)
-    for i = 1, n do
-        imgui.Separator();
-        draw_row(rows[i], party, myName, myZone);
-    end
+    if (not any) then flow(dl, U.wait, 'no lots yet'); end
+    return fl.y + lh;
 end
 
 -- Free inventory slots of your boxes in this zone, when two or more report them (goomui crew data).
-local function draw_free(party, myZone)
-    if (party == nil or fake()) then return; end
+local function draw_free(dl, party, myZone, x0, y, W, lh)
+    if (party == nil or fake()) then return y; end
     local names, free = {}, {};
     for i = 0, 17 do
         if (party:GetMemberIsActive(i) ~= 0 and party:GetMemberZone(i) == myZone) then
@@ -447,10 +571,12 @@ local function draw_free(party, myZone)
             if (f ~= nil) then names[#names + 1], free[#names + 1] = nm, f; end
         end
     end
-    if (#names < 2) then return; end
-    imgui.Separator();
-    inline(COL.wait, 'Free slots', true);
-    for i = 1, #names do inline((free[i] == 0) and COL.cant or COL.lot, ('%s %d'):fmt(names[i], free[i]), false); end
+    if (#names < 2) then return y; end
+    rect(dl, x0, y, x0 + W, y + 1, SEP);
+    flow_start(x0, y + theme.px(4), W, lh);
+    flow(dl, U.wait, 'Free slots');
+    for i = 1, #names do flow(dl, (free[i] == 0) and U.cant or U.lot, ('%s %d'):fmt(names[i], free[i])); end
+    return fl.y + lh;
 end
 
 -- Your boxes in this zone with a full inventory, for the summary: their name (one) or how many.
@@ -467,20 +593,23 @@ local function full_boxes(party, myZone)
     return (n == 1) and (first .. ' full') or (n .. ' full');
 end
 
--- title row: Lot all (items you have not acted on) / Pass all (needs a second click within 3 s)
-local function draw_title(n)
+-- title row: name, item count; right: Lot all (items you have not acted on) / Pass all (a second click within 3 s)
+local function draw_title(dl, n, x0, y, W, lh)
+    local fs = imgui.GetFontSize();
+    local ty = y + math.floor((lh - fs) / 2);
     local mineOn = (cfg.pool_mine == true);
-    imgui.TextColored(COL.title, fake() and 'Treasure pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool'));
-    if (mineOn and imgui.IsItemHovered()) then
-        imgui.SetTooltip('A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off');
+    local title = fake() and 'Treasure pool (demo)' or (mineOn and 'Treasure pool - others pass' or 'Treasure pool');
+    theme.text_outlined(dl, x0, ty, U.title, title);
+    local tw = imgui.CalcTextSize(title);
+    if (mineOn and hovering(x0, y, x0 + tw, y + lh)) then
+        tip = 'A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off';
     end
-    imgui.SameLine(0, 10);
-    if (imgui.SmallButton('Lot all##goomui_pool_lotall')) then
-        for i = 1, n do if (rows[i].my == 0) then lot(rows[i].slot); end end
-    end
-    imgui.SameLine(0, 4);
+    theme.text_outlined(dl, x0 + tw + theme.px(8), ty, U.timer, (n == 1) and '1 item' or (n .. ' items'));
     local confirm = (now() - passAllAt) < 3;
-    if (imgui.SmallButton((confirm and 'Pass all? again' or 'Pass all') .. '##goomui_pool_passall')) then
+    local pl = confirm and 'Pass all? again' or 'Pass all';
+    local bx = x0 + W - pill_w(pl);
+    if (pill(dl, '##goomui_pool_passall', pl, bx, y, lh, confirm and BTN.lot or BTN.pass,
+        'Pass every item you have not passed (click twice)')) then
         if (confirm) then
             passAllAt = -100;
             for i = 1, n do if (rows[i].my ~= 65535) then pass(rows[i].slot); end end
@@ -488,6 +617,31 @@ local function draw_title(n)
             passAllAt = now();
         end
     end
+    bx = bx - theme.px(4) - pill_w('Lot all');
+    if (pill(dl, '##goomui_pool_lotall', 'Lot all', bx, y, lh, BTN.all, 'Lot every item you have not acted on')) then
+        for i = 1, n do if (rows[i].my == 0) then lot(rows[i].slot); end end
+    end
+    return y + lh;
+end
+
+-- the whole window's content from the cursor: title, items, free slots; reserves its size with a Dummy
+local function draw_body(dl, n, party, myName, myZone)
+    local W = WIDTH - theme.px(16);
+    local lh = math.floor(imgui.GetFontSize() + theme.px(4));
+    local x0, y0 = imgui.GetCursorScreenPos();
+    local y = draw_title(dl, n, x0, y0, W, lh);
+    y = y + theme.px(3);
+    rect(dl, x0, y, x0 + W, y + 1, SEP);
+    y = y + theme.px(5);
+    for i = 1, n do
+        if (i > 1) then rect(dl, x0 + theme.px(4), y - theme.px(3), x0 + W - theme.px(4), y - theme.px(2), SEP); end
+        y = draw_row(dl, rows[i], party, myName, myZone, x0, y, W, lh) + theme.px(6);
+    end
+    y = draw_free(dl, party, myZone, x0, y, W, lh);
+    V1[1], V1[2] = x0, y0;
+    imgui.SetCursorScreenPos(V1);
+    VS[1], VS[2] = W, math.max(1, y - y0);
+    imgui.Dummy(VS);
 end
 
 ------------------------------------------------------------
@@ -605,12 +759,17 @@ function M.text_begin()
     end
     CHIP_COL.item = theme.u32(math.floor(COL.item[1] * 255 + 0.5), math.floor(COL.item[2] * 255 + 0.5),
         math.floor(COL.item[3] * 255 + 0.5));
+    for k, c in pairs(COL) do
+        if (type(c[1]) == 'number') then
+            U[k] = theme.u32(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5));
+        end
+    end
     return theme.font_push((tonumber(cfg.pool_fs) or 100) / 100);
 end
 function M.render(preview)
     sample_on = (preview == true) and (cfg ~= nil) and (cfg.show_pool ~= false);
     -- Pixel sizes follow the global UI scale (theme.ui_scale).
-    WIDTH, ROW_W, CHIP_GAP = theme.px(300), theme.px(276), theme.px(10);
+    WIDTH, CHIP_GAP = theme.px(300), theme.px(10);
     CHIP_PAD[1], CHIP_PAD[2] = theme.px(6), theme.px(1);
     flush(); -- confirmed lots -> the other characters' pass (also with the window off)
     if (cfg == nil or cfg.show_pool == false) then return; end
@@ -641,6 +800,8 @@ function M.render(preview)
     end
     snap.pre('pool', true);   -- while dragged: where it snaps; attached: on that edge
     p_open[1] = true;
+    WIN_PAD[1], WIN_PAD[2] = theme.px(8), theme.px(6);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WIN_PAD);
     -- Lock all (Home): it stays put
     if (imgui.Begin('##goomui_pool', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
         if (hilite.want('content')) then hilite.add_window(); end
@@ -649,14 +810,11 @@ function M.render(preview)
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'pool');
-        if (theme.panel_stripe) then DL.AddRectFilled(dl, { wx, wy + 2 }, { wx + 5, wy + wh - 2 }, ACCENT); end
-        imgui.PushTextWrapPos(WIDTH - theme.px(8));
-        imgui.Dummy({ WIDTH - theme.px(16), 0 }); -- fixed width (the window auto-sizes to its content)
-        local ok, err = pcall(draw_title, n);
-        if (ok) then ok, err = pcall(draw_rows, n, party, myName, myZone); end
-        if (ok) then ok, err = pcall(draw_free, party, myZone); end
-        imgui.PopTextWrapPos();
-        if (not ok) then imgui.End(); error(err, 0); end -- keep Begin / End and the wrap stack paired
+        if (theme.panel_stripe) then rect(dl, wx, wy + 2, wx + theme.px(3), wy + wh - 2, ACCENT); end
+        tip = nil;
+        local ok, err = pcall(draw_body, dl, n, party, myName, myZone);
+        if (not ok) then imgui.End(); imgui.PopStyleVar(); error(err, 0); end -- keep Begin / End paired
+        if (tip ~= nil) then imgui.SetTooltip((tip:gsub('%%', '%%%%'))); tip = nil; end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg.pool_x or ny ~= cfg.pool_y) then
             cfg.pool_x, cfg.pool_y, moved = nx, ny, true;
@@ -664,6 +822,7 @@ function M.render(preview)
         if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
     end
     imgui.End();
+    imgui.PopStyleVar();
 end
 
 function M.set_cfg(t) cfg = t; placed = false; end
