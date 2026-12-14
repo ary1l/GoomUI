@@ -889,14 +889,19 @@ local function page_gameui(c)
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
     W.section('goom equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
     check(c, 'bar', 'goom equipment window##gui_equip', 'equip_replace');
-    W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Use the mouse: keys still move '
-        .. 'the game\'s hidden menu. Escape closes it as usual. /goomui equip');
+    W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter '
+        .. 'move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /goomui equip');
     slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
     W.section('goom Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
     check(c, 'bar', 'goom Commands menu##gui_cmd', 'cmd_replace');
     W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
-        .. 'Use the mouse: keys still move the game\'s hidden menu. Escape closes it as usual. /goomui cmd');
+        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /goomui cmd');
     slider(c, 'bar', 'Text size##cmd_fs', 'cmd_fs', 50, 300, '%.0f%%', true);
+    W.section('goom Magic / Abilities list', 'Opens in place of the game\'s spell and ability lists.');
+    check(c, 'bar', 'goom Magic / Abilities list##gui_list', 'list_replace');
+    W.hover('The game\'s own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; '
+        .. 'a click sends the row\'s command. Escape closes it as usual. /goomui list');
+    slider(c, 'bar', 'Text size##list_fs', 'list_fs', 50, 300, '%.0f%%', true);
 end
 
 ----------------------------------------------------------------------------------------------------

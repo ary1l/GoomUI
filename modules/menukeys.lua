@@ -26,6 +26,7 @@ local KEYS = { [0xC8] = 'up', [0x48] = 'up', [0xD0] = 'down', [0x50] = 'down', [
     [0xCD] = 'right', [0x4D] = 'right', [0x1C] = 'ok', [0x9C] = 'ok', [0x01] = 'back' };
 local PAD = { BindingUp = 'up', BindingDown = 'down', BindingPrevious = 'left', BindingNext = 'right',
     BindingConfirm = 'ok', BindingCancel = 'back' };
+local LISTS = { ['magic   '] = true, ['ability '] = true };   -- game lists that keep their keys (U.focus_id)
 local RANK = { equip = 2, cmd = 1 };   -- both up (equipment opened from goom Commands): equipment gets the keys
 
 local claims = {};    -- owner -> { t = os.clock() of its last claim, back = it has something Escape closes }
@@ -50,6 +51,9 @@ local function owner()
     if (best == nil) then return nil; end
     local ok, name = pcall(U.menu);
     if (not ok or name == nil or name == '' or name == 'menu    inline  ') then return nil; end
+    -- a game list has focus (opened over the hidden menu): its keys are the game's (modules/listwin.lua follows it)
+    local okf, f = pcall(U.focus_id);
+    if (okf and LISTS[f]) then return nil; end
     return best;
 end
 M.owner = owner;

@@ -147,6 +147,8 @@ local default_cfg = T{
     cmd_fs = 100,               -- its text size, % of goomui's
     equip_replace      = false, -- goom equipment window in place of the game's Equipment menu (modules/equipwin.lua)
     equip_fs = 100,             -- its text size, % of goomui's
+    list_replace       = false, -- goom Magic / Abilities list in place of the game's (modules/listwin.lua)
+    list_fs = 100,              -- its text size, % of goomui's
     locked        = true,
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
@@ -675,6 +677,29 @@ local function menu_selected_id(sel_sig, getitem_fn)
     crumb.back()
     return id
 end
+
+-- The game's magic ('ma') or ability ('ja') list as the client holds it, in its own order, for modules/listwin.lua.
+-- With out: ids into out[1..n] through the game's own item function (as menu_selected_raw, for each row); without:
+-- no game call. Returns n (0: no list) and the selected row (1-based). The list object: rows at +0x44 (the bound its
+-- item function checks, cmp eax,[ecx+0x44] in the signature's bytes), selected row +0x30 (menu_selected_raw).
+-- Only while the list's window is open: a closed list keeps its object with old rows.
+function M.menu_list(kind, out)
+    local sig = (kind == 'ja') and msig.ability or msig.magic
+    local fn = (kind == 'ja') and msig.fn_ability or msig.fn_spell
+    if sig == nil or sig == 0 or fn == nil then return 0, 0 end
+    local obj = menu_obj(sig)
+    if obj == 0 or ashita.memory.read_int32(obj + 0x40) <= 0 then return 0, 0 end
+    local n = ashita.memory.read_int32(obj + 0x44)
+    if n <= 0 or n > 1024 then return 0, 0 end
+    if out ~= nil then
+        crumb.sub('goom list: the game\'s list rows (game call)')
+        for i = 0, n - 1 do out[i + 1] = fn(obj, i) end
+        crumb.back()
+        for i = #out, n + 1, -1 do out[i] = nil end
+    end
+    return n, ashita.memory.read_int32(obj + 0x30) + 1
+end
+if (jit ~= nil and jit.off ~= nil) then jit.off(M.menu_list); end
 
 local function fmt_recast(s)
     if s < 0 then s = 0 end

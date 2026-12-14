@@ -116,6 +116,7 @@ local MENU_GROUP = {
     ['Blood Pact: Rage'] = true,  -- 91 SMN
     ['Blood Pact: Ward'] = true,  -- 172 SMN
 };
+U.menu_group = MENU_GROUP;   -- for modules/listwin.lua: a click on one of these does nothing (the game's list opens it)
 
 local function build_list(kind)
     if (lists[kind] ~= nil) then return lists[kind]; end
