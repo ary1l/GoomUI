@@ -146,6 +146,7 @@ end
 local INV = { ['menu    inventor'] = true, ['menu    bank    '] = true };
 local MNAV = { BindingUp = true, BindingDown = true, BindingPrevious = true, BindingNext = true, BindingConfirm = true,
     BindingCancel = true };
+local DPAD = { Up = 'up', Down = 'down', Left = 'left', Right = 'right' };   -- dpad under a goom menu, when not library-bound
 local NAV = { 'BindingUp', 'BindingDown', 'BindingNext', 'BindingPrevious', 'BindingConfirm', 'BindingCancel', 'BindingTab',
     'BindingScopePrev', 'BindingScopeNext', 'BindingFrom', 'BindingType', 'BindingTarget' };
 
@@ -201,6 +202,17 @@ local function trigger(name, down)
                 local okm, mk = pcall(require, 'modules/menukeys');
                 if (okm and mk.pad(k, down)) then return true; end
                 break;
+            end
+        end
+        -- the dpad is the game's menu cursor: under a goom menu it never reaches the hidden menu, even where the
+        -- library's buttons are bound elsewhere or it is a diagonal (aryl 12-14: chat mode changed by itself while
+        -- goom Commands stayed on Attack). Its four directions move the goom menu.
+        if (name:sub(1, 5) == 'Dpad_') then
+            local okm, mk = pcall(require, 'modules/menukeys');
+            if (okm and mk.owner() ~= nil) then
+                local d = DPAD[name:sub(6)];
+                if (d ~= nil) then mk.dir(d, down, name); end
+                return true;
             end
         end
     end

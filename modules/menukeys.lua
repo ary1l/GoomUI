@@ -114,6 +114,11 @@ function M.pad(control, down)
     return take(cmd, down, control);
 end
 
+-- From modules/pad.lua: a dpad direction not bound to the library's buttons (src: its control name).
+function M.dir(cmd, down, src)
+    return take(cmd, down, src);
+end
+
 -- The game also reads the keyboard's state each frame (DirectInput key array), not only key events: a held or pressed
 -- arrow / Enter reached its hidden menu that way (aryl 12-14: the hidden Abilities submenu opened and its cursor moved
 -- while goom Commands had the keys). So while a goom menu has the keys, those keys read as up to the game there too.
