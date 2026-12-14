@@ -158,6 +158,51 @@ local function sjis_utf8(s)
 end
 M.sjis_utf8 = sjis_utf8;
 
+-- Japanese text: Ashita's ImGui font (Agave, in Ashita.dll) has no kana, kanji or curly quotes, so ImGui drew '?'.
+-- A Windows Japanese font is loaded once, at load (imgui.AddFontFromFileTTF, as XIUI's libs/imtext.lua and
+-- xitools' chatty do), and draws only the words that hold a character the default font lacks and it has.
+local jp_font = nil;
+do
+    local dir = (os.getenv('WINDIR') or 'C:\\Windows') .. '\\Fonts\\';
+    for _, f in ipairs({ 'YuGothM.ttc', 'meiryo.ttc', 'msgothic.ttc' }) do
+        local h = io.open(dir .. f, 'rb');
+        if (h ~= nil) then
+            h:close();
+            local ok, r = pcall(imgui.AddFontFromFileTTF, dir .. f, 20);
+            if (ok and r ~= nil) then jp_font = r; break; end
+        end
+    end
+end
+local jp_cp = { };   -- code point -> true when the Japanese font draws it instead
+local function jp(s)
+    if (jp_font == nil or not s:find('[\128-\255]')) then return false; end
+    local f = nil;
+    for chr in s:gmatch('[\194-\244][\128-\191]+') do
+        local b1, cp = chr:byte(1), 0;
+        if (b1 < 0xE0) then cp = (b1 % 0x20) * 64 + chr:byte(2) % 64;
+        elseif (b1 < 0xF0) then cp = ((b1 % 0x10) * 64 + chr:byte(2) % 64) * 64 + (chr:byte(3) or 0) % 64;
+        else cp = 0xFFFD; end
+        local v = jp_cp[cp];
+        if (v == nil) then
+            f = f or imgui.GetFont();
+            local ok1, has = pcall(f.IsGlyphInFont, f, cp);
+            local ok2, jhas = pcall(jp_font.IsGlyphInFont, jp_font, cp);
+            v = (ok1 and not has) and (ok2 and jhas == true) or false;
+            jp_cp[cp] = v;
+        end
+        if (v) then return true; end
+    end
+    return false;
+end
+-- width of s in the Japanese font at size fs (pushed at its own size, then scaled, as imtext's Measure)
+local function jw(s, fs)
+    if (not pcall(imgui.PushFont, jp_font)) then return imgui.CalcTextSize(s) or 0; end
+    local lh, w = imgui.GetTextLineHeight(), imgui.CalcTextSize(s) or 0;
+    imgui.PopFont();
+    return (lh > 0) and w * fs / lh or w;
+end
+M.jp, M.jw = jp, jw;
+
 local function u32(rgb, a) return theme.u32(rgb[1], rgb[2], rgb[3], a or 255); end
 local function pal(n)    -- a game colour number (modules/chatpal.lua numbering) as U32, nil when unknown
     local c = chatpal.rgb(n);
@@ -459,6 +504,7 @@ local function layout(l, width, fs)
     elseif (cfg.chips and not cfg.marks_off[l.ch]) then x0 = x0 + fs + fs * 0.4; end
     local x, y = x0, 0;
     local space = tw(' ');
+    local function wd(t) if (jp(t)) then return jw(t, fs); end return tw(t); end
     local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
     if (l.via ~= nil) then
         n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, '[' .. l.via .. ']', theme.u32(125, 135, 144);
@@ -469,25 +515,26 @@ local function layout(l, width, fs)
         -- split into words, keeping the spaces with the word before them
         for word in s:gmatch('%S*%s*') do
             if (word ~= '') then
-                local w = tw(word);
+                local w = wd(word);
                 if (x + w > width and x > x0) then
                     x, y = x0, y + lh;
                     word = word:gsub('^%s+', '');
-                    w = tw(word);
+                    w = wd(word);
                 end
                 if (w > width - x0 and #word > 1) then
                     -- one word wider than the line: cut it by characters (UTF-8 aware)
                     local cut = '';
                     for chr in word:gmatch('[%z\1-\127\194-\244][\128-\191]*') do
-                        local cw = tw(cut .. chr);
+                        local cw = wd(cut .. chr);
                         if (x + cw > width and cut ~= '') then
                             n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, cut, col;
+                            if (jp(cut)) then ops.jp = ops.jp or { }; ops.jp[n - 3] = true; end
                             x, y, cut = x0, y + lh, chr;
                         else
                             cut = cut .. chr;
                         end
                     end
-                    word, w = cut, tw(cut);
+                    word, w = cut, wd(cut);
                 end
                 local after = inline and word:match('^' .. ARROW .. '(%s*)$');
                 if (after) then   -- a string ('' or spaces) only for the arrow itself
@@ -497,6 +544,7 @@ local function layout(l, width, fs)
                     inline = false;   -- the first arrow only
                 else
                     n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, word, col;
+                    if (jp(word)) then ops.jp = ops.jp or { }; ops.jp[n - 3] = true; end
                     x = x + w;
                 end
             end
@@ -686,7 +734,8 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                         if (GLYPH[ops[k + 3]] ~= nil) then draw_glyph(dl, ops[k + 3], x + ops[k], top + ops[k + 1] + theme.px(1) + (fs - gs) / 2, gs); end
                     else
                         V1[1], V1[2] = x + ops[k], top + ops[k + 1];
-                        DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]);
+                        if (ops.jp ~= nil and ops.jp[k]) then DL.AddText(dl, jp_font, fs, V1, A(ops[k + 3]), ops[k + 2]);
+                        else DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]); end
                     end
                 end
                 -- right-click: copy the line
@@ -847,7 +896,8 @@ local function at_parse(cm, s)
 end
 local function pieces_w(p)
     local w = 0;
-    for k = 1, #p, 2 do w = w + tw(p[k]); end
+    local fs = imgui.GetFontSize();
+    for k = 1, #p, 2 do w = w + (jp(p[k]) and jw(p[k], fs) or tw(p[k])); end
     return w;
 end
 local in_dbg, in_last = false, nil;   -- /gchat indebug: print the input buffers as bytes when they change
@@ -910,8 +960,13 @@ local function input_bar(cm, fs)
     if (clip) then DL.PushClipRect(dl, { tx, by }, { tx + inner, by + bh }, true); end
     local x = tx - shift;
     for k = 1, #p, 2 do
-        DL.AddText(dl, { x, by + pad }, p[k + 1], p[k]);
-        x = x + tw(p[k]);
+        if (jp(p[k])) then
+            DL.AddText(dl, jp_font, fs, { x, by + pad }, p[k + 1], p[k]);
+            x = x + jw(p[k], fs);
+        else
+            DL.AddText(dl, { x, by + pad }, p[k + 1], p[k]);
+            x = x + tw(p[k]);
+        end
     end
     if (os.clock() % 1 < 0.55) then
         DL.AddRectFilled(dl, { tx - shift + cx, by + pad }, { tx - shift + cx + theme.px(2), by + pad + fs }, base, 0);
