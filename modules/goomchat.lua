@@ -1234,6 +1234,7 @@ local function look_section()
     check('Mascot in the corner##gc_mascot', 'mascot', 'The theme\'s mascot, faint, in window 1\'s bottom right corner.');
     if (cfg.mascot) then num('Mascot opacity %##gc_masa', 'mascot_a', 5, 100, 25, 'How faint it is.'); end
 end
+local place_buf = { };   -- Place and size: each box's text while typed
 local tab_name = { };
 -- one row of the 11 channel marks, each a button; has(ch) lit or not, flip(ch) on a click
 local function chip_row(id, has, flip)
@@ -1325,24 +1326,62 @@ function M.page(pg)
             num('Min lines##gc_minl', 'min_lines', 1, 20, 3, 'Lines shown while shrunk.');
         end
     end
-    -- typed place and size, for a window dragged somewhere it can't be grabbed back from
+    -- typed place and size, for a window dragged somewhere it can't be grabbed back from: one row per window
     if (imgui.TreeNode('Place and size##gc_place')) then
-        for wn = 1, #WIN do
-            local ws = WIN[wn];
-            imgui.TextDisabled((wn == 1) and 'Window 1' or ('Window %d (shows while a tab is in it)'):format(wn));
-            for _, f in ipairs({ { 'X', ws.x, 0, 8000 }, { 'Y', ws.y, 0, 8000 }, { 'Width', ws.w, 220, 4000 }, { 'Height', ws.h, 40, 3000 },
-                    { 'Lines', ws.ml, 0, 60 } }) do
-                local n = W.number(f[1] .. '##gc_pl' .. wn .. f[1], cfg[f[2]], f[3], f[4], { int = true, def = M.defaults[f[2]] });
-                if (n ~= nil) then cfg[f[2]] = n; ws.placed = false; save(); end
+        local fs = imgui.GetFontSize();
+        local F = { { 'X', 'x', 0, 8000 }, { 'Y', 'y', 0, 8000 }, { 'Width', 'w', 220, 4000 }, { 'Height', 'h', 40, 3000 },
+            { 'Lines', 'ml', 0, 60 } };
+        if (imgui.BeginTable('##gc_place_t', 7, ImGuiTableFlags_SizingFixedFit)) then
+            imgui.TableNextRow();
+            for _, hd in ipairs({ 'Window', 'Its tabs', 'X', 'Y', 'Width', 'Height', 'Lines' }) do
+                imgui.TableNextColumn();
+                imgui.TextDisabled(hd);
             end
+            for wn = 1, #WIN do
+                local ws = WIN[wn];
+                local names = { };
+                for _, tab in ipairs(cfg.tabs) do if (win_of(tab) == wn) then names[#names + 1] = tab.name; end end
+                imgui.TableNextRow();
+                imgui.TableNextColumn();
+                imgui.AlignTextToFramePadding();
+                if (#names == 0) then imgui.TextDisabled(tostring(wn)); else imgui.Text(tostring(wn)); end
+                imgui.TableNextColumn();
+                imgui.AlignTextToFramePadding();
+                if (#names == 0) then imgui.TextDisabled('none (hidden)'); else imgui.Text(table.concat(names, ', ')); end
+                for _, f in ipairs(F) do
+                    imgui.TableNextColumn();
+                    local key = ws[f[2]];
+                    local b = place_buf[wn .. f[2]];
+                    if (b == nil) then b = { '' }; place_buf[wn .. f[2]] = b; end
+                    if (not b.ed) then b[1] = tostring(cfg[key] or M.defaults[key] or 0); end
+                    imgui.PushItemWidth(fs * 3.6);
+                    imgui.InputText('##gc_pl' .. wn .. f[2], b, 8, ImGuiInputTextFlags_AutoSelectAll or 0);
+                    imgui.PopItemWidth();
+                    b.ed = imgui.IsItemActive();
+                    if (imgui.IsItemDeactivatedAfterEdit ~= nil and imgui.IsItemDeactivatedAfterEdit()) then
+                        local n = tonumber((b[1]:match('%d+')));
+                        if (n ~= nil) then
+                            cfg[key] = math.max(f[3], math.min(f[4], math.floor(n)));
+                            ws.placed = false;
+                            save();
+                        end
+                    end
+                    if (imgui.IsItemHovered()) then
+                        imgui.SetTooltip(('%s: %d to %d. Right-click: default (%s)'):format(f[1], f[3], f[4], tostring(M.defaults[key])));
+                        if (imgui.IsMouseClicked(1)) then cfg[key] = M.defaults[key]; ws.placed = false; save(); end
+                    end
+                end
+            end
+            imgui.EndTable();
         end
-        if (imgui.SmallButton('Swap windows 1 and 2##gc_swap')) then
+        if (imgui.SmallButton('Swap the places of windows 1 and 2##gc_swap')) then
             cfg.x, cfg.x2, cfg.y, cfg.y2, cfg.w, cfg.w2, cfg.h, cfg.h2 = cfg.x2, cfg.x, cfg.y2, cfg.y, cfg.w2, cfg.w, cfg.h2, cfg.h;
             WIN[1].placed, WIN[2].placed = false, false;
             save();
         end
-        W.hover('Window 1 goes where window 2 is and the other way round; the tabs stay in their windows.');
-        imgui.TextDisabled('Lines: that window\'s height in lines (a small one for ! lines: 1-3). 0: Max lines above.');
+        W.hover('Moves window 1 to where window 2 is and the other way round. Each keeps its own tabs, so the table above '
+            .. 'shows which is where.');
+        imgui.TextDisabled('Lines: that window\'s height in lines (0: Max lines above). Dragging the windows does the same.');
         imgui.TreePop();
     end
     look_section();
