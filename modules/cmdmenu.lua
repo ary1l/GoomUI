@@ -19,8 +19,12 @@
 *                   /ma "name" <target>, /ja, /ws, /item (as the hotbars, tHotBar bindinggui.lua). Switch Target is
 *                   left to the game's menu: no text command for it was found.
 *   lists ......... spells: IPlayer:HasSpell(index) and castable on the current jobs, trusts apart (the hotbar's
-*                   action library checks, modules/hotbar.lua M.spell_on_job / M.is_trust); abilities and weapon
-*                   skills: IPlayer:HasAbility(id) (ids 1-0x1FF weapon skills, 0x200-0x600 job abilities, as
+*                   action library checks, modules/hotbar.lua M.spell_on_job / M.is_trust); blue magic (skill 43) on
+*                   BLU main or sub: only the spells set now, as the game's own list (set spells read as atom0s'
+*                   blusets blu.lua get_spells: pattern C1E1032BC8B0018D????????????B9????????F3A55F5E5B +10 gives
+*                   the offset into the 'inventory' pointer's object; +0x04 main BLU / +0xA0 sub BLU, 0x14 bytes,
+*                   each spell id - 512, 0 = empty); abilities and weapon skills each their own list:
+*                   IPlayer:HasAbility(id) (ids 1-0x1FF weapon skills, 0x200-0x600 job abilities, as
 *                   modules/hbui.lua); items: inventory and temporary items whose resource has targets (Targets ~= 0,
 *                   taken as usable: not checked against the game's own Items list yet).
 *   target ........ <t> when the action can target others (Targets & 0xFC), else <me> (tHotBar bindinggui.lua).
@@ -40,10 +44,10 @@ local M = { free = false };
 
 local WANT = { ['playermo'] = true };
 local HIDE = { ['playermo'] = true };
-local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['fulllog '] = true };   -- never: the chat windows
+local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- never: the chat windows
 local base, ids, told, out = {}, {}, {}, {};
 local cfg = nil;
-local cat = nil;          -- 'ma', 'ja', 'trust', 'item'
+local cat = nil;          -- 'ma', 'ja', 'ws', 'trust', 'item'
 local filter = { '' };
 local was_open = false;
 local moved = false;
@@ -53,7 +57,6 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
-local COVER    = theme.u32(14, 12, 6, 250);
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
@@ -88,13 +91,37 @@ local function all_of(kind)
     end
     if (kind == 'ma') then
         for i = 1, 0x400 do add(rm:GetSpellById(i), i, 'ma'); end
-    else
+    elseif (kind == 'ja') then
         for i = 0x200, 0x600 do add(rm:GetAbilityById(i), i, 'ja'); end
+    else
         for i = 1, 0x1FF do add(rm:GetAbilityById(i), i, 'ws'); end
     end
     table.sort(list, function (a, b) return a.low < b.low; end);
     all[kind] = list;
     return list;
+end
+
+-- BLU spells set now (atom0s' blusets blu.lua get_spells; see the header): set[spell index] = true, or nil when neither
+-- job is BLU or the memory can't be read (then blue magic is left to the job check alone)
+local blu = { off = nil, set = {} };
+local function blu_set(pl)
+    local main = pl:GetMainJob() == 16;
+    if (not main and pl:GetSubJob() ~= 16) then return nil; end
+    if (blu.off == nil) then
+        local p = ashita.memory.find(0, 0, 'C1E1032BC8B0018D????????????B9????????F3A55F5E5B', 10, 0) or 0;
+        blu.off = (p ~= 0) and ashita.memory.read_uint32(p) or 0;
+    end
+    if (blu.off == 0) then return nil; end
+    local ptr = ashita.memory.read_uint32(AshitaCore:GetPointerManager():Get('inventory'));
+    if (ptr == 0) then return nil; end
+    ptr = ashita.memory.read_uint32(ptr);
+    if (ptr == 0) then return nil; end
+    local arr = ashita.memory.read_array(ptr + blu.off + (main and 0x04 or 0xA0), 0x14);
+    if (arr == nil) then return nil; end
+    local set = blu.set;
+    for k in pairs(set) do set[k] = nil; end
+    for _, v in pairs(arr) do if (v ~= 0) then set[v + 512] = true; end end
+    return set;
 end
 
 local view = { key = nil, t = -10, list = {} };
@@ -123,7 +150,9 @@ local function build(c)
         end
         table.sort(list, function (a, b) return a.low < b.low; end);
     else
-        local src = all_of((c == 'ja') and 'ja' or 'ma');
+        local src = all_of((c == 'ja' or c == 'ws') and c or 'ma');
+        local bs = nil;
+        if (c == 'ma') then local okB, r = pcall(blu_set, pl); bs = okB and r or nil; end
         for _, e in ipairs(src) do
             if (q == '' or e.low:find(q, 1, true)) then
                 local ok = false;
@@ -131,6 +160,7 @@ local function build(c)
                     local trust = h ~= nil and h.is_trust(e.res);
                     if ((c == 'trust') == trust and pl:HasSpell(e.res.Index)) then
                         ok = trust or (h == nil) or h.spell_on_job(e.res);
+                        if (ok and bs ~= nil and e.res.Skill == 43) then ok = bs[e.res.Index] == true; end
                     end
                 else
                     ok = pl:HasAbility(e.id);
@@ -210,6 +240,7 @@ local function entries()
     end
     t[#t + 1] = { 'Magic', 'ma' };
     t[#t + 1] = { 'Abilities', 'ja' };
+    t[#t + 1] = { 'Weapon Skills', 'ws' };
     t[#t + 1] = { 'Trust', 'trust' };
     t[#t + 1] = { 'Items', 'item' };
     t[#t + 1] = { 'Equipment', function ()
@@ -222,12 +253,8 @@ end
 
 local function draw(native)
     local d = imgui.GetIO().DisplaySize;
-    if (native) then   -- the game's menu art can outlast its visibility bytes: a patch over its place (as equipwin)
-        local bl = imgui.GetBackgroundDrawList();
-        V1[1], V1[2] = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
-        V2[1], V2[2] = math.ceil(out[4] * d.x), math.ceil(out[5] * d.y);
-        DL.AddRectFilled(bl, V1, V2, COVER, theme.px(4));
-    end
+    -- no dark patch over the game's menu place any more: with the menu hidden it was the black box left behind this
+    -- one (aryl in game 12-13)
     local ex, ey = tonumber(cfg.cmd_x), tonumber(cfg.cmd_y);
     if (ex == nil or ey == nil) then
         if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
@@ -320,6 +347,14 @@ function M.command(arg)
     if (cfg == nil) then return nil; end
     if (arg == 'open') then
         M.free = not M.free;
+        return nil;
+    end
+    if (arg == 'probe') then   -- every open game window with its frame and visibility (which one holds a leftover)
+        local all, tmp = {}, {};
+        pcall(U.game_window_ids, all);
+        print('goom Commands: open game windows (hidden by this menu: ' .. table.concat((function ()
+            local t = {}; for k in pairs(HIDE) do t[#t + 1] = k; end; return t; end)(), ', ') .. ')');
+        pcall(U.game_windows, all, tmp, true, true);
         return nil;
     end
     if (arg == 'reset') then
