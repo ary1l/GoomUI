@@ -369,10 +369,21 @@ local function log_window(hide)
     log_hidden = hide;
 end
 M.log_window = log_window;
+-- the game's input line (window 'inline  ', found with /gchat probe and hidewin): hidden while the typing bar is on
+local INLINE = { ['inline  '] = true };
+local inline_hidden = false;
+local function inline_window(hide)
+    if (hide == inline_hidden and not hide) then return; end
+    local ok, U = pcall(require, 'modules/ui');
+    if (not ok or U.game_windows_vis == nil) then return; end
+    pcall(U.game_windows_vis, INLINE, hide and 0 or 1);
+    inline_hidden = hide;
+end
 
 function M.stop()
     if (not on) then return; end
     log_window(false);
+    inline_window(false);
     on = false;
     ashita.events.unregister('text_in', 'goomui_goomchat_text');
     ashita.events.unregister('key_state', 'goomui_goomchat_keys');
@@ -897,6 +908,7 @@ function M.render()
     test_hide_tick();
     if (not on or cfg == nil) then return; end
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
+    inline_window(cfg.input_bar ~= false and not hidden);
     if (hidden) then return; end
     -- typing in the game's input line shows goomChat again when it has gone idle
     local cm = AshitaCore:GetChatManager();
@@ -1042,7 +1054,8 @@ function M.page(pg)
     local vb = { cfg.input_bar ~= false };
     if (imgui.Checkbox('Typing bar##gc_inbar', vb)) then cfg.input_bar = vb[1]; save(); end
     W.hover('While you type, a bar under goomChat shows the line in goomChat\'s look: the channel it goes to, '
-        .. 'auto-translate braces, the cursor. The game still does the typing and sending.');
+        .. 'auto-translate braces, the cursor. The game\'s own input line is hidden meanwhile. The game still does the '
+        .. 'typing and sending.');
     check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
         .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
         .. 'defeat. Needs "Send chat to goomChat only".');
