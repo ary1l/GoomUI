@@ -1483,6 +1483,13 @@ local function mascot(h)
     return true;
 end
 G.mascot = mascot;
+-- the mascot's texture id and picture size (goomChat's faint corner picture); nil when there is no picture
+function G.mascot_tex()
+    local m = MASCOT[theme.current] or GOOMY;
+    local t = png(m[1]);
+    if (t == nil) then return nil; end
+    return t.id, m[2], m[3];
+end
 
 -- goomChat's tabs: its own two, then the battle log's (Battle log page folded in here)
 local GC_TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };

@@ -115,6 +115,11 @@ M.defaults = T{
     colors    = T{ },      -- channel -> { r, g, b } text colour (0-255), in place of the built-in one
     glyph_col = T{ },      -- glyph kind -> { r, g, b }
     glyph_size = 100,      -- action glyphs, % of the text size
+    look_own = false,      -- own background / frame below in place of the theme's panel
+    bg = T{ 32, 34, 36, 220 },          -- background colour and opacity (0-255)
+    fade = false, top = T{ 32, 34, 36, 0 },   -- fade: the background goes toward this colour/opacity at the top
+    frame = T{ 77, 191, 204, 0 }, frame_w = 1, round = 4,   -- frame colour/opacity, thickness, corner rounding
+    mascot = false, mascot_a = 25,      -- the theme's mascot, faint, in window 1's bottom right corner
     dock_aaev = true,      -- AAEV's strip sits inside the bottom of goomChat's lowest window (room kept for it)
     input_bar = true,      -- while typing: goomChat's own bar shows what you type (the game still does the typing)
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
@@ -816,6 +821,48 @@ function M.strip(h)
     if (os.clock() - strip_box.at > 0.25) then return nil; end
     return strip_box[1], strip_box[2], strip_box[3];
 end
+-- the window's background: own colour, opacity, fade toward the top, frame, rounding (Window tab > Look)
+local function c4(t, d) t = (type(t) == 'table') and t or d; return t[1] or 0, t[2] or 0, t[3] or 0, t[4] or 255; end
+local function plate(dl, x1, y1, x2, y2, mul)
+    local r = math.max(0, math.min(20, tonumber(cfg.round) or 4)) * theme.ui_scale;
+    local br, bg, bb, ba = c4(cfg.bg, M.defaults.bg);
+    local bot = theme.u32(br, bg, bb, math.floor(ba * mul + 0.5));
+    if (cfg.fade and (y2 - y1) > r * 2 + 2) then
+        local tr, tg, tb, ta = c4(cfg.top, M.defaults.top);
+        local top = theme.u32(tr, tg, tb, math.floor(ta * mul + 0.5));
+        -- flat rounded caps r tall (the gradient call takes no rounding), the gradient between them
+        V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y1 + r;
+        if (r > 0) then DL.AddRectFilled(dl, V1, V2, top, r, ImDrawFlags_RoundCornersTop); end
+        V1[1], V1[2], V2[1], V2[2] = x1, y1 + r, x2, y2 - r;
+        DL.AddRectFilledMultiColor(dl, V1, V2, top, top, bot, bot);
+        V1[1], V1[2], V2[1], V2[2] = x1, y2 - r, x2, y2;
+        if (r > 0) then DL.AddRectFilled(dl, V1, V2, bot, r, ImDrawFlags_RoundCornersBottom); end
+    else
+        V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
+        DL.AddRectFilled(dl, V1, V2, bot, r);
+    end
+    local fr, fg, fb, fa = c4(cfg.frame, M.defaults.frame);
+    local fw = math.max(0, math.min(6, tonumber(cfg.frame_w) or 1)) * theme.ui_scale;
+    if (fa > 0 and fw > 0) then
+        local h = fw / 2;
+        V1[1], V1[2], V2[1], V2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
+        DL.AddRect(dl, V1, V2, theme.u32(fr, fg, fb, math.floor(fa * mul + 0.5)), r, 0, fw);
+    end
+end
+-- the theme's mascot, faint, in the bottom right corner (gui.lua's picture), at most a third of the window tall
+local function mascot(dl, x1, y1, x2, y2, mul)
+    local G = package.loaded['modules/gui'];
+    if (type(G) ~= 'table' or G.mascot_tex == nil) then return; end
+    local ok, id, mw, mh = pcall(G.mascot_tex);
+    if (not ok or id == nil) then return; end
+    local h = math.min((y2 - y1) / 3, theme.px(110));
+    local w = h * mw / mh;
+    local pad = theme.px(6);
+    V1[1], V1[2], V2[1], V2[2] = x2 - pad - w, y2 - pad - h, x2 - pad, y2 - pad;
+    local a = math.floor(math.max(5, math.min(100, tonumber(cfg.mascot_a) or 25)) * 2.55 * mul + 0.5);
+    DL.AddImage(dl, id, V1, V2, { 0, 0 }, { 1, 1 }, theme.u32(255, 255, 255, a));
+end
+
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
@@ -871,7 +918,9 @@ local function render_win(wn)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha);
+        if (cfg.look_own) then plate(dl, wx, wy, wx + ww, wy + wh, alpha);
+        else theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
+        if (cfg.mascot and wn == 1) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
         -- typing: the bar sits inside this window's bottom (as the game's input line sits in its log), the lines above it
@@ -1148,6 +1197,43 @@ local function num(label, key, lo, hi, def, tip)
     W.hover(tip);
     if (n ~= nil) then cfg[key] = n; save(); end
 end
+-- a colour with its opacity (0-255 stored), one swatch: click for the picker with an opacity bar
+local function rgba_pick(label, key, tip)
+    local d = M.defaults[key];
+    local t = (type(cfg[key]) == 'table') and cfg[key] or d;
+    local v = { (t[1] or 0) / 255, (t[2] or 0) / 255, (t[3] or 0) / 255, (t[4] or 255) / 255 };
+    local changed = imgui.ColorEdit4('##gc_rgba_' .. key, v, bit.bor(ImGuiColorEditFlags_NoInputs,
+        ImGuiColorEditFlags_AlphaBar, ImGuiColorEditFlags_AlphaPreviewHalf));
+    if (changed) then
+        cfg[key] = T{ math.floor(v[1] * 255 + 0.5), math.floor(v[2] * 255 + 0.5), math.floor(v[3] * 255 + 0.5), math.floor(v[4] * 255 + 0.5) };
+    end
+    if (W.released(changed)) then save(); end
+    imgui.SameLine();
+    imgui.Text(label);
+    W.hover(tip);
+end
+local function look_section()
+    W.section('Look', 'goomChat\'s own background and frame in place of the theme\'s panel.');
+    check('Own background and frame##gc_lookown', 'look_own', 'Off: the theme\'s panel (Settings > Look), as the '
+        .. 'other goomui windows.');
+    if (cfg.look_own) then
+        rgba_pick('Background##gc_bg', 'bg', 'Colour and opacity (the bar under the colours in the picker).');
+        imgui.SameLine(0, imgui.GetFontSize() * 2);
+        local v = { cfg.fade == true };
+        if (imgui.Checkbox('Fade toward the top##gc_fade', v)) then cfg.fade = v[1]; save(); end
+        W.hover('The background changes to the top colour as it goes up: the same colour at 0 opacity fades it out, '
+            .. 'another colour blends into it.');
+        if (cfg.fade) then
+            imgui.SameLine(0, imgui.GetFontSize());
+            rgba_pick('Top colour##gc_top', 'top', 'Colour and opacity at the top edge.');
+        end
+        rgba_pick('Frame##gc_frame', 'frame', 'Colour and opacity of the frame (opacity 0: no frame).');
+        num('Frame thickness##gc_fw', 'frame_w', 0, 6, 1, 'Pixels.');
+        num('Corner rounding##gc_round', 'round', 0, 20, 4, 'Pixels. 0: square corners.');
+    end
+    check('Mascot in the corner##gc_mascot', 'mascot', 'The theme\'s mascot, faint, in window 1\'s bottom right corner.');
+    if (cfg.mascot) then num('Mascot opacity %##gc_masa', 'mascot_a', 5, 100, 25, 'How faint it is.'); end
+end
 local tab_name = { };
 -- one row of the 11 channel marks, each a button; has(ch) lit or not, flip(ch) on a click
 local function chip_row(id, has, flip)
@@ -1259,6 +1345,7 @@ function M.page(pg)
         imgui.TextDisabled('Lines: that window\'s height in lines (a small one for ! lines: 1-3). 0: Max lines above.');
         imgui.TreePop();
     end
+    look_section();
     if (W.advanced('goomchat')) then
         num('Opacity %##gc_alpha', 'alpha', 20, 100, 100, 'The whole window.');
         num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
