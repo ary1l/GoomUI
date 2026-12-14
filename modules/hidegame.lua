@@ -198,6 +198,34 @@ end
 
 -- Each frame (d3d_present): cfg = the bar settings (hide_game_party / hide_game_alliance / hide_game_target /
 -- hide_game_castinfo / hide_game_status).
+local function compass_apply(want)
+    if (want) then
+        if (compass.on) then return; end
+        if (compass.at == nil) then
+            local p = ashita.memory.find('FFXiMain.dll', 0, COMPASS_SIG, 0, 0) or 0;
+            compass.at = (p ~= 0) and (p + 0x24) or 0;
+        end
+        if (compass.at == 0) then return; end
+        if (ashita.memory.read_uint8(compass.at) ~= 1) then compass.bad = true; return; end
+        ashita.memory.write_uint8(compass.at, 0);
+        compass.on, compass.bad = true, false;
+    else
+        if (compass.on and compass.at ~= nil and compass.at ~= 0 and ashita.memory.read_uint8(compass.at) == 0) then
+            ashita.memory.write_uint8(compass.at, 1);
+        end
+        compass.on, compass.bad = false, false;
+    end
+end
+
+local function clock_apply(want)
+    want = (want == true);
+    if (want == clock_sent) then return; end
+    local pl = AshitaCore:GetMemoryManager():GetPlayer();
+    if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
+    AshitaCore:GetChatManager():QueueCommand(-1, want and '/clock off' or '/clock on');
+    clock_sent = want;
+end
+
 function M.apply(cfg)
     if (cfg == nil) then return; end
     -- Status icons: patched once on switching on; not found is not retried until switched off and on again.
@@ -239,34 +267,6 @@ function M.apply(cfg)
         show_cast();
         hidden.castinfo = nil;
     end
-end
-
-local function compass_apply(want)
-    if (want) then
-        if (compass.on) then return; end
-        if (compass.at == nil) then
-            local p = ashita.memory.find('FFXiMain.dll', 0, COMPASS_SIG, 0, 0) or 0;
-            compass.at = (p ~= 0) and (p + 0x24) or 0;
-        end
-        if (compass.at == 0) then return; end
-        if (ashita.memory.read_uint8(compass.at) ~= 1) then compass.bad = true; return; end
-        ashita.memory.write_uint8(compass.at, 0);
-        compass.on, compass.bad = true, false;
-    else
-        if (compass.on and compass.at ~= nil and compass.at ~= 0 and ashita.memory.read_uint8(compass.at) == 0) then
-            ashita.memory.write_uint8(compass.at, 1);
-        end
-        compass.on, compass.bad = false, false;
-    end
-end
-
-local function clock_apply(want)
-    want = (want == true);
-    if (want == clock_sent) then return; end
-    local pl = AshitaCore:GetMemoryManager():GetPlayer();
-    if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
-    AshitaCore:GetChatManager():QueueCommand(-1, want and '/clock off' or '/clock on');
-    clock_sent = want;
 end
 
 -- Compass option: true hidden here, false not found or changed by another addon, nil off / not tried.

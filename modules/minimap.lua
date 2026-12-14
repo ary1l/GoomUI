@@ -70,6 +70,7 @@ M.defaults = T{
     size     = 220,      -- view width and height, px (UI scale applies)
     zoom     = 4,        -- zoom in zones with none saved yet
     zooms    = T{},      -- zone id (string) -> zoom
+    compass  = true,     -- N, E, S and W at the view's sides, inside the grid edge (the map is north-up)
     edges    = 'map',    -- grid edge: 'map' (the map's own border pinned to the view, XIUI+ style), 'off'
     bright   = 0.40,     -- map image brightness, times WARM per channel: 0.40 is about how dark and warm the game's own
                          -- map window draws it (fitted on in-game screenshots of Port and Lower Jeuno with Remapster,
@@ -747,6 +748,7 @@ local COL = {
     claim   = theme.u32(255, 77, 77),     -- your party / alliance's
     other   = theme.u32(255, 130, 255),   -- someone else's
     ring    = theme.u32(255, 255, 255, 235),
+    north   = theme.u32(255, 96, 80),     -- the compass letters: N red, the rest white
 };
 M.COL = COL;
 
@@ -963,6 +965,15 @@ function M.paint(dl, st)
         img(dl, st.tex, x2 - e, y, x2, y + e, 1 - BAND, 0, 1, BAND, tint);
         img(dl, st.tex, x, y2 - e, x + e, y2, 0, 1 - BAND, BAND, 1, tint);
         img(dl, st.tex, x2 - e, y2 - e, x2, y2, 1 - BAND, 1 - BAND, 1, 1, tint);
+    end
+
+    -- compass letters at the middle of each side, inside the grid edge (north-up: N is always at the top)
+    if (st.compass) then
+        local fs, p = imgui.GetFontSize(), theme.px(3);
+        theme.text_outlined(dl, cx - text_w('N') / 2, c1y + p, COL.north, 'N');
+        theme.text_outlined(dl, cx - text_w('S') / 2, c2y - fs - p, COL.me, 'S');
+        theme.text_outlined(dl, c1x + p, cy - fs / 2, COL.me, 'W');
+        theme.text_outlined(dl, c2x - text_w('E') - p, cy - fs / 2, COL.me, 'E');
     end
 end
 
@@ -1184,6 +1195,7 @@ function M.render()
     -- drawn maps and Sheol's pictures: no grid (not the game's map frame), their own brightness
     local own = (drawn ~= nil or pic ~= nil);
     st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, own and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
+    st.compass = cfg.compass ~= false;
     st.bright = own and 1 or tonumber(cfg.bright) or 1;
     st.tex, st.msg = nil, nil;
     if (rec == nil) then

@@ -873,6 +873,9 @@ local function page_map(c)
     if (pick ~= nil) then c.edges = pick; settings.save('minimap'); end
     W.hover('Map edge: the map\'s own lettered border pinned to the sides (XIUI+ style), about as thick as the text '
         .. 'so its letters read. None: the map only.');
+    check(c, 'minimap', 'N E S W letters##gui_map_compass', 'compass');
+    W.hover('North at the top (the map is north-up), at the middle of each side, inside the grid edge. '
+        .. 'With these, the game\'s compass can be hidden (Party list > Game UI).');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.hover('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
