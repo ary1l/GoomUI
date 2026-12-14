@@ -146,10 +146,10 @@ end
 local DAY_DOT = { Fire = { 235, 60, 40 }, Earth = { 215, 170, 60 }, Water = { 50, 110, 255 }, Wind = { 60, 205, 90 },
     Ice = { 150, 225, 255 }, Thunder = { 215, 90, 245 }, Light = { 255, 255, 255 }, Dark = { 45, 35, 60 } };
 local function pct(v) return math.max(0, math.min(100, tonumber(v) or 100)) / 100; end
--- On gooMinimap: a thin framed strip flush under it (or over it, vclock_map_top). Icons only (vclock_icons, default):
--- a dot in the day's colour and the weather as its storm status icon(s), one or two for single / double weather
--- (Windower Resources buffs.lua 178-185; a dot in its colour if the icon isn't loaded; nothing for weather with no
--- element), in a small tab at the map's left; time, day and weather in words on hover. Otherwise as wide as the map:
+-- On gooMinimap: a thin framed strip flush under it (or over it, vclock_map_top). Short (vclock_icons, default):
+-- a dot in the day's colour, the time, and the weather as its storm status icon(s), one or two for single / double
+-- weather (Windower Resources buffs.lua 178-185; a dot in its colour if the icon isn't loaded; nothing for weather
+-- with no element), in a small tab at the map's left; day and weather in words on hover. Otherwise as wide as the map:
 -- dot, time, the day's name in its colour (element only when narrow), weather icons on the right.
 -- Background and frame: the map's colours or the player's own (vclock_bg / vclock_frame), each with an opacity.
 local function docked(mv, COL, t1, d, w, mon, day)
@@ -161,7 +161,7 @@ local function docked(mv, COL, t1, d, w, mon, day)
     local r = lh * 0.32;
     local W_, H = mv.w, lh + pad * 2;
     if (icons) then
-        W_ = theme.px(5) + 2 * r + theme.px(5) + n * sz + math.max(0, n - 1) * theme.px(1) + ((n > 0) and theme.px(4) or 0);
+        W_ = theme.px(5) + 2 * r + theme.px(4) + imgui.CalcTextSize(t1) + theme.px(5) + n * sz + math.max(0, n - 1) * theme.px(1) + ((n > 0) and theme.px(4) or 0);
         W_ = math.min(math.ceil(W_), mv.w);
     end
     local x = mv.x;
@@ -198,9 +198,9 @@ local function docked(mv, COL, t1, d, w, mon, day)
         A[1], A[2] = cx, y + pad + lh / 2;
         DL.AddCircleFilled(dl, A, r, dc, 16);
         DL.AddCircle(dl, A, r, (d[2] == 'Dark') and 0xFFDCDCDC or 0xE6000000, 16, (d[2] == 'Dark') and 1.5 or 1);
+        local tx = cx + r + theme.px(4);
+        tx = tx + line(dl, tx, y + pad, WHITE, t1) + theme.px(6);
         if (not icons) then
-            local tx = cx + r + theme.px(4);
-            tx = tx + line(dl, tx, y + pad, WHITE, t1) + theme.px(6);
             local room = ix - theme.px(4) - tx;
             local name = d[1];
             if (imgui.CalcTextSize(name) > room) then name = d[2]; end

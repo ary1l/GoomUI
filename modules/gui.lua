@@ -855,9 +855,9 @@ local function page_gameui(c)
     W.hover('A strip on gooMinimap, as wide as the map: the day\'s colour dot, time, day, weather icons. Off, or with '
         .. 'the minimap hidden: drag it anywhere.');
     if (c.vclock_on_map ~= false) then
-        check(c, 'bar', 'Icons only##gui_vclock_icons', 'vclock_icons');
-        W.hover('A dot in the day\'s colour and the weather\'s icon; the time, day and weather in words when you '
-            .. 'hover it. Off: the time and day in words too, across the map.');
+        check(c, 'bar', 'Short strip##gui_vclock_icons', 'vclock_icons');
+        W.hover('A dot in the day\'s colour, the time and the weather\'s icon; the day and weather in words when you '
+            .. 'hover it. Off: the day in words too, across the map.');
         local x = label_col('Strip', 'Background', 'Frame');
         local pick = W.choice_row('Strip', SIDE_ITEMS, (c.vclock_map_top == true) and 'above' or 'below', 'gui_vclock_side', x);
         if (pick ~= nil) then c.vclock_map_top = (pick == 'above'); settings.save('bar'); end
