@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-`/goomui` and `/gui` are the same command. Anything not listed prints the list in game.
+`/goomui` and `/gui` are the same command. Anything not listed prints the list in game. This list is also in game: Settings > Home > **Commands** (filter, click to copy), and hovering a page's tile on Home lists that page's commands.
 
 ## General
 
