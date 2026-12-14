@@ -131,35 +131,45 @@ local function line(dl, x, y, col, s)
     return w;
 end
 
--- Under gooMinimap: a thin strip as wide as the map, flush under it, in the map's own colours. Time on the left in
--- the day's element colour; weather on the right as the element's storm icon (status icons 178-185, Firestorm ..
--- Voidstorm, Windower Resources buffs.lua), two for double weather; a coloured dot if the icon can't be made; nothing
--- for weather with no element. The tooltip has the date, day and weather in words.
 local STORM = { Fire = 178, Ice = 179, Wind = 180, Earth = 181, Thunder = 182, Water = 183, Light = 184, Dark = 185 };
 local DOCK_FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
     ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoInputs);
 local ZERO = { 0, 0 };
 local A, B, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+local function u32f(t, fb)   -- { r, g, b, a } 0-1 from the settings, else fb
+    if (type(t) ~= 'table') then return fb; end
+    local function c(v) return math.max(0, math.min(255, math.floor((tonumber(v) or 1) * 255 + 0.5))); end
+    return theme.u32(c(t[1]), c(t[2]), c(t[3]), c(t[4]));
+end
+-- On gooMinimap: a thin framed strip as wide as the map, flush under it (or over it, vclock_map_top). Left: a dot in
+-- the day's element colour, the time, then the day's name in that colour (its element only, as "Ice", when the map is
+-- too narrow for the whole name). Right: the weather as its storm status icon(s), one or two for single / double
+-- weather (Windower Resources buffs.lua 178-185), a dot in its colour if the icon isn't loaded, nothing for weather
+-- with no element. Background and frame: the map's colours, or the player's own (vclock_bg / vclock_frame, with alpha).
 local function docked(mv, COL, t1, d, w, mon, day)
     local lh = imgui.GetTextLineHeight();
     local pad = theme.px(2);
     local W_, H = mv.w, lh + pad * 2;
-    local x, y = mv.x, mv.y + mv.w - 1;
+    local x = mv.x;
+    local y = (cfg.vclock_map_top == true) and (mv.y - H + 1) or (mv.y + mv.w - 1);
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ W_, H }, ImGuiCond_Always);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
     if (imgui.Begin('##goomui_vclock_map', p_open, DOCK_FLAGS)) then
         local dl = imgui.GetWindowDrawList();
+        local bg = u32f(cfg.vclock_bg, COL and COL.plate or PANEL_BG);
+        local fr = u32f(cfg.vclock_frame, COL and COL.rim or nil);
         A[1], A[2], B[1], B[2] = x, y, x + W_, y + H;
-        DL.AddRectFilled(dl, A, B, COL and COL.plate or PANEL_BG, 2);
-        if (COL and COL.rim) then DL.AddRect(dl, A, B, COL.rim, 2); end
-        line(dl, x + theme.px(5), y + pad, rgb_u32(d[2], WHITE), t1);
+        DL.AddRectFilled(dl, A, B, bg, 2);
+        if (fr ~= nil) then DL.AddRect(dl, A, B, fr, 2); end
+        local dc = rgb_u32(d[2], WHITE);
+        -- weather icons first (their width bounds the day's name)
         local el = w and w[2] or nil;
+        local sz, n = lh, (el ~= nil) and (w[3] or 1) or 0;
+        local ix = x + W_ - theme.px(4) - n * sz - math.max(0, n - 1) * theme.px(1);
         if (el ~= nil) then
-            local sz, n = lh, w[3] or 1;
             local okI, si = pcall(require, 'modules/statusicon');
             local ic = okI and si.get(STORM[el]) or nil;
-            local ix = x + W_ - theme.px(4) - n * sz - (n - 1) * theme.px(1);
             for k = 1, n do
                 local cx = ix + (k - 1) * (sz + theme.px(1));
                 if (ic ~= nil) then
@@ -172,6 +182,17 @@ local function docked(mv, COL, t1, d, w, mon, day)
                 end
             end
         end
+        local r = lh * 0.3;
+        local cx = x + theme.px(5) + r;
+        A[1], A[2] = cx, y + pad + lh / 2;
+        DL.AddCircleFilled(dl, A, r, dc, 12);
+        DL.AddCircle(dl, A, r, 0xE6000000, 12, 1);
+        local tx = cx + r + theme.px(4);
+        tx = tx + line(dl, tx, y + pad, WHITE, t1) + theme.px(6);
+        local room = ix - theme.px(4) - tx;
+        local name = d[1];
+        if (imgui.CalcTextSize(name) > room) then name = d[2]; end
+        if (imgui.CalcTextSize(name) <= room) then line(dl, tx, y + pad, dc, name); end
         local mx, my = imgui.GetMousePos();
         if (mx >= x and mx <= x + W_ and my >= y and my <= y + H) then
             imgui.SetTooltip(('Vana\'diel %d/%02d, %s\nWeather: %s'):format(mon, day, d[1],

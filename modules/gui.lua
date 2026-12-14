@@ -845,8 +845,34 @@ local function page_gameui(c)
     W.section('goom clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
     check(c, 'bar', 'goom clock##gui_vclock', 'show_vclock');
     W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /goomui clock');
-    check(c, 'bar', 'Under the minimap##gui_vclock_map', 'vclock_on_map');
-    W.hover('A strip under gooMinimap, as wide as the map. Off, or with the minimap hidden: drag it anywhere.');
+    check(c, 'bar', 'On the minimap##gui_vclock_map', 'vclock_on_map');
+    W.hover('A strip on gooMinimap, as wide as the map: the day\'s colour dot, time, day, weather icons. Off, or with '
+        .. 'the minimap hidden: drag it anywhere.');
+    if (c.vclock_on_map ~= false) then
+        local x = label_col('Strip', 'Background', 'Frame');
+        local pick = W.choice_row('Strip', SIDE_ITEMS, (c.vclock_map_top == true) and 'above' or 'below', 'gui_vclock_side', x);
+        if (pick ~= nil) then c.vclock_map_top = (pick == 'above'); settings.save('bar'); end
+        W.hover('Over the top edge of the map or under its bottom edge.');
+        for _, e in ipairs({ { 'vclock_bg', 'Background', { 0.06, 0.05, 0.03, 0.75 } }, { 'vclock_frame', 'Frame', { 0.55, 0.45, 0.25, 1 } } }) do
+            local key = e[1];
+            local own = type(c[key]) == 'table';
+            local p2 = W.choice_row(e[2], { { 'map', 'Map' }, { 'own', 'Own' } }, own and 'own' or 'map', 'gui_' .. key, x);
+            if (p2 ~= nil) then
+                c[key] = (p2 == 'own') and T{ e[3][1], e[3][2], e[3][3], e[3][4] } or false;
+                settings.save('bar');
+            end
+            W.hover('Map: gooMinimap\'s own colours. Own: pick a colour; the bar under the square sets its opacity.');
+            if (type(c[key]) == 'table') then
+                local t = c[key];
+                local v = { tonumber(t[1]) or 1, tonumber(t[2]) or 1, tonumber(t[3]) or 1, tonumber(t[4]) or 1 };
+                imgui.SameLine();
+                local changed = imgui.ColorEdit4('##gui_' .. key .. '_col', v,
+                    bit.bor(ImGuiColorEditFlags_AlphaBar, ImGuiColorEditFlags_AlphaPreviewHalf, ImGuiColorEditFlags_NoInputs));
+                if (changed) then c[key] = T{ v[1], v[2], v[3], v[4] }; end
+                if (W.released(changed)) then settings.save('bar'); end
+            end
+        end
+    end
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
