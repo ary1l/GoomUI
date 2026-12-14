@@ -1390,6 +1390,9 @@ function M.page(pg)
         num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
         W.advanced_end();
     end
+    W.section('Share', 'goomChat\'s settings (tabs, colours, look, places) as a text to paste on another character or '
+        .. 'send to a friend. Home > Share settings does all of goomui.');
+    require('modules/setshare').ui('gc_share', 'goomchat');
 
     end
     if (cfg ~= nil and pg == 3) then

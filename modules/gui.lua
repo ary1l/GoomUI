@@ -1698,6 +1698,9 @@ local function page_home(cfg, party)
     end
     imgui.Dummy({ 0, fs * 0.2 });
     page_gameui(cfg.bar);
+    W.section('Share settings', 'All of goomui\'s settings, or one module\'s, as a text to paste on another character '
+        .. 'or send to a friend.');
+    require('modules/setshare').ui('home_share');
 end
 
 -- search results (the body, while the box holds 2+ letters): label, then page > section; a click goes there
