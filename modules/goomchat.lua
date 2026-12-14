@@ -115,7 +115,10 @@ M.defaults = T{
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
-    tab = 1, tab2 = 0,
+    x3 = 20, y3 = 380, w3 = 460, h3 = 120,    -- windows 3 and 4 the same
+    x4 = 660, y4 = 380, w4 = 460, h4 = 120,
+    lines1 = 0, lines2 = 0, lines3 = 0, lines4 = 0,   -- a window's own height in lines (0: Max lines)
+    tab = 1, tab2 = 0, tab3 = 0, tab4 = 0,
     tabs = T{
         T{ name = 'All',    ch = T{ 'say', 'shout', 'tell', 'party', 'ls1', 'ls2', 'unity', 'emote', 'npc', 'system' } },
         T{ name = 'Party',  ch = T{ 'party' } },
@@ -379,6 +382,9 @@ function M.set_cfg(s)
     cfg = s;
     if (type(cfg.tabs) ~= 'table' or #cfg.tabs == 0) then cfg.tabs = M.defaults.tabs:copy(true); end
     if (type(cfg.marks_off) ~= 'table') then cfg.marks_off = T{ combat = true }; end
+    for _, k in ipairs({ 'x3', 'y3', 'w3', 'h3', 'x4', 'y4', 'w4', 'h4', 'lines1', 'lines2', 'lines3', 'lines4', 'tab3', 'tab4' }) do
+        if (type(cfg[k]) ~= 'number') then cfg[k] = M.defaults[k]; end
+    end
     -- the old Fade (s) setting becomes Hide when idle
     if ((tonumber(cfg.fade) or 0) > 0) then cfg.idle_mode, cfg.idle, cfg.fade = 'hide', cfg.fade, 0; end
     seen = { };
@@ -485,13 +491,20 @@ local function unread(ti)
     return n;
 end
 
--- Two windows: each tab shows in window 1, or in window 2 when ticked "In window 2" (tab.win == 2). Window 2 is
--- drawn only while a tab is in it. Each window keeps its own current tab (cfg.tab / cfg.tab2), place and scroll.
+-- Up to four windows: each tab shows in the window its 1-4 picks (tab.win; none = 1). A window is drawn only while
+-- a tab is in it. Each keeps its own current tab (cfg.tab, tab2..), place, scroll and height in lines (linesN).
 local WIN = {
     { id = 'goomchat',  name = '##goomui_goomchat',  tab = 'tab',  x = 'x',  y = 'y',  w = 'w',  h = 'h',  scroll = 0, placed = false },
-    { id = 'goomchat2', name = '##goomui_goomchat2', tab = 'tab2', x = 'x2', y = 'y2', w = 'w2', h = 'h2', scroll = 0, placed = false },
 };
-local function win_of(tab) return (tab.win == 2) and 2 or 1; end
+for wn = 2, 4 do
+    WIN[wn] = { id = 'goomchat' .. wn, name = '##goomui_goomchat' .. wn, tab = 'tab' .. wn, x = 'x' .. wn, y = 'y' .. wn,
+        w = 'w' .. wn, h = 'h' .. wn, scroll = 0, placed = false };
+end
+for wn = 1, #WIN do WIN[wn].ml = 'lines' .. wn; end
+local function win_of(tab)
+    local n = tonumber(tab.win) or 1;
+    return (n >= 1 and n <= #WIN) and math.floor(n) or 1;
+end
 local function cur_tab(wn)
     local k = cfg[WIN[wn].tab];
     if (cfg.tabs[k] ~= nil and win_of(cfg.tabs[k]) == wn) then return k; end
@@ -668,7 +681,7 @@ end
 function M.rect()
     if (not on or hidden or cfg == nil) then return nil; end
     local best = nil;
-    for wn = 1, 2 do
+    for wn = 1, #WIN do
         local ws = WIN[wn];
         if (ws.placed and (best == nil or cfg[ws.y] + cfg[ws.h] > cfg[best.y] + cfg[best.h])) then best = ws; end
     end
@@ -700,7 +713,8 @@ local function render_win(wn)
     local fs = imgui.GetFontSize();
     local chrome = theme.px(8) * 2 + fs + theme.px(8) + theme.px(6);
     local row = fs + theme.px(4);
-    local maxl = math.floor(tonumber(cfg.max_lines) or 0);
+    local maxl = math.floor(tonumber(cfg[ws.ml]) or 0);
+    if (maxl <= 0) then maxl = math.floor(tonumber(cfg.max_lines) or 0); end
     if (maxl > 0) then
         local want = math.floor(chrome + row * maxl + 0.5);
         if (want ~= cfg[Ht]) then cfg[Ht] = want; ws.placed = false; pcall(settings.save, 'goomchat'); end
@@ -854,8 +868,7 @@ function M.render()
     local cm = AshitaCore:GetChatManager();
     local ok, inp = pcall(cm.IsInputOpen, cm);   -- 0 closed (ChatInputOpenStatus)
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
-    render_win(1);
-    render_win(2);
+    for wn = 1, #WIN do render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
         local okb, err = pcall(input_bar, cm, imgui.GetFontSize());
@@ -908,7 +921,7 @@ local function command(e)
         for _, s in ipairs(SAMPLES) do M.add(s[1], s[2]); end
     elseif (a == 'clear') then
         lines, first, last, seen = { }, 1, 0, { };
-        WIN[1].scroll, WIN[2].scroll = 0, 0;
+        for _, w in ipairs(WIN) do w.scroll = 0; end
     elseif (a == 'settings') then
         if (M.on_open) then M.on_open(); end
     else
@@ -1020,21 +1033,22 @@ function M.page(pg)
     end
     -- typed place and size, for a window dragged somewhere it can't be grabbed back from
     if (imgui.TreeNode('Place and size##gc_place')) then
-        for wn = 1, 2 do
+        for wn = 1, #WIN do
             local ws = WIN[wn];
-            imgui.TextDisabled((wn == 1) and 'Window 1' or 'Window 2 (shows while a tab is in it)');
-            for _, f in ipairs({ { 'X', ws.x, 0, 8000 }, { 'Y', ws.y, 0, 8000 }, { 'Width', ws.w, 220, 4000 }, { 'Height', ws.h, 60, 3000 } }) do
+            imgui.TextDisabled((wn == 1) and 'Window 1' or ('Window %d (shows while a tab is in it)'):format(wn));
+            for _, f in ipairs({ { 'X', ws.x, 0, 8000 }, { 'Y', ws.y, 0, 8000 }, { 'Width', ws.w, 220, 4000 }, { 'Height', ws.h, 40, 3000 },
+                    { 'Lines', ws.ml, 0, 60 } }) do
                 local n = W.number(f[1] .. '##gc_pl' .. wn .. f[1], cfg[f[2]], f[3], f[4], { int = true, def = M.defaults[f[2]] });
                 if (n ~= nil) then cfg[f[2]] = n; ws.placed = false; save(); end
             end
         end
-        if (imgui.SmallButton('Swap the two windows##gc_swap')) then
+        if (imgui.SmallButton('Swap windows 1 and 2##gc_swap')) then
             cfg.x, cfg.x2, cfg.y, cfg.y2, cfg.w, cfg.w2, cfg.h, cfg.h2 = cfg.x2, cfg.x, cfg.y2, cfg.y, cfg.w2, cfg.w, cfg.h2, cfg.h;
             WIN[1].placed, WIN[2].placed = false, false;
             save();
         end
         W.hover('Window 1 goes where window 2 is and the other way round; the tabs stay in their windows.');
-        imgui.TextDisabled('Max lines above sets both windows\' height when not 0.');
+        imgui.TextDisabled('Lines: that window\'s height in lines (a small one for ! lines: 1-3). 0: Max lines above.');
         imgui.TreePop();
     end
     if (W.advanced('goomchat')) then
@@ -1046,7 +1060,7 @@ function M.page(pg)
     end
     if (cfg == nil or pg ~= 2) then return; end
     W.section('Tabs', 'One row per tab. Click a channel mark to put that channel in the tab or take it out; '
-        .. '1 / 2 picks the window the tab shows in (window 2 appears only while a tab is in it).');
+        .. '1-4 picks the window the tab shows in (windows 2-4 appear only while a tab is in them).');
     local fs = imgui.GetFontSize();
     local cs = math.floor(fs * 1.35);
     local dl = imgui.GetWindowDrawList();
@@ -1081,10 +1095,10 @@ function M.page(pg)
             end
         end
         imgui.SameLine(0, fs);
-        for wn = 1, 2 do
+        for wn = 1, #WIN do
             if (W.choice(tostring(wn), win_of(tab) == wn, 'gc_w' .. wn)) then
                 tab.win = wn;
-                WIN[1].scroll, WIN[2].scroll = 0, 0;
+                for _, w in ipairs(WIN) do w.scroll = 0; end
                 save();
             end
             W.hover('Show this tab in window ' .. wn .. '.');
@@ -1107,7 +1121,7 @@ function M.page(pg)
     end
     imgui.SameLine();
     if (W.confirm('Reset tabs', 'gc_reset')) then
-        cfg.tabs, cfg.tab, cfg.tab2, tab_name, seen = M.defaults.tabs:copy(true), 1, 0, { }, { };
+        cfg.tabs, cfg.tab, cfg.tab2, cfg.tab3, cfg.tab4, tab_name, seen = M.defaults.tabs:copy(true), 1, 0, 0, 0, { }, { };
         save();
     end
 end
