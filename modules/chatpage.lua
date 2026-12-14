@@ -278,7 +278,8 @@ local function chat_example(co, line)
     for _, piece in ipairs(line) do
         out[#out + 1] = (piece[2] ~= nil) and cl.colour_text(co[piece[2]], piece[1]) or piece[1];
     end
-    AshitaCore:GetChatManager():AddChatMessage(6, false, table.concat(out));
+    -- as a battle line (mode 20, others' damage), so the plain words take the battle text colour, as real lines do
+    AshitaCore:GetChatManager():AddChatMessage(20, false, table.concat(out));
 end
 
 -- a colour by name: 'Emote text', 'Colour 204', 'Game's own'; 'Mixed': a group's rows differ (n nil)
@@ -598,7 +599,8 @@ local function tab_colours(co)
             .. 'example in your chat log in that colour.');
     W.warn('Abilities, weapon skills, spells (healing ones too) and items: the Spells, abilities row (Show each gives '
         .. 'each its own colour). Damage numbers and Heal numbers colour the amounts, by who dealt or healed; Game\'s own '
-        .. 'leaves heal amounts in your game\'s healing colour.', true);
+        .. 'leaves heal amounts in your game\'s healing colour. The rest of each line (hits, for, uses): goomChat\'s '
+        .. 'Battle text colour (goomChat > Colours), or the game\'s own Font Colors in the game\'s log.', true);
     columns();
     imgui.TextDisabled('Who');
     imgui.SameLine(COLS.colour); imgui.TextDisabled('Colour');

@@ -47,17 +47,18 @@ local M = { };
 -- channels and tabs
 ----------------------------------------------------------------------------------------------------
 -- key, name, chip letter, chip colour (rgb), text colour (rgb)
+-- text colours (col 5): Tyler's picks from in-game testing (Dec 14), the defaults from here on
 M.CHANNELS = {
-    { 'say',    'Say',          'S', { 217, 221, 225 }, { 230, 233, 236 } },
-    { 'shout',  'Shout / Yell', 'Y', { 240, 163,  90 }, { 247, 211, 174 } },
-    { 'tell',   'Tell',         'T', { 240, 138, 208 }, { 251, 205, 236 } },
-    { 'party',  'Party',        'P', { 111, 211, 240 }, { 189, 238, 250 } },
-    { 'ls1',    'Linkshell',    '1', { 143, 224, 138 }, { 205, 242, 202 } },
-    { 'ls2',    'Linkshell 2',  '2', { 199, 224, 122 }, { 230, 242, 196 } },
-    { 'unity',  'Unity',        'U', { 180, 156, 255 }, { 221, 211, 255 } },
-    { 'emote',  'Emote',        'E', { 199, 151, 255 }, { 221, 200, 255 } },
-    { 'npc',    'NPC',          'N', { 160, 170, 180 }, { 230, 233, 236 } },
-    { 'system', 'System',       '!', { 232, 211, 106 }, { 239, 227, 166 } },
+    { 'say',    'Say',          'S', { 217, 221, 225 }, { 255, 255, 255 } },
+    { 'shout',  'Shout / Yell', 'Y', { 240, 163,  90 }, { 255, 205,  75 } },
+    { 'tell',   'Tell',         'T', { 240, 138, 208 }, { 230,  15, 175 } },
+    { 'party',  'Party',        'P', { 111, 211, 240 }, {   0, 238, 255 } },
+    { 'ls1',    'Linkshell',    '1', { 143, 224, 138 }, {   5, 185,   5 } },
+    { 'ls2',    'Linkshell 2',  '2', { 199, 224, 122 }, { 190, 238,   5 } },
+    { 'unity',  'Unity',        'U', { 180, 156, 255 }, { 255, 246, 100 } },
+    { 'emote',  'Emote',        'E', { 199, 151, 255 }, {   5, 133, 227 } },
+    { 'npc',    'NPC',          'N', { 160, 170, 180 }, { 237, 242, 181 } },
+    { 'system', 'System',       '!', { 232, 211, 106 }, { 225, 205,  42 } },
     { 'combat', 'Combat',       'C', {  90, 100, 112 }, { 201, 209, 216 } },
 };
 local CH = { };
@@ -1260,7 +1261,7 @@ function M.page(pg)
         local col_w = fs * 9;
         local n = 0;
         for _, c in ipairs(M.CHANNELS) do
-            if (c[1] ~= 'combat') then
+            do   -- combat too: the plain words of battle lines (hits, for, uses); names and numbers: Battle log tab
                 if (n % 4 ~= 0) then imgui.SameLine(n % 4 * col_w); end
                 n = n + 1;
                 local ch = CH[c[1]];
@@ -1282,7 +1283,11 @@ function M.page(pg)
                 end
                 if (W.released(changed)) then save(); end
                 imgui.SameLine();
-                imgui.Text(c[2]);
+                imgui.Text((c[1] == 'combat') and 'Battle text' or c[2]);
+                if (c[1] == 'combat') then
+                    W.hover('The plain words of battle lines: "hits you for", "uses", "casts". Names, numbers and action '
+                        .. 'names take the Battle log tab\'s colours.');
+                end
             end
         end
         if (W.confirm('Default channel colours', 'gc_col_reset')) then
@@ -1300,11 +1305,16 @@ function M.page(pg)
             { 'ja', 'Ability' }, { 'buff', 'Buff' }, { 'debuff', 'Debuff' }, { 'resist', 'Resist' },
             { 'sc', 'Skillchain' }, { 'mb', 'Magic burst' }, { 'defeat', 'Defeat' } };
         local dl = imgui.GetWindowDrawList();
+        -- columns as wide as the longest name (swatch, glyph, name, gap), as many as fit (2 - 4): names never overlap
+        local gw = 0;
+        for _, kd in ipairs(kinds) do gw = math.max(gw, tw(kd[2])); end
+        gw = gw + imgui.GetFrameHeight() + fs * 2 + theme.px(24);
+        local gcols = math.max(2, math.min(4, math.floor((imgui.GetContentRegionAvail() or 600) / gw)));
         n = 0;
         for _, kd in ipairs(kinds) do
             local g = GLYPH[kd[1]];
             if (g ~= nil) then
-                if (n % 4 ~= 0) then imgui.SameLine(n % 4 * col_w); end
+                if (n % gcols ~= 0) then imgui.SameLine(n % gcols * gw); end
                 n = n + 1;
                 local o = cfg.glyph_col[kd[1]];
                 local rgb = (type(o) == 'table') and o or { g[1], g[2], g[3] };
@@ -1321,7 +1331,7 @@ function M.page(pg)
                 imgui.Dummy({ fs, fs });
                 W.hover(kd[2]);
                 imgui.SameLine();
-                imgui.TextDisabled(kd[2]);
+                imgui.Text(kd[2]);
             end
         end
         if (W.confirm('Default glyph colours', 'gc_gcol_reset')) then cfg.glyph_col = T{ }; save(); end
