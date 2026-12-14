@@ -190,6 +190,20 @@ local function mine(filter)
     return 'Mine: ' .. table.concat(got, ', ') .. ' (your other characters pass once the lot lands).';
 end
 
+-- the pool window's Mine on one item: lot it (not acted yet) or, lotted already, only the others' pass
+local function mine_slot(slot)
+    if (fake()) then return; end
+    local id, it = pool_item(slot);
+    if (id == 0) then return; end
+    local my = it.Lot or 0;
+    if (my == 0) then
+        want[slot] = { item = id, t = now() };
+        send(0x41, slot);
+    elseif (my ~= 65535) then
+        queue_pass(slot, id);
+    end
+end
+
 -- /goomui pool passfor <lotter> <slot>:<item> ...: run here by the lotter's /mso
 local function pass_for(args)
     local who = args[4];
@@ -444,19 +458,20 @@ local function sorted_lots(h)
     return list;
 end
 
--- One item: icon | name ... time [Lot] [Pass] (or your lot / Passed), the draining bar under, then who lotted
+-- One item: icon | name ... [Mine] [Lot] [Pass] (or your lot / Passed), the draining bar and time left, then who lotted
 -- (high to low: leader gold, you green), who passed, and how many still to act. Returns the y under it.
 local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
     local h = r.h;
     local fs = imgui.GetFontSize();
-    local isz = lh + theme.px(6);                -- icon: the name line and the bar
+    local isz = lh * 2 - theme.px(2);           -- icon: the name line and the bar line
     local tx = x0 + isz + theme.px(6);           -- text column
     local xr = x0 + W;
     local sid = tostring(r.slot);
 
-    -- buttons / state, right to left
+    -- line 1, right to left: [Mine] [Lot] [Pass] (or your lot / Passed)
     local bh = lh;
     local bx = xr;
+    local ty = y + math.floor((lh - fs) / 2);
     if (r.my ~= 65535) then
         bx = bx - pill_w('Pass');
         if (pill(dl, '##goomui_pool_pass' .. sid, 'Pass', bx, y, bh, BTN.pass)) then pass(r.slot); end
@@ -465,26 +480,23 @@ local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
     if (r.my == 0) then
         bx = bx - pill_w('Lot');
         if (pill(dl, '##goomui_pool_lot' .. sid, 'Lot', bx, y, bh, BTN.lot)) then lot(r.slot); end
+        bx = bx - theme.px(4);
+    end
+    if (r.my ~= 65535) then
+        bx = bx - pill_w('Mine');
+        if (pill(dl, '##goomui_pool_mine' .. sid, 'Mine', bx, y, bh, BTN.all, (r.my == 0)
+            and 'Lot here; your other characters pass it once the lot lands (MultiSend)'
+            or 'Your other characters pass it (MultiSend)')) then mine_slot(r.slot); end
         bx = bx - theme.px(6);
-    else
+    end
+    if (r.my ~= 0) then
         local s = (r.my == 65535) and 'Passed' or ('Lotted ' .. r.my);
-        local w = imgui.CalcTextSize(s);
-        bx = bx - w;
-        theme.text_outlined(dl, bx, y + math.floor((lh - fs) / 2), (r.my == 65535) and U.pass or U.me, s);
+        bx = bx - imgui.CalcTextSize(s);
+        theme.text_outlined(dl, bx, ty, (r.my == 65535) and U.pass or U.me, s);
         bx = bx - theme.px(8);
     end
 
-    -- time left
-    local left = (h.seen ~= nil) and math.max(0, POOL_SECS - (now() - h.seen)) or nil;
-    if (left ~= nil) then
-        local t = ('%d:%02d'):fmt(math.floor(left / 60), math.floor(left % 60));
-        local w = imgui.CalcTextSize(t);
-        bx = bx - w;
-        theme.text_outlined(dl, bx, y + math.floor((lh - fs) / 2), (left < 60) and U.urgent or U.timer, t);
-        bx = bx - theme.px(8);
-    end
-
-    -- icon and name
+    -- icon (two lines tall) and name
     local ic = icon(h.item);
     if (ic ~= nil) then
         V1[1], V1[2], V2[1], V2[2] = x0, y, x0 + isz, y + isz;
@@ -494,20 +506,26 @@ local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
     end
     local name = item_name(h.item);
     local shown = fit(name, math.max(theme.px(20), bx - tx));
-    theme.text_outlined(dl, tx, y + math.floor((lh - fs) / 2), U.item, shown);
-    if (shown ~= name and hovering(x0, y, bx, y + isz)) then tip = name; end
+    theme.text_outlined(dl, tx, ty, U.item, shown);
+    if (shown ~= name and hovering(x0, y, bx, y + lh)) then tip = name; end
 
-    -- the 5 minutes, draining (unknown start: no bar)
-    local by = y + lh + theme.px(1);
-    local bb = y + isz;
+    -- line 2: the 5 minutes draining, time left at its right (unknown start: neither)
+    local left = (h.seen ~= nil) and math.max(0, POOL_SECS - (now() - h.seen)) or nil;
+    local y2 = y + lh;
     if (left ~= nil) then
-        rect(dl, tx, by, xr, bb, TRACK, theme.px(2));
+        local t = ('%d:%02d'):fmt(math.floor(left / 60), math.floor(left % 60));
+        local tw = imgui.CalcTextSize(t);
+        local urgent = left < 60;
+        theme.text_outlined(dl, xr - tw, y2 + math.floor((lh - fs) / 2), urgent and U.urgent or U.timer, t);
+        local bw = xr - tw - theme.px(8) - tx;
+        local bt = y2 + math.floor((lh - theme.px(5)) / 2);
+        rect(dl, tx, bt, tx + bw, bt + theme.px(5), TRACK, theme.px(2));
         local f = left / POOL_SECS;
-        if (f > 0) then rect(dl, tx, by, tx + (xr - tx) * f, bb, (left < 60) and U.urgent or ACCENT, theme.px(2)); end
+        if (f > 0) then rect(dl, tx, bt, tx + bw * f, bt + theme.px(5), urgent and U.urgent or ACCENT, theme.px(2)); end
     end
 
     -- who acted
-    flow_start(tx, bb + theme.px(3), xr - tx, lh);
+    flow_start(tx, y + isz + theme.px(2), xr - tx, lh);
     local acted, any = {}, false;
     local lots = sorted_lots(h);
     local mineShown = false;
@@ -598,13 +616,6 @@ local function draw_title(dl, n, x0, y, W, lh)
     local fs = imgui.GetFontSize();
     local ty = y + math.floor((lh - fs) / 2);
     local mineOn = (cfg.pool_mine == true);
-    local title = fake() and 'Treasure pool (demo)' or (mineOn and 'Treasure pool - others pass' or 'Treasure pool');
-    theme.text_outlined(dl, x0, ty, U.title, title);
-    local tw = imgui.CalcTextSize(title);
-    if (mineOn and hovering(x0, y, x0 + tw, y + lh)) then
-        tip = 'A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off';
-    end
-    theme.text_outlined(dl, x0 + tw + theme.px(8), ty, U.timer, (n == 1) and '1 item' or (n .. ' items'));
     local confirm = (now() - passAllAt) < 3;
     local pl = confirm and 'Pass all? again' or 'Pass all';
     local bx = x0 + W - pill_w(pl);
@@ -618,8 +629,27 @@ local function draw_title(dl, n, x0, y, W, lh)
         end
     end
     bx = bx - theme.px(4) - pill_w('Lot all');
-    if (pill(dl, '##goomui_pool_lotall', 'Lot all', bx, y, lh, BTN.all, 'Lot every item you have not acted on')) then
+    if (pill(dl, '##goomui_pool_lotall', 'Lot all', bx, y, lh, BTN.lot, 'Lot every item you have not acted on')) then
         for i = 1, n do if (rows[i].my == 0) then lot(rows[i].slot); end end
+    end
+    bx = bx - theme.px(4) - pill_w('Mine all');
+    if (pill(dl, '##goomui_pool_mineall', 'Mine all', bx, y, lh, BTN.all,
+        'Lot every item here; your other characters pass each once its lot lands (MultiSend)')) then
+        if (not fake()) then mine(nil); end
+    end
+    -- title (shortened, then the count, as room allows)
+    local room = bx - theme.px(8) - x0;
+    local title = fake() and 'Pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool');
+    if (imgui.CalcTextSize(title) > room) then title = fake() and 'Demo' or 'Pool'; end
+    title = fit(title, room);
+    theme.text_outlined(dl, x0, ty, U.title, title);
+    local tw = imgui.CalcTextSize(title);
+    if (mineOn and hovering(x0, y, x0 + tw, y + lh)) then
+        tip = 'A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off';
+    end
+    local cnt = (n == 1) and '1 item' or (n .. ' items');
+    if (tw + theme.px(8) + imgui.CalcTextSize(cnt) <= room) then
+        theme.text_outlined(dl, x0 + tw + theme.px(8), ty, U.timer, cnt);
     end
     return y + lh;
 end
