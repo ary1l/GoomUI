@@ -859,23 +859,42 @@ local function input_bar(cm, fs)
     if (clip) then DL.PopClipRect(dl); end
 end
 
--- /gchat probe: for 30 s, print each game window that opens or closes (the ids U.game_windows reads), to find the
+-- /gchat probe: for 30 s, print each game window that opens, once per id, with its box (fractions of the screen),
+-- to find the
 -- names of the game's input line, full log, menus.
 local probe_until, probe_seen = 0, nil;
+local probe_box = { };
 local function probe_tick()
     if (probe_seen == nil) then return; end
     local okU, U = pcall(require, 'modules/ui');
     if (not okU or U.game_window_ids == nil) then probe_seen = nil; return; end
     local now = { };
     pcall(U.game_window_ids, now);
-    for id in pairs(now) do if (not probe_seen[id]) then say(('probe: opened [%s]'):format(id)); end end
-    for id in pairs(probe_seen) do if (not now[id]) then say(('probe: closed [%s]'):format(id)); end end
-    probe_seen = now;
+    for id in pairs(now) do
+        if (not probe_seen[id]) then
+            probe_seen[id] = true;
+            local n = select(2, pcall(U.game_windows, { [id] = true }, probe_box)) or 0;
+            if (type(n) == 'number' and n > 0) then
+                say(('probe: opened [%s] at %.2f,%.2f to %.2f,%.2f'):format(id, probe_box[2], probe_box[3], probe_box[4], probe_box[5]));
+            else
+                say(('probe: opened [%s]'):format(id));
+            end
+        end
+    end
     if (os.clock() > probe_until) then probe_seen = nil; say('probe: done.'); end
+end
+
+-- /gchat hidewin <id>: hide (again: show) one game window by id, to test what an id is. Not saved.
+local test_hide = { };
+local function test_hide_tick()
+    if (next(test_hide) == nil) then return; end
+    local okU, U = pcall(require, 'modules/ui');
+    if (okU and U.game_windows_vis ~= nil) then pcall(U.game_windows_vis, test_hide, 0); end
 end
 
 function M.render()
     probe_tick();
+    test_hide_tick();
     if (not on or cfg == nil) then return; end
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     if (hidden) then return; end
@@ -912,7 +931,20 @@ local function command(e)
     local a = (args[2] or ''):lower();
     if (a == 'help') then
         say('/gchat: show or hide the window.  on | off: goomChat itself.  game: hide or show the game\'s log.');
-        say('test: sample lines.  clear: empty the window.  settings: its page.  probe: list game windows as they open.');
+        say('test: sample lines.  clear: empty the window.  settings: its page.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
+    elseif (a == 'hidewin') then
+        local id = (e.command:match('^%S+%s+%S+%s+(.-)%s*$') or ''):lower();
+        if (id == '') then say('/gchat hidewin <name>: hides that game window until you do it again (not saved).'); return; end
+        id = (id .. '        '):sub(1, 8);
+        local okU, U = pcall(require, 'modules/ui');
+        if (test_hide[id]) then
+            test_hide[id] = nil;
+            if (okU and U.game_windows_vis ~= nil) then pcall(U.game_windows_vis, { [id] = true }, 1); end
+            say(('[%s] shown again.'):format(id));
+        else
+            test_hide[id] = true;
+            say(('[%s] hidden while it is open (/gchat hidewin %s again shows it).'):format(id, id:gsub('%s+$', '')));
+        end
     elseif (a == 'probe') then
         local okU, U = pcall(require, 'modules/ui');
         probe_seen = { };
@@ -921,7 +953,7 @@ local function command(e)
         for id in pairs(probe_seen) do ids[#ids + 1] = '[' .. id .. ']'; end
         table.sort(ids);
         say('probe: open now ' .. table.concat(ids, ' '));
-        say('probe: for 30 s each window that opens or closes is listed. Press Enter, then numpad + / Enter, then open menus.');
+        say('probe: for 30 s each window that opens is listed once, with where it sits. Press Enter, then numpad + / Enter, then open menus.');
         probe_until = os.clock() + 30;
     elseif (a == 'on' or a == 'off') then
         if (bar_cfg ~= nil) then bar_cfg.goomchat_on = (a == 'on'); M.set_bar(bar_cfg); pcall(settings.save, 'bar'); end
