@@ -52,6 +52,7 @@ local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['fulllog '] = true };
 local base = {};      -- windows open the frame before the menu opened
 local ids = {};
 local told = {};
+local opened_at = 0;      -- os.clock() when the game's Equipment menu opened
 local out = {};
 local cfg = nil;
 local sel = nil;      -- slot picked (0-15)
@@ -311,17 +312,13 @@ function M.render()
         for k in pairs(ids) do base[k] = true; end
         return;
     end
+    if (not was_open) then opened_at = os.clock(); end
     was_open = true;
-    local new = nil;
-    for id in pairs(ids) do
-        if (not base[id] and not KEEP[id] and not HIDE[id]) then
-            HIDE[id] = true;
-            if (not told[id]) then told[id] = true; new = (new and (new .. ', ') or '') .. id:gsub('%s+$', ''); end
+    -- only windows that open with the menu, in its first half second (as goom Commands); not printed in chat
+    if (os.clock() - opened_at < 0.5) then
+        for id in pairs(ids) do
+            if (not base[id] and not KEEP[id] and not HIDE[id]) then HIDE[id] = true; told[id] = true; end
         end
-    end
-    if (new ~= nil) then
-        local chat = require('chat');
-        print(chat.header(addon.name):append(chat.message(('goom equipment: also hiding the game\'s %s with the Equipment menu.'):format(new))));
     end
     pcall(U.game_windows_vis, HIDE, 0);
     M.free = false;   -- the game's own menu took over

@@ -52,6 +52,7 @@ local cfg = nil;
 local cat = nil;          -- 'ma', 'ja', 'ws', 'trust', 'item'
 local filter = { '' };
 local was_open = false;
+local opened_at = 0;      -- os.clock() when the game's menu opened
 local moved = false;
 local P_OPEN = { true };
 -- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
@@ -369,17 +370,15 @@ function M.render()
         if (M.free) then draw(false); end
         return;
     end
+    if (not was_open) then opened_at = os.clock(); end
     was_open = true;
-    local new = nil;
-    for id in pairs(ids) do
-        if (not base[id] and not KEEP[id] and not HIDE[id]) then
-            HIDE[id] = true;
-            if (not told[id]) then told[id] = true; new = (new and (new .. ', ') or '') .. id:gsub('%s+$', ''); end
+    -- only windows that open with the menu (its help strip...), in its first half second: later ones (the cast bar,
+    -- a target pick, a game list) are not the menu's (aryl 12-14: casttime / targetwi / ability were taken in).
+    -- Listed in /goomui cmd probe, not in chat.
+    if (os.clock() - opened_at < 0.5) then
+        for id in pairs(ids) do
+            if (not base[id] and not KEEP[id] and not HIDE[id]) then HIDE[id] = true; told[id] = true; end
         end
-    end
-    if (new ~= nil) then
-        local chat = require('chat');
-        print(chat.header(addon.name):append(chat.message(('goom Commands: also hiding the game\'s %s with its command menu.'):format(new))));
     end
     pcall(U.game_windows_vis, HIDE, 0);
     pcall(U.game_windows_cursor, HIDE, 0);   -- its pointing arrow draws through the visibility bytes (aryl 12-13)
