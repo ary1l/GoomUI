@@ -295,8 +295,9 @@ end
 function M.add(ch, text, via)
     if (not on) then return false; end
     ch = CH[ch] and ch or 'system';
-    local p = { tostring(text or ''), u32(CH[ch].text) };
-    push(ch, p, p[1], via);
+    -- game bytes (Shift-JIS, auto-translate braces EF 27 / 28: Hivemind's relayed lines) -> UTF-8 pieces
+    local p, plain = pieces(tostring(text or ''), u32(CH[ch].text));
+    push(ch, p, plain, via);
     return true;
 end
 function M.running() return on; end
