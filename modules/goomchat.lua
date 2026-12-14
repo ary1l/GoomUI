@@ -809,7 +809,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- the typing bar: a mirror of the game's input line, under (or over) the lowest window. The game still takes
--- the keys and sends the line; this only shows it. Input open reads 0x11 (IsInputOpen).
+-- the keys and sends the line; this only shows it. Shown while IsInputOpen is not 0 (typing reads 0x11).
 -- The display buffer (what the game draws) marks an auto-translate phrase 7F 66 .. 7F 66 while previewing and
 -- 7F 69 .. 7F 64 once in; a region holding 81 79 (the category browser's bracket) is menu, not text. The raw buffer
 -- holds the typed bytes (phrases as FD tokens) and the caret is a raw byte index, so the caret's x is the width
@@ -837,25 +837,27 @@ local in_dbg, in_last = false, nil;   -- /gchat indebug: print the input buffers
 local function hex(b) return ((b or ''):sub(1, 40):gsub('.', function (c) return ('%02X '):format(c:byte()); end)); end
 local function input_bar(cm, fs)
     local ok, open = pcall(cm.IsInputOpen, cm);
-    if (not ok or open ~= 0x11) then return; end
+    if (not ok or open == nil or open == 0) then return; end   -- any open state: the game's own line is hidden meanwhile
     local okr, raw = pcall(cm.GetInputTextRaw, cm);
     raw = (okr and type(raw) == 'string') and raw or '';
     local okd, disp = pcall(cm.GetInputTextDisplay, cm);
     local s;
-    if (okd and type(disp) == 'string' and disp ~= '') then
+    -- the raw buffer is what was typed; the display one only while an auto-translate phrase is being picked (7F 66),
+    -- which the raw buffer doesn't hold yet
+    if (okd and type(disp) == 'string' and disp:find('\127f', 1, true)) then
         s = disp:gsub('\127f(.-)\127f', at_region):gsub('\127i(.-)\127d', at_region);
     else
         s = at_parse(cm, raw);
     end
     local okc0, caret0 = pcall(cm.GetInputTextRawCaretPosition, cm);
     if (in_dbg) then
-        local key = raw .. '|' .. tostring(okd and disp or 'ERR') .. '|' .. tostring(caret0);
+        local key = raw .. '|' .. tostring(okd and disp or 'ERR') .. '|' .. tostring(caret0) .. '|' .. tostring(open);
         if (key ~= in_last) then
             in_last = key;
             say(('raw[%d]: %s'):format(#raw, hex(raw)));
             say(('display[%s]: %s'):format(okd and type(disp) == 'string' and tostring(#disp) or ('err ' .. tostring(disp)),
                 (okd and type(disp) == 'string') and hex(disp) or ''));
-            say(('caret: %s %s'):format(tostring(okc0), tostring(caret0)));
+            say(('caret: %s %s  open: 0x%02X'):format(tostring(okc0), tostring(caret0), tonumber(open) or 0));
         end
     end
     local cmd = raw:match('^%s*(/%a+%d?)');
