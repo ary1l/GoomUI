@@ -1,0 +1,252 @@
+--[[
+* goomui: goom equipment window, in place of the game's Equipment menu (Party list > Game UI, /goomui equip).
+*
+* While the game's Equipment menu is open (opened from the game's menus as always), its windows are hidden and this
+* window is drawn where it was. The game's menu stays open underneath: Escape / the game's back key closes it, and
+* this window goes with it. Keys and gamepad still move the game's hidden cursor ("Hidden artwork does not mean its
+* input is free", XIUI+ docs/reference/game-hud.md), so this window is used with the mouse.
+*
+* Sources:
+*   open windows . the game's window list (modules/ui.lua U.game_windows, XIUI+ layout); names 'equip' (Equipment
+*                  menu) and 'mnstorag' (its storage pick) from RaraProjects/metrics windows/menu.lua and
+*                  onimitch/ffxi-ashita-minimapcontrol defines.lua. Hidden with the primitive's two visibility bytes
+*                  (U.game_windows_vis, atom0s' hideparty method), every frame while open.
+*   slots ........ XiPackets SAVE_EQUIP_KIND (server 0x0050): 0 main, 1 sub, 2 range, 3 ammo, 4 head, 5 body, 6 hands,
+*                  7 legs, 8 feet, 9 neck, 10 waist, 11/12 ears, 13/14 rings, 15 back. Item Slots bitmask bit n =
+*                  slot n; Jobs bitmask bit n = job n; Level (Ashita v4 SDK Ashita.h IItem).
+*   worn ......... IInventory:GetEquippedItem(slot).Index: low byte index, high byte container (as modules/ring.lua).
+*   containers ... inventory 0, wardrobes 8 and 10-16 (as modules/hbui.lua CARRIED, less temporary items).
+*   equip ........ XiPackets client 0x0050 GP_CLI_COMMAND_EQUIP_SET (size 0x08): 0x04 PropertyItemIndex (0 = take
+*                  off), 0x05 EquipKind, 0x06 Category (container). Sent with AddOutgoingPacket as modules/pool.lua.
+--]]
+
+require('common');
+local imgui = require('imgui');
+local ffi   = require('ffi');
+local d3d8  = require('d3d8');
+local bit   = require('bit');
+local theme = require('modules/theme');
+local U     = require('modules/ui');
+local DL = theme.DL;
+
+local M = {};
+
+local NAMES = { 'Main', 'Sub', 'Range', 'Ammo', 'Head', 'Body', 'Hands', 'Legs', 'Feet', 'Neck', 'Waist',
+    'Ear 1', 'Ear 2', 'Ring 1', 'Ring 2', 'Back' };                    -- [slot + 1]
+local GRID = { 0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8 }; -- the game's 4 x 4 layout, row by row
+local BAGS = { 0, 8, 10, 11, 12, 13, 14, 15, 16 };
+local BAG_NAME = { [0] = 'Inventory', [8] = 'Wardrobe', [10] = 'Wardrobe 2', [11] = 'Wardrobe 3', [12] = 'Wardrobe 4',
+    [13] = 'Wardrobe 5', [14] = 'Wardrobe 6', [15] = 'Wardrobe 7', [16] = 'Wardrobe 8' };
+
+local WANT = { ['equip   '] = true };
+local HIDE = { ['equip   '] = true, ['mnstorag'] = true };
+local out = {};
+local cfg = nil;
+local sel = nil;      -- slot picked (0-15)
+local filter = { '' };
+local icons = {};
+local was_open = false;
+local P_OPEN = { true };
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+local PANEL_BG = theme.u32(14, 12, 6, 170);
+local SLOT_BG  = theme.u32(40, 40, 46, 200);
+local SLOT_SEL = theme.u32(255, 210, 90, 255);
+local SLOT_HOV = theme.u32(150, 200, 255, 255);
+local DIM      = theme.u32(150, 150, 160);
+local WHITE    = theme.u32(255, 255, 255);
+local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
+
+local function icon(id)
+    local e = icons[id];
+    if (e ~= nil) then return e or nil; end
+    icons[id] = false;
+    local dev = d3d8.get_device();
+    local res = AshitaCore:GetResourceManager():GetItemById(id);
+    if (dev == nil or res == nil or res.Bitmap == nil or (res.ImageSize or 0) <= 0) then return nil; end
+    local tp = ffi.new('IDirect3DTexture8*[1]');
+    if (ffi.C.D3DXCreateTextureFromFileInMemoryEx(dev, res.Bitmap, res.ImageSize, 0xFFFFFFFF, 0xFFFFFFFF, 1, 0,
+        ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED, ffi.C.D3DX_DEFAULT, ffi.C.D3DX_DEFAULT, 0xFF000000, nil, nil, tp) ~= ffi.C.S_OK) then
+        return nil;
+    end
+    local t = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', tp[0]));
+    e = { tex = t, ptr = tonumber(ffi.cast('uint32_t', t)) };
+    icons[id] = e;
+    return e;
+end
+
+-- The item worn in a slot: id, container, index (nil when empty).
+local function worn(inv, slot)
+    local eq = inv:GetEquippedItem(slot);
+    if (eq == nil) then return nil; end
+    local index = bit.band(eq.Index, 0xFF);
+    local container = bit.rshift(bit.band(eq.Index, 0xFF00), 8);
+    if (index == 0) then return nil; end
+    local it = inv:GetContainerItem(container, index);
+    if (it == nil or it.Id == 0 or it.Id == 65535) then return nil; end
+    return it.Id, container, index;
+end
+
+local function send(slot, container, index)
+    AshitaCore:GetPacketManager():AddOutgoingPacket(0x050, { 0x50, 0x04, 0x00, 0x00, index, slot, container, 0x00 });
+end
+
+local function name_of(res) return (res and res.Name and res.Name[1]) or '?'; end
+
+local function tip(res)
+    if (res == nil) then return; end
+    local d = res.Description and res.Description[1] or '';
+    imgui.SetTooltip(name_of(res) .. ((d ~= '') and ('\n' .. d) or ''));
+end
+
+-- Items that fit the slot, for this job and level, in the bags. Rebuilt each frame the list shows (bags change).
+local function choices(inv, slot, job, lvl)
+    local list, rm = {}, AshitaCore:GetResourceManager();
+    local sbit = bit.lshift(1, slot);
+    local jbit = bit.lshift(1, job);
+    local busy = {};
+    for s = 0, 15 do
+        local id, c, i = worn(inv, s);
+        if (id ~= nil and s ~= slot) then busy[c * 256 + i] = true; end
+    end
+    local f = filter[1]:lower();
+    for _, c in ipairs(BAGS) do
+        for i = 1, (inv:GetContainerCountMax(c) or 0) do
+            local it = inv:GetContainerItem(c, i);
+            if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535 and not busy[c * 256 + i]) then
+                local res = rm:GetItemById(it.Id);
+                if (res ~= nil and bit.band(res.Slots or 0, sbit) ~= 0 and bit.band(res.Jobs or 0, jbit) ~= 0
+                    and (res.Level or 0) <= lvl) then
+                    local nm = name_of(res);
+                    if (f == '' or nm:lower():find(f, 1, true)) then
+                        list[#list + 1] = { id = it.Id, c = c, i = i, res = res, name = nm };
+                    end
+                end
+            end
+        end
+    end
+    table.sort(list, function (a, b) if (a.name ~= b.name) then return a.name < b.name; end return a.c < b.c; end);
+    return list;
+end
+
+local function draw_grid(inv, sz, gap)
+    local rm = AshitaCore:GetResourceManager();
+    local x0, y0 = imgui.GetCursorScreenPos();
+    local dl = imgui.GetWindowDrawList();
+    for k = 1, 16 do
+        local slot = GRID[k];
+        local col, row = (k - 1) % 4, math.floor((k - 1) / 4);
+        local x, y = x0 + col * (sz + gap), y0 + row * (sz + gap);
+        imgui.SetCursorScreenPos({ x, y });
+        imgui.Dummy({ sz, sz });
+        local hov = imgui.IsItemHovered();
+        local click = hov and imgui.IsMouseClicked(0);
+        V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+        DL.AddRectFilled(dl, V1, V2, SLOT_BG, 3);
+        local id = worn(inv, slot);
+        local res = id and rm:GetItemById(id) or nil;
+        local ic = id and icon(id) or nil;
+        if (ic ~= nil) then
+            V1[1], V1[2], V2[1], V2[2] = x + 2, y + 2, x + sz - 2, y + sz - 2;
+            DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+        else
+            theme.text_outlined(dl, x + 3, y + 2, DIM, NAMES[slot + 1]:sub(1, 4));
+        end
+        if (sel == slot or hov) then
+            V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+            DL.AddRect(dl, V1, V2, (sel == slot) and SLOT_SEL or SLOT_HOV, 3, 0, 2);
+        end
+        if (hov) then
+            if (res ~= nil) then tip(res); else imgui.SetTooltip(NAMES[slot + 1] .. ': empty'); end
+        end
+        if (click) then sel = (sel == slot) and nil or slot; filter[1] = ''; end
+        if (hov and imgui.IsMouseClicked(1) and id ~= nil) then send(slot, 0, 0); end   -- right click: take it off
+    end
+    imgui.SetCursorScreenPos({ x0, y0 + 4 * (sz + gap) - gap });
+    imgui.Dummy({ 4 * (sz + gap) - gap, 0 });   -- an item, so the group takes the grid's size
+end
+
+local function draw_list(inv, job, lvl, w, h)
+    local _, c0, i0 = worn(inv, sel);
+    imgui.Text(NAMES[sel + 1]);
+    imgui.SameLine();
+    if (imgui.SmallButton('Remove##geq_off')) then send(sel, 0, 0); end
+    imgui.SetNextItemWidth(w);
+    imgui.InputTextWithHint('##geq_filter', 'Filter', filter, 64);
+    if (imgui.BeginChild('##geq_list', { w, h }, BORDER)) then
+        local list = choices(inv, sel, job, lvl);
+        if (#list == 0) then imgui.TextDisabled('Nothing for this slot.'); end
+        local isz = imgui.GetTextLineHeight();
+        local dl = imgui.GetWindowDrawList();
+        for n, e in ipairs(list) do
+            local on = (e.c == c0 and e.i == i0);
+            local ic = icon(e.id);
+            local x, y = imgui.GetCursorScreenPos();
+            imgui.Dummy({ isz, isz });
+            if (ic ~= nil) then
+                V1[1], V1[2], V2[1], V2[2] = x, y, x + isz, y + isz;
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            end
+            imgui.SameLine();
+            local label = e.name .. ((e.c ~= 0) and ('  (' .. (BAG_NAME[e.c] or e.c) .. ')') or '') .. '##geq_it' .. n;
+            if (imgui.Selectable(label, on)) then send(sel, e.c, e.i); end
+            if (imgui.IsItemHovered()) then tip(e.res); end
+        end
+    end
+    imgui.EndChild();
+end
+
+function M.render()
+    if (cfg == nil or cfg.equip_replace ~= true) then
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end
+        return;
+    end
+    local ok, n = pcall(U.game_windows, WANT, out);
+    if (not ok or n == 0) then was_open, sel = false, nil; return; end
+    was_open = true;
+    pcall(U.game_windows_vis, HIDE, 0);
+    local mm = AshitaCore:GetMemoryManager();
+    local inv, pl = mm:GetInventory(), mm:GetPlayer();
+    if (inv == nil or pl == nil) then return; end
+    local job, lvl = pl:GetMainJob(), pl:GetMainJobLevel();
+    local d = imgui.GetIO().DisplaySize;
+    imgui.SetNextWindowPos({ math.floor(out[2] * d.x), math.floor(out[3] * d.y) }, ImGuiCond_Always);
+    local fp = theme.font_push((tonumber(cfg.equip_fs) or 100) / 100);
+    if (imgui.Begin('##goomui_equip', P_OPEN, FLAGS)) then
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'equip');
+        local sz, gap = theme.px(40), theme.px(4);
+        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Equipment');
+        imgui.SameLine();
+        imgui.TextDisabled('(click a slot; right click takes it off)');
+        imgui.BeginGroup();
+        draw_grid(inv, sz, gap);
+        imgui.EndGroup();
+        if (sel ~= nil) then
+            imgui.SameLine();
+            imgui.BeginGroup();
+            draw_list(inv, job, lvl, theme.px(260), 4 * (sz + gap) - imgui.GetFrameHeightWithSpacing() * 2);
+            imgui.EndGroup();
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
+-- Unload or switched off while open: give the game its windows back.
+function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end end
+
+function M.set_cfg(t) cfg = t; end
+
+function M.command()
+    if (cfg == nil) then return nil; end
+    cfg.equip_replace = (cfg.equip_replace ~= true);
+    pcall(require('settings').save, 'bar');
+    return 'goom equipment window ' .. (cfg.equip_replace and 'on: it takes the place of the game\'s Equipment menu.' or 'off.');
+end
+
+return M;

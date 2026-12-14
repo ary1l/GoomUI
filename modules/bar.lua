@@ -136,6 +136,8 @@ local default_cfg = T{
     vclock_x = 20, vclock_y = 300,
     vclock_fs = 100,            -- goom clock text size, % of goomui's
     vclock_one_line = true,     -- time, day and weather on one line (false: three lines)
+    equip_replace      = false, -- goom equipment window in place of the game's Equipment menu (modules/equipwin.lua)
+    equip_fs = 100,             -- its text size, % of goomui's
     locked        = true,
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass

@@ -105,18 +105,18 @@ end
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
 local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
     { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' }, { 'goomchat', 'goomChat' },
-    { 'vclock', 'goom clock' } };
+    { 'vclock', 'goom clock' }, { 'equip', 'goom equipment' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
-    panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true, panel_fx_vclock = true };
+    panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true, panel_fx_vclock = true, panel_fx_equip = true };
 -- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Party list > Game UI, Look): the target bar's
 -- reset leaves them alone
 local function not_bar_page(k)
     return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil
         or k:find('^hide_game_') ~= nil or k == 'show_pool' or k == 'show_sortie' or k == 'show_sheol'
-        or k == 'show_vclock' or k:find('^vclock_') ~= nil;
+        or k == 'show_vclock' or k:find('^vclock_') ~= nil or k:find('^equip_') ~= nil;
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -845,6 +845,11 @@ local function page_party(party, c)
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
+    W.section('goom equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
+    check(c, 'bar', 'goom equipment window##gui_equip', 'equip_replace');
+    W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Use the mouse: keys still move '
+        .. 'the game\'s hidden menu. Escape closes it as usual. /goomui equip');
+    slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
 end
 
 ----------------------------------------------------------------------------------------------------
