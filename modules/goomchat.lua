@@ -379,6 +379,8 @@ local function text_in(e)
         if (ok and type(at) == 'string') then msg = at; end
     end
     local ch = channel_of(mode);
+    -- an addon's own line (print, chat.header) comes in say's mode 1 with e.injected set: System, not Say
+    if (e.injected and ch == 'say') then ch = 'system'; end
     local base = u32(CH[ch].text);
     for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
         local p, plain = pieces(part, base);
