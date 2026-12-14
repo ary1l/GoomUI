@@ -7,7 +7,8 @@
 *   bags .......... container indexes 0 - 17 and names: atom0s XiPackets world/server/0x001C (GP_SERV_COMMAND_ITEM_MAX).
 *   items ......... Ashita IInventory:GetContainerCountMax / GetContainerItem (Id, Count), as modules/hbui.lua reads
 *                   them (slots from 1; slot 0 of the inventory is gil); names and descriptions from
-*                   IResourceManager:GetItemById (Name[1], Description[1]).
+*                   IResourceManager:GetItemById (Name[1], Description[1]); icons: modules/hotbar.lua action_icon
+*                   'item' (the item's own bitmap from the resource, as the hotbar and goom equipment draw it).
 --]]
 
 require('common');
@@ -37,6 +38,11 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
+local DL = theme.DL;
+local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+local ALIGN = ImGuiStyleVar_SelectableTextAlign;   -- name beside the icon, middle of the row (nil: binding lacks it)
+
+local function need(name) local ok, m = pcall(require, name); return ok and m or nil; end
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
@@ -59,7 +65,7 @@ local function read()
                 local res = rm:GetItemById(it.Id);
                 local nm = res and res.Name and res.Name[1];
                 if (nm == nil or nm == '' or nm == '.') then nm = ('item %d'):format(it.Id); end
-                list[#list + 1] = { id = it.Id, name = nm, low = nm:lower(), count = it.Count or 1, bag = b };
+                list[#list + 1] = { id = it.Id, name = nm, low = nm:lower(), count = it.Count or 1, bag = b, res = res };
             end
         end
         table.sort(list, function (a, c) return a.low < c.low; end);
@@ -75,12 +81,28 @@ end
 local function rows(w)
     local q = filter[1]:lower();
     local n = 0;
+    local hb = need('modules/hotbar');
+    local sz = theme.px(24);
+    local dl = imgui.GetWindowDrawList();
+    if (ALIGN ~= nil) then imgui.PushStyleVar(ALIGN, { 0, 0.5 }); end
     local function one(e, show_bag)
         if (q ~= '' and e.low:find(q, 1, true) == nil) then return; end
         n = n + 1;
+        local x, y = imgui.GetCursorScreenPos();
+        -- only rows in view load their icon (All bags can be hundreds: no stall on opening)
+        local vis = (imgui.IsRectVisible == nil) or imgui.IsRectVisible({ sz, sz });
+        if (vis and hb ~= nil and hb.action_icon ~= nil and e.res ~= nil) then
+            local ok, ic = pcall(hb.action_icon, 'item', e.res);
+            if (ok and ic ~= nil and ic.ptr ~= nil) then
+                V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            end
+        end
+        imgui.Dummy({ sz, sz });
+        imgui.SameLine();
         local label = e.name .. ((e.count or 1) > 1 and (' x' .. e.count) or '')
             .. (show_bag and ('   ' .. (BAG_NAME[e.bag] or '')) or '');
-        if (imgui.Selectable(label .. '##gbag_' .. n, pick == e.id, 0, { w - theme.px(16), 0 }) and not snap.all) then
+        if (imgui.Selectable(label .. '##gbag_' .. n, pick == e.id, 0, { w - sz - theme.px(24), sz }) and not snap.all) then
             pick = (pick == e.id) and nil or e.id;
         end
     end
@@ -89,6 +111,7 @@ local function rows(w)
     else
         for _, e in ipairs(data.items[bag] or {}) do one(e, false); end
     end
+    if (ALIGN ~= nil) then imgui.PopStyleVar(1); end
     if (n == 0) then imgui.TextDisabled('Nothing here.'); end
 end
 
