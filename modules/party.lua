@@ -1328,6 +1328,7 @@ local function initRenderer()
           HX = {}, HY = {}, HW = {}, HH = {}, HN = {}, HS = {}, nHit = 0,
           BX = {}, BY = {}, BS = {}, BI = {}, BK = {}, BM = {}, nBuf = 0 }; -- buff icon hits: x, y, size, id, copy, sid
     F.dev = d3d.get_device();
+    F.reAt = { ashita.time.get_tick64() + 3000, ashita.time.get_tick64() + 10000 };
     createSprite();
     -- 1x1 white texture built in code (IDirect3DDevice8::CreateTexture via Ashita d3d8 wrapper)
     local res, tex = F.dev:CreateTexture(1, 1, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
@@ -1763,7 +1764,23 @@ local function plateFill(i, x, y, w, h)
     end
 end
 
+-- After goomui loads (a new version reloaded included), texts built in the first seconds can come out blank and stay
+-- so until a font change rebuilds them all (Tyler 12-14: gone after reloading goomui, back on picking a font). Cause
+-- inside the gdifonts DLL not found; the same full rebuild a font change does runs on its own 3 s and 10 s after the
+-- renderer starts (a few textures a frame, serveTexts).
+local function settleTexts()
+    local at = F.reAt;
+    if (at == nil or tickNow < at[1]) then return; end
+    table.remove(at, 1);
+    if (#at == 0) then F.reAt = nil; end
+    for i = 1, #F.texts do
+        local o = F.texts[i];
+        if (o.tex ~= nil) then o.g.is_dirty = true; o.retryAt = nil; end
+    end
+end
+
 local function fullTick(party, c)
+    settleTexts();
     F.nR, F.nI, F.nHit, F.nO, F.nBuf = 0, 0, 0, 0, 0;
     F.budget, F.iconBudget = K.fontBudget, K.iconBudget;
     F.pass = F.pass + 1;
