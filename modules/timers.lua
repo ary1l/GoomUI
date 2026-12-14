@@ -490,10 +490,11 @@ local function test_n(nmax, now)
     local t = math.floor(now / 1.5) % (2 * nmax);
     return math.max(1, (t <= nmax) and t or (2 * nmax - t));
 end
-local function test_list(which, now)
+local function test_list(which, now, fixed)
     local out, n = tbl[which], 0;
+    local function cnt(nmax) return fixed and math.min(fixed, nmax) or test_n(nmax, now); end
     if (which == 'b') then
-        n = test_n(#TB, now);
+        n = cnt(#TB);
         for i = 1, n do
             local e = TB[i];
             local r = out[i] or {}; out[i] = r;
@@ -501,7 +502,7 @@ local function test_list(which, now)
             r.endt = now + e[3] - ((now + i * 7) % e[3]);
         end
     elseif (which == 'r') then
-        n = test_n(#TR, now);
+        n = cnt(#TR);
         for i = 1, n do
             local e = TR[i];
             local r = out[i] or {}; out[i] = r;
@@ -510,7 +511,7 @@ local function test_list(which, now)
         end
         table.sort(out, function (a, b) return a.endt < b.endt; end);
     else
-        n = test_n(#TD, now);
+        n = cnt(#TD);
         for i = 1, n do
             local r = out[i] or {}; out[i] = r;
             r.id, r.kind, r.full = TD[i], 'debuff', 60;
@@ -519,6 +520,13 @@ local function test_list(which, now)
     end
     for i = #out, n + 1, -1 do out[i] = nil; end
     return out;
+end
+-- Move windows on: the real list as it is, or (none) a steady 3 samples, so each box keeps the size it has in play and
+-- what is attached to it stays put (the looping samples, Test mode only, grow and shrink it)
+local function shown(which, now, real, test)
+    if (M.test or test) then return test_list(which, now); end
+    if (snap.all) then return (#real > 0) and real or test_list(which, now, 3); end
+    return real;
 end
 
 -- recast icons: the hotbar's pictures (modules/hotbar.lua action_icon: abilities/<Id - 0x200>.png, spells/<Index>.png,
@@ -763,7 +771,7 @@ local function icon_list(now, save_fn, shown, o)
 end
 
 local function draw_buffs(now, save_fn, preview)
-    local list = (M.test or snap.all) and test_list('b', now) or rows;
+    local list = shown('b', now, rows);
     if (preview and #list == 0) then
         -- one or two of each kind (ids from timerdata.lua), one under the amber time
         list = { { id = 33, kind = 'magic', endt = now + 170, full = 180 }, { id = 40, kind = 'magic', endt = now + 1500, full = 1800 },
@@ -786,7 +794,7 @@ local function draw_buffs(now, save_fn, preview)
 end
 
 local function draw_debuffs(now, save_fn, preview)
-    local list = (M.test or snap.all) and test_list('d', now) or debs;
+    local list = shown('d', now, debs);
     if (preview and #list == 0) then list = { { id = 4, kind = 'debuff', endt = now + 42, full = 60 }, { id = 15, kind = 'debuff', endt = now + 6, full = 30 }, { id = 13, kind = 'debuff', endt = now + 120, full = 180 } }; end
     if (cfg.timers_debuff == false or #list == 0) then return; end
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
@@ -903,7 +911,7 @@ end
 local function draw_recasts(now, save_fn, preview)
     -- the Timers page previews it even while it is off, so its place and look can be set first
     if (cfg.timers_rc == false and not preview) then return; end
-    local list = (M.test or snap.all) and test_list('r', now) or rlist;
+    local list = shown('r', now, rlist);
     if (preview and (#list == 0 or cfg.timers_rc == false)) then
         list = { { name = 'Meditate', endt = now, full = 60, back = now }, { name = 'Stratagems', endt = now + 50, full = 165, pv = { 3, 5, 17, 33 } },
             { name = 'Hasso', endt = now + 45, full = 60 }, { name = 'Berserk', endt = now + 192, full = 300 },
@@ -1023,7 +1031,7 @@ local SELF_SAMPLE = { { id = 4, kind = 'debuff', full = 60, dt = 42 }, { id = 15
 function M.self_debuffs(preview, tbtest)
     if (cfg == nil or cfg.timers_on == false or cfg.timers_debuff == false or cfg.timers_dmode ~= 'tbar') then return nil; end
     local now = os.clock();
-    local list = (M.test or snap.all or tbtest) and test_list('d', now) or debs;
+    local list = shown('d', now, debs, tbtest);
     if (#list == 0 and (preview or M.tb_preview)) then
         for _, r in ipairs(SELF_SAMPLE) do r.endt = now + r.dt; end
         list = SELF_SAMPLE;

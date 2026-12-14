@@ -27,6 +27,8 @@ local d3d8  = require('d3d8');
 local bit   = require('bit');
 local theme = require('modules/theme');
 local U     = require('modules/ui');
+local snap  = require('modules/snap');
+local settings = require('settings');
 local DL = theme.DL;
 
 local M = {};
@@ -39,7 +41,9 @@ local BAG_NAME = { [0] = 'Inventory', [8] = 'Wardrobe', [10] = 'Wardrobe 2', [11
     [13] = 'Wardrobe 5', [14] = 'Wardrobe 6', [15] = 'Wardrobe 7', [16] = 'Wardrobe 8' };
 
 local WANT = { ['equip   '] = true };
-local HIDE = { ['equip   '] = true, ['mnstorag'] = true };
+-- iteminfo / inventor / money / persona: seen opening with the menu in game (12-14, named by the learning below)
+local HIDE = { ['equip   '] = true, ['mnstorag'] = true, ['iteminfo'] = true, ['inventor'] = true,
+    ['money   '] = true, ['persona '] = true };
 -- The Equipment menu opens several game windows (status, storage list, item info, title, gil) whose names are not
 -- all known: every window that opens while the menu is open, and was not open just before it, is taken as part of
 -- it and hidden with it (named once in chat, so the names get learnt). Never: the chat windows.
@@ -54,6 +58,7 @@ local filter = { '' };
 local icons = {};
 local was_open = false;
 local P_OPEN = { true };
+local moved = false;
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -103,9 +108,43 @@ end
 
 local function name_of(res) return (res and res.Name and res.Name[1]) or '?'; end
 
+-- An item's text as the game stores it: Shift-JIS with the game's control bytes (colours, 0x7F codes, element
+-- glyphs), lines split by 0x0A. Decoded line by line with goomChat's decoder (modules/goomchat.lua pieces), then
+-- full-width forms (U+FF01-FF5E, U+3000) folded to ASCII, as ImGui's font has no glyph for them (drawn as '?').
+local descs = {};
+local function fold(u)
+    u = u:gsub('\227\128\128', ' '):gsub('\226\136\146', '-'):gsub('\227\128\156', '~');
+    return (u:gsub('\239([\188\189])([\128-\191])', function(a, b)
+        local cp = 0xFF00 + (a:byte() - 0xBC) * 64 + (b:byte() - 0x80);
+        if (cp >= 0xFF01 and cp <= 0xFF5E) then return string.char(cp - 0xFEE0); end
+        return nil;
+    end));
+end
+local function desc(res)
+    local id = res.Id or 0;
+    local d = descs[id];
+    if (d ~= nil) then return d; end
+    local raw = res.Description and res.Description[1] or '';
+    local okg, gc = pcall(require, 'modules/goomchat');
+    local lines = {};
+    raw = raw:gsub('\r\n', '\n');
+    for line in (raw .. '\n'):gmatch('([^\n\r]*)[\n\r]') do
+        local t = line;
+        if (okg and type(gc.pieces) == 'function') then
+            local ok, _, plain = pcall(gc.pieces, line, nil);
+            if (ok and plain ~= nil) then t = plain; end
+        end
+        lines[#lines + 1] = fold(t);
+    end
+    while (#lines > 0 and lines[#lines]:match('^%s*$')) do lines[#lines] = nil; end
+    d = table.concat(lines, '\n');
+    descs[id] = d;
+    return d;
+end
+
 local function tip(res)
     if (res == nil) then return; end
-    local d = res.Description and res.Description[1] or '';
+    local d = desc(res);
     imgui.SetTooltip(name_of(res) .. ((d ~= '') and ('\n' .. d) or ''));
 end
 
@@ -150,7 +189,7 @@ local function draw_grid(inv, sz, gap)
         imgui.SetCursorScreenPos({ x, y });
         imgui.Dummy({ sz, sz });
         local hov = imgui.IsItemHovered();
-        local click = hov and imgui.IsMouseClicked(0);
+        local click = hov and imgui.IsMouseClicked(0) and not snap.all;
         V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
         DL.AddRectFilled(dl, V1, V2, SLOT_BG, 3);
         local id = worn(inv, slot);
@@ -239,10 +278,21 @@ function M.render()
     if (inv == nil or pl == nil) then return; end
     local job, lvl = pl:GetMainJob(), pl:GetMainJobLevel();
     local d = imgui.GetIO().DisplaySize;
-    imgui.SetNextWindowPos({ math.floor(out[2] * d.x), math.floor(out[3] * d.y) }, ImGuiCond_Always);
+    -- where it was moved to (Move windows: dragged like the other goomui windows), else where the game's menu is
+    local ex, ey = tonumber(cfg.equip_x), tonumber(cfg.equip_y);
+    if (ex == nil or ey == nil) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y); end
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.pre('equip', true);
     local fp = theme.font_push((tonumber(cfg.equip_fs) or 100) / 100);
     if (imgui.Begin('##goomui_equip', P_OPEN, FLAGS)) then
+        snap.post('equip', snap.all);   -- only with Move windows on, so a click on a slot never starts a drag
         local wx, wy = imgui.GetWindowPos();
+        if (snap.dragging('equip')) then
+            if (wx ~= cfg.equip_x or wy ~= cfg.equip_y) then cfg.equip_x, cfg.equip_y, moved = wx, wy, true; end
+        elseif (moved) then
+            moved = false;
+            pcall(settings.save, 'bar');
+        end
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'equip');
         local sz, gap = theme.px(40), theme.px(4);
@@ -268,8 +318,14 @@ function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_
 
 function M.set_cfg(t) cfg = t; end
 
-function M.command()
+function M.command(arg)
     if (cfg == nil) then return nil; end
+    if (arg == 'reset') then
+        cfg.equip_x, cfg.equip_y = nil, nil;
+        pcall(snap.detach, 'equip');
+        pcall(require('settings').save, 'bar');
+        return 'goom equipment window: back where the game\'s Equipment menu opens.';
+    end
     cfg.equip_replace = (cfg.equip_replace ~= true);
     pcall(require('settings').save, 'bar');
     return 'goom equipment window ' .. (cfg.equip_replace and 'on: it takes the place of the game\'s Equipment menu.' or 'off.');

@@ -708,6 +708,7 @@ local HELP = {
     '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
     '/goomui clock [lines]           goom clock on/off (Vana\'diel time, day, weather) / one line or three',
     '/goomui equip                   goom equipment window on/off (in place of the game\'s Equipment menu)',
+    '/goomui equip reset             goom equipment window back where the game\'s menu opens',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -768,7 +769,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         local m = vclock.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'equip') then
-        local m = equipwin.command();
+        local m = equipwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);
