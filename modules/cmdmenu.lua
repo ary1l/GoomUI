@@ -331,10 +331,15 @@ local function draw(native)
         for i, e in ipairs(ents) do
             local act = e[2];
             local key = kb.on and kb.col == 'left' and kb.row == i;
+            -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
+            -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
+            local dim = kb.on and not key and type(act) == 'string' and cat == act;
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
             if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
                 (type(act) == 'string' and cat == act) or key, 0, { bw, 0 })) then
                 if (not snap.all) then pick(act); end
             end
+            if (dim) then imgui.PopStyleColor(1); end
         end
         if (not native) then
             if (imgui.SmallButton('Close##gcmd_close')) then M.free = false; end
