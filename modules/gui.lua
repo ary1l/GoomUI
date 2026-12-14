@@ -1585,7 +1585,11 @@ end
 
 function G.toggle() G.open[1] = not G.open[1]; end
 function G.open_window() G.open[1] = true; end
-function G.show_page(name) G.page = name; G.open[1] = true; end
+-- a page's own command (/ajoin, /bmod...): opens its page, or closes settings when that page is already open
+function G.show_page(name)
+    if (G.open[1] and G.page == name) then G.open[1] = false; return; end
+    G.page = name; G.open[1] = true;
+end
 
 -- First run (once per PC, after login): a short start. goomui.lua sets G.want_welcome when
 -- config/addons/goomui/welcome.txt is missing, G.char_ok (logged in), G.on_welcome_done (writes that file).

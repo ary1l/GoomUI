@@ -45,9 +45,9 @@ local function tab_messages(s)
     if (m.condensetargets) then
         imgui.Indent(fs);
         cfg_check('Count the targets##cl_tnum', m, 'targetnumber', 'settings',
-            'Starts the line with {3}: when there is more than one target.');
+            'Starts the line with (3) when there is more than one target.');
         cfg_check('Same names once, with a count##cl_tname', m, 'condensetargetname', 'settings',
-            'Five targets with one name: the name once, then {5}.');
+            'Five targets with one name: the name once, then (5).');
         local va = { m.condenseamounts ~= false };
         if (imgui.Checkbox('Different amounts too##cl_camt', va)) then m.condenseamounts = va[1]; cl.save('settings'); end
         W.hover('A Curaga or an area nuke that lands for different amounts: still one line, each amount after its '
@@ -56,6 +56,9 @@ local function tab_messages(s)
         cfg_check('Commas only##cl_comma', m, 'commamode', 'settings', 'A, B, C (no "and").');
         imgui.Unindent(fs);
     end
+    local vs = { m.hidestarts ~= false };
+    if (imgui.Checkbox('Hide start lines##cl_starts', vs)) then m.hidestarts = vs[1]; cl.save('settings'); end
+    W.hover('No line when you or another player starts casting or readies a weapon skill or ability; only the line with what it did. Monsters\' readies still show.');
     cfg_check('One line for several hits##cl_cdmg', m, 'condensedamage', 'settings',
         'Several hits on one target in one action (a round of melee, a multi-hit weapon skill) on one line.');
     if (m.condensedamage) then

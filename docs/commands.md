@@ -193,7 +193,7 @@ On when Settings > Autojoin > Use Autojoin is ticked. While the autojoin addon i
 
 | Command | |
 |---|---|
-| `/autojoin` (or `/aj`) | open the Autojoin page |
+| `/autojoin` (or `/ajoin`) | open or close the Autojoin page |
 | `/autojoin mode <join\|decline\|ask>` | invites from anyone not on a list |
 | `/autojoin join <name>` / `decline <name>` / `ask <name>` | always do that for them (moves them off the other lists) |
 | `/autojoin remove <name>` / `/autojoin list` | take them off / show the lists |
@@ -233,6 +233,7 @@ Max lines sets the height in lines; Place and size types X, Y, width and height 
 its bottom edge kept, or fade out. Action glyphs (on by default, with "Send chat to goomChat only") start
 each battle log line with a small picture of the action in place of the C mark. AAEV set to "Under chat log" sits flush under goomChat's main window.
 Channel marks: click each mark to show or hide it (combat is off by default). The settings page has tabs Window, Tabs, Battle log, Filters and Colours; the battle log's settings live here now (/bmod opens them). A count of repeated hits or spikes shows at the end of the line as [x2].
+The same line again within 3 seconds is shown once with [x2]. Battle log > Hide start lines (on by default) drops the "starts casting" and "readies" lines of players; monsters' readies still show. Typing, or numpad + / -, wakes an idle goomChat.
 
 | Command | |
 |---|---|

@@ -904,7 +904,7 @@ actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effe
     end
     local out_str
     if gProfileSettings.mode.targetnumber and total > 1 then
-        out_str =  '{'..total..'}: '
+        out_str =  '('..total..') '   -- goomui: ( ) so it isn't read as an auto-translate phrase
     else
         out_str = ''
     end
@@ -915,7 +915,7 @@ actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effe
         if gProfileSettings.lang.msg_text ~= 'jp' then
             article = common_nouns:contains(v.id) and (not gProfileSettings.mode.simplify or msg == 206) and 'The ' or ''
         end
-        local numb = gProfileSettings.mode.condensetargetname and samename[v.name] > 1 and ' {'..samename[v.name]..'}' or ''
+        local numb = gProfileSettings.mode.condensetargetname and samename[v.name] > 1 and ' ('..samename[v.name]..')' or ''
         if amts and amts[v] ~= nil then numb = numb..' '..tostring(amts[v]) end   -- goomui: this target's amount
         if i == 1 then
             name = gFuncs.ColorIt(name, gProfileColor[v.owner or v.type])..v.owner_name

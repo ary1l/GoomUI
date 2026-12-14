@@ -140,16 +140,16 @@ local function import()
 end
 
 ----------------------------------------------------------------------------------------------------
--- /autojoin (or /aj)
+-- /autojoin (or /ajoin; not /aj, the game's Assist channel in Japanese)
 ----------------------------------------------------------------------------------------------------
 local HELP = {
-    '/autojoin (or /aj): open the Autojoin page.  mode <join|decline|ask>: anyone not on a list.',
+    '/autojoin (or /ajoin): open or close the Autojoin page.  mode <join|decline|ask>: anyone not on a list.',
     'join <name> | decline <name> | ask <name>: always do that for them.  remove <name>.  list: the lists.',
 };
 local WHY = { ['not a name'] = 'is not a character name', already = 'is already on that list' };
 local function command(e)
     local a = e.command:args();
-    if (#a == 0 or (a[1]:lower() ~= '/autojoin' and a[1]:lower() ~= '/aj')) then return; end
+    if (#a == 0 or (a[1]:lower() ~= '/autojoin' and a[1]:lower() ~= '/ajoin')) then return; end
     e.blocked = true;
     if (cfg == nil) then return; end
     local sub = a[2] and a[2]:lower() or nil;
@@ -223,7 +223,7 @@ function A.page()
         A.set_bar(bar_cfg);
         settings.save('bar');
     end
-    W.hover('This character. Also /autojoin (or /aj); /autojoin help lists its commands. The first time, the '
+    W.hover('This character. Also /autojoin (or /ajoin); /autojoin help lists its commands. The first time, the '
         .. 'autojoin addon\'s lists for this character are brought over.');
     if (not on or cfg == nil) then return; end
     if (A.addon_loaded()) then

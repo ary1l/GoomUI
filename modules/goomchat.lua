@@ -246,8 +246,21 @@ end
 M.strip_stamp = strip_stamp;
 
 local function push(ch, p, plain, via, g)
+    -- the same line again within 3 s: one line with [x2], [x3] at the end
+    local prev = lines[last];
+    if (prev ~= nil and prev.ch == ch and prev.plain0 == plain and os.time() - prev.t <= 3) then
+        prev.rep = (prev.rep or 1) + 1;
+        local np = { };
+        for k = 1, #prev.p0 do np[k] = prev.p0[k]; end
+        np[#np + 1], np[#np + 2] = (' [x%d]'):format(prev.rep), u32(CH[ch].text);
+        prev.p, prev.plain, prev.key = np, plain .. (' [x%d]'):format(prev.rep), nil;
+        prev.bare = strip_stamp(prev.p, prev.plain);
+        last_add = os.clock();
+        return;
+    end
     last = last + 1;
-    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via, bare = strip_stamp(p, plain), g = g };
+    lines[last] = { t = os.time(), ch = ch, p = p, plain = plain, via = via, bare = strip_stamp(p, plain), g = g,
+        p0 = p, plain0 = plain };
     local keep = (cfg and cfg.keep) or 1000;
     while (last - first + 1 > keep) do lines[first] = nil; first = first + 1; end
     last_add = os.clock();
@@ -292,8 +305,8 @@ function M.take_combat(mode, msg, g)
         local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
         if (ok and type(at) == 'string') then msg = at; end
     end
-    local ch = channel_of(mode);
-    local base = u32(CH[ch].text);
+    local ch = 'combat';   -- battle log lines all go to Combat, whatever colour mode they use
+    local base = u32(CH[channel_of(mode)].text);
     for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
         local p, plain = pieces(part, base);
         if (plain:find('%S')) then push(ch, p, plain, nil, g); end
@@ -313,6 +326,13 @@ function M.start()
     if (on or cfg == nil) then return; end
     on = true;
     hook();
+    -- numpad + / - (the game's keys for growing and shrinking its log) wake goomChat too.
+    -- key_state: DirectInput's key array, one byte per DIK scan code (DIK_ADD 0x4E, DIK_SUBTRACT 0x4A)
+    ashita.events.register('key_state', 'goomui_goomchat_keys', function (e)
+        if (e.data_raw == nil) then return; end
+        local k = ffi.cast('uint8_t*', e.data_raw);
+        if (k[0x4E] ~= 0 or k[0x4A] ~= 0) then last_add = os.clock(); end
+    end);
 end
 local LOG_WINS = { ['logwindo'] = true, ['logwin2 '] = true };
 local log_hidden = false;
@@ -330,6 +350,7 @@ function M.stop()
     log_window(false);
     on = false;
     ashita.events.unregister('text_in', 'goomui_goomchat_text');
+    ashita.events.unregister('key_state', 'goomui_goomchat_keys');
 end
 -- after another module adds its own text_in handler (battle log), goomChat's goes after it again
 function M.restack() if (on) then hook(); end end
@@ -714,6 +735,10 @@ function M.render()
     if (not on or cfg == nil) then return; end
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     if (hidden) then return; end
+    -- typing in the game's input line shows goomChat again when it has gone idle
+    local cm = AshitaCore:GetChatManager();
+    local ok, inp = pcall(cm.IsInputOpen, cm);   -- 0 closed (ChatInputOpenStatus)
+    if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
     render_win(1);
     render_win(2);
 end
