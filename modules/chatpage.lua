@@ -57,8 +57,8 @@ local function tab_messages(s)
         imgui.Unindent(fs);
     end
     local vs = { m.hidestarts ~= false };
-    if (imgui.Checkbox('Hide start lines##cl_starts', vs)) then m.hidestarts = vs[1]; cl.save('settings'); end
-    W.hover('No line when you or another player starts casting or readies a weapon skill or ability; only the line with what it did. Monsters\' readies still show.');
+    if (imgui.Checkbox('Hide ready lines##cl_starts', vs)) then m.hidestarts = vs[1]; cl.save('settings'); end
+    W.hover('No line when you or another player readies a weapon skill or ability; only the line with what it did. Monsters\' readies still show. "Starts casting" lines always show, so a long cast or an interrupt can be followed.');
     cfg_check('One line for several hits##cl_cdmg', m, 'condensedamage', 'settings',
         'Several hits on one target in one action (a round of melee, a multi-hit weapon skill) on one line.');
     if (m.condensedamage) then
