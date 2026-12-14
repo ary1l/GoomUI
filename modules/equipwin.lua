@@ -295,7 +295,7 @@ local draw;   -- (below) the window itself; native: the game's menu is open (hid
 function M.render()
     if (cfg == nil) then return; end
     if (cfg.equip_replace ~= true) then
-        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.help_bar, 'equip', false); was_open = false; end
         if (M.free) then return draw(false); end
         return;
     end
@@ -305,7 +305,7 @@ function M.render()
     local native = ok and n > 0;
     if (not native and M.free) then return draw(false); end   -- opened from the goom Commands menu, no game menu
     if (not ok or n == 0) then
-        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); end   -- (open ones the game keeps: shown again)
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.help_bar, 'equip', false); end   -- (open ones the game keeps: shown again)
         was_open, sel = false, nil;
         kb.on, kb.col, kb.k, kb.lrow = false, 'grid', 1, 1;
         for k in pairs(base) do base[k] = nil; end
@@ -321,6 +321,7 @@ function M.render()
         end
     end
     pcall(U.game_windows_vis, HIDE, 0);
+    pcall(U.help_bar, 'equip', true);   -- the top help bar too (modules/ui.lua)
     M.free = false;   -- the game's own menu took over
     return draw(true);
 end
@@ -385,7 +386,7 @@ draw = function (native)
 end
 
 -- Unload or switched off while open: give the game its windows back.
-function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end end
+function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end pcall(U.help_bar, 'equip', false); end
 
 function M.set_cfg(t) cfg = t; end
 

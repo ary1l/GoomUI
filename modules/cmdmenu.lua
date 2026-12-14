@@ -395,7 +395,7 @@ function M.render()
     for k in pairs(ids) do ids[k] = nil; end
     pcall(U.game_window_ids, ids);
     if (not ok or n == 0) then
-        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); end
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); pcall(U.help_bar, 'cmd', false); end
         -- the game's menu closed (Escape): goom equipment opened from it closes with it (aryl 12-14)
         if (was_open and equip_ours) then
             local okE, ew = pcall(require, 'modules/equipwin');
@@ -422,6 +422,7 @@ function M.render()
     end
     pcall(U.game_windows_vis, HIDE, 0);
     pcall(U.game_windows_cursor, HIDE, 0);   -- its pointing arrow draws through the visibility bytes (aryl 12-13)
+    pcall(U.help_bar, 'cmd', true);          -- and the top help bar with the hidden menu's help
     M.free = false;
     draw(true);
 end
@@ -429,6 +430,7 @@ end
 -- Unload or switched off while open: give the game its windows back.
 function M.restore()
     if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); was_open = false; end
+    pcall(U.help_bar, 'cmd', false);
 end
 
 function M.set_cfg(t) cfg = t; end

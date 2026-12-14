@@ -205,6 +205,45 @@ function U.game_windows_cursor(want, v)
     return n;
 end
 
+-- The game's help bar at the top ('helpwind', its title box 'titlewin': read in game with /goomui cmd probe, aryl
+-- 12-14): it shows the hidden game menu's help ('Commands: Open input window...') under a goom menu. Hidden while any
+-- goom menu that takes a game menu's place asks (owner: 'cmd', 'equip', ...), its own visibility given back when the
+-- last one lets go.
+local HELP = { ['helpwind'] = true, ['titlewin'] = true };
+local help = { owners = {}, saved = nil };
+function U.help_bar(owner, hide)
+    local o = help.owners;
+    if (hide) then
+        do   -- each help window's own visibility, the first frame it is seen (it may open after the menu)
+            local s = help.saved or {};
+            local p = find('list');
+            local list = (p ~= 0) and rd32(p + 3) or 0;
+            local node, seen = (list ~= 0) and rd32(list) or 0, 0;
+            while (node ~= 0 and seen < 256) do
+                seen = seen + 1;
+                local nxt, win = rd32(node), rd32(node + 0x10);
+                if (win ~= 0 and rd8(node + 0x14) == 0) then
+                    local res = rd32(win + 4);
+                    local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+                    local id = name and name:sub(9, 16);
+                    if (name ~= nil and name:sub(1, 8) == 'menu    ' and HELP[id] and s[id] == nil) then s[id] = rd8(win + 0x69); end
+                end
+                if (nxt == node) then break; end
+                node = nxt;
+            end
+            help.saved = s;
+        end
+        o[owner] = true;
+        U.game_windows_vis(HELP, 0);
+        return;
+    end
+    if (not o[owner]) then return; end
+    o[owner] = nil;
+    if (next(o) ~= nil or help.saved == nil) then return; end
+    for id, v in pairs(help.saved) do U.game_windows_vis({ [id] = true }, v); end
+    help.saved = nil;
+end
+
 ashita.events.register('mouse', 'goomui_ui_mouse', require('modules/report').wrap('Mouse', function (e)
     if (e.message == 512) then U.mouse_x, U.mouse_y = e.x, e.y; end
 end));
