@@ -123,6 +123,7 @@ M.defaults = T{
     mascot = false, mascot_a = 25,      -- the theme's mascot, faint, in window 1's bottom right corner
     dock_aaev = true,      -- AAEV's strip sits inside the bottom of goomChat's lowest window (room kept for it)
     input_bar = true,      -- while typing: goomChat's own bar shows what you type (the game still does the typing)
+    input_win = 'auto',    -- the window the typing bar sits in: 'auto' = the lowest one, '1'-'4' = that window
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
@@ -804,6 +805,12 @@ local function pick_anchor()
     end
     rect_wn = best;
 end
+-- the window the typing bar sits in: the one picked in settings while it has a tab, else the lowest
+local function input_wn()
+    local n = tonumber(cfg.input_win);
+    if (n ~= nil and WIN[n] ~= nil and cur_tab(n) ~= nil) then return n; end
+    return rect_wn;
+end
 function M.rect()
     if (not on or hidden or cfg == nil) then return nil; end
     if (rect_wn == nil or WIN[rect_wn] == nil or not WIN[rect_wn].placed) then pick_anchor(); end
@@ -935,7 +942,7 @@ local function render_win(wn)
             strip_box[1], strip_box[2], strip_box[3], strip_box.at = wx + pad, wy + wh - pad - bar_h, ww - pad * 2, os.clock();
             bar_h = bar_h + theme.px(4);
         end
-        if (typing and wn == rect_wn) then
+        if (typing and wn == input_wn()) then
             local bh = fs + theme.px(6) * 2;
             bar_box[1], bar_box[2], bar_box[3], bar_box[4] = wx + pad, wy + wh - pad - bar_h - bh, ww - pad * 2, bh;
             bar_box.at = os.clock();
@@ -1291,6 +1298,21 @@ function M.page(pg)
     W.hover('While you type, a bar under goomChat shows the line in goomChat\'s look: the channel it goes to, '
         .. 'auto-translate braces, the cursor. The game\'s own input line is hidden meanwhile. The game still does the '
         .. 'typing and sending.');
+    if (cfg.input_bar ~= false) then
+        local items = { { 'auto', 'Lowest' } };
+        for wn = 1, #WIN do
+            local first = nil;
+            for _, tab in ipairs(cfg.tabs) do if (first == nil and win_of(tab) == wn) then first = tab.name; end end
+            if (first ~= nil) then items[#items + 1] = { tostring(wn), ('%d: %s'):format(wn, tostring(first)) }; end
+        end
+        local cur = tostring(cfg.input_win or 'auto');
+        local found = false;
+        for _, it in ipairs(items) do if (it[1] == cur) then found = true; end end
+        local pick = W.choice_row('Typing bar in', items, found and cur or 'auto', 'gc_inwin', imgui.GetFontSize() * 7);
+        W.hover('The window the typing bar sits in (by its number and first tab; Window > Place lists them). Lowest: the '
+            .. 'one nearest the screen bottom. A window with no tab left falls back to the lowest.');
+        if (pick ~= nil) then cfg.input_win = pick; save(); end
+    end
     vb[1] = cfg.dock_aaev ~= false;
     if (imgui.Checkbox('Dock AAEV at the bottom of the chat log##gc_dockaaev', vb)) then cfg.dock_aaev = vb[1]; save(); end
     W.hover('AAEV\'s chat strip sits inside the bottom of goomChat\'s lowest window, and the lines stop above it, so it '
