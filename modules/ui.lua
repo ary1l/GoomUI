@@ -202,6 +202,39 @@ function U.game_window_addr(id)
     return nil;
 end
 
+-- Move a game window's frame (+0x3A int16 left, top, right, bottom) to l, t, r, b, only while win is still a node of
+-- the open-window list (closed or not), so a freed window is never written. Returns true when written. For
+-- /goomui main move (testing whether the frame is where the game draws it; unconfirmed).
+function U.game_window_frame(win, l, t, r, b)
+    local p = find('list');
+    if (p == 0 or win == nil) then return false; end
+    local list = rd32(p + 3);
+    if (list == 0) then return false; end
+    local node, seen = rd32(list), 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        if (rd32(node + 0x10) == win and rd8(node + 0x14) == 0) then
+            if (l == nil) then return true, rd16(win + 0x3A), rd16(win + 0x3C), rd16(win + 0x3E), rd16(win + 0x40); end
+            ashita.memory.write_uint16(win + 0x3A, l); ashita.memory.write_uint16(win + 0x3C, t);
+            ashita.memory.write_uint16(win + 0x3E, r); ashita.memory.write_uint16(win + 0x40, b);
+            return true;
+        end
+        local nxt = rd32(node);
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    return false;
+end
+
+-- The frame coordinates' reference size (list +0x80 / +0x82), or nil.
+function U.game_ref()
+    local p = find('list');
+    if (p == 0) then return nil; end
+    local list = rd32(p + 3);
+    if (list == 0) then return nil; end
+    return rd16(list + 0x80), rd16(list + 0x82);
+end
+
 function U.game_window_cursor(id)
     local win = U.game_window_addr(id);
     if (win == nil) then return nil; end

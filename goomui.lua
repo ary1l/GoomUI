@@ -738,6 +738,7 @@ local HELP = {
     '/goomui main                    goom main menu on/off (in place of the game\'s main menu)',
     '/goomui main reset              goom main menu back beside the game\'s',
     '/goomui main trace              goom main menu: the game menu\'s raw cursor fields in chat (testing)',
+    '/goomui main move               goom main menu: move the game\'s menu off screen (testing, not saved)',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
