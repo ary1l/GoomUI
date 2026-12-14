@@ -153,6 +153,7 @@ local default_cfg = T{
     ki_fs = 100,                -- its text size, % of goomui's
     main_replace       = false, -- goom main menu in place of the game's main menu (modules/mainwin.lua)
     main_fs = 100,              -- its text size, % of goomui's
+    bag_fs = 100,               -- goom Bags text size, % of goomui's (modules/bagwin.lua)
     locked        = true,
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
