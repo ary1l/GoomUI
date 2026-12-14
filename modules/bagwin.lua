@@ -6,7 +6,8 @@
 * Sources:
 *   bags .......... container indexes 0 - 17 and names: atom0s XiPackets world/server/0x001C (GP_SERV_COMMAND_ITEM_MAX).
 *   items ......... Ashita IInventory:GetContainerCountMax / GetContainerItem (Id, Count), as modules/hbui.lua reads
-*                   them (slots from 1; slot 0 of the inventory is gil); names and descriptions from
+*                   them (slots from 1; slot 0 is hidden and holds gil: XiPackets 0x001C, so the space shown is
+*                   max - 1, inferred from that page, to check against the game's own 78/80); names and descriptions from
 *                   IResourceManager:GetItemById (Name[1], Description[1]); icons: modules/hotbar.lua action_icon
 *                   'item' (the item's own bitmap from the resource, as the hotbar and goom equipment draw it).
 --]]
@@ -30,6 +31,7 @@ local cfg = nil;
 local moved = false;
 local filter = { '' };
 local bag = 0;               -- the bag shown, or -1 for All
+local by_slot = false;      -- sort: false = by name, true = as the bag holds them
 local pick = nil;            -- the item clicked (its id): its description shows
 local data = { t = -10, items = {}, max = {} };   -- items[bag] = { { id, name, low, count }, ... }
 local P_OPEN = { true };
@@ -65,16 +67,20 @@ local function read()
                 local res = rm:GetItemById(it.Id);
                 local nm = res and res.Name and res.Name[1];
                 if (nm == nil or nm == '' or nm == '.') then nm = ('item %d'):format(it.Id); end
-                list[#list + 1] = { id = it.Id, name = nm, low = nm:lower(), count = it.Count or 1, bag = b, res = res };
+                list[#list + 1] = { id = it.Id, name = nm, low = nm:lower(), count = it.Count or 1, bag = b, res = res,
+                    slot = s };
             end
         end
-        table.sort(list, function (a, c) return a.low < c.low; end);
+        if (by_slot) then table.sort(list, function (a, c) return a.slot < c.slot; end);
+        else table.sort(list, function (a, c) return a.low < c.low; end); end
         data.items[b] = list;
     end
 end
 
 local function bag_label(b)
     if (b == -1) then return 'All bags'; end
+    local max = (data.max[b] or 0) - 1;
+    if (max > 0) then return ('%s  %d/%d'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}), max); end
     return ('%s  (%d)'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}));
 end
 
@@ -147,6 +153,9 @@ local function draw()
         end
         imgui.SetNextItemWidth(w);
         imgui.InputTextWithHint('##gbag_find', 'Find...', filter, 64);
+        if (imgui.SmallButton((by_slot and 'Sort: bag order' or 'Sort: name') .. '##gbag_sort')) then
+            by_slot, data.t = not by_slot, -10;
+        end
         imgui.BeginChild('##gbag_list', { w, theme.px(300) }, BORDER);
         rows(w);
         imgui.EndChild();
