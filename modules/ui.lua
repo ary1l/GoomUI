@@ -92,7 +92,11 @@ function U.game_windows(want, out, dump, any_vis)   -- any_vis: count windows hi
                     local l, t, r, b = rd16(win + 0x3A), rd16(win + 0x3C), rd16(win + 0x3E), rd16(win + 0x40);
                     local closed, v1, v2 = rd8(win + 0x70), rd8(win + 0x69), rd8(win + 0x6A);
                     if (dump) then
-                        print(('  game window %s: frame %d,%d to %d,%d | closed %d | visible %d %d'):fmt(id, l, t, r, b, closed, v1, v2));
+                        -- cursor / buttons / status / priority / cursor drawn: CTkMenuCtrlData +0x4C, +0x58, +0x10 (0xE
+                        -- while closing), +0x60, +0x62 (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT)
+                        print(('  game window %s: frame %d,%d to %d,%d | closed %d | visible %d %d | cursor %d of %d | status %d | priority %d | arrow %d')
+                            :fmt(id, l, t, r, b, closed, v1, v2, rd16(win + 0x4C), rd16(win + 0x58), rd32(win + 0x10),
+                                rd8(win + 0x60), rd8(win + 0x62)));
                     end
                     if (closed == 0 and (any_vis or v1 ~= 0 or v2 ~= 0) and r > l and b > t) then
                         local o = n * 5;
@@ -130,6 +134,22 @@ function U.game_window_ids(out)
         node = nxt;
     end
     return n;
+end
+
+-- The id of the game window that holds focus ('' when none): CTkMenuMng m_pCurMCD, +0x54 of the menu manager the
+-- 'list' signature gives (it is Ashita4-MenuManager's kManagerPattern, +3; sruon, raw/tk_menu_mng.h, MIT).
+function U.focus_id()
+    local p = find('list');
+    if (p == 0) then return ''; end
+    local mng = rd32(p + 3);
+    if (mng == 0) then return ''; end
+    local win = rd32(mng + 0x54);
+    if (win == 0) then return ''; end
+    local res = rd32(win + 4);
+    if (res == 0) then return ''; end
+    local name = ashita.memory.read_string(res + 0x46, 16);
+    if (name == nil or name:sub(1, 8) ~= 'menu    ') then return ''; end
+    return name:sub(9, 16);
 end
 
 -- Show or hide open game windows by name (keys of want, as U.game_windows): the two visibility bytes of the window's

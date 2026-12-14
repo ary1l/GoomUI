@@ -358,6 +358,8 @@ function M.command(arg)
         print('goom Commands: open game windows (hidden by this menu: ' .. table.concat((function ()
             local t = {}; for k in pairs(HIDE) do t[#t + 1] = k; end; return t; end)(), ', ') .. ')');
         pcall(U.game_windows, all, tmp, true, true);
+        local okf, f = pcall(U.focus_id);
+        print('  focus: ' .. ((okf and f ~= '') and f or 'none'));
         return nil;
     end
     if (arg == 'reset') then
