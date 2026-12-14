@@ -45,6 +45,7 @@ local equipwin = require('modules/equipwin'); -- goom equipment window in place 
 local listwin = require('modules/listwin'); -- goom Magic / Abilities list in place of the game's (Home > Game UI)
 local mainwin = require('modules/mainwin'); -- goom main menu in place of the game's (Home > Game UI)
 local bagwin = require('modules/bagwin');   -- goom Bags: what is in each bag, read only (/goomui bag)
+local statwin = require('modules/statwin');   -- goom Status: your character's page, read only (/goomui status)
 local kiwin = require('modules/kiwin');     -- goom Key items in place of the game's (Home > Game UI)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
@@ -195,6 +196,7 @@ local function adopt_bar(s)
     kiwin.set_cfg(s);      -- and goom Key items'
     mainwin.set_cfg(s);    -- and the goom main menu's
     bagwin.set_cfg(s);     -- and goom Bags'
+    statwin.set_cfg(s);    -- and goom Status'
     timers.set_cfg(s);     -- and goomTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's
@@ -642,6 +644,7 @@ ashita.events.register('d3d_present', 'thud_list_draw', guard('goom list', funct
 ashita.events.register('d3d_present', 'thud_ki_draw', guard('goom Key items', function () kiwin.render(); end));
 ashita.events.register('d3d_present', 'thud_main_draw', guard('goom main menu', function () mainwin.render(); end));
 ashita.events.register('d3d_present', 'thud_bag_draw', guard('goom Bags', function () bagwin.render(); end));
+ashita.events.register('d3d_present', 'thud_stat_draw', guard('goom Status', function () statwin.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
@@ -743,6 +746,7 @@ local HELP = {
     '/goomui main trace              goom main menu: the game menu\'s raw cursor fields in chat (testing)',
     '/goomui bag                     goom Bags: what is in each bag (open / close)',
     '/goomui bag reset               goom Bags back to its first place',
+    '/goomui status                  goom Status: your character page (open / close)',
     '/goomui main move               goom main menu: move the game\'s menu off screen (testing, not saved)',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
@@ -814,6 +818,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'ki') then
         local m = kiwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'status') then
+        local m = statwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'bag') then
         local m = bagwin.command(args[3] and args[3]:lower() or nil);
