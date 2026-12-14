@@ -1,6 +1,6 @@
 --[[
 * goomChat: goomui's own chat window in place of the game's chat log. Off until turned on (Settings > goomChat;
-* key goomchat_on in bar.lua). /gchat toggles the window, /gchat help lists the rest.
+* key goomchat_on in bar.lua). /gchat opens its settings page, /gchat help lists the rest.
 *
 *   settings ..... config/addons/goomui/<Name>_<id>/goomchat.lua (alias 'goomchat'): tabs, look, window place.
 *   lines in ..... Ashita's text_in event: e.mode (low byte = the chat mode), e.message, e.blocked. A line another
@@ -1066,9 +1066,11 @@ local function command(e)
     if (#args == 0 or (args[1] ~= '/gchat' and args[1] ~= '/goomchat')) then return; end
     e.blocked = true;
     local a = (args[2] or ''):lower();
-    if (a == 'help') then
-        say('/gchat: show or hide the window.  on | off: goomChat itself.  game: hide or show the game\'s log.');
-        say('test: sample lines.  clear: empty the window.  settings: its page.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
+    if (a == '' or a == 'settings') then
+        if (M.on_open) then M.on_open(); end
+    elseif (a == 'help') then
+        say('/gchat: its settings page.  on | off: goomChat itself.  show | hide: its window.  game: hide or show the game\'s log.');
+        say('test: sample lines.  clear: empty the window.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
     elseif (a == 'indebug') then
         in_dbg, in_last = not in_dbg, nil;
         say(in_dbg and 'Input debug on: type a few letters, the buffers print as bytes. /gchat indebug again stops it.' or 'Input debug off.');
@@ -1109,11 +1111,11 @@ local function command(e)
     elseif (a == 'clear') then
         lines, first, last, seen = { }, 1, 0, { };
         for _, w in ipairs(WIN) do w.scroll = 0; end
-    elseif (a == 'settings') then
-        if (M.on_open) then M.on_open(); end
+    elseif (a == 'show' or a == 'hide') then
+        hidden = (a == 'hide');
+        say(hidden and 'Window hidden (/gchat show brings it back).' or 'Window shown.');
     else
-        hidden = not hidden;
-        say(hidden and 'Window hidden (/gchat shows it).' or 'Window shown.');
+        say('Unknown: /gchat ' .. a .. '  (/gchat help lists them)');
     end
 end
 report.hook('command', 'goomui_goomchat_cmd', 'goomChat command', command, function () return true; end);
@@ -1159,8 +1161,8 @@ M.TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 function M.page(pg)
     pg = pg or 1;
     if (pg == 1) then
-    W.section('goomChat', 'goomui\'s own chat window in place of the game\'s chat log. /gchat shows or hides it; '
-        .. '/gchat help lists the rest.');
+    W.section('goomChat', 'goomui\'s own chat window in place of the game\'s chat log. /gchat opens this page; /gchat on, off, show, '
+        .. 'hide; /gchat help lists the rest.');
     local v = { bar_cfg ~= nil and bar_cfg.goomchat_on == true };
     if (imgui.Checkbox('Use goomChat##gc_on', v) and bar_cfg ~= nil) then
         bar_cfg.goomchat_on = v[1];

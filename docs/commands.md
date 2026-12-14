@@ -241,14 +241,14 @@ The same line again within 3 seconds is shown once with [x2]. Battle log > Hide 
 
 | Command | |
 |---|---|
-| `/gchat` (or `/goomchat`) | show or hide the window |
+| `/gchat` (or `/goomchat`) | open the goomChat page |
+| `/gchat show` / `hide` | show or hide the window (goomChat stays on) |
 | `/gchat on` / `off` | goomChat itself (off: the game's log gets every line again) |
 | `/gchat game` | hide or show the game's chat log |
 | `/gchat test` / `clear` | sample lines / empty the window |
 | `/gchat probe` | for 30 s, list each game window once as it opens, with where it sits (to find the names of the game's input line, full log and menus) |
 | `/gchat hidewin <name>` | hide that game window while it is open, again to show it (a test, not saved) |
 | `/gchat indebug` | print the game's input buffers as bytes while you type (to report a typing bar problem); again to stop |
-| `/gchat settings` | open the goomChat page |
 
 ## ZoneLines
 
