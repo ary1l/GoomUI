@@ -57,12 +57,18 @@ local equip_ours = false; -- goom equipment opened from this menu (it closes wit
 local moved = false;
 local P_OPEN = { true };
 -- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
--- find: the list's Find box was being typed in last frame; to_find / from_find: go into it / out of it next frame
-local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false, find = false, to_find = false, from_find = false };
+-- find: the keys belong to the list's Find box (goom's own state: set on the way in or on a click into it, cleared on
+-- the way out, so Down / Enter / Escape always come back even if ImGui never took the focus; aryl 12-14 got stuck);
+-- to_find / from_find: go into it / out of it next frame; wait: asked ImGui for the focus, not given yet
+local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false, find = false, to_find = false, from_find = false,
+    wait = false };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+-- while going into / in Find: without NoNav (SetKeyboardFocusHere moves the focus through ImGui's nav, which NoNav
+-- turns off for the window: the likely cause of aryl's stuck Find 12-14)
+local FLAGS_FIND = bit.band(FLAGS, bit.bnot(ImGuiWindowFlags_NoNav));
 local PANEL_BG = theme.u32(14, 12, 6, 200);
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
@@ -199,13 +205,18 @@ local function draw_list(c, w, h)
     -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the
     -- box is left out for one frame, so ImGui lets go of it (an active item not drawn in a frame is dropped).
     if (kb.from_find) then
-        kb.from_find, kb.find = false, false;
+        kb.from_find, kb.find, kb.wait = false, false, false;
         imgui.Dummy({ w, imgui.GetFrameHeight() });
     else
-        if (kb.to_find) then imgui.SetKeyboardFocusHere(); kb.to_find = false; end
+        if (kb.to_find) then
+            pcall(imgui.SetWindowFocus);   -- this window first (it never takes focus on its own: NoFocusOnAppearing)
+            imgui.SetKeyboardFocusHere();
+            kb.to_find, kb.find, kb.wait = false, true, true;
+        end
         imgui.SetNextItemWidth(w);
         imgui.InputTextWithHint('##gcmd_find', 'Find...', filter, 64);
-        kb.find = imgui.IsItemActive() == true;
+        if (imgui.IsItemActive() == true) then kb.find, kb.wait = true, false;   -- typing (keys or a click into it)
+        elseif (not kb.wait) then kb.find = false; end                         -- clicked out of it
     end
     local list = build(c);
     imgui.BeginChild('##gcmd_list', { w, h }, BORDER);
@@ -277,6 +288,7 @@ end
 
 -- keys and pad, while the game's menu is open under this one (modules/menukeys.lua)
 local function keys(ents)
+    if (cat == nil) then kb.find, kb.wait, kb.to_find = false, false, false; end   -- no list: no Find box
     MK.claim('cmd', cat ~= nil, cat ~= nil and kb.find);
     local q, qp = MK.pop('cmd');
     if (q == nil) then return; end
@@ -325,7 +337,7 @@ local function draw(native)
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('cmd', true);
     local fp = theme.font_push((tonumber(cfg.cmd_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_cmd', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##goomui_cmd', P_OPEN, (kb.find or kb.to_find) and FLAGS_FIND or FLAGS)) then
         snap.post('cmd', snap.all);
         snap.grab('cmd');
         local wx, wy = imgui.GetWindowPos();
@@ -424,7 +436,7 @@ function M.render()
         if (was_open) then equip_ours = false; end
         was_open = false;
         if (not M.free) then cat = nil; end
-        kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find = false, 'left', 1, 1, false, false, false;
+        kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find, kb.wait = false, 'left', 1, 1, false, false, false, false;
         for k in pairs(base) do base[k] = nil; end
         for k in pairs(ids) do base[k] = true; end
         if (M.free) then draw(false); end

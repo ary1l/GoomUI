@@ -40,6 +40,7 @@ local cfg = nil;
 local was_open = false;
 local moved = false;
 local P_OPEN = { true };
+local trace, last = false, nil;   -- /goomui main trace: the game window's raw fields in chat, on every change
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -101,6 +102,18 @@ function M.render()
         return;
     end
     was_open = true;
+    if (trace) then
+        local okw, win = pcall(U.game_window_addr, out[1]);
+        if (okw and win ~= nil) then
+            local r16, r8 = ashita.memory.read_uint16, ashita.memory.read_uint8;
+            local t = {};
+            for o = 0x44, 0x5E, 2 do t[#t + 1] = ('%X=%d'):fmt(o, r16(win + o)); end
+            local okf, f = pcall(U.focus_id);
+            local line = ('%s %s | vis %d %d | status %d | focus %s'):fmt(out[1], table.concat(t, ' '),
+                r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10), okf and f or '?');
+            if (line ~= last) then last = line; print('goom main: ' .. line); end
+        end
+    end
     pcall(U.game_windows_vis, WANT, 0);
     pcall(U.game_windows_cursor, WANT, 0);
     draw();
@@ -115,6 +128,10 @@ function M.set_cfg(t) cfg = t; end
 
 function M.command(arg)
     if (cfg == nil) then return nil; end
+    if (arg == 'trace') then
+        trace, last = not trace, nil;
+        return 'goom main menu trace ' .. (trace and 'on: a chat line each time the game\'s main menu changes.' or 'off.');
+    end
     if (arg == 'reset') then
         cfg.main_x, cfg.main_y = nil, nil;
         pcall(snap.detach, 'main');
