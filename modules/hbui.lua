@@ -705,44 +705,55 @@ end
 
 local function fmt_s(q) local s = (q or 0) / 4; return (s == math.floor(s)) and ('%ds'):fmt(s) or ('%.1fs'):fmt(s); end
 
--- Hover on a bar slot (Hotbars page > Slot details): what it is, its cost and recast, why it is greyed, its lines,
--- key and layer. Ability recast: the full length is not in client data; shown once seen (modules/bar.lua).
+-- Hover on a bar slot (Hotbars page > Slot details): a small card. The name; one line of cost, cast, recast and
+-- Ready in; why it is greyed; the game's description (whole when short, else cut at a sentence end); a macro's
+-- lines (first 4); the slot, its key and its layer on one dim line.
+-- Ability recast: the full length is not in client data; shown once seen (modules/bar.lua).
+local TIP_LAYER = { job = 'main job', sub = 'sub job', all = 'all jobs', pet = 'pet' };
+local function short_desc(d)
+    d = d:gsub('%s+', ' ');
+    if (#d <= 90) then return d; end
+    local cut = d:sub(1, 90):match('^(.*[%.!?])%s');
+    return cut or (d:sub(1, 86):gsub('%s+%S*$', '') .. '..');
+end
 function U.slot_tooltip(b, n, bd, i)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { theme.px(6), theme.px(4) });
+    imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, { theme.px(4), theme.px(1) });
     imgui.BeginTooltip();
-    imgui.PushTextWrapPos(imgui.GetFontSize() * 24);
+    imgui.PushTextWrapPos(imgui.GetFontSize() * 17);
     local r = i.res;
     imgui.TextColored(W.accent(), rname(r) or bd.label or bd.name or '?');
+    local t = {};
     if (i.kind == 'ma' and r ~= nil) then
-        imgui.Text(('%s %s   Cast %s   Recast %s'):fmt((i.cost ~= '' and r.ManaCost == 0) and 'Tools' or 'MP',
-            (i.cost ~= '') and i.cost or '0', fmt_s(r.CastTime), fmt_s(r.RecastDelay)));
+        t[1] = (i.cost ~= '' and r.ManaCost == 0) and ('Tools ' .. i.cost) or (((i.cost ~= '') and i.cost or '0') .. ' MP');
+        t[2] = fmt_s(r.CastTime) .. ' cast';
+        t[3] = fmt_s(r.RecastDelay) .. ' recast';
     elseif (i.kind == 'ja' and r ~= nil) then
-        local t = {};
-        if (i.charges ~= nil) then t[#t + 1] = ('Charges %d'):fmt(i.charges); end
-        if (i.charges == nil and i.cost ~= '') then t[#t + 1] = 'Cost ' .. i.cost; end
-        if (i.full > 0) then t[#t + 1] = ('Recast %s (seen)'):fmt(fmt_s(i.full * 4)); end
-        if (#t > 0) then imgui.Text(table.concat(t, '   ')); end
+        if (i.charges ~= nil) then t[#t + 1] = ('%d charges'):fmt(i.charges);
+        elseif (i.cost ~= '') then t[#t + 1] = 'Cost ' .. i.cost; end
+        if (i.full > 0) then t[#t + 1] = fmt_s(i.full * 4) .. ' recast (seen)'; end
     elseif (i.kind == 'ws') then
-        imgui.Text(i.ready and 'Ready (TP 1000+)' or 'Needs 1000 TP');
+        t[1] = i.ready and 'TP ready' or 'Needs 1000 TP';
     elseif (i.kind == 'item' and r ~= nil) then
-        imgui.Text('Carried: ' .. i.cost);
+        t[1] = 'Carried ' .. i.cost;
     elseif (i.kind == 'gs' and r ~= nil) then
-        imgui.Text(('GoomSwap %s: %s'):fmt(r.name, i.gs_val or '-'));
+        t[1] = ('GoomSwap %s: %s'):fmt(r.name, i.gs_val or '-');
     end
-    if (i.rem > 0) then imgui.Text(('Ready in %s'):fmt(fmt_s(i.rem * 4))); end
+    if (i.rem > 0) then t[#t + 1] = 'ready in ' .. fmt_s(i.rem * 4); end
+    if (#t > 0) then imgui.Text(table.concat(t, '   ')); end
     if (i.why ~= nil) then imgui.TextColored(H.C.bad_v4, i.why); end
     local d = r and r.Description and r.Description[1];
-    if (d ~= nil and d ~= '') then imgui.TextDisabled(d); end
+    if (d ~= nil and d ~= '') then imgui.TextDisabled(short_desc(d)); end
     if (bd.lines ~= nil and (#bd.lines > 1 or i.kind == 'cmd' or i.kind == 'ra')) then
-        imgui.Separator();
-        for _, l in ipairs(bd.lines) do imgui.TextDisabled(l); end
+        for k = 1, math.min(#bd.lines, 4) do imgui.TextDisabled(bd.lines[k]); end
+        if (#bd.lines > 4) then imgui.TextDisabled(('+%d more lines'):fmt(#bd.lines - 4)); end
     end
-    imgui.Separator();
-    local k = H.slot_key(b, n);
     local _, where = H.slot_raw(b, n);
-    imgui.TextDisabled(('%s%s'):fmt(U.slot_title(b, n), (k ~= '') and ('   key ' .. H.key_label(k)) or ''));
-    if (where ~= nil) then imgui.TextDisabled('From: ' .. U.layer_name(where)); end
+    local lay = (where ~= nil) and (TIP_LAYER[where] or 'palette') or nil;
+    imgui.TextDisabled(U.slot_title(b, n) .. ((lay ~= nil) and ('   ' .. lay) or ''));
     imgui.PopTextWrapPos();
     imgui.EndTooltip();
+    imgui.PopStyleVar(2);
 end
 
 -- hover: cost / cast / recast (spells: resource values in 1/4 s), the game's description, the slots using it
