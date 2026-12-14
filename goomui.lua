@@ -401,6 +401,8 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     party.on_setup = function (on) if (on) then gui.show_page('party'); end end; -- setup options live on that page
     aaev.anchor_fn = bar.anchor;   -- docked AAEV chart follows the target bar
     aaev.dock_report = bar.set_dock_h; -- and the bar's downward stack starts under it
+    aaev.strip_spot_fn = bar.strip_spot; -- AAEV's strip over / under the target bar
+    aaev.strip_report = bar.set_strip;    -- and the bar makes room for it
     gui.on_theme = function (name)
         if (cfg.bar == nil) then return; end
         cfg.bar.theme = name;

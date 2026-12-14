@@ -79,9 +79,11 @@ local default_settings = T{
     PetChartWidth = 100, PetChartHeight = 43, PetWeaponskillCount = 5,
     -- goomui look
     -- Player chart position: 'barstrip' = one-line strip flush under the target bar (default),
-    -- 'chat' = the same strip under the chat log, 'bar' = full chart docked under the target bar,
+    -- 'barstrip_up' = the strip over the target bar, 'stripfree' = the strip on its own (StripFreeX/Y/W, drag),
+    -- 'chat' = the strip under the chat log, 'bar' = full chart docked under the target bar,
     -- 'free' = ChartStartX/Y (drag).
     Position = 'barstrip',
+    StripFreeX = 500, StripFreeY = 600, StripFreeW = 400,   -- the strip on its own ('stripfree')
     BarStripMoved = false,   -- once: a saved 'chat' becomes 'barstrip' (the chat strip drifted)
     StripX = -1, StripW = -1,   -- -1 = auto: 0.75% / 30.2% of screen width (default chat log, 2560x1080)
     StripH = 15, StripBottom = 1,     -- min height (grows to fit the font), gap to screen bottom
@@ -1580,10 +1582,14 @@ local function draw_strip(log_type)
         tlog = idle_log;
     end
 
-    local flags = bit.bor(win_flags_base, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoMouseInputs);
+    local drag = strip.free and state.unlocked;   -- the strip on its own, unlocked: drag it
+    local flags = drag and win_flags_base or bit.bor(win_flags_base, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoMouseInputs);
     if (not settings.BGDisplay) then flags = bit.bor(flags, ImGuiWindowFlags_NoBackground); end
     VS[1], VS[2] = strip.x, strip.y;
-    imgui.SetNextWindowPos(VS, ImGuiCond_Always);
+    if (not drag or not state.strip_applied) then
+        imgui.SetNextWindowPos(VS, ImGuiCond_Always);
+        state.strip_applied = drag;
+    end
     VS[1], VS[2] = strip.w, strip.h;
     imgui.SetNextWindowSize(VS, ImGuiCond_Always);
 
@@ -1602,6 +1608,12 @@ local function draw_strip(log_type)
 
     if (imgui.Begin('aaev_strip', nil, flags)) then
         hilite.snap.cover('aaev_strip');   -- ground rings stay out of it (ring.lua LATE)
+        if (drag) then
+            local wx, wy = imgui.GetWindowPos();
+            state.pos_strip = { math.floor(wx), math.floor(wy) };
+        end
+        -- on the target bar it is part of the bar's box: a hotbar attached under the bar stays clear of it
+        if (strip.docked) then hilite.snap.note('aaev_strip', 'bar', strip.x, strip.y, strip.w, strip.h); end
         if (hilite.want('aaev')) then hilite.add_window(); end
         local lc = strip_cache;
         local zv = zone_stats.v;
@@ -1680,8 +1692,9 @@ function M.render()
     if (settings.HideInTown ~= false and towns.now()) then return; end
 
     -- Chat strip (default): one line in the gap under the chat log.
-    strip.on = (settings.Position == 'chat' or settings.Position == 'barstrip');
-    strip.docked = false;
+    local P = settings.Position;
+    strip.on = (P == 'chat' or P == 'barstrip' or P == 'barstrip_up' or P == 'stripfree');
+    strip.docked, strip.free = false, (P == 'stripfree');
     if (strip.on) then
         local sw = (scaling.window.w > 0) and scaling.window.w or 1920;
         local sh = (scaling.window.h > 0) and scaling.window.h or 1080;
@@ -1716,13 +1729,21 @@ function M.render()
                 if (strip.y + h > sh) then strip.y = gy - h - 1; end
             end
         end
-        -- under the target bar: its x and outer width, flush under it; the bar stacks its panels under the strip
-        if (settings.Position == 'barstrip' and M.anchor_fn ~= nil) then
-            local okb, bx, by, bww = pcall(M.anchor_fn);
+        -- on the target bar: its x and outer width, flush under (or over) the panel and its rows; the bar makes room
+        strip.side = (P == 'barstrip_up') and 'up' or 'down';
+        if ((P == 'barstrip' or P == 'barstrip_up') and M.strip_spot_fn ~= nil) then
+            local okb, bx, by, bww = pcall(M.strip_spot_fn, strip.side);
             if (okb and type(bx) == 'number' and type(by) == 'number' and type(bww) == 'number' and bww > 0) then
-                strip.x, strip.y, strip.w = bx, by + 1, bww;
+                strip.x, strip.y, strip.w = bx, by, bww;
                 strip.docked = true;
             end
+        end
+        -- on its own: StripFreeX/Y/W; dragged while unlocked (state.pos_strip, kept on lock)
+        if (strip.free) then
+            local p = state.pos_strip;
+            strip.x = (p ~= nil) and p[1] or (tonumber(settings.StripFreeX) or 500);
+            strip.y = (p ~= nil) and p[2] or (tonumber(settings.StripFreeY) or 600);
+            strip.w = math.max(60, tonumber(settings.StripFreeW) or 400);
         end
         strip.bw = math.min(math.floor(strip.w * 0.6), strip.n * px);
         strip.bh = math.max(4, h - 2 * strip.pad[2] - 2);
@@ -1749,7 +1770,7 @@ function M.render()
     end
     -- The target bar stacks its extra panels under a docked chart (bar.lua 'down').
     if (dock.on and dock.h > 0 and M.dock_report ~= nil) then pcall(M.dock_report, dock.h); end
-    if (show_player and strip.docked and M.dock_report ~= nil) then pcall(M.dock_report, strip.h); end
+    if (show_player and strip.docked and M.strip_report ~= nil) then pcall(M.strip_report, strip.h, strip.side); end
     strip.on = false;   -- pet chart always uses its own size
     if (state.visible[TYPE_PET] and settings.PetChart and data.pet_jobs[state.last_job]) then
         draw_chart(TYPE_PET);
@@ -1935,16 +1956,24 @@ local function tab_display()
     cfg_check('Fixed window size (no resize jumps)', 'FixedSize');
 end
 
-local POS_ITEMS = { { 'barstrip', 'Strip under target bar' }, { 'chat', 'Strip under chat log' },
-    { 'bar', 'Chart under target bar' }, { 'free', 'Free (drag)' } };
+local POS_ITEMS = { { 'barstrip', 'Strip under target bar' }, { 'barstrip_up', 'Strip over target bar' },
+    { 'stripfree', 'Strip on its own (drag)' }, { 'chat', 'Strip under chat log' },
+    { 'bar', 'Chart under target bar' }, { 'free', 'Chart on its own (drag)' } };
+local STRIP_POS = { barstrip = true, barstrip_up = true, stripfree = true, chat = true };
 local POS_TIPS = {
     chat = 'One line in the gap under the chat log, or flush under goomChat when goomChat is on. -1 = auto (fits the log). ACC/CRIT here are zone-wide. '
         .. 'Cells that do not fit are dropped: MAX, rounds, TH, AVG, WS. Weaponskills show as one WS cell (last one). '
         .. 'Pet chart is unchanged.',
-    barstrip = 'One line flush under the target bar, same x and width; it moves with the bar and does not drift. '
-        .. 'Rounds shown / px per round / height below. ACC/CRIT here are zone-wide.',
+    barstrip = 'One line under the target bar, same x and width, under the mob\'s and your debuff rows when they sit '
+        .. 'under the bar; it moves with the bar. Extra panels stacking down (pet, sub target, cast) go under it. '
+        .. 'A hotbar attached under the bar stays clear of it. ACC/CRIT here are zone-wide.',
+    barstrip_up = 'One line over the target bar, same x and width, over the mob\'s and your debuff rows when they sit '
+        .. 'over the bar; it moves with the bar. Extra panels stacking up go over it. No room over the bar (near the '
+        .. 'screen top): under it. ACC/CRIT here are zone-wide.',
+    stripfree = 'The one-line strip on its own: X / Y / Width below, or drag it while unlocked. The target bar is '
+        .. 'not changed. ACC/CRIT here are zone-wide.',
     bar = 'Flush under the target bar, same x and width. Move the bar to move both.',
-    free = 'Drag it while unlocked (Player chart below).',
+    free = 'The full chart on its own: drag it while unlocked (Player chart below).',
 };
 local function tab_layout()
     local pick = W.choice_row('Position', POS_ITEMS, settings.Position, 'aaev_pos',
@@ -1956,7 +1985,12 @@ local function tab_layout()
         cfg_int('Width (-1 auto)##strip', 'StripW', -1, 8000);
         cfg_int('Gap to screen bottom##strip', 'StripBottom', 0, 400);
     end
-    if (settings.Position == 'chat' or settings.Position == 'barstrip') then
+    if (settings.Position == 'stripfree') then
+        if (cfg_int('X##stripfree', 'StripFreeX', 0, 8000)) then state.pos_strip = nil; state.strip_applied = false; end
+        if (cfg_int('Y##stripfree', 'StripFreeY', 0, 8000)) then state.pos_strip = nil; state.strip_applied = false; end
+        cfg_int('Width##stripfree', 'StripFreeW', 60, 8000);
+    end
+    if (STRIP_POS[settings.Position]) then
         cfg_int('Height##strip', 'StripH', 8, 40);
         cfg_int('Rounds shown##strip', 'StripRounds', 5, 100);
         cfg_int('Px per round##strip', 'StripBarPx', 2, 20);
@@ -1971,7 +2005,7 @@ local function tab_layout()
             .. 'Weapons that occasionally attack 2-4 times count here too.');
         imgui.Unindent();
     end
-    W.section('Player chart', (settings.Position ~= 'free') and 'X / Y / Width below apply to the Free position.' or nil);
+    W.section('Player chart', (settings.Position ~= 'free') and 'X / Y / Width below apply to "Chart on its own".' or nil);
     local unlocked = { state.unlocked };
     if (imgui.Checkbox('Unlock: drag charts with the mouse', unlocked)) then
         state.unlocked = unlocked[1];
@@ -1983,6 +2017,9 @@ local function tab_layout()
             local pp = state['pos_' .. TYPE_PET];
             if (pp ~= nil) then
                 settings.PetChartStartX, settings.PetChartStartY = pp[1], pp[2];
+            end
+            if (state.pos_strip ~= nil) then
+                settings.StripFreeX, settings.StripFreeY = state.pos_strip[1], state.pos_strip[2];
             end
             save_positions();
         end
@@ -2159,7 +2196,7 @@ function M.command(args)
         demo();
     elseif (cmd == 'unlock') then
         state.unlocked = true;
-        msg((settings.Position ~= 'free') and 'Player chart follows its position (AAEV > Layout). Pet chart unlocked; /goomui aaev lock when done.' or 'Charts unlocked; drag to position, then /goomui aaev lock.');
+        msg((settings.Position ~= 'free' and settings.Position ~= 'stripfree') and 'Player chart follows its position (AAEV > Layout). Pet chart unlocked; /goomui aaev lock when done.' or 'Charts unlocked; drag to position, then /goomui aaev lock.');
     elseif (cmd == 'lock') then
         state.unlocked = false;
         local p = state['pos_' .. TYPE_PLAYER];
@@ -2169,6 +2206,9 @@ function M.command(args)
         local pp = state['pos_' .. TYPE_PET];
         if (pp ~= nil) then
             settings.PetChartStartX, settings.PetChartStartY = pp[1], pp[2];
+        end
+        if (state.pos_strip ~= nil) then
+            settings.StripFreeX, settings.StripFreeY = state.pos_strip[1], state.pos_strip[2];
         end
         if (save_positions()) then
             msg('Charts locked; positions saved.');
@@ -2251,7 +2291,7 @@ end
 function M.unload()
     if (saved_dirty_at ~= nil) then save_saved(); end
     -- Persist drag positions user forgot to lock in.
-    if (state['pos_' .. TYPE_PLAYER] ~= nil or state['pos_' .. TYPE_PET] ~= nil) then
+    if (state['pos_' .. TYPE_PLAYER] ~= nil or state['pos_' .. TYPE_PET] ~= nil or state.pos_strip ~= nil) then
         local p = state['pos_' .. TYPE_PLAYER];
         if (p ~= nil) then
             settings.ChartStartX, settings.ChartStartY = p[1], p[2];
@@ -2259,6 +2299,9 @@ function M.unload()
         local pp = state['pos_' .. TYPE_PET];
         if (pp ~= nil) then
             settings.PetChartStartX, settings.PetChartStartY = pp[1], pp[2];
+        end
+        if (state.pos_strip ~= nil) then
+            settings.StripFreeX, settings.StripFreeY = state.pos_strip[1], state.pos_strip[2];
         end
         save_positions();
     end

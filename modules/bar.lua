@@ -429,7 +429,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, bar_dx = 12, dock_h = 0 }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -1326,6 +1326,18 @@ function M.target_info()
 end
 -- The docked AAEV chart's height (aaev, each frame; 0 when not docked or hidden): the down stack starts under it.
 function M.set_dock_h(h) rcache.dock_h, rcache.dock_at = math.max(0, tonumber(h) or 0), os.clock() end
+-- AAEV's one-line strip on the target bar (aaev, each frame while it shows): its height and side, 'down' (under the
+-- target panel and its rows; the down stack starts under it) or 'up' (over the panel and its rows; the up stack
+-- starts over it). Gone when not reported in the last 0.25 s.
+function M.set_strip(h, side)
+    rcache.strip_h, rcache.strip_side, rcache.strip_at = math.max(0, tonumber(h) or 0), (side == 'up') and 'up' or 'down', os.clock()
+end
+-- Where the strip goes this frame: x, top y, width (the target panel's). Up with no room over the bar: under it.
+function M.strip_spot(side)
+    local y = (side == 'up') and rcache.strip_up or nil
+    if y == nil then y = cfg.pos_y - (rcache.lift or 0) + rcache.h_main + (rcache.h_below or 0) + 1 end
+    return cfg.pos_x, y, rcache.win_w
+end
 
 function M.unload()
     main_data = nil
@@ -2581,6 +2593,7 @@ function M.render(preview, odyssey)
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)
             + (split_on('menu') and 0 or rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
             + (sheol_row and rcache.h_sheol or 0) + (selfs and (rcache.h_self + 2 * DEBUFF_GAP) or 0)
+            + ((rcache.strip_side == 'up' and os.clock() - (rcache.strip_at or -1) < 0.25) and (rcache.strip_h + DEBUFF_GAP) or 0)
         down = cfg.pos_y < tallest
     end
     -- Your debuffs under the target panel: the panel moves up to make room, so the block's bottom edge stays where
@@ -2658,9 +2671,23 @@ function M.render(preview, odyssey)
         end
     end
 
+    -- AAEV's strip: over the panel and its rows (side 'up', the up stack goes on over it), else under them (the down
+    -- stack starts under it). Up with no room over the bar: under it.
+    local st_h = (os.clock() - (rcache.strip_at or -1) < 0.25) and rcache.strip_h or 0
+    rcache.strip_up = nil
+    if st_h > 0 and rcache.strip_side == 'up' then
+        local sy = ((y >= top0) and (y - 1) or y) - st_h
+        if sy >= 0 then
+            rcache.strip_up = sy
+            y = sy - DEBUFF_GAP
+            st_h = 0
+        end
+    end
+
     -- Down: the next panel's top. Under the target panel's slot even with no target, so panels do not jump.
     -- A chart height not reported in the last 0.25 s is gone (AAEV off, hidden or undocked).
     local dock_h = (os.clock() - (rcache.dock_at or -1) < 0.25) and rcache.dock_h or 0
+    if st_h > 0 then dock_h = dock_h + st_h + ((dock_h > 0) and 1 or 0) end
     local dy = top0 + rcache.h_main + rcache.h_below + ((dock_h > 0) and (dock_h + 1) or 0)
     if down and rcache.h_below > 0 then dy = dy + DEBUFF_GAP end
     -- y for the next extra panel of height h: SL.slot(h); after drawing it, SL.advance(h) moves the down stack past it.
