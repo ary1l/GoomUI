@@ -317,7 +317,20 @@ local function strip_stamp(p, plain)
 end
 M.strip_stamp = strip_stamp;
 
+local function norm(t) return (t or ''):gsub('%s+', ''); end
 local function push(ch, p, plain, via, g)
+    -- NPC talk reaches the log twice: as NPC (mode 150 / 151) and again in another mode; the second copy (any
+    -- channel but NPC, same words within 5 s of an NPC line) is dropped
+    if (ch ~= 'npc') then
+        local np = nil;
+        for i = last, math.max(first, last - 8), -1 do
+            local l = lines[i];
+            if (l ~= nil and l.ch == 'npc' and os.time() - l.t <= 5) then
+                np = np or norm(plain);
+                if (np ~= '' and norm(l.plain0) == np) then return; end
+            end
+        end
+    end
     -- the same line again within 3 s: one line with [x2], [x3] at the end
     local prev = lines[last];
     if (prev ~= nil and prev.ch == ch and prev.plain0 == plain and os.time() - prev.t <= 3) then
