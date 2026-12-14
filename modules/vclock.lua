@@ -131,42 +131,51 @@ local function line(dl, x, y, col, s)
     return w;
 end
 
--- Under gooMinimap: as wide as the map, no gap, the map's plate and rim. One row when it fits
--- (time left, day middle, weather right), else two (time left and day right; weather under).
+-- Under gooMinimap: a thin strip as wide as the map, flush under it, in the map's own colours. Time on the left in
+-- the day's element colour; weather on the right as the element's storm icon (status icons 178-185, Firestorm ..
+-- Voidstorm, Windower Resources buffs.lua), two for double weather; a coloured dot if the icon can't be made; nothing
+-- for weather with no element. The tooltip has the date, day and weather in words.
+local STORM = { Fire = 178, Ice = 179, Wind = 180, Earth = 181, Thunder = 182, Water = 183, Light = 184, Dark = 185 };
 local DOCK_FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
     ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoInputs);
 local ZERO = { 0, 0 };
-local function docked(mv, COL, t1, t2, t3, d, w, mon, day)
+local A, B, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+local function docked(mv, COL, t1, d, w, mon, day)
     local lh = imgui.GetTextLineHeight();
-    local pad, gap = theme.px(5), theme.px(10);
-    local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
-    local W_ = mv.w;
-    local one = (w1 + w2 + w3 + gap * 2 + pad * 2 <= W_);
-    local H = (one and lh or lh * 2 + theme.px(1)) + pad * 2;
-    imgui.SetNextWindowPos({ mv.x, mv.y + mv.w - 1 }, ImGuiCond_Always);
+    local pad = theme.px(2);
+    local W_, H = mv.w, lh + pad * 2;
+    local x, y = mv.x, mv.y + mv.w - 1;
+    imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ W_, H }, ImGuiCond_Always);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
     if (imgui.Begin('##goomui_vclock_map', p_open, DOCK_FLAGS)) then
         local dl = imgui.GetWindowDrawList();
-        local x, y = mv.x, mv.y + mv.w - 1;
-        local plate = COL and COL.plate or PANEL_BG;
-        DL.AddRectFilled(dl, { x, y }, { x + W_, y + H }, plate, 2);
-        if (COL and COL.rim) then DL.AddRect(dl, { x, y }, { x + W_, y + H }, COL.rim, 2); end
-        local cday = rgb_u32(d[2], WHITE);
-        local cwx = rgb_u32(w and w[2], DIM);
-        local ty = y + pad;
-        if (one) then
-            line(dl, x + pad, ty, WHITE, t1);
-            line(dl, x + (W_ - w2) / 2, ty, cday, t2);
-            line(dl, x + W_ - pad - w3, ty, cwx, t3);
-        else
-            line(dl, x + pad, ty, WHITE, t1);
-            line(dl, x + W_ - pad - w2, ty, cday, t2);
-            line(dl, x + (W_ - w3) / 2, ty + lh + theme.px(1), cwx, t3);
+        A[1], A[2], B[1], B[2] = x, y, x + W_, y + H;
+        DL.AddRectFilled(dl, A, B, COL and COL.plate or PANEL_BG, 2);
+        if (COL and COL.rim) then DL.AddRect(dl, A, B, COL.rim, 2); end
+        line(dl, x + theme.px(5), y + pad, rgb_u32(d[2], WHITE), t1);
+        local el = w and w[2] or nil;
+        if (el ~= nil) then
+            local sz, n = lh, w[3] or 1;
+            local okI, si = pcall(require, 'modules/statusicon');
+            local ic = okI and si.get(STORM[el]) or nil;
+            local ix = x + W_ - theme.px(4) - n * sz - (n - 1) * theme.px(1);
+            for k = 1, n do
+                local cx = ix + (k - 1) * (sz + theme.px(1));
+                if (ic ~= nil) then
+                    A[1], A[2], B[1], B[2] = cx, y + pad, cx + sz, y + pad + sz;
+                    DL.AddImage(dl, ic.ptr, A, B, UV0, UV1, 0xFFFFFFFF);
+                else
+                    A[1], A[2] = cx + sz / 2, y + pad + sz / 2;
+                    DL.AddCircleFilled(dl, A, sz * 0.35, rgb_u32(el, DIM), 12);
+                    DL.AddCircle(dl, A, sz * 0.35, 0xE6000000, 12, 1);
+                end
+            end
         end
         local mx, my = imgui.GetMousePos();
         if (mx >= x and mx <= x + W_ and my >= y and my <= y + H) then
-            imgui.SetTooltip(('Vana\'diel %d/%02d, %s\nWeather: %s'):format(mon, day, d[1], w and w[1] or 'not known yet (zone to read it)'));
+            imgui.SetTooltip(('Vana\'diel %d/%02d, %s\nWeather: %s'):format(mon, day, d[1],
+                w and (w[1] .. ((w[3] == 2) and ' (double)' or '')) or 'not known yet (zone to read it)'));
         end
     end
     imgui.End();
@@ -196,7 +205,7 @@ function M.render(preview)
     end
     if (mv ~= nil) then   -- part of the map: a strip flush under it, in the map's own colours
         local okm, mmod = pcall(require, 'modules/minimap');
-        docked(mv, okm and mmod.COL or nil, t1, t2, t3, d, w, mon, day);
+        docked(mv, okm and mmod.COL or nil, t1, d, w, mon, day);
         return;
     end
     local flags;
