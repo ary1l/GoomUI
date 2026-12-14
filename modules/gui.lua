@@ -104,17 +104,19 @@ end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
 local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
-    { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' }, { 'goomchat', 'goomChat' } };
+    { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' }, { 'goomchat', 'goomChat' },
+    { 'vclock', 'goom clock' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
-    panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true };
+    panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true, panel_fx_vclock = true };
 -- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Party list > Game UI, Look): the target bar's
 -- reset leaves them alone
 local function not_bar_page(k)
     return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil
-        or k:find('^hide_game_') ~= nil or k == 'show_pool' or k == 'show_sortie' or k == 'show_sheol';
+        or k:find('^hide_game_') ~= nil or k == 'show_pool' or k == 'show_sortie' or k == 'show_sheol'
+        or k == 'show_vclock' or k:find('^vclock_') ~= nil;
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -829,6 +831,20 @@ local function page_party(party, c)
     elseif (hidegame.icons_kept()) then
         W.warn('Already hidden since an earlier load: switched off, they come back after a game restart.', true);
     end
+    check(c, 'bar', "Hide the game's compass##gui_hide_compass", 'hide_game_compass');
+    W.hover('Method of hudbegone / UIBegone (one byte of the game\'s code, put back when switched off). '
+        .. 'Unload hudbegone, UIBegone or FancyCompass if you use this.');
+    if (hidegame.compass_state() == false) then
+        imgui.TextColored(WARN, 'Not found in this client, or another addon already changed it: does nothing.');
+    end
+    check(c, 'bar', "Hide the game's clock##gui_hide_clock", 'hide_game_clock');
+    W.hover('Sends the game\'s own /clock off (switched off: /clock on).');
+    W.section('goom clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
+    check(c, 'bar', 'goom clock##gui_vclock', 'show_vclock');
+    W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /goomui clock');
+    check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
+    W.hover('Time, day and weather side by side. Off: three lines.');
+    slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
 end
 
 ----------------------------------------------------------------------------------------------------

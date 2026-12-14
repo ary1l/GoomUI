@@ -39,6 +39,7 @@ local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer R
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
 local report   = require('modules/report');   -- /goomui bug: the bug report window (to GoomSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
+local vclock   = require('modules/vclock');   -- goom clock: Vana'diel time, day, weather (Party list > Game UI)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
 local snap     = require('modules/snap');    -- /goomui move: every goomui window unlocked, snapping together
@@ -181,6 +182,7 @@ local function adopt_bar(s)
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
+    vclock.set_cfg(s);     -- and the goom clock's
     timers.set_cfg(s);     -- and goomTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's
@@ -535,6 +537,7 @@ local PACKET_IN = {
     end },
     { 'Absorb-TP',     function (e) absorb.packet_in(e, cfg.bar == nil or cfg.bar.show_absorb ~= false); end },
     { 'Treasure pool', function (e) pool.packet_in(e); end },
+    { 'goom clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
 };
 local PACKET_OUT = {
@@ -613,6 +616,7 @@ ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool win
     pool.render(gui.open[1] and gui.page == 'content');
     theme.font_pop(fp);
 end));
+ashita.events.register('d3d_present', 'thud_vclock_draw', guard('goom clock', function () vclock.render(gui.open[1] and gui.page == 'party'); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
@@ -698,6 +702,7 @@ local HELP = {
     '/goomui lowfi | crew            party: low-fi toggle / crew link status',
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
     '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
+    '/goomui clock [lines]           goom clock on/off (Vana\'diel time, day, weather) / one line or three',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -753,6 +758,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         report.open();
     elseif (sub == 'pool') then
         local m = pool.command(args[3] and args[3]:lower() or nil, args);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'clock') then
+        local m = vclock.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);

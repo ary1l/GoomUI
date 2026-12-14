@@ -130,6 +130,12 @@ local default_cfg = T{
     hide_game_target   = false, -- the game's target frame hidden, and with it the game's target arrow
     hide_game_castinfo = false, -- the game's spell cost box (MP cost / Next) by its party list hidden
     hide_game_status   = false, -- the game's status icons (your own buffs and debuffs) hidden
+    hide_game_compass  = false, -- the game's compass hidden (one byte of its code, hudbegone's method; modules/hidegame.lua)
+    hide_game_clock    = false, -- the game's clock hidden (the game's own /clock off)
+    show_vclock        = false, -- goom clock: Vana'diel time, day, weather (modules/vclock.lua, Party list > Game UI)
+    vclock_x = 20, vclock_y = 300,
+    vclock_fs = 100,            -- goom clock text size, % of goomui's
+    vclock_one_line = true,     -- time, day and weather on one line (false: three lines)
     locked        = true,
     theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass

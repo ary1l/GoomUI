@@ -43,6 +43,15 @@ local ICON_PATCH = {
 local icons = { on = nil, at = {}, old = {} }; -- on: true patched, false signatures not found, nil not patched
 
 local ptrs = nil   -- { party, ally1, ally2, target, castinfo }; false: a signature was not found
+
+-- Compass: hudbegone hud.lua (SlowCircuit, atom0s; 'derived from hideparty and the hidecompass extraction') and
+-- UIBegone native_ui.lua (credits Arielfy's FancyCompass): the routine that answers whether the compass shows;
+-- the byte 0x24 past this signature is its 'yes' (mov al,1). It reads 1; 0 hides the compass. Put back to 1 when
+-- switched off or goomui unloads, only while it still reads 0.
+local COMPASS_SIG = '33C0668B81????????483DE3000000';
+local compass = { at = nil, on = false, bad = false }; -- at: nil not looked, 0 not found; bad: found but not 1
+-- Clock: the game's own /clock off | on (UIBegone memory_io.lua). Sent when the option changes, once logged in.
+local clock_sent = false;
 local hidden = {}  -- frame name -> true while goomui keeps it hidden
 local cast = { prim = 0, obj = 0, f69 = 1, f6a = 1, seen = nil }; -- seen: another menu name read at its slot
 
@@ -201,6 +210,8 @@ function M.apply(cfg)
         if (icons.on) then icons_show(); end
         icons.on = nil;
     end
+    compass_apply(cfg.hide_game_compass == true);
+    clock_apply(cfg.hide_game_clock);
     local want = { party = cfg.hide_game_party == true, alliance = cfg.hide_game_alliance == true,
         target = cfg.hide_game_target == true };
     local want_cast = cfg.hide_game_castinfo == true;
@@ -230,6 +241,41 @@ function M.apply(cfg)
     end
 end
 
+local function compass_apply(want)
+    if (want) then
+        if (compass.on) then return; end
+        if (compass.at == nil) then
+            local p = ashita.memory.find('FFXiMain.dll', 0, COMPASS_SIG, 0, 0) or 0;
+            compass.at = (p ~= 0) and (p + 0x24) or 0;
+        end
+        if (compass.at == 0) then return; end
+        if (ashita.memory.read_uint8(compass.at) ~= 1) then compass.bad = true; return; end
+        ashita.memory.write_uint8(compass.at, 0);
+        compass.on, compass.bad = true, false;
+    else
+        if (compass.on and compass.at ~= nil and compass.at ~= 0 and ashita.memory.read_uint8(compass.at) == 0) then
+            ashita.memory.write_uint8(compass.at, 1);
+        end
+        compass.on, compass.bad = false, false;
+    end
+end
+
+local function clock_apply(want)
+    want = (want == true);
+    if (want == clock_sent) then return; end
+    local pl = AshitaCore:GetMemoryManager():GetPlayer();
+    if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
+    AshitaCore:GetChatManager():QueueCommand(-1, want and '/clock off' or '/clock on');
+    clock_sent = want;
+end
+
+-- Compass option: true hidden here, false not found or changed by another addon, nil off / not tried.
+function M.compass_state()
+    if (compass.on) then return true; end
+    if (compass.at == 0 or compass.bad) then return false; end
+    return nil;
+end
+
 -- False when a signature was not found (this client build): the GUI says the options do nothing.
 function M.available() return ptrs ~= false; end
 
@@ -254,6 +300,8 @@ end
 function M.restore()
     if (icons.on) then icons_show(); end
     icons.on = nil;
+    pcall(compass_apply, false);
+    if (clock_sent) then pcall(clock_apply, false); end
     if (not ptrs) then return; end
     for name in pairs(hidden) do
         if (name == 'castinfo') then
