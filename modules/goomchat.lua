@@ -721,17 +721,26 @@ local function draw_body(dl, x, y, w, h, fs, wn)
 end
 
 -- The lower window's box (the one nearest the screen bottom), for AAEV's strip to sit under it (nil when off).
+-- Sticky: once picked, the same window stays the anchor while it is shown, so resizing another window past it
+-- doesn't make the strip (and the typing bar) jump between windows.
+local rect_wn = nil;
 function M.rect()
     if (not on or hidden or cfg == nil) then return nil; end
-    local best = nil;
-    for wn = 1, #WIN do
-        local ws = WIN[wn];
-        if (ws.placed and (best == nil or cfg[ws.y] + cfg[ws.h] > cfg[best.y] + cfg[best.h])) then best = ws; end
+    local best = (rect_wn ~= nil and WIN[rect_wn] ~= nil and WIN[rect_wn].placed) and rect_wn or nil;
+    if (best == nil) then
+        for wn = 1, #WIN do
+            local ws, b = WIN[wn], WIN[best or wn];
+            if (ws.placed and (best == nil or cfg[ws.y] + cfg[ws.h] > cfg[b.y] + cfg[b.h])) then best = wn; end
+        end
     end
+    rect_wn = best;
     if (best == nil) then return nil; end
-    return cfg[best.x], cfg[best.y], cfg[best.w], cfg[best.h];
+    local ws = WIN[best];
+    return cfg[ws.x], cfg[ws.y], cfg[ws.w], cfg[ws.h], best;
 end
 
+local typing = false;              -- the game's input line is open and the typing bar is on (M.render)
+local bar_box = { 0, 0, 0, 0, at = 0 };   -- where render_win left room for the typing bar this frame
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
@@ -790,7 +799,15 @@ local function render_win(wn)
         theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha);
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
-        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6), fs, wn);
+        -- typing: the bar sits inside this window's bottom (as the game's input line sits in its log), the lines above it
+        local bar_h = 0;
+        if (typing and wn == rect_wn) then
+            bar_h = fs + theme.px(6) * 2;
+            bar_box[1], bar_box[2], bar_box[3], bar_box[4] = wx + pad, wy + wh - pad - bar_h, ww - pad * 2, bar_h;
+            bar_box.at = os.clock();
+            bar_h = bar_h + theme.px(4);
+        end
+        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6) - bar_h, fs, wn);
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
         if (maxl > 0) then   -- height comes from the line count: a dragged height snaps back
@@ -867,13 +884,10 @@ local function input_bar(cm, fs)
     local base = u32(CH[ch or 'say'].text);
     local p, plain = pieces(s, base);
     if (plain == '' and raw ~= '') then p = pieces(at_parse(cm, raw), base); end   -- display buffer gave no text
-    local x0, y0, w0, h0 = M.rect();
-    if (x0 == nil) then return; end
-    local pad, gap = theme.px(6), theme.px(3);
-    local bh = fs + pad * 2;
-    local d = imgui.GetIO().DisplaySize;
-    local by = y0 + h0 + gap;
-    if (d ~= nil and by + bh > d.y) then by = y0 - gap - bh; end
+    -- inside the anchor window's bottom, where render_win left room this frame
+    if (os.clock() - (bar_box.at or 0) > 0.25) then return; end
+    local pad = theme.px(6);
+    local x0, by, w0, bh = bar_box[1], bar_box[2], bar_box[3], bar_box[4];
     local dl = imgui.GetForegroundDrawList();
     theme.plate(dl, x0, by, x0 + w0, by + bh, theme.u32(32, 34, 36, 235), 'goomchat', (tonumber(cfg.alpha) or 100) / 100);
     local tx, inner = x0 + pad, w0 - pad * 2;
@@ -949,6 +963,8 @@ function M.render()
     local cm = AshitaCore:GetChatManager();
     local ok, inp = pcall(cm.IsInputOpen, cm);   -- 0 closed (ChatInputOpenStatus)
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
+    typing = cfg.input_bar ~= false and ok and inp ~= nil and inp ~= 0;
+    if (typing and rect_wn == nil) then M.rect(); end
     for wn = 1, #WIN do render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);

@@ -1698,9 +1698,11 @@ function M.render()
                 if ((tonumber(settings.StripX) or -1) < 0) then strip.x = gx; end
                 if ((tonumber(settings.StripW) or -1) <= 0) then strip.w = gw; end
                 strip.y = gy + gh + 1;
+                -- no room under it (window resized down to the screen's bottom): sit on its top edge instead
+                if (strip.y + h > sh) then strip.y = gy - h - 1; end
             end
         end
-        strip.bw = math.min(math.floor(w * 0.6), strip.n * px);
+        strip.bw = math.min(math.floor(strip.w * 0.6), strip.n * px);
         strip.bh = math.max(4, h - 2 * strip.pad[2] - 2);
     end
 
