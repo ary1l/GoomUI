@@ -40,6 +40,7 @@ local minimap  = require('modules/minimap'); -- the client's zone map with dots 
 local report   = require('modules/report');   -- /goomui bug: the bug report window (to GoomSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local vclock   = require('modules/vclock');   -- goom clock: Vana'diel time, day, weather (Party list > Game UI)
+local cmdmenu = require('modules/cmdmenu'); -- goom Commands menu in place of the game's (Home > Game UI)
 local equipwin = require('modules/equipwin'); -- goom equipment window in place of the game's (Party list > Game UI)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
@@ -184,6 +185,7 @@ local function adopt_bar(s)
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
     vclock.set_cfg(s);     -- and the goom clock's
+    cmdmenu.set_cfg(s);    -- the goom Commands menu's
     equipwin.set_cfg(s);   -- and the goom equipment window's
     timers.set_cfg(s);     -- and goomTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
@@ -499,6 +501,7 @@ end, true));
 
 ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
+    pcall(cmdmenu.restore);  -- the game's command menu shows again
     pcall(equipwin.restore); -- the game's Equipment menu shows again
     pcall(ja0.off, true);  -- the game's code back as it was
     pcall(vanish.unload);  -- shows everyone it hid
@@ -620,6 +623,7 @@ ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool win
     theme.font_pop(fp);
 end));
 ashita.events.register('d3d_present', 'thud_vclock_draw', guard('goom clock', function () vclock.render(gui.open[1] and gui.page == 'party'); end));
+ashita.events.register('d3d_present', 'thud_cmd_draw', guard('goom Commands', function () cmdmenu.render(); end));
 ashita.events.register('d3d_present', 'thud_equip_draw', guard('goom equipment', function () equipwin.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
@@ -707,6 +711,9 @@ local HELP = {
     '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
     '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
     '/goomui clock [lines]           goom clock on/off (Vana\'diel time, day, weather) / one line or three',
+    '/goomui cmd                     goom Commands menu on/off (in place of the game\'s command menu)',
+    '/goomui cmd open                goom Commands menu without the game\'s (again: close it)',
+    '/goomui cmd reset               goom Commands menu back where the game\'s menu opens',
     '/goomui equip                   goom equipment window on/off (in place of the game\'s Equipment menu)',
     '/goomui equip reset             goom equipment window back where the game\'s menu opens',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
@@ -767,6 +774,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'clock') then
         local m = vclock.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'cmd') then
+        local m = cmdmenu.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'equip') then
         local m = equipwin.command(args[3] and args[3]:lower() or nil);

@@ -246,14 +246,20 @@ local function draw_list(inv, job, lvl, w, h)
     imgui.EndChild();
 end
 
+local draw;   -- (below) the window itself; native: the game's menu is open (hidden) under it
+
 function M.render()
-    if (cfg == nil or cfg.equip_replace ~= true) then
+    if (cfg == nil) then return; end
+    if (cfg.equip_replace ~= true) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end
+        if (M.free) then return draw(false); end
         return;
     end
     local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
     for k in pairs(ids) do ids[k] = nil; end
     pcall(U.game_window_ids, ids);
+    local native = ok and n > 0;
+    if (not native and M.free) then return draw(false); end   -- opened from the goom Commands menu, no game menu
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); end   -- (open ones the game keeps: shown again)
         was_open, sel = false, nil;
@@ -274,6 +280,11 @@ function M.render()
         print(chat.header(addon.name):append(chat.message(('goom equipment: also hiding the game\'s %s with the Equipment menu.'):format(new))));
     end
     pcall(U.game_windows_vis, HIDE, 0);
+    M.free = false;   -- the game's own menu took over
+    return draw(true);
+end
+
+draw = function (native)
     local mm = AshitaCore:GetMemoryManager();
     local inv, pl = mm:GetInventory(), mm:GetPlayer();
     if (inv == nil or pl == nil) then return; end
@@ -282,7 +293,7 @@ function M.render()
     -- The game still draws the menu's empty slot boxes after its window's visibility bytes are cleared (seen in game
     -- 12-14): a solid patch over the game's equipment window, under every ImGui window, so they don't show through
     -- (or show at the game's spot when this window is moved away).
-    do
+    if (native) then
         local bl = imgui.GetBackgroundDrawList();
         V1[1], V1[2] = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
         V2[1], V2[2] = math.ceil(out[4] * d.x), math.ceil(out[5] * d.y);
@@ -290,7 +301,10 @@ function M.render()
     end
     -- where it was moved to (Move windows: dragged like the other goomui windows), else where the game's menu is
     local ex, ey = tonumber(cfg.equip_x), tonumber(cfg.equip_y);
-    if (ex == nil or ey == nil) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y); end
+    if (ex == nil or ey == nil) then
+        if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
+        else ex, ey = math.floor(d.x * 0.1), math.floor(d.y * 0.15); end
+    end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('equip', true);
     local fp = theme.font_push((tonumber(cfg.equip_fs) or 100) / 100);
@@ -310,6 +324,10 @@ function M.render()
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Equipment');
         imgui.SameLine();
         imgui.TextDisabled('(click a slot; right click takes it off)');
+        if (not native) then
+            imgui.SameLine();
+            if (imgui.SmallButton('Close##geq_close')) then M.free = false; end
+        end
         imgui.BeginGroup();
         draw_grid(inv, sz, gap);
         imgui.EndGroup();

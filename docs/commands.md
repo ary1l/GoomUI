@@ -34,6 +34,9 @@
 | `/goomui crew` | crew link: receive port, boxes seen |
 | `/goomui clock` | goom clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |
 | `/goomui clock lines` | goom clock on one line or three |
+| `/goomui cmd` | goom Commands menu on / off: opens in place of the game's command menu (also *Home > Game UI*) |
+| `/goomui cmd open` | goom Commands menu without the game's menu (again closes it) |
+| `/goomui cmd reset` | goom Commands menu back where the game's command menu opens (moved with *Move windows*, /gui move) |
 | `/goomui equip` | goom equipment window on / off: opens in place of the game's Equipment menu (also *Home > Game UI*) |
 | `/goomui equip reset` | goom equipment window back where the game's Equipment menu opens (it is moved with *Move windows*, /gui move) |
 | `/goomui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |

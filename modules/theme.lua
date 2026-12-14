@@ -353,7 +353,7 @@ end
 T.panel_bg, T.panel_border = nil, nil;   -- U32, nil = style colour / no border
 T.panel_border_w, T.panel_round, T.panel_stripe = 1, 4, true;
 -- Which windows take the own colour / border / rounding (bar.lua panel_fx_<mod>); off = the plain plate.
-T.PANEL_MODS = { 'bar', 'hotbar', 'timers', 'party', 'aaev', 'pool', 'sortie', 'minimap', 'gui', 'goomchat', 'vclock', 'equip' };
+T.PANEL_MODS = { 'bar', 'hotbar', 'timers', 'party', 'aaev', 'pool', 'sortie', 'minimap', 'gui', 'goomchat', 'vclock', 'equip', 'cmd' };
 -- off by default: party (its own look), minimap and gui (settings / bind windows; added later: no change unless ticked)
 T.panel_fx = { bar = true, hotbar = true, timers = true, party = false, aaev = true, pool = true, sortie = true,
     minimap = false, gui = false, goomchat = true, vclock = true, equip = true };

@@ -1,0 +1,336 @@
+--[[
+* goomui: goom Commands menu, in place of the game's command menu (Home > Game UI, /goomui cmd).
+*
+* While the game's command menu is open (opened from the game as always: Enter / the menu key), it and the windows
+* that open with it (the help strip at the top...) are hidden, and this menu is drawn where it was: the game's
+* entries on the left, and a list for Magic, Abilities, Trust and Items on the right. A click sends the same text
+* command the game's menu would use. The game's menu stays open underneath: Escape closes it, and this menu with it.
+* Keys and gamepad still move the game's hidden cursor (as modules/equipwin.lua), so this menu is used with the mouse.
+* /goomui cmd open shows it without the game's menu (and closes it again).
+*
+* Sources:
+*   window names .. 'playermo' (the command menu) from onimitch/ffxi-ashita-minimapcontrol defines.lua
+*                   (command = 'playermo'); found through GitHub code search 12-14. The windows that open with it
+*                   are learnt as modules/equipwin.lua does (named once in chat) and hidden with it.
+*   entries ....... Tyler's screenshots 12-14: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
+*                   Check; not engaged: Chat, Magic, Abilities, Trust, Items ...
+*   commands ...... /attack <t> (Attack, everquest.allakhazam.com wiki "Attack (FFXI Command)": no subcommand toggles
+*                   auto-attack on the selected target), /attackoff (wiki "Attackoff (FFXI Command)"), /check <t>,
+*                   /ma "name" <target>, /ja, /ws, /item (as the hotbars, tHotBar bindinggui.lua). Switch Target is
+*                   left to the game's menu: no text command for it was found.
+*   lists ......... spells: IPlayer:HasSpell(index) and castable on the current jobs, trusts apart (the hotbar's
+*                   action library checks, modules/hotbar.lua M.spell_on_job / M.is_trust); abilities and weapon
+*                   skills: IPlayer:HasAbility(id) (ids 1-0x1FF weapon skills, 0x200-0x600 job abilities, as
+*                   modules/hbui.lua); items: inventory and temporary items whose resource has targets (Targets ~= 0,
+*                   taken as usable: not checked against the game's own Items list yet).
+*   target ........ <t> when the action can target others (Targets & 0xFC), else <me> (tHotBar bindinggui.lua).
+*   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
+--]]
+
+require('common');
+local imgui = require('imgui');
+local bit   = require('bit');
+local settings = require('settings');
+local theme = require('modules/theme');
+local U     = require('modules/ui');
+local snap  = require('modules/snap');
+local DL = theme.DL;
+
+local M = { free = false };
+
+local WANT = { ['playermo'] = true };
+local HIDE = { ['playermo'] = true };
+local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['fulllog '] = true };   -- never: the chat windows
+local base, ids, told, out = {}, {}, {}, {};
+local cfg = nil;
+local cat = nil;          -- 'ma', 'ja', 'trust', 'item'
+local filter = { '' };
+local was_open = false;
+local moved = false;
+local P_OPEN = { true };
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+local PANEL_BG = theme.u32(14, 12, 6, 200);
+local COVER    = theme.u32(14, 12, 6, 250);
+local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
+
+local mm = AshitaCore:GetMemoryManager();
+local rm = AshitaCore:GetResourceManager();
+
+local function send(cmd) AshitaCore:GetChatManager():QueueCommand(-1, cmd); end
+
+local function rname(res)
+    local nm = res and res.Name and res.Name[1];
+    if (nm == nil or nm == '' or nm == '.') then return nil; end
+    return nm;
+end
+
+local function target_of(res)
+    local t = res and res.Targets or 0;
+    return (bit.band(t, 0xFC) ~= 0) and '<t>' or '<me>';
+end
+
+local function hotbar() local ok, h = pcall(require, 'modules/hotbar'); return ok and h or nil; end
+
+-- every spell / ability resource once (names sorted), then filtered by what the player knows each time it is shown
+local all = {};
+local function all_of(kind)
+    if (all[kind] ~= nil) then return all[kind]; end
+    local list, seen = {}, {};
+    local function add(res, id, k)
+        local nm = rname(res);
+        if (nm == nil or seen[nm]) then return; end
+        seen[nm] = true;
+        list[#list + 1] = { name = nm, low = nm:lower(), id = id, res = res, kind = k };
+    end
+    if (kind == 'ma') then
+        for i = 1, 0x400 do add(rm:GetSpellById(i), i, 'ma'); end
+    else
+        for i = 0x200, 0x600 do add(rm:GetAbilityById(i), i, 'ja'); end
+        for i = 1, 0x1FF do add(rm:GetAbilityById(i), i, 'ws'); end
+    end
+    table.sort(list, function (a, b) return a.low < b.low; end);
+    all[kind] = list;
+    return list;
+end
+
+local view = { key = nil, t = -10, list = {} };
+local function build(c)
+    local q = filter[1]:lower();
+    local now = os.clock();
+    local key = c .. '\0' .. q;
+    if (key == view.key and now - view.t < 1) then return view.list; end
+    view.key, view.t = key, now;
+    local list, pl, h = {}, mm:GetPlayer(), hotbar();
+    if (pl == nil) then view.list = list; return list; end
+    if (c == 'item') then
+        local inv, seen = mm:GetInventory(), {};
+        for _, b in ipairs({ 0, 3 }) do
+            for s = 1, (inv and inv:GetContainerCountMax(b) or 0) do
+                local it = inv:GetContainerItem(b, s);
+                if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535 and not seen[it.Id]) then
+                    seen[it.Id] = true;
+                    local res = rm:GetItemById(it.Id);
+                    local nm = rname(res);
+                    if (nm ~= nil and (res.Targets or 0) ~= 0 and (q == '' or nm:lower():find(q, 1, true))) then
+                        list[#list + 1] = { name = nm, low = nm:lower(), id = it.Id, res = res, kind = 'item', n = it.Count };
+                    end
+                end
+            end
+        end
+        table.sort(list, function (a, b) return a.low < b.low; end);
+    else
+        local src = all_of((c == 'ja') and 'ja' or 'ma');
+        for _, e in ipairs(src) do
+            if (q == '' or e.low:find(q, 1, true)) then
+                local ok = false;
+                if (e.kind == 'ma') then
+                    local trust = h ~= nil and h.is_trust(e.res);
+                    if ((c == 'trust') == trust and pl:HasSpell(e.res.Index)) then
+                        ok = trust or (h == nil) or h.spell_on_job(e.res);
+                    end
+                else
+                    ok = pl:HasAbility(e.id);
+                end
+                if (ok) then list[#list + 1] = e; end
+            end
+        end
+    end
+    view.list = list;
+    return list;
+end
+
+local function use(e)
+    local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item' })[e.kind];
+    if (cmd == nil) then return; end
+    send(('%s "%s" %s'):format(cmd, e.name, target_of(e.res)));
+end
+
+local function tip(e)
+    local r = e.res;
+    local s = e.name;
+    if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
+    if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
+    if (e.kind == 'item' and e.n ~= nil) then s = s .. ('\nCarried: %d'):format(e.n); end
+    imgui.SetTooltip(s);
+end
+
+local function draw_list(c, w, h)
+    imgui.SetNextItemWidth(w);
+    imgui.InputTextWithHint('##gcmd_find', 'Find...', filter, 64);
+    local list = build(c);
+    imgui.BeginChild('##gcmd_list', { w, h }, BORDER);
+    local h2 = hotbar();
+    local sz = imgui.GetTextLineHeight();
+    local dl = imgui.GetWindowDrawList();
+    if (#list == 0) then imgui.TextDisabled('Nothing here.'); end
+    for n, e in ipairs(list) do
+        local x, y = imgui.GetCursorScreenPos();
+        local ic = nil;
+        if (h2 ~= nil and h2.action_icon ~= nil) then
+            local okI, r = pcall(h2.action_icon, e.kind, e.res);
+            ic = okI and r or nil;
+        end
+        if (ic ~= nil and ic.ptr ~= nil) then
+            V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+            DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+        end
+        imgui.Dummy({ sz, sz });
+        imgui.SameLine();
+        local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '') .. '##gcmd_e' .. n;
+        if (imgui.Selectable(label, false)) then use(e); end
+        if (imgui.IsItemHovered()) then tip(e); end
+    end
+    imgui.EndChild();
+end
+
+local function engaged()
+    local ok, st = pcall(function ()
+        local idx = mm:GetParty():GetMemberTargetIndex(0);
+        return mm:GetEntity():GetStatus(idx);
+    end);
+    return ok and st == 1;
+end
+
+local function has_target()
+    local ok, idx = pcall(function () local tg = mm:GetTarget(); return tg:GetTargetIndex(tg:GetIsSubTargetActive()); end);
+    return ok and (idx or 0) ~= 0;
+end
+
+-- the left column: { label, action }; action: a list kind, or a function
+local function entries()
+    local t = {};
+    if (engaged()) then
+        t[#t + 1] = { 'Disengage', function () send('/attackoff'); end };
+    elseif (has_target()) then
+        t[#t + 1] = { 'Attack', function () send('/attack <t>'); end };
+    end
+    t[#t + 1] = { 'Magic', 'ma' };
+    t[#t + 1] = { 'Abilities', 'ja' };
+    t[#t + 1] = { 'Trust', 'trust' };
+    t[#t + 1] = { 'Items', 'item' };
+    t[#t + 1] = { 'Equipment', function ()
+        local ok, ew = pcall(require, 'modules/equipwin');
+        if (ok) then ew.free = not ew.free; end
+    end };
+    if (has_target()) then t[#t + 1] = { 'Check', function () send('/check <t>'); end }; end
+    return t;
+end
+
+local function draw(native)
+    local d = imgui.GetIO().DisplaySize;
+    if (native) then   -- the game's menu art can outlast its visibility bytes: a patch over its place (as equipwin)
+        local bl = imgui.GetBackgroundDrawList();
+        V1[1], V1[2] = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
+        V2[1], V2[2] = math.ceil(out[4] * d.x), math.ceil(out[5] * d.y);
+        DL.AddRectFilled(bl, V1, V2, COVER, theme.px(4));
+    end
+    local ex, ey = tonumber(cfg.cmd_x), tonumber(cfg.cmd_y);
+    if (ex == nil or ey == nil) then
+        if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
+        else ex, ey = math.floor(d.x * 0.02), math.floor(d.y * 0.55); end
+    end
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.pre('cmd', true);
+    local fp = theme.font_push((tonumber(cfg.cmd_fs) or 100) / 100);
+    if (imgui.Begin('##goomui_cmd', P_OPEN, FLAGS)) then
+        snap.post('cmd', snap.all);
+        snap.grab('cmd');
+        local wx, wy = imgui.GetWindowPos();
+        if (snap.dragging('cmd')) then
+            if (wx ~= cfg.cmd_x or wy ~= cfg.cmd_y) then cfg.cmd_x, cfg.cmd_y, moved = wx, wy, true; end
+        elseif (moved) then
+            moved = false;
+            pcall(settings.save, 'bar');
+        end
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
+        imgui.BeginGroup();
+        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Commands');
+        local bw = theme.px(110);
+        for _, e in ipairs(entries()) do
+            local act = e[2];
+            if (imgui.Selectable(e[1] .. '##gcmd_' .. e[1], type(act) == 'string' and cat == act, 0, { bw, 0 })) then
+                if (not snap.all) then
+                    if (type(act) == 'function') then act();
+                    else cat = (cat == act) and nil or act; filter[1] = ''; view.key = nil; end
+                end
+            end
+        end
+        if (not native) then
+            if (imgui.SmallButton('Close##gcmd_close')) then M.free = false; end
+        end
+        imgui.EndGroup();
+        if (cat ~= nil) then
+            imgui.SameLine();
+            imgui.BeginGroup();
+            draw_list(cat, theme.px(240), theme.px(220));
+            imgui.EndGroup();
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
+function M.render()
+    if (cfg == nil) then return; end
+    if (cfg.cmd_replace ~= true) then
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end
+        if (M.free) then draw(false); end
+        return;
+    end
+    local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
+    for k in pairs(ids) do ids[k] = nil; end
+    pcall(U.game_window_ids, ids);
+    if (not ok or n == 0) then
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); end
+        was_open = false;
+        if (not M.free) then cat = nil; end
+        for k in pairs(base) do base[k] = nil; end
+        for k in pairs(ids) do base[k] = true; end
+        if (M.free) then draw(false); end
+        return;
+    end
+    was_open = true;
+    local new = nil;
+    for id in pairs(ids) do
+        if (not base[id] and not KEEP[id] and not HIDE[id]) then
+            HIDE[id] = true;
+            if (not told[id]) then told[id] = true; new = (new and (new .. ', ') or '') .. id:gsub('%s+$', ''); end
+        end
+    end
+    if (new ~= nil) then
+        local chat = require('chat');
+        print(chat.header(addon.name):append(chat.message(('goom Commands: also hiding the game\'s %s with its command menu.'):format(new))));
+    end
+    pcall(U.game_windows_vis, HIDE, 0);
+    M.free = false;
+    draw(true);
+end
+
+-- Unload or switched off while open: give the game its windows back.
+function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end end
+
+function M.set_cfg(t) cfg = t; end
+
+function M.command(arg)
+    if (cfg == nil) then return nil; end
+    if (arg == 'open') then
+        M.free = not M.free;
+        return nil;
+    end
+    if (arg == 'reset') then
+        cfg.cmd_x, cfg.cmd_y = nil, nil;
+        pcall(snap.detach, 'cmd');
+        pcall(settings.save, 'bar');
+        return 'goom Commands menu: back where the game\'s command menu opens.';
+    end
+    cfg.cmd_replace = (cfg.cmd_replace ~= true);
+    pcall(settings.save, 'bar');
+    return 'goom Commands menu ' .. (cfg.cmd_replace and 'on: it takes the place of the game\'s command menu.' or 'off.');
+end
+
+return M;

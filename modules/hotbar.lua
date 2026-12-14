@@ -2305,4 +2305,8 @@ M.page = page.page;
 M.import_thorny = require('modules/hbimport').init(H);
 require('modules/hblayout').init(H, M);
 
+-- for the goom Commands menu (modules/cmdmenu.lua): the same known-spell and trust checks as the action library
+M.spell_on_job = function (res) return H.spell_on_job(res); end
+M.is_trust = function (res) return H.is_trust(res); end
+
 return M;

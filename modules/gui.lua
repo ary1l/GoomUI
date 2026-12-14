@@ -105,7 +105,7 @@ end
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
 local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
     { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' }, { 'goomchat', 'goomChat' },
-    { 'vclock', 'goom clock' }, { 'equip', 'goom equipment' } };
+    { 'vclock', 'goom clock' }, { 'equip', 'goom equipment' }, { 'cmd', 'goom Commands' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
@@ -886,6 +886,11 @@ local function page_gameui(c)
     W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Use the mouse: keys still move '
         .. 'the game\'s hidden menu. Escape closes it as usual. /goomui equip');
     slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
+    W.section('goom Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
+    check(c, 'bar', 'goom Commands menu##gui_cmd', 'cmd_replace');
+    W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
+        .. 'Use the mouse: keys still move the game\'s hidden menu. Escape closes it as usual. /goomui cmd');
+    slider(c, 'bar', 'Text size##cmd_fs', 'cmd_fs', 50, 300, '%.0f%%', true);
 end
 
 ----------------------------------------------------------------------------------------------------
