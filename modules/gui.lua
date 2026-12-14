@@ -815,33 +815,39 @@ local function page_gameui(c)
     if (not hidegame.available()) then
         imgui.TextColored(WARN, 'Not found in this client: these do nothing.');
     end
-    check(c, 'bar', "Hide the game's party list##gui_hide_party", 'hide_game_party');
-    check(c, 'bar', "Hide the game's spell cost box##gui_hide_cast", 'hide_game_castinfo');
-    W.hover('MP cost / Next box the game shows by its party list while a spell or ability list is open. '
-        .. 'goomui\'s Menu recast info (Target bar page) shows the same.');
+    -- two columns so the switches fit on Home without scrolling; notes about a missing frame go under them
+    local fs = imgui.GetFontSize();
+    local cx = imgui.GetCursorPosX() + math.max(fs * 14, math.floor((imgui.GetContentRegionAvail() or fs * 28) / 2));
+    local HIDES = {
+        { "Party list##gui_hide_party", 'hide_game_party', nil },
+        { "Spell cost box##gui_hide_cast", 'hide_game_castinfo', 'MP cost / Next box the game shows by its party list '
+            .. 'while a spell or ability list is open. goomui\'s Menu recast info (Target bar page) shows the same.' },
+        { "Alliance lists##gui_hide_ally", 'hide_game_alliance', nil },
+        { "Target frame##gui_hide_target", 'hide_game_target', "The game's target arrow goes with it (goomui's cursor takes its place)." },
+        { "Status icons##gui_hide_status", 'hide_game_status', 'Your own buffs and debuffs the game draws (goomui\'s party '
+            .. 'list shows them on your row). Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.' },
+        { "Compass##gui_hide_compass", 'hide_game_compass', 'Method of hudbegone / UIBegone (one byte of the game\'s code, '
+            .. 'put back when switched off). Unload hudbegone, UIBegone or FancyCompass if you use this.' },
+        { "Clock##gui_hide_clock", 'hide_game_clock', 'Sends the game\'s own /clock off (switched off: /clock on).' },
+    };
+    imgui.TextDisabled('Hide the game\'s:');
+    for n, h in ipairs(HIDES) do
+        if (n % 2 == 0) then imgui.SameLine(cx); end
+        check(c, 'bar', h[1], h[2]);
+        if (h[3] ~= nil) then W.hover(h[3]); end
+    end
     local other = hidegame.castinfo_mismatch();
     if (other ~= nil) then
-        imgui.TextColored(WARN, ('Not this client\'s cost box (found %q): does nothing.'):format(other));
+        imgui.TextColored(WARN, ('Spell cost box: not this client\'s (found %q), does nothing.'):format(other));
     end
-    check(c, 'bar', "Hide the game's alliance lists##gui_hide_ally", 'hide_game_alliance');
-    check(c, 'bar', "Hide the game's target frame##gui_hide_target", 'hide_game_target');
-    W.hover("The game's target arrow goes with it (goomui's cursor takes its place).");
-    check(c, 'bar', "Hide the game's status icons##gui_hide_status", 'hide_game_status');
-    W.hover('Your own buffs and debuffs the game draws (goomui\'s party list shows them on your row). '
-        .. 'Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.');
     if (not hidegame.icons_found()) then
-        imgui.TextColored(WARN, 'The game code this changes was not found: does nothing.');
+        imgui.TextColored(WARN, 'Status icons: the game code this changes was not found, does nothing.');
     elseif (hidegame.icons_kept()) then
-        W.warn('Already hidden since an earlier load: switched off, they come back after a game restart.', true);
+        W.warn('Status icons already hidden since an earlier load: switched off, they come back after a game restart.', true);
     end
-    check(c, 'bar', "Hide the game's compass##gui_hide_compass", 'hide_game_compass');
-    W.hover('Method of hudbegone / UIBegone (one byte of the game\'s code, put back when switched off). '
-        .. 'Unload hudbegone, UIBegone or FancyCompass if you use this.');
     if (hidegame.compass_state() == false) then
-        imgui.TextColored(WARN, 'Not found in this client, or another addon already changed it: does nothing.');
+        imgui.TextColored(WARN, 'Compass: not found in this client, or another addon already changed it, does nothing.');
     end
-    check(c, 'bar', "Hide the game's clock##gui_hide_clock", 'hide_game_clock');
-    W.hover('Sends the game\'s own /clock off (switched off: /clock on).');
     W.section('goom clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
     check(c, 'bar', 'goom clock##gui_vclock', 'show_vclock');
     W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /goomui clock');
@@ -1683,11 +1689,13 @@ local function page_home(cfg, party)
                     DL.AddText(dl, { x + pw - pad - w, y + fs * 0.35 }, on and col_on or col_dim, t);
                 end
                 if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
-                if (hov) then
-                    hilite.hover(q[1]);
+                if (hov) then hilite.hover(q[1]); end
+                -- the page's commands only over the tile's command line (a tooltip over the whole tile hid the page)
+                local my = select(2, imgui.GetMousePos());
+                if (hov and CMD_MAIN[q[1]] ~= nil and my ~= nil and my >= y + fs * 2.4) then
                     local cl = cmds_of(q[1]);
                     if (#cl > 0) then
-                        local n = math.min(#cl, 12);
+                        local n = math.min(#cl, 5);
                         local t = table.concat(cl, '\n', 1, n) .. ((#cl > n) and ('\n... %d more (docs/commands.md)'):fmt(#cl - n) or '');
                         imgui.SetTooltip(t);
                     end
