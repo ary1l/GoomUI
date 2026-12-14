@@ -5,7 +5,9 @@
 * numpad 8 / 2 / 4 / 6 and Enter / numpad Enter move and pick in the goom menu, and the game does not get them (so its
 * hidden cursor stays put and its hidden menu does not act). Escape goes to the goom menu only while it has a list or
 * a slot open (it closes that, as the game's menus step back); otherwise the game gets it and closes its menu.
-* Typing in a goom filter box: every key is left alone.
+* Typing in a goom filter box (Find...): the goom menu's cursor stays put, but arrows and Enter still don't reach the
+* game's hidden menu (aryl 12-14: with the box focused they moved it to Chat and changed the chat mode; the box takes
+* its keys from the window messages, not DirectInput). Escape is the game's then.
 *
 * Gamepad: through the crossbar's controller (modules/pad.lua, crossbar on), its library buttons (Settings > Hotbars
 * > Controller: Library up / down / previous / next / confirm / cancel), as the action library uses them.
@@ -126,12 +128,12 @@ end
 local ffi = require('ffi');
 ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
     if (e.data_raw == nil or next(claims) == nil) then return; end
-    if (typing()) then return; end
     local o = owner();
     if (o == nil) then return; end
+    local t = typing();
     local k = ffi.cast('uint8_t*', e.data_raw);
     for code, cmd in pairs(KEYS) do
-        if (k[code] ~= 0 and (cmd ~= 'back' or claims[o].back or held[code])) then k[code] = 0; end
+        if (k[code] ~= 0 and (cmd ~= 'back' or (not t and (claims[o].back or held[code])))) then k[code] = 0; end
     end
 end);
 
@@ -143,7 +145,10 @@ ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').
         if (held[e.key]) then held[e.key] = nil; e.blocked = true; end
         return;
     end
-    if (typing()) then return; end
+    if (typing()) then   -- typing in a Find box: not for the goom cursor, and still not for the hidden game menu
+        if (cmd ~= 'back' and owner() ~= nil) then held[e.key] = true; e.blocked = true; end
+        return;
+    end
     if (take(cmd, true, e.key)) then held[e.key] = true; e.blocked = true; end
 end));
 
