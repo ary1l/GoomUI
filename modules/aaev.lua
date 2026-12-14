@@ -78,9 +78,11 @@ local default_settings = T{
     PetChart = true, PetChartBars = 20, PetChartStartX = 500, PetChartStartY = 650,
     PetChartWidth = 100, PetChartHeight = 43, PetWeaponskillCount = 5,
     -- goomui look
-    -- Player chart position: 'chat' = one-line strip in the gap under the chat log
-    -- (default), 'bar' = docked under the target bar, 'free' = ChartStartX/Y (drag).
-    Position = 'chat',
+    -- Player chart position: 'barstrip' = one-line strip flush under the target bar (default),
+    -- 'chat' = the same strip under the chat log, 'bar' = full chart docked under the target bar,
+    -- 'free' = ChartStartX/Y (drag).
+    Position = 'barstrip',
+    BarStripMoved = false,   -- once: a saved 'chat' becomes 'barstrip' (the chat strip drifted)
     StripX = -1, StripW = -1,   -- -1 = auto: 0.75% / 30.2% of screen width (default chat log, 2560x1080)
     StripH = 15, StripBottom = 1,     -- min height (grows to fit the font), gap to screen bottom
     StripRounds = 25, StripBarPx = 5, -- last N rounds in the strip, px per bar
@@ -109,6 +111,10 @@ local function load_settings()
     -- AlwaysShow means the chart is a permanent HUD element; AutoHide is meaningless.
     if (settings.AlwaysShow) then
         settings.AutoHide = false;
+    end
+    if (settings.BarStripMoved ~= true) then
+        if (settings.Position == 'chat') then settings.Position = 'barstrip'; end
+        settings.BarStripMoved = true;
     end
     ver.cfg = ver.cfg + 1;
 end
@@ -1674,7 +1680,8 @@ function M.render()
     if (settings.HideInTown ~= false and towns.now()) then return; end
 
     -- Chat strip (default): one line in the gap under the chat log.
-    strip.on = (settings.Position == 'chat');
+    strip.on = (settings.Position == 'chat' or settings.Position == 'barstrip');
+    strip.docked = false;
     if (strip.on) then
         local sw = (scaling.window.w > 0) and scaling.window.w or 1920;
         local sh = (scaling.window.h > 0) and scaling.window.h or 1080;
@@ -1691,7 +1698,8 @@ function M.render()
         strip.x, strip.w, strip.h = x, w, h;
         strip.y = sh - (tonumber(settings.StripBottom) or 1) - h;
         -- goomChat on: sit flush under its main window instead (same x / width unless set).
-        local okg, gc = pcall(require, 'modules/goomchat');
+        local okg, gc = false, nil;
+        if (settings.Position == 'chat') then okg, gc = pcall(require, 'modules/goomchat'); end
         -- docked (goomChat's "Dock AAEV at the bottom of the chat log"): inside its lowest window's bottom, which keeps
         -- the room for it; the box comes a frame late, so the first frame uses the spot under the window
         local dx, dy, dw = nil, nil, nil;
@@ -1706,6 +1714,14 @@ function M.render()
                 strip.y = gy + gh + 1;
                 -- no room under it (window resized down to the screen's bottom): sit on its top edge instead
                 if (strip.y + h > sh) then strip.y = gy - h - 1; end
+            end
+        end
+        -- under the target bar: its x and outer width, flush under it; the bar stacks its panels under the strip
+        if (settings.Position == 'barstrip' and M.anchor_fn ~= nil) then
+            local okb, bx, by, bww = pcall(M.anchor_fn);
+            if (okb and type(bx) == 'number' and type(by) == 'number' and type(bww) == 'number' and bww > 0) then
+                strip.x, strip.y, strip.w = bx, by + 1, bww;
+                strip.docked = true;
             end
         end
         strip.bw = math.min(math.floor(strip.w * 0.6), strip.n * px);
@@ -1733,6 +1749,7 @@ function M.render()
     end
     -- The target bar stacks its extra panels under a docked chart (bar.lua 'down').
     if (dock.on and dock.h > 0 and M.dock_report ~= nil) then pcall(M.dock_report, dock.h); end
+    if (show_player and strip.docked and M.dock_report ~= nil) then pcall(M.dock_report, strip.h); end
     strip.on = false;   -- pet chart always uses its own size
     if (state.visible[TYPE_PET] and settings.PetChart and data.pet_jobs[state.last_job]) then
         draw_chart(TYPE_PET);
@@ -1918,11 +1935,14 @@ local function tab_display()
     cfg_check('Fixed window size (no resize jumps)', 'FixedSize');
 end
 
-local POS_ITEMS = { { 'chat', 'Under chat log' }, { 'bar', 'Under target bar' }, { 'free', 'Free (drag)' } };
+local POS_ITEMS = { { 'barstrip', 'Strip under target bar' }, { 'chat', 'Strip under chat log' },
+    { 'bar', 'Chart under target bar' }, { 'free', 'Free (drag)' } };
 local POS_TIPS = {
     chat = 'One line in the gap under the chat log, or flush under goomChat when goomChat is on. -1 = auto (fits the log). ACC/CRIT here are zone-wide. '
         .. 'Cells that do not fit are dropped: MAX, rounds, TH, AVG, WS. Weaponskills show as one WS cell (last one). '
         .. 'Pet chart is unchanged.',
+    barstrip = 'One line flush under the target bar, same x and width; it moves with the bar and does not drift. '
+        .. 'Rounds shown / px per round / height below. ACC/CRIT here are zone-wide.',
     bar = 'Flush under the target bar, same x and width. Move the bar to move both.',
     free = 'Drag it while unlocked (Player chart below).',
 };
@@ -1934,8 +1954,10 @@ local function tab_layout()
     if (settings.Position == 'chat') then
         cfg_int('X (-1 auto)##strip', 'StripX', -1, 8000);
         cfg_int('Width (-1 auto)##strip', 'StripW', -1, 8000);
-        cfg_int('Height##strip', 'StripH', 8, 40);
         cfg_int('Gap to screen bottom##strip', 'StripBottom', 0, 400);
+    end
+    if (settings.Position == 'chat' or settings.Position == 'barstrip') then
+        cfg_int('Height##strip', 'StripH', 8, 40);
         cfg_int('Rounds shown##strip', 'StripRounds', 5, 100);
         cfg_int('Px per round##strip', 'StripBarPx', 2, 20);
     end
