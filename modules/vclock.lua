@@ -145,28 +145,44 @@ function M.render(preview)
     local t2 = d[1];
     local t3 = w and (w[3] == 2 and (w[1] .. ' (x2)') or w[1]) or 'Weather ?';
 
-    if (not placed) then
-        imgui.SetNextWindowPos({ cfg.vclock_x, cfg.vclock_y }, ImGuiCond_Always);
-        placed = true;
+    -- On the minimap (default): a strip under gooMinimap, as wide as the map, while the map is shown
+    local mv = nil;
+    if (cfg.vclock_on_map ~= false) then
+        local okm, mmod = pcall(require, 'modules/minimap');
+        mv = okm and mmod.view or nil;
+        if (mv ~= nil and (os.clock() - (mv.t or -1)) > 0.5) then mv = nil; end
     end
-    snap.pre('vclock', true);
+    local flags;
+    if (mv ~= nil) then
+        imgui.SetNextWindowPos({ mv.x, mv.y + mv.w + theme.px(2) }, ImGuiCond_Always);
+        placed = false;   -- back to its own spot when the map goes
+        flags = bit.bor(FLAGS, ImGuiWindowFlags_NoMove);
+    else
+        if (not placed) then
+            imgui.SetNextWindowPos({ cfg.vclock_x, cfg.vclock_y }, ImGuiCond_Always);
+            placed = true;
+        end
+        snap.pre('vclock', true);
+        flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
+    end
     p_open[1] = true;
     local fp = theme.font_push((tonumber(cfg.vclock_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_vclock', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
-        snap.post('vclock', true);
+    if (imgui.Begin('##goomui_vclock', p_open, flags)) then
+        if (mv == nil) then snap.post('vclock', true); end
         local wx, wy = imgui.GetWindowPos();
         local pad = theme.px(6);
         local lh = imgui.GetTextLineHeight();
         local gap = theme.px(8);
         local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
         local one = (cfg.vclock_one_line ~= false);
+        if (mv ~= nil and w1 + w2 + w3 + gap * 2 + pad * 2 > mv.w) then one = false; end   -- too wide for the map: lines
         local cw, ch;
         if (one) then
             cw, ch = w1 + w2 + w3 + gap * 2, lh;
         else
             cw, ch = math.max(w1, w2, w3), lh * 3;
         end
-        imgui.Dummy({ cw + pad * 2, ch + pad * 2 });
+        imgui.Dummy({ (mv ~= nil) and math.max(mv.w, cw + pad * 2) or (cw + pad * 2), ch + pad * 2 });
         local dl = imgui.GetWindowDrawList();
         local ww, wh = imgui.GetWindowSize();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'vclock');
@@ -186,7 +202,7 @@ function M.render(preview)
             imgui.SetTooltip(('Vana\'diel %d/%02d, %s\nWeather: %s'):format(mon, day, d[1], w and w[1] or 'not known yet (zone to read it)'));
         end
         local nx, ny = floor(wx + 0.5), floor(wy + 0.5);
-        if (nx ~= cfg.vclock_x or ny ~= cfg.vclock_y) then cfg.vclock_x, cfg.vclock_y, moved = nx, ny, true; end
+        if (mv == nil and nx ~= cfg.vclock_x or ny ~= cfg.vclock_y) then cfg.vclock_x, cfg.vclock_y, moved = nx, ny, true; end
         if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
     end
     imgui.End();

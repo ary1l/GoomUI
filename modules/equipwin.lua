@@ -204,7 +204,7 @@ function M.render()
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end
         return;
     end
-    local ok, n = pcall(U.game_windows, WANT, out);
+    local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
     if (not ok or n == 0) then was_open, sel = false, nil; return; end
     was_open = true;
     pcall(U.game_windows_vis, HIDE, 0);

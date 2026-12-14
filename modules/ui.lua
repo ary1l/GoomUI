@@ -71,7 +71,7 @@ end
 -- Reads only on the game's own thread (render events), where the list isn't changing under us.
 -- dump: print every window named in want with its raw state (for /goomui ring cuts).
 local rd32, rd16, rd8 = ashita.memory.read_uint32, ashita.memory.read_int16, ashita.memory.read_uint8;
-function U.game_windows(want, out, dump)
+function U.game_windows(want, out, dump, any_vis)   -- any_vis: count windows hidden by U.game_windows_vis too
     local p = find('list');
     if (p == 0) then return 0; end
     local list = rd32(p + 3);
@@ -94,7 +94,7 @@ function U.game_windows(want, out, dump)
                     if (dump) then
                         print(('  game window %s: frame %d,%d to %d,%d | closed %d | visible %d %d'):fmt(id, l, t, r, b, closed, v1, v2));
                     end
-                    if (closed == 0 and (v1 ~= 0 or v2 ~= 0) and r > l and b > t) then
+                    if (closed == 0 and (any_vis or v1 ~= 0 or v2 ~= 0) and r > l and b > t) then
                         local o = n * 5;
                         out[o + 1], out[o + 2], out[o + 3], out[o + 4], out[o + 5] = id, l / rw, t / rh, r / rw, b / rh;
                         n = n + 1;

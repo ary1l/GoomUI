@@ -136,6 +136,7 @@ local default_cfg = T{
     vclock_x = 20, vclock_y = 300,
     vclock_fs = 100,            -- goom clock text size, % of goomui's
     vclock_one_line = true,     -- time, day and weather on one line (false: three lines)
+    vclock_on_map = true,       -- under gooMinimap while the map shows (its own spot otherwise)
     equip_replace      = false, -- goom equipment window in place of the game's Equipment menu (modules/equipwin.lua)
     equip_fs = 100,             -- its text size, % of goomui's
     locked        = true,

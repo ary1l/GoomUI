@@ -842,6 +842,8 @@ local function page_party(party, c)
     W.section('goom clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
     check(c, 'bar', 'goom clock##gui_vclock', 'show_vclock');
     W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /goomui clock');
+    check(c, 'bar', 'Under the minimap##gui_vclock_map', 'vclock_on_map');
+    W.hover('A strip under gooMinimap, as wide as the map. Off, or with the minimap hidden: drag it anywhere.');
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);

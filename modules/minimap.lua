@@ -63,6 +63,7 @@ local band = bit.band;
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs;
 
 local M = {};
+M.view = { x = 0, y = 0, w = 0, t = -1 };   -- where the map was last drawn (window pos, size) and when (os.clock): the goom clock docks under it
 
 M.defaults = T{
     enabled  = true,
@@ -1241,6 +1242,7 @@ function M.render()
         snap.post('map', not lock);
         local wx, wy = imgui.GetWindowPos();
         st.x, st.y = wx + 1, wy + 1;
+        M.view.x, M.view.y, M.view.w, M.view.t = wx, wy, w + 2, os.clock();
         local ok, err = pcall(M.paint, imgui.GetWindowDrawList(), st);
         -- Look > Panels > Apply to > Minimap: the panels' border round the map (square: the map is)
         if (theme.panel_fx.minimap and theme.panel_border ~= nil) then
