@@ -179,6 +179,31 @@ function U.game_windows_vis(want, v)
     return n;
 end
 
+-- The selected row of the open game window with this id (CTkMenuCtrlData +0x4C, sruon/Ashita4-MenuManager
+-- raw/tk_menu_ctrl_data.h, MIT), and its button count (+0x58); nil when it isn't open. In game (aryl's probe 12-14,
+-- main menu 'menuwind'): 1 for its first row, Magic = 3; count 15 with 12 rows shown.
+function U.game_window_cursor(id)
+    local p = find('list');
+    if (p == 0) then return nil; end
+    local list = rd32(p + 3);
+    if (list == 0) then return nil; end
+    local node, seen = rd32(list), 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        if (win ~= 0 and rd8(node + 0x14) == 0 and rd8(win + 0x70) == 0) then
+            local res = rd32(win + 4);
+            local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            if (name ~= nil and name:sub(1, 8) == 'menu    ' and name:sub(9, 16) == id) then
+                return rd16(win + 0x4C), rd16(win + 0x58);
+            end
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    return nil;
+end
+
 -- Turn the menu cursor (the game's pointing arrow) of open game windows on or off by name: CTkMenuCtrlData
 -- m_EnableCursolDraw at +0x62 (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT; the game clears it itself while
 -- a text field has focus). The window's visibility bytes above don't stop the cursor drawing. v: 0 off, 1 on.

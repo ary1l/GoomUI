@@ -907,6 +907,11 @@ local function page_gameui(c)
     W.hover('Every key item you have, by name, with a Find box; a click shows its description. Read only: nothing is '
         .. 'sent. Escape closes it as usual. /goomui ki (/goomui ki open: without the game\'s window)');
     slider(c, 'bar', 'Text size##ki_fs', 'ki_fs', 50, 300, '%.0f%%', true);
+    W.section('goom main menu', 'Opens beside the game\'s main menu, which it hides.');
+    check(c, 'bar', 'goom main menu##gui_main', 'main_replace');
+    W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '
+        .. 'this one follows it; Enter opens the row as usual. A click does nothing yet. /goomui main');
+    slider(c, 'bar', 'Text size##main_fs', 'main_fs', 50, 300, '%.0f%%', true);
 end
 
 ----------------------------------------------------------------------------------------------------

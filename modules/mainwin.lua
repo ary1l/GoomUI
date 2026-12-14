@@ -1,0 +1,129 @@
+--[[
+* goomui: goom main menu, in place of the game's main menu (the "+" menu, Home > Game UI, /goomui main).
+*
+* While the game's main menu is open (opened as always), it is hidden and this list is drawn beside where it was, with
+* the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's
+* highlight follows it; Enter / confirm open the row in the game (its submenus and windows show as usual, goom ones
+* where goomui has them, like goom equipment). A click on a row does nothing yet.
+*
+* Sources:
+*   window id ..... 'menuwind' (onimitch/ffxi-ashita-minimapcontrol defines.lua main menu = 'menuwind'), seen in game
+*                   in aryl's /goomui cmd probe 12-14 (frame 2432,48 to 2544,250 of 2560x1080). Page 2 'socialme':
+*                   from that list too, not seen in game yet.
+*   cursor ........ CTkMenuCtrlData +0x4C (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT): aryl's probe,
+*                   cursor on Magic = 3, so 1 = the first row. Count +0x58 reads 15 with 12 rows shown (unknown why).
+*   rows .......... aryl's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
+*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as goom Commands.
+--]]
+
+require('common');
+local imgui = require('imgui');
+local bit   = require('bit');
+local settings = require('settings');
+local theme = require('modules/theme');
+local U     = require('modules/ui');
+local snap  = require('modules/snap');
+
+local M = {};
+
+-- the two command pages (Left / Right in the game switch them): page 2's id 'socialme' is from minimapcontrol's list,
+-- not seen in a probe yet
+local PAGES = {
+    menuwind = { 'Status', 'Equipment', 'Magic', 'Items', 'Synthesis', 'Abilities', 'Party', 'Trade', 'Search',
+        'Linkshell', 'Region Info', 'Map' },
+    socialme = { 'Missions', 'Quests', 'Key Items', 'View House', 'Bazaar', 'Macros', 'Config', 'Help Desk',
+        'Current Time', 'Communication', 'Shut Down', 'Log Out' },
+};
+local WANT = { menuwind = true, socialme = true };
+local out = {};
+local cfg = nil;
+local was_open = false;
+local moved = false;
+local P_OPEN = { true };
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+local PANEL_BG = theme.u32(14, 12, 6, 200);
+local DIM = { 0.35, 0.35, 0.40, 0.55 };
+
+local function draw()
+    local d = imgui.GetIO().DisplaySize;
+    local w = theme.px(150);
+    local ex, ey = tonumber(cfg.main_x), tonumber(cfg.main_y);
+    if (ex == nil or ey == nil) then
+        -- left of the game's menu: its submenus open in its own place and stay in view
+        ex, ey = math.floor(out[2] * d.x) - w - theme.px(20), math.floor(out[3] * d.y);
+    end
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.pre('main', true);
+    local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
+    if (imgui.Begin('##goomui_main', P_OPEN, FLAGS)) then
+        snap.post('main', snap.all);
+        snap.grab('main');
+        local wx, wy = imgui.GetWindowPos();
+        if (snap.dragging('main')) then
+            if (wx ~= cfg.main_x or wy ~= cfg.main_y) then cfg.main_x, cfg.main_y, moved = wx, wy, true; end
+        elseif (moved) then
+            moved = false;
+            pcall(settings.save, 'bar');
+        end
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- goom Commands' look
+        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Menu');
+        local id = out[1];
+        local rows = PAGES[id] or PAGES.menuwind;
+        local okc, cur = pcall(U.game_window_cursor, id);
+        cur = okc and cur or nil;
+        local okf, f = pcall(U.focus_id);
+        local here = okf and f == id;   -- a submenu or window opened from it has the keys: its row shows dim
+        for i, name in ipairs(rows) do
+            local on = (cur == i);
+            local dim = on and not here;
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w, 0 });
+            if (dim) then imgui.PopStyleColor(1); end
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
+function M.render()
+    if (cfg == nil) then return; end
+    if (cfg.main_replace ~= true) then
+        if (was_open) then M.restore(); end
+        return;
+    end
+    local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
+    if (not ok or n == 0) then
+        if (was_open) then M.restore(); end
+        return;
+    end
+    was_open = true;
+    pcall(U.game_windows_vis, WANT, 0);
+    pcall(U.game_windows_cursor, WANT, 0);
+    draw();
+end
+
+-- Unload, switched off or the menu closed: give the game its window back.
+function M.restore()
+    if (was_open) then pcall(U.game_windows_vis, WANT, 1); pcall(U.game_windows_cursor, WANT, 1); was_open = false; end
+end
+
+function M.set_cfg(t) cfg = t; end
+
+function M.command(arg)
+    if (cfg == nil) then return nil; end
+    if (arg == 'reset') then
+        cfg.main_x, cfg.main_y = nil, nil;
+        pcall(snap.detach, 'main');
+        pcall(settings.save, 'bar');
+        return 'goom main menu: back beside the game\'s main menu.';
+    end
+    cfg.main_replace = (cfg.main_replace ~= true);
+    pcall(settings.save, 'bar');
+    return 'goom main menu ' .. (cfg.main_replace and 'on: it takes the place of the game\'s main menu.' or 'off.');
+end
+
+return M;
