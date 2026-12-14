@@ -806,7 +806,10 @@ end
 ----------------------------------------------------------------------------------------------------
 local function page_party(party, c)
     party.draw_options();
+end
 
+-- Game UI (on Home): hide the game's own frames, and the goom clock / equipment window that replace some of them
+local function page_gameui(c)
     W.section('Game UI', 'Hide the game\'s own frames (this character). Same as Ashita\'s hideparty: '
         .. 'unload hideparty if you use these, it keeps showing them.');
     if (not hidegame.available()) then
@@ -877,7 +880,7 @@ local function page_map(c)
         .. 'so its letters read. None: the map only.');
     check(c, 'minimap', 'N E S W letters##gui_map_compass', 'compass');
     W.hover('North at the top (the map is north-up), at the middle of each side, inside the grid edge. '
-        .. 'With these, the game\'s compass can be hidden (Party list > Game UI).');
+        .. 'With these, the game\'s compass can be hidden (Home > Game UI).');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.hover('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
@@ -1552,9 +1555,23 @@ local function cmds_of(page)
     end
     return out;
 end
+-- Home: pages with no tile (Battle log is in goomChat; Job Change has no settings worth a tile; Shorthand is the
+-- button at the top right), and tiles that hold two pages side by side
+local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true };
+local SHARE = { zonelines = { { 'zonelines', 'ZoneLines' }, { 'tourist', 'Tourist' } } };
+local SHORT = { zonelines = 'Zone exits', tourist = 'Zone pictures' };
 local function page_home(cfg, party)
     local fs = imgui.GetFontSize();
     imgui.Dummy({ 0, fs * 0.3 });
+    -- Shorthand (config, not a goomsuite module): a button at the header's top right, across from the mascot
+    local hx, hy = imgui.GetCursorPosX(), imgui.GetCursorPosY();
+    local sw = math.floor((imgui.CalcTextSize('Shorthand') or fs * 5) + fs);
+    imgui.SetCursorPosX(hx + (imgui.GetContentRegionAvail() or 0) - sw);
+    imgui.SetCursorPosY(hy + fs * 0.8);
+    if (imgui.Button('Shorthand##gui_home_sh', { sw, 0 })) then G.page, G.q[1] = 'shorthand', ''; end
+    W.hover(BLURB.shorthand .. '.');
+    imgui.SetCursorPosX(hx);
+    imgui.SetCursorPosY(hy);
     if (mascot(math.floor(fs * 4.5))) then imgui.SameLine(0, fs); end
     imgui.BeginGroup();
     imgui.Dummy({ 0, fs * 0.8 });
@@ -1595,44 +1612,54 @@ local function page_home(cfg, party)
     local col_edge = imgui.GetColorU32({ acc[1], acc[2], acc[3], 0.55 });
     local i = 0;
     for _, p in ipairs(PAGES) do
-        if ((p[1] ~= 'party' or party ~= nil) and (p[1] ~= 'map' or cfg.map ~= nil) and p[1] ~= 'chat') then
+        if ((p[1] ~= 'party' or party ~= nil) and (p[1] ~= 'map' or cfg.map ~= nil) and not NO_TILE[p[1]]) then
             if (i % cols ~= 0) then imgui.SameLine(0, sp); end
             i = i + 1;
-            local x, y = imgui.GetCursorScreenPos();
-            local hit = imgui.InvisibleButton('##gui_tile_' .. p[1], { tw, th });
-            local hov = imgui.IsItemHovered();
-            local f = ON[p[1]];
-            local on = nil; -- nil: no switch (no badge)
-            if (f ~= nil) then on = f(cfg); end
-            DL.AddRectFilled(dl, { x, y }, { x + tw, y + th }, hov and imgui.GetColorU32(ImGuiCol_FrameBgHovered) or col_box, fs * 0.3);
-            if (on) then DL.AddRect(dl, { x, y }, { x + tw, y + th }, col_edge, fs * 0.3, 0, 1); end
-            local pad = fs * 0.5;
-            if (DL.PushClipRect) then DL.PushClipRect(dl, { x, y }, { x + tw, y + th }, true); end
-            DL.AddText(dl, { x + pad, y + fs * 0.35 }, col_name, p[2]);
-            DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, BLURB[p[1]] or '');
-            if (CMD_MAIN[p[1]] ~= nil) then DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, CMD_MAIN[p[1]]); end
-            if (on ~= nil) then
-                local t = on and 'On' or 'Off';
-                local w = imgui.CalcTextSize(t) or 0;
-                DL.AddText(dl, { x + tw - pad - w, y + fs * 0.35 }, on and col_on or col_dim, t);
-            end
-            if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
-            if (hov) then
-                hilite.hover(p[1]);
-                local cl = cmds_of(p[1]);
-                if (#cl > 0) then
-                    local n = math.min(#cl, 12);
-                    local t = table.concat(cl, '\n', 1, n) .. ((#cl > n) and ('\n... %d more (docs/commands.md)'):fmt(#cl - n) or '');
-                    imgui.SetTooltip(t);
+            local x0, y = imgui.GetCursorScreenPos();
+            -- a shared tile (SHARE) is split in two halves, each its own page
+            local parts = SHARE[p[1]] or { p };
+            local pw = math.floor((tw - sp * (#parts - 1)) / #parts);
+            for k, q in ipairs(parts) do
+                if (k > 1) then imgui.SameLine(0, sp); end
+                local x = x0 + (k - 1) * (pw + sp);
+                local hit = imgui.InvisibleButton('##gui_tile_' .. q[1], { pw, th });
+                local hov = imgui.IsItemHovered();
+                local f = ON[q[1]];
+                local on = nil; -- nil: no switch (no badge)
+                if (f ~= nil) then on = f(cfg); end
+                DL.AddRectFilled(dl, { x, y }, { x + pw, y + th }, hov and imgui.GetColorU32(ImGuiCol_FrameBgHovered) or col_box, fs * 0.3);
+                if (on) then DL.AddRect(dl, { x, y }, { x + pw, y + th }, col_edge, fs * 0.3, 0, 1); end
+                local pad = fs * 0.5;
+                if (DL.PushClipRect) then DL.PushClipRect(dl, { x, y }, { x + pw, y + th }, true); end
+                DL.AddText(dl, { x + pad, y + fs * 0.35 }, col_name, q[2]);
+                DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, ((#parts > 1) and SHORT[q[1]] or BLURB[q[1]]) or '');
+                if (CMD_MAIN[q[1]] ~= nil) then DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, CMD_MAIN[q[1]]); end
+                if (on ~= nil) then
+                    local t = on and 'On' or 'Off';
+                    local w = imgui.CalcTextSize(t) or 0;
+                    DL.AddText(dl, { x + pw - pad - w, y + fs * 0.35 }, on and col_on or col_dim, t);
                 end
+                if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
+                if (hov) then
+                    hilite.hover(q[1]);
+                    local cl = cmds_of(q[1]);
+                    if (#cl > 0) then
+                        local n = math.min(#cl, 12);
+                        local t = table.concat(cl, '\n', 1, n) .. ((#cl > n) and ('\n... %d more (docs/commands.md)'):fmt(#cl - n) or '');
+                        imgui.SetTooltip(t);
+                    end
+                end
+                if (hit) then G.page, G.q[1] = q[1], ''; end
             end
-            if (hit) then G.page, G.q[1] = p[1], ''; end
         end
     end
+    imgui.Dummy({ 0, fs * 0.2 });
+    page_gameui(cfg.bar);
 end
 
 -- search results (the body, while the box holds 2+ letters): label, then page > section; a click goes there
 local function page_name(id, sub)
+    if (id == 'home') then return 'Home'; end
     for _, p in ipairs(PAGES) do
         if (p[1] == id) then
             local names = (id == 'chat') and chatpage.TABS or (id == 'timers') and timers.TABS
