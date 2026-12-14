@@ -1428,7 +1428,7 @@ G.mascot = mascot;
 local GC_TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 local function page_label(id)
     for _, p in ipairs(PAGES) do if (p[1] == id) then return p[2]; end end
-    return (id == 'commands') and 'Commands' or 'Home';
+    return 'Home';
 end
 
 -- Above every page: Home (back), the page picker (AAEV and Battle log list their tabs under them) and the search box.
@@ -1479,13 +1479,19 @@ end
 
 -- Home: the mascot, then a tile per page (name, what it is, On / Off); a click opens the page.
 -- Commands: read from docs/commands.md (one source for the docs and Home), once. CMDS = { {name, {{cmd, does}}} }.
--- A Home tile's tooltip lists its page's commands; the Commands tile opens them all.
+-- A Home tile shows its page's main command (CMD_MAIN) on its third line; hovering it lists all of that page's.
 local CMD_SECT = {
     look = { 'General' }, party = { 'Party list' }, content = { 'Sortie radar', 'Treasure pool', 'Einherjar' },
     map = { 'Minimap' }, ring = { 'Rings and GEO' }, geo = { 'Rings and GEO' }, cursor = { 'Target cursor' },
     aaev = { 'AAEV' }, hotbar = { 'Hotbars' }, roe = { 'RoE' }, vanish = { 'Vanish' }, autojoin = { 'Autojoin' },
     tourist = { 'Tourist' }, hivemind = { 'Hivemind' }, goomchat = { 'goomChat (alpha)', 'Battle log' },
     zonelines = { 'ZoneLines' }, jobchange = { 'Job Change' },
+};
+local CMD_MAIN = {
+    look = '/goomui look', party = '/goomui setup', content = '/goomui sortie', map = '/goomui map', ring = '/goomui ring',
+    geo = '/goomui geo', cursor = '/goomui cursor', aaev = '/goomui aaev', hotbar = '/goomui hb lib', roe = '/roe',
+    vanish = '/vanish', autojoin = '/autojoin', tourist = '/tourist', hivemind = '/hivemind', goomchat = '/gchat',
+    zonelines = '/zl', jobchange = '/jc',
 };
 local CMDS = nil;
 local function md_plain(t)
@@ -1520,35 +1526,6 @@ local function cmds_of(page)
     end
     return out;
 end
-G.cmd_q = { '' };
-local function page_commands()
-    local fs = imgui.GetFontSize();
-    if (#cmds() == 0) then imgui.TextDisabled('docs/commands.md is missing from the goomui folder.'); return; end
-    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_cmdq', 'Filter commands', G.cmd_q, 48);
-    else imgui.InputText('Filter##gui_cmdq', G.cmd_q, 48); end
-    imgui.SameLine(0, fs);
-    imgui.TextDisabled('Click a command to copy it.');
-    local q = (G.cmd_q[1] or ''):lower();
-    local acc = W.accent();
-    for si, s in ipairs(cmds()) do
-        local shown = false;
-        for ri, r in ipairs(s[2]) do
-            if (q == '' or s[1]:lower():find(q, 1, true) or r[1]:lower():find(q, 1, true) or r[2]:lower():find(q, 1, true)) then
-                if (not shown) then imgui.Dummy({ 0, fs * 0.3 }); imgui.TextColored(acc, s[1]); shown = true; end
-                if (imgui.Selectable(r[1] .. '##gui_cmd' .. si .. '_' .. ri, false)) then
-                    local c = r[1]:match('^(/%S+[^|<%[]*)') or r[1];
-                    pcall(imgui.SetClipboardText, (c:gsub('%s+$', '')));
-                end
-                imgui.Indent(fs);
-                imgui.PushTextWrapPos(0);
-                imgui.TextDisabled(r[2]);
-                imgui.PopTextWrapPos();
-                imgui.Unindent(fs);
-            end
-        end
-    end
-end
-
 local function page_home(cfg, party)
     local fs = imgui.GetFontSize();
     imgui.Dummy({ 0, fs * 0.3 });
@@ -1581,12 +1558,13 @@ local function page_home(cfg, party)
     local tw = fs * 14;
     local cols = math.max(1, math.floor((avail + sp) / (tw + sp)));
     tw = math.floor((avail - sp * (cols - 1)) / cols);
-    local th = math.floor(fs * 2.9);
+    local th = math.floor(fs * 3.95);
     local dl = imgui.GetWindowDrawList();
     local col_name = imgui.GetColorU32(ImGuiCol_Text);
     local col_dim = imgui.GetColorU32(ImGuiCol_TextDisabled);
     local acc = W.accent();
     local col_on = imgui.GetColorU32(acc);
+    local col_cmd = imgui.GetColorU32({ acc[1], acc[2], acc[3], 0.8 });
     local col_box = imgui.GetColorU32(ImGuiCol_FrameBg);
     local col_edge = imgui.GetColorU32({ acc[1], acc[2], acc[3], 0.55 });
     local i = 0;
@@ -1606,6 +1584,7 @@ local function page_home(cfg, party)
             if (DL.PushClipRect) then DL.PushClipRect(dl, { x, y }, { x + tw, y + th }, true); end
             DL.AddText(dl, { x + pad, y + fs * 0.35 }, col_name, p[2]);
             DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, BLURB[p[1]] or '');
+            if (CMD_MAIN[p[1]] ~= nil) then DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, CMD_MAIN[p[1]]); end
             if (on ~= nil) then
                 local t = on and 'On' or 'Off';
                 local w = imgui.CalcTextSize(t) or 0;
@@ -1617,23 +1596,13 @@ local function page_home(cfg, party)
                 local cl = cmds_of(p[1]);
                 if (#cl > 0) then
                     local n = math.min(#cl, 12);
-                    local t = table.concat(cl, '\n', 1, n) .. ((#cl > n) and ('\n... %d more (Commands tile)'):fmt(#cl - n) or '');
+                    local t = table.concat(cl, '\n', 1, n) .. ((#cl > n) and ('\n... %d more (docs/commands.md)'):fmt(#cl - n) or '');
                     imgui.SetTooltip(t);
                 end
             end
             if (hit) then G.page, G.q[1] = p[1], ''; end
         end
     end
-    -- Commands: every slash command, last tile
-    if (i % cols ~= 0) then imgui.SameLine(0, sp); end
-    local x, y = imgui.GetCursorScreenPos();
-    local hit = imgui.InvisibleButton('##gui_tile_commands', { tw, th });
-    local hov = imgui.IsItemHovered();
-    local pad = fs * 0.5;
-    DL.AddRectFilled(dl, { x, y }, { x + tw, y + th }, hov and imgui.GetColorU32(ImGuiCol_FrameBgHovered) or col_box, fs * 0.3);
-    DL.AddText(dl, { x + pad, y + fs * 0.35 }, col_name, 'Commands');
-    DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, 'Every slash command');
-    if (hit) then G.page, G.q[1] = 'commands', ''; end
 end
 
 -- search results (the body, while the box holds 2+ letters): label, then page > section; a click goes there
@@ -1845,7 +1814,6 @@ function G.render(cfg, bar, ring, aaev, party)
         G.aaev_names = aaev.CONFIG_PAGES;
         if (#(G.q[1] or '') >= 2) then find_results(party);
         elseif (p == 'home') then page_home(cfg, party);
-        elseif (p == 'commands') then page_commands();
         elseif (p == 'look') then page_look();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
