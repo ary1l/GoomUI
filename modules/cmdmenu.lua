@@ -53,6 +53,7 @@ local cat = nil;          -- 'ma', 'ja', 'ws', 'trust', 'item'
 local filter = { '' };
 local was_open = false;
 local opened_at = 0;      -- os.clock() when the game's menu opened
+local equip_ours = false; -- goom equipment opened from this menu (it closes with the game's menu)
 local moved = false;
 local P_OPEN = { true };
 -- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
@@ -252,7 +253,7 @@ local function entries()
     t[#t + 1] = { 'Items', 'item' };
     t[#t + 1] = { 'Equipment', function ()
         local ok, ew = pcall(require, 'modules/equipwin');
-        if (ok) then ew.free = not ew.free; end
+        if (ok) then ew.free = not ew.free; equip_ours = ew.free; end
     end };
     if (has_target()) then t[#t + 1] = { 'Check', function () send('/check <t>'); end }; end
     return t;
@@ -362,6 +363,12 @@ function M.render()
     pcall(U.game_window_ids, ids);
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); end
+        -- the game's menu closed (Escape): goom equipment opened from it closes with it (aryl 12-14)
+        if (was_open and equip_ours) then
+            local okE, ew = pcall(require, 'modules/equipwin');
+            if (okE) then ew.free = false; end
+        end
+        if (was_open) then equip_ours = false; end
         was_open = false;
         if (not M.free) then cat = nil; end
         kb.on, kb.col, kb.row, kb.lrow = false, 'left', 1, 1;
