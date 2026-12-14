@@ -351,8 +351,41 @@ local function draw(native)
     theme.font_pop(fp);
 end
 
+-- Each list's resources are read once (all_of); the first time a list was opened that cost a stall (aryl 12-14:
+-- the first ability after opening goom Commands was slow). Read them ahead, one list a frame, while it is shut.
+local WARM = { 'ma', 'ja', 'ws' };
+local warmed = 0;
+-- then the icons of what you can use now (loaded on a list's first draw otherwise), six a frame; again after a job
+-- change. ic: { kind index, row, list }
+local ic = { k = 1, n = 1, list = nil, job = nil };
+local function warm_icons()
+    local h = hotbar();
+    if (h == nil or h.action_icon == nil or filter[1] ~= '') then return; end
+    local pl = mm:GetPlayer();
+    local job = pl and (pl:GetMainJob() * 100 + pl:GetSubJob()) or nil;
+    if (job ~= ic.job) then ic.job, ic.k, ic.n, ic.list = job, 1, 1, nil; end
+    if (ic.k > #WARM) then return; end
+    if (ic.list == nil) then
+        local okB, l = pcall(build, WARM[ic.k]);
+        ic.list = (okB and l ~= nil) and { unpack(l) } or {};
+        view.key = nil;
+    end
+    for _ = 1, 6 do
+        local e = ic.list[ic.n];
+        if (e == nil) then ic.k, ic.n, ic.list = ic.k + 1, 1, nil; return; end
+        pcall(h.action_icon, e.kind, e.res);
+        ic.n = ic.n + 1;
+    end
+end
+
 function M.render()
     if (cfg == nil) then return; end
+    if (warmed < #WARM and not was_open and not M.free) then
+        warmed = warmed + 1;
+        pcall(all_of, WARM[warmed]);
+    elseif (warmed == #WARM and not was_open and not M.free) then
+        warm_icons();
+    end
     if (cfg.cmd_replace ~= true) then
         if (was_open) then M.restore(); end
         if (M.free) then draw(false); end
