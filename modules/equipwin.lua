@@ -40,6 +40,13 @@ local BAG_NAME = { [0] = 'Inventory', [8] = 'Wardrobe', [10] = 'Wardrobe 2', [11
 
 local WANT = { ['equip   '] = true };
 local HIDE = { ['equip   '] = true, ['mnstorag'] = true };
+-- The Equipment menu opens several game windows (status, storage list, item info, title, gil) whose names are not
+-- all known: every window that opens while the menu is open, and was not open just before it, is taken as part of
+-- it and hidden with it (named once in chat, so the names get learnt). Never: the chat windows.
+local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['fulllog '] = true };
+local base = {};      -- windows open the frame before the menu opened
+local ids = {};
+local told = {};
 local out = {};
 local cfg = nil;
 local sel = nil;      -- slot picked (0-15)
@@ -205,8 +212,27 @@ function M.render()
         return;
     end
     local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
-    if (not ok or n == 0) then was_open, sel = false, nil; return; end
+    for k in pairs(ids) do ids[k] = nil; end
+    pcall(U.game_window_ids, ids);
+    if (not ok or n == 0) then
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); end   -- (open ones the game keeps: shown again)
+        was_open, sel = false, nil;
+        for k in pairs(base) do base[k] = nil; end
+        for k in pairs(ids) do base[k] = true; end
+        return;
+    end
     was_open = true;
+    local new = nil;
+    for id in pairs(ids) do
+        if (not base[id] and not KEEP[id] and not HIDE[id]) then
+            HIDE[id] = true;
+            if (not told[id]) then told[id] = true; new = (new and (new .. ', ') or '') .. id:gsub('%s+$', ''); end
+        end
+    end
+    if (new ~= nil) then
+        local chat = require('chat');
+        print(chat.header(addon.name):append(chat.message(('goom equipment: also hiding the game\'s %s with the Equipment menu.'):format(new))));
+    end
     pcall(U.game_windows_vis, HIDE, 0);
     local mm = AshitaCore:GetMemoryManager();
     local inv, pl = mm:GetInventory(), mm:GetPlayer();
