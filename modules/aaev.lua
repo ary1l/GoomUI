@@ -1692,7 +1692,13 @@ function M.render()
         strip.y = sh - (tonumber(settings.StripBottom) or 1) - h;
         -- goomChat on: sit flush under its main window instead (same x / width unless set).
         local okg, gc = pcall(require, 'modules/goomchat');
-        if (okg and type(gc) == 'table' and gc.rect ~= nil) then
+        -- docked (goomChat's "Dock AAEV at the bottom of the chat log"): inside its lowest window's bottom, which keeps
+        -- the room for it; the box comes a frame late, so the first frame uses the spot under the window
+        local dx, dy, dw = nil, nil, nil;
+        if (okg and type(gc) == 'table' and gc.strip ~= nil) then dx, dy, dw = gc.strip(h); end
+        if (type(dx) == 'number' and type(dy) == 'number' and type(dw) == 'number') then
+            strip.x, strip.y, strip.w = dx, dy, dw;
+        elseif (okg and type(gc) == 'table' and gc.rect ~= nil) then
             local gx, gy, gw, gh = gc.rect();
             if (type(gx) == 'number' and type(gh) == 'number') then
                 if ((tonumber(settings.StripX) or -1) < 0) then strip.x = gx; end

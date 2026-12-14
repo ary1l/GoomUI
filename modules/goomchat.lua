@@ -114,6 +114,7 @@ M.defaults = T{
     colors    = T{ },      -- channel -> { r, g, b } text colour (0-255), in place of the built-in one
     glyph_col = T{ },      -- glyph kind -> { r, g, b }
     glyph_size = 100,      -- action glyphs, % of the text size
+    dock_aaev = true,      -- AAEV's strip sits inside the bottom of goomChat's lowest window (room kept for it)
     input_bar = true,      -- while typing: goomChat's own bar shows what you type (the game still does the typing)
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
@@ -558,7 +559,7 @@ end
 ----------------------------------------------------------------------------------------------------
 local FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoScrollWithMouse,
     ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoFocusOnAppearing,
-    ImGuiWindowFlags_NoNav);
+    ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBringToFrontOnFocus);   -- a click keeps it under AAEV's docked strip
 local hidden = false;     -- /gchat: window hidden (lines still kept and blocked)
 local V1, V2 = { 0, 0 }, { 0, 0 };
 local ACC = theme.u32(77, 191, 204);
@@ -769,20 +770,21 @@ local function draw_body(dl, x, y, w, h, fs, wn)
     end
 end
 
--- The lower window's box (the one nearest the screen bottom), for AAEV's strip to sit under it (nil when off).
--- Sticky: once picked, the same window stays the anchor while it is shown, so resizing another window past it
--- doesn't make the strip (and the typing bar) jump between windows.
+-- The lowest window's box (bottom edge nearest the screen bottom), for AAEV's strip (nil when off). Picked again
+-- each frame (M.render), except while the left mouse button is down (a drag), so a swap or move takes the new lowest one.
 local rect_wn = nil;
-function M.rect()
-    if (not on or hidden or cfg == nil) then return nil; end
-    local best = (rect_wn ~= nil and WIN[rect_wn] ~= nil and WIN[rect_wn].placed) and rect_wn or nil;
-    if (best == nil) then
-        for wn = 1, #WIN do
-            local ws, b = WIN[wn], WIN[best or wn];
-            if (ws.placed and (best == nil or cfg[ws.y] + cfg[ws.h] > cfg[b.y] + cfg[b.h])) then best = wn; end
-        end
+local function pick_anchor()
+    local best = nil;
+    for wn = 1, #WIN do
+        local ws, b = WIN[wn], WIN[best or wn];
+        if (ws.placed and (best == nil or cfg[ws.y] + cfg[ws.h] > cfg[b.y] + cfg[b.h])) then best = wn; end
     end
     rect_wn = best;
+end
+function M.rect()
+    if (not on or hidden or cfg == nil) then return nil; end
+    if (rect_wn == nil or WIN[rect_wn] == nil or not WIN[rect_wn].placed) then pick_anchor(); end
+    local best = rect_wn;
     if (best == nil) then return nil; end
     local ws = WIN[best];
     return cfg[ws.x], cfg[ws.y], cfg[ws.w], cfg[ws.h], best;
@@ -790,6 +792,16 @@ end
 
 local typing = false;              -- the game's input line is open and the typing bar is on (M.render)
 local bar_box = { 0, 0, 0, 0, at = 0 };   -- where render_win left room for the typing bar this frame
+-- AAEV's strip docked inside the lowest window: AAEV asks each frame with its height (M.strip), goomChat keeps
+-- that much room at the window's bottom and hands back the box it left (the frame before).
+local strip_req = { h = 0, at = -1 };
+local strip_box = { 0, 0, 0, at = -1 };
+function M.strip(h)
+    if (not on or hidden or cfg == nil or cfg.dock_aaev == false) then return nil; end
+    strip_req.h, strip_req.at = tonumber(h) or 0, os.clock();
+    if (os.clock() - strip_box.at > 0.25) then return nil; end
+    return strip_box[1], strip_box[2], strip_box[3];
+end
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
@@ -850,11 +862,17 @@ local function render_win(wn)
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
         -- typing: the bar sits inside this window's bottom (as the game's input line sits in its log), the lines above it
         local bar_h = 0;
-        if (typing and wn == rect_wn) then
-            bar_h = fs + theme.px(6) * 2;
-            bar_box[1], bar_box[2], bar_box[3], bar_box[4] = wx + pad, wy + wh - pad - bar_h, ww - pad * 2, bar_h;
-            bar_box.at = os.clock();
+        if (wn == rect_wn and cfg.dock_aaev ~= false and strip_req.h > 0 and os.clock() - strip_req.at < 0.25) then
+            -- AAEV's strip at the very bottom, inside the frame
+            bar_h = strip_req.h;
+            strip_box[1], strip_box[2], strip_box[3], strip_box.at = wx + pad, wy + wh - pad - bar_h, ww - pad * 2, os.clock();
             bar_h = bar_h + theme.px(4);
+        end
+        if (typing and wn == rect_wn) then
+            local bh = fs + theme.px(6) * 2;
+            bar_box[1], bar_box[2], bar_box[3], bar_box[4] = wx + pad, wy + wh - pad - bar_h - bh, ww - pad * 2, bh;
+            bar_box.at = os.clock();
+            bar_h = bar_h + bh + theme.px(4);
         end
         local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6) - bar_h, fs, wn);
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
@@ -1019,7 +1037,7 @@ function M.render()
     local ok, inp = pcall(cm.IsInputOpen, cm);   -- 0 closed (ChatInputOpenStatus)
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
     typing = cfg.input_bar ~= false and ok and inp ~= nil and inp ~= 0;
-    if (typing and rect_wn == nil) then M.rect(); end
+    if (rect_wn == nil or not imgui.IsMouseDown(0)) then pick_anchor(); end   -- kept while a window is dragged
     for wn = 1, #WIN do render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
@@ -1166,6 +1184,10 @@ function M.page(pg)
     W.hover('While you type, a bar under goomChat shows the line in goomChat\'s look: the channel it goes to, '
         .. 'auto-translate braces, the cursor. The game\'s own input line is hidden meanwhile. The game still does the '
         .. 'typing and sending.');
+    vb[1] = cfg.dock_aaev ~= false;
+    if (imgui.Checkbox('Dock AAEV at the bottom of the chat log##gc_dockaaev', vb)) then cfg.dock_aaev = vb[1]; save(); end
+    W.hover('AAEV\'s chat strip sits inside the bottom of goomChat\'s lowest window, and the lines stop above it, so it '
+        .. 'never covers a line or jumps between windows. Off: it sits just under that window.');
     check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
         .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
         .. 'defeat. Needs "Send chat to goomChat only".');
