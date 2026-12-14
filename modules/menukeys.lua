@@ -16,6 +16,8 @@
 *   key codes ... DirectInput DIK_ values (dinput.h): ESCAPE 0x01, RETURN 0x1C, NUMPAD8 0x48, NUMPAD4 0x4B,
 *                 NUMPAD6 0x4D, NUMPAD2 0x50, NUMPADENTER 0x9C, UP 0xC8, LEFT 0xCB, RIGHT 0xCD, DOWN 0xD0.
 *   menu focus .. modules/ui.lua U.menu() (the focused game menu's name, '' when none).
+*   key_state ... Ashita's keyboard state event: e.data_raw (writable) the 256-byte DirectInput array (AshitaXI
+*                 example addon); the taken keys are cleared there too, so the game's own polling doesn't see them.
 --]]
 
 local U = require('modules/ui');
@@ -89,6 +91,22 @@ function M.pad(control, down)
     if (cmd == nil) then return false; end
     return take(cmd, down);
 end
+
+-- The game also reads the keyboard's state each frame (DirectInput key array), not only key events: a held or pressed
+-- arrow / Enter reached its hidden menu that way (aryl 12-14: the hidden Abilities submenu opened and its cursor moved
+-- while goom Commands had the keys). So while a goom menu has the keys, those keys read as up to the game there too.
+-- key_state: e.data_raw is the writable 256-byte array, one byte per DIK code (Ashita's example addon).
+local ffi = require('ffi');
+ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
+    if (e.data_raw == nil or next(claims) == nil) then return; end
+    if (typing()) then return; end
+    local o = owner();
+    if (o == nil) then return; end
+    local k = ffi.cast('uint8_t*', e.data_raw);
+    for code, cmd in pairs(KEYS) do
+        if (k[code] ~= 0 and (cmd ~= 'back' or claims[o].back or held[code])) then k[code] = 0; end
+    end
+end);
 
 ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').wrap('Menu keys', function (e)
     local cmd = KEYS[e.key];
