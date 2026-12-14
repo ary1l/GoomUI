@@ -131,6 +131,48 @@ local function line(dl, x, y, col, s)
     return w;
 end
 
+-- Under gooMinimap: as wide as the map, no gap, the map's plate and rim. One row when it fits
+-- (time left, day middle, weather right), else two (time left and day right; weather under).
+local DOCK_FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
+    ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoInputs);
+local ZERO = { 0, 0 };
+local function docked(mv, COL, t1, t2, t3, d, w, mon, day)
+    local lh = imgui.GetTextLineHeight();
+    local pad, gap = theme.px(5), theme.px(10);
+    local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
+    local W_ = mv.w;
+    local one = (w1 + w2 + w3 + gap * 2 + pad * 2 <= W_);
+    local H = (one and lh or lh * 2 + theme.px(1)) + pad * 2;
+    imgui.SetNextWindowPos({ mv.x, mv.y + mv.w - 1 }, ImGuiCond_Always);
+    imgui.SetNextWindowSize({ W_, H }, ImGuiCond_Always);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
+    if (imgui.Begin('##goomui_vclock_map', p_open, DOCK_FLAGS)) then
+        local dl = imgui.GetWindowDrawList();
+        local x, y = mv.x, mv.y + mv.w - 1;
+        local plate = COL and COL.plate or PANEL_BG;
+        DL.AddRectFilled(dl, { x, y }, { x + W_, y + H }, plate, 2);
+        if (COL and COL.rim) then DL.AddRect(dl, { x, y }, { x + W_, y + H }, COL.rim, 2); end
+        local cday = rgb_u32(d[2], WHITE);
+        local cwx = rgb_u32(w and w[2], DIM);
+        local ty = y + pad;
+        if (one) then
+            line(dl, x + pad, ty, WHITE, t1);
+            line(dl, x + (W_ - w2) / 2, ty, cday, t2);
+            line(dl, x + W_ - pad - w3, ty, cwx, t3);
+        else
+            line(dl, x + pad, ty, WHITE, t1);
+            line(dl, x + W_ - pad - w2, ty, cday, t2);
+            line(dl, x + (W_ - w3) / 2, ty + lh + theme.px(1), cwx, t3);
+        end
+        local mx, my = imgui.GetMousePos();
+        if (mx >= x and mx <= x + W_ and my >= y and my <= y + H) then
+            imgui.SetTooltip(('Vana\'diel %d/%02d, %s\nWeather: %s'):format(mon, day, d[1], w and w[1] or 'not known yet (zone to read it)'));
+        end
+    end
+    imgui.End();
+    imgui.PopStyleVar(1);
+end
+
 function M.render(preview)
     if (cfg == nil or cfg.show_vclock ~= true) then placed = false; return; end
     local mm = AshitaCore:GetMemoryManager();
@@ -151,6 +193,11 @@ function M.render(preview)
         local okm, mmod = pcall(require, 'modules/minimap');
         mv = okm and mmod.view or nil;
         if (mv ~= nil and (os.clock() - (mv.t or -1)) > 0.5) then mv = nil; end
+    end
+    if (mv ~= nil) then   -- part of the map: a strip flush under it, in the map's own colours
+        local okm, mmod = pcall(require, 'modules/minimap');
+        docked(mv, okm and mmod.COL or nil, t1, t2, t3, d, w, mon, day);
+        return;
     end
     local flags;
     if (mv ~= nil) then
@@ -202,7 +249,7 @@ function M.render(preview)
             imgui.SetTooltip(('Vana\'diel %d/%02d, %s\nWeather: %s'):format(mon, day, d[1], w and w[1] or 'not known yet (zone to read it)'));
         end
         local nx, ny = floor(wx + 0.5), floor(wy + 0.5);
-        if (mv == nil and nx ~= cfg.vclock_x or ny ~= cfg.vclock_y) then cfg.vclock_x, cfg.vclock_y, moved = nx, ny, true; end
+        if (mv == nil and (nx ~= cfg.vclock_x or ny ~= cfg.vclock_y)) then cfg.vclock_x, cfg.vclock_y, moved = nx, ny, true; end
         if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
     end
     imgui.End();
