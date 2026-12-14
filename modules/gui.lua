@@ -111,7 +111,7 @@ local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_textur
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true, panel_fx_vclock = true, panel_fx_equip = true };
--- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Party list > Game UI, Look): the target bar's
+-- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Home > Game UI, Look): the target bar's
 -- reset leaves them alone
 local function not_bar_page(k)
     return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil

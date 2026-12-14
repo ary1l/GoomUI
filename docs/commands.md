@@ -32,9 +32,9 @@
 | `/goomui move` | Move windows: unlocks every goomui window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. GoomSwap's gear grid (`/gcgrid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in GoomSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
 | `/goomui lowfi` | text-only mode for this character |
 | `/goomui crew` | crew link: receive port, boxes seen |
-| `/goomui clock` | goom clock on / off: Vana'diel time, day and weather (also *Party list > Game UI*, where the game's compass and clock can be hidden) |
+| `/goomui clock` | goom clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |
 | `/goomui clock lines` | goom clock on one line or three |
-| `/goomui equip` | goom equipment window on / off: opens in place of the game's Equipment menu (also *Party list > Game UI*) |
+| `/goomui equip` | goom equipment window on / off: opens in place of the game's Equipment menu (also *Home > Game UI*) |
 | `/goomui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
 | `/goomui tdebug` | (dev / alpha builds only) target / sub-target values per party row (for a missing `>` / highlight) |
 | `/goomui tinfo` | (dev / alpha builds only) what the target bar reads for your current target and sub-target (for a target it does not show) |
