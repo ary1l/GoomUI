@@ -305,7 +305,7 @@ end
 function M.render()
     if (cfg == nil) then return; end
     if (cfg.cmd_replace ~= true) then
-        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end
+        if (was_open) then M.restore(); end
         if (M.free) then draw(false); end
         return;
     end
@@ -313,7 +313,7 @@ function M.render()
     for k in pairs(ids) do ids[k] = nil; end
     pcall(U.game_window_ids, ids);
     if (not ok or n == 0) then
-        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); end
+        if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); end
         was_open = false;
         if (not M.free) then cat = nil; end
         for k in pairs(base) do base[k] = nil; end
@@ -334,12 +334,15 @@ function M.render()
         print(chat.header(addon.name):append(chat.message(('goom Commands: also hiding the game\'s %s with its command menu.'):format(new))));
     end
     pcall(U.game_windows_vis, HIDE, 0);
+    pcall(U.game_windows_cursor, HIDE, 0);   -- its pointing arrow draws through the visibility bytes (aryl 12-13)
     M.free = false;
     draw(true);
 end
 
 -- Unload or switched off while open: give the game its windows back.
-function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end end
+function M.restore()
+    if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); was_open = false; end
+end
 
 function M.set_cfg(t) cfg = t; end
 
