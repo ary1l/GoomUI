@@ -65,10 +65,18 @@ local function typing()
     return ok and io ~= nil and io.WantTextInput == true;
 end
 
+-- Held arrows / numpad / pad directions repeat (the keyboard's events don't: aryl 12-14, one press per row):
+-- after REP_WAIT, every REP_EVERY seconds, for as long as it is held. src: the key code or pad control.
+local REP_WAIT, REP_EVERY = 0.35, 0.06;
+local MOVE = { up = true, down = true, left = true, right = true };
+local rep = {};   -- src -> { cmd, next = os.clock() of its next repeat }
+
 -- cmd for the owner; true when the game must not get it
-local function take(cmd, down)
+local function take(cmd, down, src)
+    if (src ~= nil and not down) then rep[src] = nil; end
     local o = owner();
     if (o == nil) then return false; end
+    if (src ~= nil and down and MOVE[cmd]) then rep[src] = { cmd = cmd, next = os.clock() + REP_WAIT }; end
     if (cmd == 'back' and not claims[o].back) then return false; end
     if (down) then
         if (qowner ~= o) then queue, qowner = {}, o; end
@@ -79,6 +87,20 @@ end
 
 -- The commands queued for this goom menu since its last call (up / down / left / right / ok / back), oldest first.
 function M.pop(o)
+    if (next(rep) ~= nil) then
+        if (owner() ~= o) then
+            if (owner() == nil) then for k in pairs(rep) do rep[k] = nil; end end
+        else
+            local now = os.clock();
+            for _, r in pairs(rep) do
+                if (now >= r.next) then
+                    if (qowner ~= o) then queue, qowner = {}, o; end
+                    if (#queue < 8) then queue[#queue + 1] = r.cmd; end
+                    r.next = now + REP_EVERY;
+                end
+            end
+        end
+    end
     if (qowner ~= o or #queue == 0) then return nil; end
     local q = queue;
     queue = {};
@@ -89,7 +111,7 @@ end
 function M.pad(control, down)
     local cmd = PAD[control];
     if (cmd == nil) then return false; end
-    return take(cmd, down);
+    return take(cmd, down, control);
 end
 
 -- The game also reads the keyboard's state each frame (DirectInput key array), not only key events: a held or pressed
@@ -112,11 +134,12 @@ ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').
     local cmd = KEYS[e.key];
     if (cmd == nil) then return; end
     if (not e.down) then
+        rep[e.key] = nil;
         if (held[e.key]) then held[e.key] = nil; e.blocked = true; end
         return;
     end
     if (typing()) then return; end
-    if (take(cmd, true)) then held[e.key] = true; e.blocked = true; end
+    if (take(cmd, true, e.key)) then held[e.key] = true; e.blocked = true; end
 end));
 
 return M;
