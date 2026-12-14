@@ -13,7 +13,8 @@
 *   text ......... the game's bytes: 0x1E n / 0x1F n change colour (0x1E 1 = back to the line's colour; colours
 *                  from the client, modules/chatpal.lua), 0x7F n [m] are timed-message markers (dropped), the rest
 *                  is Shift-JIS (code page 932), turned into UTF-8 for ImGui with Windows' MultiByteToWideChar /
-*                  WideCharToMultiByte. Auto-translate phrases: IChatManager:ParseAutoTranslate(msg, true) first.
+*                  WideCharToMultiByte. Auto-translate phrases: IChatManager:ParseAutoTranslate(msg, true) first;
+*                  its braces EF 27 / EF 28 (and EF 1F-26 element icons) are drawn by goomChat, not code page 932.
 *   others ....... M.add(channel, text, via) puts a line straight in (Hivemind's relayed lines, with the character
 *                  they came from). Battle log lines (modules/chatlog.lua) arrive through text_in like the game's.
 *   game's log ... "Hide the game's chat log": the log windows (logwindo, logwin2) hidden each frame by their
@@ -157,7 +158,12 @@ local function pal(n)    -- a game colour number (modules/chatpal.lua numbering)
 end
 
 -- one line of game text -> { text1, col1, text2, col2, ... }, plain text; base: the line's own colour
+-- EF xx: auto-translate braces and element icons (FFXI font); colours as the game draws the braces
+local EF_TXT = { [0x27] = '{', [0x28] = '}', [0x1F] = '[Fire]', [0x20] = '[Ice]', [0x21] = '[Wind]',
+    [0x22] = '[Earth]', [0x23] = '[Lightning]', [0x24] = '[Water]', [0x25] = '[Light]', [0x26] = '[Dark]' };
+local AT_OPEN, AT_CLOSE = nil, nil;
 local function pieces(s, base)
+    if (AT_OPEN == nil) then AT_OPEN, AT_CLOSE = u32({ 90, 215, 90 }), u32({ 240, 90, 90 }); end
     local out, plain, n = { }, { }, 0;
     local buf, col = { }, base;
     local function flush()
@@ -199,6 +205,17 @@ local function pieces(s, base)
             -- the line there); the game shows them as a space and a dash
             buf[#buf + 1] = (s:byte(i + 1) == 0x3F) and ' ' or '-';
             i = i + 2;
+        elseif (b == 0xEF and EF_TXT[s:byte(i + 1) or 0] ~= nil) then
+            -- the game's own glyphs: EF 27 / EF 28 the auto-translate braces (green open, red close),
+            -- EF 1F-26 the element icons. Code page 932 has none of them (they came out as '?').
+            local k = s:byte(i + 1);
+            flush();
+            local keep = col;
+            col = (k == 0x27) and AT_OPEN or ((k == 0x28) and AT_CLOSE or col);
+            buf[1] = EF_TXT[k];
+            flush();
+            col = keep;
+            i = i + 2;
         else
             -- a run of Shift-JIS: lead bytes 0x81-0x9F / 0xE0-0xFC take two bytes, 0xA1-0xDF one
             local j = i;
@@ -206,6 +223,7 @@ local function pieces(s, base)
                 local c = s:byte(j);
                 if (c < 0x80 or c == 0x7F) then break; end
                 if (c == 0x81 and (s:byte(j + 1) == 0x3F or s:byte(j + 1) == 0x7C)) then break; end
+                if (c == 0xEF and EF_TXT[s:byte(j + 1) or 0] ~= nil) then break; end
                 if ((c >= 0x81 and c <= 0x9F) or (c >= 0xE0 and c <= 0xFC)) then j = j + 2; else j = j + 1; end
             end
             if (j > len + 1) then j = len + 1; end
