@@ -902,6 +902,11 @@ local function page_gameui(c)
     W.hover('The game\'s own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; '
         .. 'a click sends the row\'s command. Escape closes it as usual. /goomui list');
     slider(c, 'bar', 'Text size##list_fs', 'list_fs', 50, 300, '%.0f%%', true);
+    W.section('goom Key items', 'Opens in place of the game\'s key item window.');
+    check(c, 'bar', 'goom Key items##gui_ki', 'ki_replace');
+    W.hover('Every key item you have, by name, with a Find box; a click shows its description. Read only: nothing is '
+        .. 'sent. Escape closes it as usual. /goomui ki (/goomui ki open: without the game\'s window)');
+    slider(c, 'bar', 'Text size##ki_fs', 'ki_fs', 50, 300, '%.0f%%', true);
 end
 
 ----------------------------------------------------------------------------------------------------

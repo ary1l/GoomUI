@@ -43,6 +43,7 @@ local vclock   = require('modules/vclock');   -- goom clock: Vana'diel time, day
 local cmdmenu = require('modules/cmdmenu'); -- goom Commands menu in place of the game's (Home > Game UI)
 local equipwin = require('modules/equipwin'); -- goom equipment window in place of the game's (Party list > Game UI)
 local listwin = require('modules/listwin'); -- goom Magic / Abilities list in place of the game's (Home > Game UI)
+local kiwin = require('modules/kiwin');     -- goom Key items in place of the game's (Home > Game UI)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
 local snap     = require('modules/snap');    -- /goomui move: every goomui window unlocked, snapping together
@@ -189,6 +190,7 @@ local function adopt_bar(s)
     cmdmenu.set_cfg(s);    -- the goom Commands menu's
     equipwin.set_cfg(s);   -- and the goom equipment window's
     listwin.set_cfg(s);    -- and the goom Magic / Abilities list's
+    kiwin.set_cfg(s);      -- and goom Key items'
     timers.set_cfg(s);     -- and goomTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's
@@ -508,6 +510,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(cmdmenu.restore);  -- the game's command menu shows again
     pcall(equipwin.restore); -- the game's Equipment menu shows again
     pcall(listwin.restore);  -- the game's spell / ability lists show again
+    pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(ja0.off, true);  -- the game's code back as it was
     pcall(vanish.unload);  -- shows everyone it hid
     pcall(tourist.unload); -- its picture
@@ -631,6 +634,7 @@ ashita.events.register('d3d_present', 'thud_vclock_draw', guard('goom clock', fu
 ashita.events.register('d3d_present', 'thud_cmd_draw', guard('goom Commands', function () cmdmenu.render(); end));
 ashita.events.register('d3d_present', 'thud_equip_draw', guard('goom equipment', function () equipwin.render(); end));
 ashita.events.register('d3d_present', 'thud_list_draw', guard('goom list', function () listwin.render(); end));
+ashita.events.register('d3d_present', 'thud_ki_draw', guard('goom Key items', function () kiwin.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
@@ -724,6 +728,9 @@ local HELP = {
     '/goomui equip reset             goom equipment window back where the game\'s menu opens',
     '/goomui list                    goom Magic / Abilities list on/off (in place of the game\'s lists)',
     '/goomui list reset              goom Magic / Abilities list back where the game\'s list opens',
+    '/goomui ki                      goom Key items on/off (in place of the game\'s key item window)',
+    '/goomui ki open                 goom Key items without the game\'s window (again: close it)',
+    '/goomui ki reset                goom Key items back where the game\'s window opens',
     '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
     '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -791,6 +798,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'list') then
         local m = listwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'ki') then
+        local m = kiwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);
