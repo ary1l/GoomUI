@@ -108,6 +108,30 @@ function U.game_windows(want, out, dump)
     return n;
 end
 
+-- Every open game window's id (the 8 characters after 'menu    '): out[id] = true. For /gchat probe. Returns the count.
+function U.game_window_ids(out)
+    local p = find('list');
+    if (p == 0) then return 0; end
+    local list = rd32(p + 3);
+    if (list == 0) then return 0; end
+    local node, n, seen = rd32(list), 0, 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        if (win ~= 0 and rd8(node + 0x14) == 0) then
+            local res = rd32(win + 4);
+            local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            if (name ~= nil and name:sub(1, 8) == 'menu    ' and rd8(win + 0x70) == 0) then
+                out[name:sub(9, 16)] = true;
+                n = n + 1;
+            end
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    return n;
+end
+
 -- Show or hide open game windows by name (keys of want, as U.game_windows): the two visibility bytes of the window's
 -- primitive (+0x69, +0x6A), the bytes atom0s' hideparty writes on the party frames' primitive. v: 0 hidden, 1 shown.
 -- Returns how many it wrote.

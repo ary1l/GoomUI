@@ -111,6 +111,7 @@ M.defaults = T{
     max_lines = 0,         -- window height in lines (0 = as dragged)
     chips     = true,      -- a coloured channel mark at the start of each line
     marks_off = T{ combat = true },   -- channels that get no mark
+    input_bar = true,      -- while typing: goomChat's own bar shows what you type (the game still does the typing)
     glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
@@ -749,7 +750,103 @@ local function render_win(wn)
     theme.font_pop(pushed);
 end
 
+----------------------------------------------------------------------------------------------------
+-- the typing bar: a mirror of the game's input line, under (or over) the lowest window. The game still takes
+-- the keys and sends the line; this only shows it. Input open reads 0x11 (IsInputOpen).
+-- The display buffer (what the game draws) marks an auto-translate phrase 7F 66 .. 7F 66 while previewing and
+-- 7F 69 .. 7F 64 once in; a region holding 81 79 (the category browser's bracket) is menu, not text. The raw buffer
+-- holds the typed bytes (phrases as FD tokens) and the caret is a raw byte index, so the caret's x is the width
+-- of the raw prefix drawn the same way.
+----------------------------------------------------------------------------------------------------
+local function say(s) print(chat.header('goomChat'):append(chat.message(s))); end
+local CMD_CH = {
+    ['/p'] = 'party', ['/party'] = 'party', ['/l'] = 'ls1', ['/linkshell'] = 'ls1', ['/l2'] = 'ls2',
+    ['/linkshell2'] = 'ls2', ['/t'] = 'tell', ['/tell'] = 'tell', ['/r'] = 'tell', ['/s'] = 'say', ['/say'] = 'say',
+    ['/sh'] = 'shout', ['/shout'] = 'shout', ['/y'] = 'shout', ['/yell'] = 'shout', ['/u'] = 'unity',
+    ['/unity'] = 'unity', ['/em'] = 'emote', ['/emote'] = 'emote',
+};
+local function at_region(inner) return inner:find('\129\121', 1, true) and '' or ('\239\39' .. inner .. '\239\40'); end
+local function at_parse(cm, s)
+    if (not s:find('\253', 1, true)) then return s; end
+    local ok, r = pcall(cm.ParseAutoTranslate, cm, s, true);
+    return (ok and type(r) == 'string') and r or s;
+end
+local function pieces_w(p)
+    local w = 0;
+    for k = 1, #p, 2 do w = w + tw(p[k]); end
+    return w;
+end
+local function input_bar(cm, fs)
+    local ok, open = pcall(cm.IsInputOpen, cm);
+    if (not ok or open ~= 0x11) then return; end
+    local okr, raw = pcall(cm.GetInputTextRaw, cm);
+    raw = (okr and type(raw) == 'string') and raw or '';
+    local okd, disp = pcall(cm.GetInputTextDisplay, cm);
+    local s;
+    if (okd and type(disp) == 'string' and disp ~= '') then
+        s = disp:gsub('\127f(.-)\127f', at_region):gsub('\127i(.-)\127d', at_region);
+    else
+        s = at_parse(cm, raw);
+    end
+    local cmd = raw:match('^%s*(/%a+%d?)');
+    local ch = (cmd ~= nil) and CMD_CH[cmd:lower()] or nil;
+    local base = u32(CH[ch or 'say'].text);
+    local p = pieces(s, base);
+    local x0, y0, w0, h0 = M.rect();
+    if (x0 == nil) then return; end
+    local pad, gap = theme.px(6), theme.px(3);
+    local bh = fs + pad * 2;
+    local d = imgui.GetIO().DisplaySize;
+    local by = y0 + h0 + gap;
+    if (d ~= nil and by + bh > d.y) then by = y0 - gap - bh; end
+    local dl = imgui.GetForegroundDrawList();
+    theme.plate(dl, x0, by, x0 + w0, by + bh, theme.u32(32, 34, 36, 235), 'goomchat', (tonumber(cfg.alpha) or 100) / 100);
+    local tx, inner = x0 + pad, w0 - pad * 2;
+    -- channel mark: what the line will go to (say when no command)
+    if (ch ~= nil and CH[ch] ~= nil) then
+        local c = CH[ch];
+        local mw = tw(c.letter) + theme.px(6);
+        DL.AddRectFilled(dl, { tx, by + pad - theme.px(1) }, { tx + mw, by + pad + fs + theme.px(1) }, u32(c.chip, 200), theme.px(3));
+        DL.AddText(dl, { tx + theme.px(3), by + pad }, theme.u32(20, 22, 24, 255), c.letter);
+        tx, inner = tx + mw + theme.px(6), inner - mw - theme.px(6);
+    end
+    -- caret: the raw prefix's width; at the end while a phrase is being previewed
+    local cx = pieces_w(p);
+    local okc, caret = pcall(cm.GetInputTextRawCaretPosition, cm);
+    if (okc and type(caret) == 'number' and not (disp or ''):find('\127f', 1, true)) then
+        cx = pieces_w((pieces(at_parse(cm, raw:sub(1, caret)), base)));
+    end
+    local shift = math.max(0, cx - inner + theme.px(4));   -- long lines scroll so the caret stays in view
+    local clip = (DL.PushClipRect and DL.PopClipRect) and true or false;
+    if (clip) then DL.PushClipRect(dl, { tx, by }, { tx + inner, by + bh }, true); end
+    local x = tx - shift;
+    for k = 1, #p, 2 do
+        DL.AddText(dl, { x, by + pad }, p[k + 1], p[k]);
+        x = x + tw(p[k]);
+    end
+    if (os.clock() % 1 < 0.55) then
+        DL.AddRectFilled(dl, { tx - shift + cx, by + pad }, { tx - shift + cx + theme.px(2), by + pad + fs }, base, 0);
+    end
+    if (clip) then DL.PopClipRect(dl); end
+end
+
+-- /gchat probe: for 30 s, print each game window that opens or closes (the ids U.game_windows reads), to find the
+-- names of the game's input line, full log, menus.
+local probe_until, probe_seen = 0, nil;
+local function probe_tick()
+    if (probe_seen == nil) then return; end
+    local okU, U = pcall(require, 'modules/ui');
+    if (not okU or U.game_window_ids == nil) then probe_seen = nil; return; end
+    local now = { };
+    pcall(U.game_window_ids, now);
+    for id in pairs(now) do if (not probe_seen[id]) then say(('probe: opened [%s]'):format(id)); end end
+    for id in pairs(probe_seen) do if (not now[id]) then say(('probe: closed [%s]'):format(id)); end end
+    probe_seen = now;
+    if (os.clock() > probe_until) then probe_seen = nil; say('probe: done.'); end
+end
+
 function M.render()
+    probe_tick();
     if (not on or cfg == nil) then return; end
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     if (hidden) then return; end
@@ -759,12 +856,17 @@ function M.render()
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
     render_win(1);
     render_win(2);
+    if (cfg.input_bar ~= false) then
+        local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
+        local okb, err = pcall(input_bar, cm, imgui.GetFontSize());
+        theme.font_pop(pushed);
+        if (not okb) then error(err, 0); end
+    end
 end
 
 ----------------------------------------------------------------------------------------------------
 -- /gchat
 ----------------------------------------------------------------------------------------------------
-local function say(s) print(chat.header('goomChat'):append(chat.message(s))); end
 local SAMPLES = {
     { 'system', 'Sample: weather is now Gales.' },
     { 'ls1',    '<Pashh> anyone up for Sortie?' },
@@ -782,7 +884,17 @@ local function command(e)
     local a = (args[2] or ''):lower();
     if (a == 'help') then
         say('/gchat: show or hide the window.  on | off: goomChat itself.  game: hide or show the game\'s log.');
-        say('test: sample lines.  clear: empty the window.  settings: its page.');
+        say('test: sample lines.  clear: empty the window.  settings: its page.  probe: list game windows as they open.');
+    elseif (a == 'probe') then
+        local okU, U = pcall(require, 'modules/ui');
+        probe_seen = { };
+        if (okU and U.game_window_ids ~= nil) then pcall(U.game_window_ids, probe_seen); end
+        local ids = { };
+        for id in pairs(probe_seen) do ids[#ids + 1] = '[' .. id .. ']'; end
+        table.sort(ids);
+        say('probe: open now ' .. table.concat(ids, ' '));
+        say('probe: for 30 s each window that opens or closes is listed. Press Enter, then numpad + / Enter, then open menus.');
+        probe_until = os.clock() + 30;
     elseif (a == 'on' or a == 'off') then
         if (bar_cfg ~= nil) then bar_cfg.goomchat_on = (a == 'on'); M.set_bar(bar_cfg); pcall(settings.save, 'bar'); end
         say(on and 'On.' or 'Off: the game\'s chat log has every line again.');
@@ -867,7 +979,11 @@ function M.page(pg)
         .. 'NPC talk still reaches the game, which needs it for its dialog box.');
     check('Hide the game\'s chat log##gc_hidewin', 'hide_window', 'Hides the game\'s chat log windows themselves, '
         .. 'old lines included. Off, or goomChat off: they show again.');
-    check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
+    local vb = { cfg.input_bar ~= false };
+    if (imgui.Checkbox('Typing bar##gc_inbar', vb)) then cfg.input_bar = vb[1]; save(); end
+    W.hover('While you type, a bar under goomChat shows the line in goomChat\'s look: the channel it goes to, '
+        .. 'auto-translate braces, the cursor. The game still does the typing and sending.');
+        check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
         .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
         .. 'defeat. Needs "Send chat to goomChat only".');
     imgui.AlignTextToFramePadding();

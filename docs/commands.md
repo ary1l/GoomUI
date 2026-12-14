@@ -241,6 +241,7 @@ The same line again within 3 seconds is shown once with [x2]. Battle log > Hide 
 | `/gchat on` / `off` | goomChat itself (off: the game's log gets every line again) |
 | `/gchat game` | hide or show the game's chat log |
 | `/gchat test` / `clear` | sample lines / empty the window |
+| `/gchat probe` | for 30 s, list each game window as it opens or closes (to find the names of the game's input line, full log and menus) |
 | `/gchat settings` | open the goomChat page |
 
 ## ZoneLines
