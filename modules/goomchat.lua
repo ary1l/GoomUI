@@ -8,7 +8,8 @@
 *                  keeps is blocked so the game's log gets none, except NPC talk (modes 150 / 151), which the
 *                  game's dialog needs. Turning goomChat off (or unloading goomui) lets lines through again at once.
 *   modes ........ say 1/9, shout and yell 2/3/10/11, tell 4/12, party 5/13, linkshell 6/14/205, emote 7/15,
-*                  linkshell 2 213/214/217, unity 211/212, NPC 150-152, combat 20-80, 100-122 (not 121), 129, 131, 191.
+*                  linkshell 2 213/214/217, unity 211/212, NPC 150-152, combat 20-80, 100-122 (not 121), 129, 191. 131 (experience, limit, capacity
+*                  and job points, chains, level, tabs, sparks) goes to System with the merit point line, so they stay together.
 *                  The table FancyChat's source keeps (utils.lua modesDA), matching Windower's chat modes.
 *   text ......... the game's bytes: 0x1E n / 0x1F n change colour (0x1E 1 = back to the line's colour; colours
 *                  from the client, modules/chatpal.lua), 0x7F n [m] are timed-message markers (dropped), the rest
@@ -77,7 +78,7 @@ modes('unity', { 211, 212 });
 modes('npc',   { 150, 151, 152 });
 for m = 20, 80 do MODE[m] = 'combat'; end
 for m = 100, 122 do if (m ~= 121) then MODE[m] = 'combat'; end end
-modes('combat', { 129, 131, 191 });
+modes('combat', { 129, 191 });
 local function channel_of(mode) return MODE[mode] or 'system'; end
 M.channel_of = channel_of;
 local NEVER_BLOCK = { [150] = true, [151] = true };   -- NPC talk: the game's dialog box needs it
@@ -381,6 +382,7 @@ local function text_in(e)
     local ch = channel_of(mode);
     -- an addon's own line (print, chat.header) comes in say's mode 1 with e.injected set: System, not Say
     if (e.injected and ch == 'say') then ch = 'system'; end
+    if (ch == 'say' and (msg:find('earns a merit point', 1, true) or msg:find('earns a job point', 1, true))) then ch = 'system'; end
     local base = u32(CH[ch].text);
     for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
         local p, plain = pieces(part, base);
@@ -398,7 +400,7 @@ function M.take_combat(mode, msg, g)
         local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
         if (ok and type(at) == 'string') then msg = at; end
     end
-    local ch = 'combat';   -- battle log lines all go to Combat, whatever colour mode they use
+    local ch = (mode == 131) and 'system' or 'combat';   -- battle log lines go to Combat, points and chains to System
     local base = u32(CH[channel_of(mode)].text);
     for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
         local p, plain = pieces(part, base);
