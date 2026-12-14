@@ -99,7 +99,7 @@ end
 
 M.defaults = T{
     hide_game = true,      -- block the lines goomChat shows, so the game's own log gets no new lines
-    hide_window = false,   -- hide the game's chat log windows themselves (logwindo, logwin2)
+    hide_window = false,   -- hide the game's chat log windows themselves (logwindo, logwin2, fulllog)
     time      = 'long',    -- 'off' | 'short' (HH:MM) | 'long' (HH:MM:SS)
     keep      = 1000,      -- lines kept (all tabs share them)
     fs        = 100,       -- text size, % of goomui's
@@ -343,6 +343,20 @@ end
 -- on / off
 ----------------------------------------------------------------------------------------------------
 local wrapped = report.wrap('goomChat lines', text_in);
+-- The chat mode a plain line (no /command) goes to: learnt from the game's own chat packet (0x00B5, Kind at
+-- 0x04: XiPackets GP_CLI_COMMAND_CHAT_STD) for a line sent with no slash command just before it. nil until then.
+local KIND = { [0x00] = { 'say', 'Say' }, [0x01] = { 'shout', 'Shout' }, [0x04] = { 'party', 'Party' },
+    [0x05] = { 'ls1', 'Linkshell' }, [0x08] = { 'emote', 'Emote' }, [0x18] = { 'ls1', 'Linkshell' },
+    [0x1A] = { 'shout', 'Yell' }, [0x1B] = { 'ls2', 'Linkshell 2' }, [0x21] = { 'unity', 'Unity' },
+    [0x22] = { 'system', 'Assist (J)' }, [0x23] = { 'system', 'Assist (E)' } };
+local def_kind, last_slash = nil, 0;
+local function chat_out(e)
+    if (e.id ~= 0x00B5 or e.injected or e.size < 0x06) then return; end
+    if (os.clock() - last_slash < 0.5) then return; end   -- a /p, /l ... line: says nothing about the mode
+    local k = e.data:byte(0x04 + 1);
+    if (KIND[k] ~= nil) then def_kind = k; end
+end
+
 local function hook()
     ashita.events.unregister('text_in', 'goomui_goomchat_text');
     ashita.events.register('text_in', 'goomui_goomchat_text', function (e) if (on and cfg ~= nil) then wrapped(e); end end);
@@ -358,8 +372,9 @@ function M.start()
         local k = ffi.cast('uint8_t*', e.data_raw);
         if (k[0x4E] ~= 0 or k[0x4A] ~= 0) then last_add = os.clock(); end
     end);
+    ashita.events.register('packet_out', 'goomui_goomchat_pout', chat_out);
 end
-local LOG_WINS = { ['logwindo'] = true, ['logwin2 '] = true };
+local LOG_WINS = { ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- fulllog: numpad + then Enter
 local log_hidden = false;
 local function log_window(hide)
     if (hide == log_hidden and not hide) then return; end
@@ -387,6 +402,7 @@ function M.stop()
     on = false;
     ashita.events.unregister('text_in', 'goomui_goomchat_text');
     ashita.events.unregister('key_state', 'goomui_goomchat_keys');
+    ashita.events.unregister('packet_out', 'goomui_goomchat_pout');
 end
 -- after another module adds its own text_in handler (battle log), goomChat's goes after it again
 function M.restack() if (on) then hook(); end end
@@ -816,6 +832,8 @@ local function pieces_w(p)
     for k = 1, #p, 2 do w = w + tw(p[k]); end
     return w;
 end
+local in_dbg, in_last = false, nil;   -- /gchat indebug: print the input buffers as bytes when they change
+local function hex(b) return ((b or ''):sub(1, 40):gsub('.', function (c) return ('%02X '):format(c:byte()); end)); end
 local function input_bar(cm, fs)
     local ok, open = pcall(cm.IsInputOpen, cm);
     if (not ok or open ~= 0x11) then return; end
@@ -828,10 +846,24 @@ local function input_bar(cm, fs)
     else
         s = at_parse(cm, raw);
     end
+    local okc0, caret0 = pcall(cm.GetInputTextRawCaretPosition, cm);
+    if (in_dbg) then
+        local key = raw .. '|' .. tostring(okd and disp or 'ERR') .. '|' .. tostring(caret0);
+        if (key ~= in_last) then
+            in_last = key;
+            say(('raw[%d]: %s'):format(#raw, hex(raw)));
+            say(('display[%s]: %s'):format(okd and type(disp) == 'string' and tostring(#disp) or ('err ' .. tostring(disp)),
+                (okd and type(disp) == 'string') and hex(disp) or ''));
+            say(('caret: %s %s'):format(tostring(okc0), tostring(caret0)));
+        end
+    end
     local cmd = raw:match('^%s*(/%a+%d?)');
     local ch = (cmd ~= nil) and CMD_CH[cmd:lower()] or nil;
+    local label = (ch ~= nil) and CH[ch].name or nil;
+    if (cmd == nil and def_kind ~= nil) then ch, label = KIND[def_kind][1], KIND[def_kind][2]; end
     local base = u32(CH[ch or 'say'].text);
-    local p = pieces(s, base);
+    local p, plain = pieces(s, base);
+    if (plain == '' and raw ~= '') then p = pieces(at_parse(cm, raw), base); end   -- display buffer gave no text
     local x0, y0, w0, h0 = M.rect();
     if (x0 == nil) then return; end
     local pad, gap = theme.px(6), theme.px(3);
@@ -842,12 +874,12 @@ local function input_bar(cm, fs)
     local dl = imgui.GetForegroundDrawList();
     theme.plate(dl, x0, by, x0 + w0, by + bh, theme.u32(32, 34, 36, 235), 'goomchat', (tonumber(cfg.alpha) or 100) / 100);
     local tx, inner = x0 + pad, w0 - pad * 2;
-    -- channel mark: what the line will go to (say when no command)
-    if (ch ~= nil and CH[ch] ~= nil) then
+    -- the channel the line goes to, as the game's input line shows it: the typed /command's, else the chat mode
+    if (label ~= nil and CH[ch] ~= nil) then
         local c = CH[ch];
-        local mw = tw(c.letter) + theme.px(6);
-        DL.AddRectFilled(dl, { tx, by + pad - theme.px(1) }, { tx + mw, by + pad + fs + theme.px(1) }, u32(c.chip, 200), theme.px(3));
-        DL.AddText(dl, { tx + theme.px(3), by + pad }, theme.u32(20, 22, 24, 255), c.letter);
+        local mw = tw(label) + theme.px(10);
+        DL.AddRectFilled(dl, { tx, by + pad - theme.px(1) }, { tx + mw, by + pad + fs + theme.px(1) }, u32(c.chip, 210), theme.px(3));
+        DL.AddText(dl, { tx + theme.px(5), by + pad }, theme.u32(20, 22, 24, 255), label);
         tx, inner = tx + mw + theme.px(6), inner - mw - theme.px(6);
     end
     -- caret: the raw prefix's width; at the end while a phrase is being previewed
@@ -937,6 +969,7 @@ local SAMPLES = {
     { 'combat', 'Goomy uses Savage Blade. Tonberry Stalker takes 2814 points of damage.' },
 };
 local function command(e)
+    if (e.command:sub(1, 1) == '/') then last_slash = os.clock(); end
     local args = e.command:args();
     if (#args == 0 or (args[1] ~= '/gchat' and args[1] ~= '/goomchat')) then return; end
     e.blocked = true;
@@ -944,6 +977,9 @@ local function command(e)
     if (a == 'help') then
         say('/gchat: show or hide the window.  on | off: goomChat itself.  game: hide or show the game\'s log.');
         say('test: sample lines.  clear: empty the window.  settings: its page.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
+    elseif (a == 'indebug') then
+        in_dbg, in_last = not in_dbg, nil;
+        say(in_dbg and 'Input debug on: type a few letters, the buffers print as bytes. /gchat indebug again stops it.' or 'Input debug off.');
     elseif (a == 'hidewin') then
         local id = (e.command:match('^%S+%s+%S+%s+(.-)%s*$') or ''):lower();
         if (id == '') then say('/gchat hidewin <name>: hides that game window until you do it again (not saved).'); return; end
