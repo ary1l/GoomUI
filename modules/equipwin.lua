@@ -466,6 +466,7 @@ end
 function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_open = false; end pcall(U.help_bar, 'equip', false); end
 
 function M.set_cfg(t) cfg = t; end
+M.desc = desc;   -- an item's description as text (meeb Items / shop use it)
 
 function M.command(arg)
     if (cfg == nil) then return nil; end

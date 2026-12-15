@@ -900,6 +900,11 @@ local function page_gameui(c)
     W.hover('Your character page drawn where the game\'s is, while the game\'s Status menu is open. Escape closes it as '
         .. 'usual. /meebui status opens it by itself.');
     slider(c, 'bar', 'Text size##stat_fs', 'stat_fs', 50, 300, '%.0f%%', true);
+    W.section('meeb Items', 'Opens in place of the game\'s Items window and a shop\'s buy list.');
+    check(c, 'bar', 'meeb Items and shop list##gui_items', 'items_replace');
+    W.hover('The same rows, lit by the game\'s cursor, with the item\'s description. The game keeps the keys. '
+        .. 'If its rows don\'t match the game\'s, the game\'s window stays and the counts are named in chat. /meebui items');
+    slider(c, 'bar', 'Text size##items_fs', 'items_fs', 50, 300, '%.0f%%', true);
     W.section('meeb Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
     check(c, 'bar', 'meeb Commands menu##gui_cmd', 'cmd_replace');
     W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '

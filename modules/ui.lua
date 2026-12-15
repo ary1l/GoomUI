@@ -326,6 +326,31 @@ function U.game_window_cursor(id)
     return rd16(win + 0x4C), rd16(win + 0x58);
 end
 
+-- Scroll state of a list window (inventory, storage, item pickers, long submenus): the window's class instance
+-- (CTkMenuCtrlData m_pMP +0x0C) as YkWndList: +0x18 m_pagemax (rows per page), +0x1E m_listcur (first row shown, from
+-- 0), +0x20 m_listmax (item count). The cursor +0x4C counts from the page's top, so the item picked, from 1, is
+-- top + cursor. sruon/Ashita4-MenuManager raw/yk_wnd_list.h and src/window_list.cpp (MIT), which judges a window a
+-- list only when pagemax > 0, top >= 0, count >= top and end (+0x1C) <= count; nil when it isn't one.
+local function s16(v) return (v >= 0x8000) and (v - 0x10000) or v; end
+function U.game_window_list(id)
+    local win = U.game_window_addr(id);
+    if (win == nil) then return nil; end
+    local mp = rd32(win + 0x0C);
+    if (mp == nil or mp < 0x10000) then return nil; end
+    local page, last, top, count = s16(rd16(mp + 0x18)), s16(rd16(mp + 0x1C)), s16(rd16(mp + 0x1E)), s16(rd16(mp + 0x20));
+    if (page <= 0 or top < 0 or count < top or last > count) then return nil; end
+    return page, top, count;
+end
+
+-- The row picked in an open game window, from 1: its cursor, plus the scroll when it is a list window.
+function U.game_window_row(id)
+    local cur = U.game_window_cursor(id);
+    if (cur == nil) then return nil; end
+    local okl, page, top = pcall(U.game_window_list, id);
+    if (okl and page ~= nil) then return top + cur, page, top; end
+    return cur;
+end
+
 -- Turn the menu cursor (the game's pointing arrow) of open game windows on or off by name: CTkMenuCtrlData
 -- m_EnableCursolDraw at +0x62 (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT; the game clears it itself while
 -- a text field has focus). The window's visibility bytes above don't stop the cursor drawing. v: 0 off, 1 on.

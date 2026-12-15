@@ -136,6 +136,7 @@ local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in pl
 local mainwin = require('modules/mainwin'); -- meeb main menu in place of the game's (Home > Game UI)
 local bagwin = require('modules/bagwin');   -- meeb Bags: what is in each bag, read only (/meebui bag)
 local statwin = require('modules/statwin');   -- meeb Status: your character's page, read only (/meebui status)
+local itemwin = require('modules/itemwin');   -- meeb Items / shop list in place of the game's (alpha, /meebui items)
 local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Home > Game UI)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
@@ -291,6 +292,7 @@ local function adopt_bar(s)
     poolhide.set_cfg(s);   -- the game's treasure pool window hidden (alpha)
     bagwin.set_cfg(s);     -- and meeb Bags'
     statwin.set_cfg(s);    -- and meeb Status'
+    itemwin.set_cfg(s);    -- and meeb Items'
     timers.set_cfg(s);     -- and meebTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's
@@ -611,6 +613,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(cmdmenu.restore);  -- the game's command menu shows again
     pcall(equipwin.restore); -- the game's Equipment menu shows again
     pcall(statwin.restore);  -- and its status page
+    pcall(itemwin.restore);  -- and its item / shop lists
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(mainwin.restore);  -- and its main menu
@@ -658,6 +661,7 @@ local PACKET_IN = {
     { 'Treasure pool', function (e) pool.packet_in(e); end },
     { 'meeb clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
+    { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
 };
 local PACKET_OUT = {
     { 'Target bar', function (e) bar.packet_out(e); end },
@@ -755,6 +759,7 @@ if (ALPHA_BUILD) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_poolhide_draw', guard('meeb pool hide', function () poolhide.render(); end));
     ashita.events.register('d3d_present', 'thud_bag_draw', guard('meeb Bags', function () bagwin.render(); end));
     ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_items_draw', guard('meeb Items', function () itemwin.render(); end));
 end
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
@@ -860,6 +865,8 @@ local HELP = {
     '/meebui bag                     meeb Bags: what is in each bag (open / close)',
     '/meebui bag reset               meeb Bags back to its first place',
     '/meebui status                  meeb Status: your character page (open / close)',
+    '/meebui items                   meeb Items on/off (in place of the game\'s item and shop lists)',
+    '/meebui items reset             meeb Items / shop list back where the game\'s windows open',
     '/meebui main move               meeb main menu: move the game\'s menu off screen (testing, not saved)',
     '/meebui lift                    the game\'s menus that meebChat covers move up above it (on/off)',
     '/meebui poolhide                hide the game\'s treasure pool window while MeebUI\'s shows (on/off)',
@@ -884,7 +891,7 @@ local HELP = {
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
-local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, lift = true, poolhide = true };
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, lift = true, poolhide = true };
 if (not ALPHA_BUILD) then
     for i = #HELP, 1, -1 do
         local w = HELP[i]:match('^/meebui (%a+)');
@@ -955,6 +962,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'status') then
         local m = statwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'items') then
+        local m = itemwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'bag') then
         local m = bagwin.command(args[3] and args[3]:lower() or nil);

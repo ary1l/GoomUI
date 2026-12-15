@@ -109,7 +109,7 @@ local function draw()
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Menu');
         local id = out[1];
         local rows = PAGES[id] or PAGES.menuwind;
-        local okc, cur = pcall(U.game_window_cursor, id);
+        local okc, cur = pcall(U.game_window_row, id);
         cur = okc and cur or nil;
         local okf, f = pcall(U.focus_id);
         local here = okf and f == id;   -- a submenu or window opened from it has the keys: its row shows dim
@@ -139,7 +139,7 @@ local function draw_sub(sid)
         main_rect.sub_w = ww;   -- (last frame's width places it next frame)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
-        local okc, cur = pcall(U.game_window_cursor, sid);
+        local okc, cur = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
         cur = okc and cur or nil;
         local okf, f = pcall(U.focus_id);
         local here = okf and f == sid;   -- a window opened from it has the keys: its row shows dim

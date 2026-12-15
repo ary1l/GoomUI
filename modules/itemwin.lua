@@ -1,0 +1,223 @@
+--[[
+* MeebUI: meeb Items and meeb shop list, in place of the game's item list windows (Home > Game UI, /meebui items).
+*
+* While the game's Items window or a shop's buy list is open (opened as always), it is hidden and this list is drawn
+* where it was: the same rows, lit by the game's own cursor, with the lit item's description under it. The game keeps
+* the keys and the pad, so Enter / confirm, using, sorting, buying and Escape all happen in the game as always. A
+* click on a row does nothing. Nothing is sent.
+*
+* It only takes over when its rows match the game's: the game's own row count must equal the items it would list.
+* When they differ, the game's window stays and the two counts are named once in chat, so the next build can follow.
+*
+* Sources:
+*   window ids .... 'inventor' (Inventory), 'shop    ' (Merchant Items), 'shopbuy ' (Buy Items): Team-XIUI/XIUIplus
+*                   src/shared/native_menu_windows.hpp. Which of the two shop ids is the list isn't known: either one
+*                   that is a list with the shop's count is used.
+*   picked row .... modules/ui.lua game_window_row: the cursor counts from the page's top, plus the list's scroll
+*                   (sruon/Ashita4-MenuManager raw/yk_wnd_list.h, MIT).
+*   bag rows ...... the bag's items in slot order, empty slots left out (IInventory:GetContainerItem, Ashita v4 SDK);
+*                   the bag is the carried one whose item count is the game's row count, Inventory first.
+*   shop rows ..... atom0s XiPackets server 0x003C GP_SERV_SHOP_LIST: 0x04 ShopItemOffsetIndex (u16), items from
+*                   0x08, 12 bytes each: ItemPrice u32, ItemNo u16 (ShopIndex unused by the client); a list starts
+*                   again when the offset is 0.
+*   descriptions .. modules/equipwin.lua (the item's text, decoded).
+--]]
+
+require('common');
+local imgui = require('imgui');
+local bit   = require('bit');
+local settings = require('settings');
+local theme = require('modules/theme');
+local U     = require('modules/ui');
+local snap  = require('modules/snap');
+
+local M = {};
+
+local BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16 };
+local BAG_NAME = { [0] = 'Inventory', [5] = 'Mog Satchel', [6] = 'Mog Sack', [7] = 'Mog Case', [8] = 'Wardrobe',
+    [10] = 'Wardrobe 2', [11] = 'Wardrobe 3', [12] = 'Wardrobe 4', [13] = 'Wardrobe 5', [14] = 'Wardrobe 6',
+    [15] = 'Wardrobe 7', [16] = 'Wardrobe 8' };
+local IDS = { 'inventor', 'shop    ', 'shopbuy ' };
+local SHOP = { ['shop    '] = true, ['shopbuy '] = true };
+local EQUIP = { ['equip   '] = true };
+local shop = {};          -- [row from 1] = { id, price }, from 0x03C
+local cache = { count = -1, t = -10 };   -- the bag rows last found
+local cfg = nil;
+local hidden = {};        -- ids hidden now
+local told = {};          -- 'id:game:ours' named in chat this session
+local out = {};
+local moved = false;
+local last_row, P_OPEN = nil, { true };
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+local PANEL_BG = theme.u32(14, 12, 6, 200);
+local GOLD = { 0.85, 0.75, 0.45, 1 };
+local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
+
+local function rm() return AshitaCore:GetResourceManager(); end
+local function iname(id)
+    local r = rm():GetItemById(id);
+    return (r and r.Name and r.Name[1]) or ('#' .. tostring(id)), r;
+end
+
+-- a bag's items in slot order, empties left out
+local function bag_rows(inv, b)
+    local rows = {};
+    local max = inv:GetContainerCountMax(b) or 0;
+    for i = 1, max do
+        local it = inv:GetContainerItem(b, i);
+        if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then rows[#rows + 1] = { id = it.Id, n = it.Count or 1 }; end
+    end
+    return rows;
+end
+
+-- The rows for an open window when they match the game's count: rows, title; else nil and the counts.
+local function rows_for(id, count)
+    if (SHOP[id]) then
+        if (#shop == count) then return shop, 'Shop'; end
+        return nil, #shop;
+    end
+    local now = os.clock();
+    if (cache.count == count and now - cache.t < 0.25) then return cache.rows, cache.title; end   -- (bags: 4 reads a second)
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    if (inv == nil) then return nil, 0; end
+    local first, rows, title = nil, nil, nil;
+    for _, b in ipairs(BAGS) do
+        local r = bag_rows(inv, b);
+        if (first == nil) then first = #r; end
+        if (#r == count) then rows, title = r, BAG_NAME[b]; break; end
+    end
+    cache.count, cache.t, cache.rows, cache.title = count, now, rows, rows and title or first or 0;
+    return cache.rows, cache.title;
+end
+
+local function give_back(id)
+    if (hidden[id]) then
+        pcall(U.game_windows_vis, { [id] = true }, 1);
+        pcall(U.game_windows_cursor, { [id] = true }, 1);
+        hidden[id] = nil;
+    end
+end
+
+local function draw(id, rows, title, row, rect)
+    local d = imgui.GetIO().DisplaySize;
+    local key = SHOP[id] and 'shopl' or 'items';
+    local ex, ey = tonumber(cfg[key .. '_x']), tonumber(cfg[key .. '_y']);
+    if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
+    local w = theme.px(280);
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.pre(key, true);
+    local fp = theme.font_push((tonumber(cfg.items_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_' .. key, P_OPEN, FLAGS)) then
+        snap.post(key, snap.all);
+        snap.grab(key);
+        local wx, wy = imgui.GetWindowPos();
+        if (snap.dragging(key)) then
+            if (wx ~= cfg[key .. '_x'] or wy ~= cfg[key .. '_y']) then cfg[key .. '_x'], cfg[key .. '_y'], moved = wx, wy, true; end
+        elseif (moved) then
+            moved = false;
+            pcall(settings.save, 'bar');
+        end
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
+        imgui.TextColored(GOLD, ('%s  (%d)'):format(title, #rows));
+        imgui.BeginChild('##gitems_list', { w, theme.px(260) }, BORDER);
+        local lit = nil;
+        for n, e in ipairs(rows) do
+            local nm, res = iname(e.id);
+            local right = SHOP[id] and (tostring(e.price) .. 'g') or ((e.n or 1) > 1 and ('x' .. e.n) or '');
+            local on = (row == n);
+            if (on) then lit = res; end
+            imgui.Selectable(((on) and '> ' or '') .. nm .. '##gitem_' .. n, on, 0, { w - theme.px(60), 0 });
+            if (on and row ~= last_row) then imgui.SetScrollHereY(0.5); end
+            if (right ~= '') then imgui.SameLine(w - theme.px(56)); imgui.TextDisabled(right); end
+        end
+        last_row = row;
+        imgui.EndChild();
+        if (lit ~= nil) then
+            local okd, ew = pcall(require, 'modules/equipwin');
+            local t = (okd and type(ew.desc) == 'function') and ew.desc(lit) or '';
+            imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
+            imgui.TextColored(GOLD, (lit.Name and lit.Name[1]) or '');
+            if (t ~= '') then imgui.Text(t); end
+            imgui.PopTextWrapPos();
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
+function M.render()
+    if (cfg == nil) then return; end
+    if (cfg.items_replace ~= true) then
+        for id in pairs(hidden) do give_back(id); end
+        return;
+    end
+    -- the Equipment menu opens the item list too (modules/equipwin.lua hides it): not ours then
+    local oke, ne = pcall(U.game_windows, EQUIP, out, false, true);
+    local equip = oke and ne > 0;
+    for _, id in ipairs(IDS) do
+        local ok, n = false, 0;
+        if (not (equip and id == 'inventor')) then ok, n = pcall(U.game_windows, { [id] = true }, out, false, true); end   -- true: still open while hidden
+        local okl, page, top, count = pcall(U.game_window_list, id);
+        if (ok and n > 0 and okl and page ~= nil) then
+            local rows, title = rows_for(id, count);
+            if (rows == nil) then
+                give_back(id);
+                local k = ('%s:%d:%d'):format(id, count, title or 0);
+                if (not told[k]) then
+                    told[k] = true;
+                    print(('[MeebUI] meeb Items: the game\'s %s list has %d rows, MeebUI found %d; the game\'s window stays.')
+                        :format(id:gsub('%s+$', ''), count, title or 0));
+                end
+            else
+                pcall(U.game_windows_vis, { [id] = true }, 0);
+                pcall(U.game_windows_cursor, { [id] = true }, 0);
+                hidden[id] = true;
+                local okr, row = pcall(U.game_window_row, id);
+                draw(id, rows, title, okr and row or nil, { out[2], out[3] });
+                return;
+            end
+        else
+            give_back(id);
+        end
+    end
+end
+
+-- 0x03C: a shop's items (XiPackets GP_SERV_SHOP_LIST); a new list when its offset is 0
+function M.packet_in(e)
+    if (e.id ~= 0x03C) then return; end
+    local d = e.data;   -- each e.data read copies the packet: once
+    if (d == nil or #d < 8) then return; end
+    local base = struct.unpack('H', d, 0x04 + 1);
+    if (base == 0) then for k in pairs(shop) do shop[k] = nil; end end
+    local n = 0;
+    while (0x08 + (n + 1) * 12 <= #d) do
+        local o = 0x08 + n * 12;
+        local price, item = struct.unpack('I', d, o + 1), struct.unpack('H', d, o + 4 + 1);
+        if (item ~= 0) then shop[base + n + 1] = { id = item, price = price }; end
+        n = n + 1;
+    end
+end
+
+-- Unload or switched off: the game's windows show again.
+function M.restore() for id in pairs(hidden) do give_back(id); end end
+
+function M.set_cfg(t) cfg = t; end
+
+function M.command(arg)
+    if (cfg == nil) then return nil; end
+    if (arg == 'reset') then
+        cfg.items_x, cfg.items_y, cfg.shopl_x, cfg.shopl_y = nil, nil, nil, nil;
+        pcall(snap.detach, 'items'); pcall(snap.detach, 'shopl');
+        pcall(settings.save, 'bar');
+        return 'meeb Items: back where the game\'s windows open.';
+    end
+    cfg.items_replace = (cfg.items_replace ~= true);
+    pcall(settings.save, 'bar');
+    return 'meeb Items ' .. (cfg.items_replace and 'on: it takes the place of the game\'s item and shop lists.' or 'off.');
+end
+
+return M;
