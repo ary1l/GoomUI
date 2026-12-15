@@ -119,8 +119,14 @@ local function name_of(res) return (res and res.Name and res.Name[1]) or '?'; en
 -- glyphs), lines split by 0x0A. Decoded line by line with meebChat's decoder (modules/meebchat.lua pieces), then
 -- full-width forms (U+FF01-FF5E, U+3000) folded to ASCII, as ImGui's font has no glyph for them (drawn as '?').
 local descs = {};
+-- The symbols key item names use (Windower Resources key_items.lua: ★ ♪ ∮ ♂ ♀) and curly quotes, which the font
+-- also lacks, folded the same way.
+local SYM = { ['\226\152\133'] = '*', ['\226\153\170'] = '', ['\226\136\174'] = '', ['\226\153\130'] = 'M',
+    ['\226\153\128'] = 'F', ['\226\128\152'] = "'", ['\226\128\153'] = "'", ['\226\128\156'] = '"',
+    ['\226\128\157'] = '"' };
 local function fold(u)
     u = u:gsub('\227\128\128', ' '):gsub('\226\136\146', '-'):gsub('\227\128\156', '~');
+    u = u:gsub('\226[\128-\191][\128-\191]', SYM);
     return (u:gsub('\239([\188\189])([\128-\191])', function(a, b)
         local cp = 0xFF00 + (a:byte() - 0xBC) * 64 + (b:byte() - 0x80);
         if (cp >= 0xFF01 and cp <= 0xFF5E) then return string.char(cp - 0xFEE0); end

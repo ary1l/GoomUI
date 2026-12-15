@@ -14,7 +14,8 @@
 *                   items in tables 0 - 6 of 512 bits (atom0s XiPackets 0x0055 GP_SERV_COMMAND_SCENARIOITEM,
 *                   GetItemFlag[16] x 32 bits, TableIndex 0 - 6).
 *   names ......... IResourceManager:GetString('keyitems.names' / 'keyitems.descriptions', id) (Ashita's own
-*                   itemwatch addon listmanager.lua; tables in config/ashita/ashita.datmap.ini).
+*                   itemwatch addon listmanager.lua; tables in config/ashita/ashita.datmap.ini). Shift-JIS, with
+*                   symbols such as the stars in "Sow★Your★Seed!" (Windower Resources key_items.lua id 2412).
 *   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands.
 --]]
 
@@ -25,6 +26,7 @@ local settings = require('settings');
 local theme = require('modules/theme');
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
+local equipwin = require('modules/equipwin');
 
 local M = { free = false };
 
@@ -53,11 +55,28 @@ local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Bord
 local mm = AshitaCore:GetMemoryManager();
 local rm = AshitaCore:GetResourceManager();
 
+-- The game's text (Shift-JIS: ★ in "Sow★Your★Seed!", ♪, ♂) as the font can draw it (meeb Equipment's decoder);
+-- a description's own line breaks (cut for the game's narrow window) joined, so ImGui wraps it to this width.
+local descs = {};
+local function text(s)
+    local ok, d = pcall(equipwin.decode, s);
+    return (ok and type(d) == 'string') and d or s;
+end
+local function kdesc(id)
+    local d = descs[id];
+    if (d == nil) then
+        local s = rm:GetString('keyitems.descriptions', id);
+        d = (s ~= nil and s ~= '') and text(s):gsub('\n\n+', '\0'):gsub('\n', ' '):gsub('%z', '\n\n'):gsub('  +', ' ') or false;
+        descs[id] = d;
+    end
+    return d or nil;
+end
+
 local function kname(id)
     local n = names[id];
     if (n == nil) then
         local s = rm:GetString('keyitems.names', id);
-        n = (s ~= nil and s ~= '' and s ~= '.') and s or false;
+        n = (s ~= nil and s ~= '' and s ~= '.') and text(s) or false;
         names[id] = n;
     end
     return n or nil;
@@ -125,9 +144,8 @@ local function draw(native)
         local side = M.SIDES[cfg.ki_desc] and cfg.ki_desc or 'below';
         local function desc()
             if (pick == nil) then return; end
-            local s = rm:GetString('keyitems.descriptions', pick);
             imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
-            imgui.Text((s ~= nil and s ~= '') and s or '(no description)');
+            imgui.Text(kdesc(pick) or '(no description)');
             imgui.PopTextWrapPos();
         end
         if (side == 'above') then desc(); end
