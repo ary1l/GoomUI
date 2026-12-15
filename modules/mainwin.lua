@@ -4,7 +4,7 @@
 * While the game's main menu is open (opened as always), it is hidden and this list is drawn beside where it was, with
 * the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's
 * highlight follows it; Enter / confirm open the row in the game. Its list submenus (Status, Magic, Synthesis,
-* Abilities, Search, Region Info) are hidden too and drawn left of this list the same way; other windows show as
+* Abilities, Search, Region Info, Mog House) are hidden too and drawn left of this list the same way; other windows show as
 * usual, meeb ones where MeebUI has them, like meeb equipment. A click on a submenu row picks it in the game
 * (modules/ui.lua game_pick); a click on a main menu row does nothing yet (its rows and the game's count differ).
 *
@@ -17,7 +17,8 @@
 *   rows .......... aryl's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
 *   submenus ...... window ids from XIUI+'s native window table (Team-XIUI/XIUIplus src/shared/native_menu_windows.hpp:
 *                   statcom 'Status Menu', mgcmenu 'Magic Menu', tskill1 'Synthesis Menu', abimenu 'Ability Menu',
-*                   searchma 'Search Menu', cnqframe 'Region Info Menu'); mgcmenu also seen in aryl's probe 12-14
+*                   searchma 'Search Menu', cnqframe 'Region Info Menu', myroom 'Mog House Menu'); mgcmenu also seen
+*                   in aryl's probe 12-14. Mog House rows, and Map read as Mog House there: BG-Wiki Main Menu page.
 *                   (cursor 8 on Trust, so 1 = the first row as the main menu). Rows from aryl's screenshots 12-14.
 *                   Party (prty1) is left to the game: its rows change with party state. Map and Linkshell open
 *                   windows, not lists. Their rows are drawn left of the meeb main menu, lit by the game's cursor.
@@ -55,7 +56,18 @@ local SUBS = {
     ['searchma'] = { 'Search', { 'Area', 'Name', 'Job', 'Country', 'Race', 'Level', 'Master Level', 'Rank', 'Request',
         'Unity', 'Friend', 'Linkshell', 'Linkshell 2', 'Ballista', 'Monstrosity', 'Comment', 'Edit Comment' } },
     ['cnqframe'] = { 'Region Info', { 'Conquest', 'Besieged', 'Campaign', 'Colonization' } },
+    -- BG-Wiki Main Menu (Mog House): Remodel is last, so a menu without it shifts no row above it
+    ['myroom  '] = { 'Mog House', { 'Storage', 'Delivery Box', 'Change Jobs', 'Gardening', 'Layout', 'Open/Close Mog',
+        'Remodel' } },
 };
+-- In a Mog House or the Mog Garden (zone 280, Windower Resources zones.lua) the game's Map row reads Mog House
+-- (BG-Wiki Main Menu): same row, new name.
+local function in_mog()
+    local ok, r = pcall(function () return require('modules/zl/client').in_mog(); end);
+    if (ok and r) then return true; end
+    local okz, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
+    return okz and z == 280;
+end
 local WANT = { menuwind = true, socialme = true };
 local SUBW = {};
 for k in pairs(SUBS) do SUBW[k] = true; end
@@ -114,7 +126,9 @@ local function draw()
         cur = okc and cur or nil;
         local okf, f = pcall(U.focus_id);
         local here = okf and f == id;   -- a submenu or window opened from it has the keys: its row shows dim
+        local mog = (id == 'menuwind') and in_mog();
         for i, name in ipairs(rows) do
+            if (mog and name == 'Map') then name = 'Mog House'; end
             local on = (cur == i);
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
