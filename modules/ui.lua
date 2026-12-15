@@ -112,7 +112,7 @@ function U.game_windows(want, out, dump, any_vis)   -- any_vis: count windows hi
     return n;
 end
 
--- Every open game window's id (the 8 characters after 'menu    '): out[id] = true. For /gchat probe. Returns the count.
+-- Every open game window's id (the 8 characters after 'menu    '): out[id] = true. For /mchat probe. Returns the count.
 function U.game_window_ids(out)
     local p = find('list');
     if (p == 0) then return 0; end

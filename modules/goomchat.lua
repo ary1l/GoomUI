@@ -1,6 +1,6 @@
 --[[
 * meebChat: MeebUI's own chat window in place of the game's chat log. Off until turned on (Settings > meebChat;
-* key meebchat_on in bar.lua). /gchat opens its settings page, /gchat help lists the rest.
+* key meebchat_on in bar.lua). /mchat opens its settings page, /mchat help lists the rest.
 *
 *   settings ..... config/addons/meebui/<Name>_<id>/meebchat.lua (alias 'meebchat'): tabs, look, window place.
 *   lines in ..... Ashita's text_in event: e.mode (low byte = the chat mode), e.message, e.blocked. A line another
@@ -111,7 +111,7 @@ M.defaults = T{
     idle      = 20,        -- seconds without a new line (mouse off the window) before it counts as idle
     min_lines = 3,         -- lines shown while shrunk
     max_lines = 0,         -- window height in lines (0 = as dragged)
-    expand_lines = 40,     -- expanded (the button at the tabs' right, /gchat expand): this many lines, bottom edge kept
+    expand_lines = 40,     -- expanded (the button at the tabs' right, /mchat expand): this many lines, bottom edge kept
     chips     = true,      -- a coloured channel mark at the start of each line
     marks_off = T{ combat = true },   -- channels that get no mark
     colors    = T{ },      -- channel -> { r, g, b } text colour (0-255), in place of the built-in one
@@ -463,7 +463,7 @@ local function log_window(hide)
     log_hidden = hide;
 end
 M.log_window = log_window;
--- the game's input line (window 'inline  ', found with /gchat probe and hidewin): hidden while the typing bar is on
+-- the game's input line (window 'inline  ', found with /mchat probe and hidewin): hidden while the typing bar is on
 local INLINE = { ['inline  '] = true };
 local inline_hidden = false;
 local function inline_window(hide)
@@ -593,7 +593,7 @@ end
 local FLAGS = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoScrollWithMouse,
     ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoFocusOnAppearing,
     ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBringToFrontOnFocus);   -- a click keeps it under AAEV's docked strip
-local hidden = false;     -- /gchat: window hidden (lines still kept and blocked)
+local hidden = false;     -- /mchat: window hidden (lines still kept and blocked)
 local V1, V2 = { 0, 0 }, { 0, 0 };
 local ACC = theme.u32(77, 191, 204);
 local DIM = theme.u32(125, 135, 144);
@@ -1014,7 +1014,7 @@ local function render_win(wn)
             imgui.SetCursorScreenPos({ bx, by });
             if (imgui.InvisibleButton('##gc_big' .. wn, { bs, bs }) and not snap.all) then ws.big = not ws.big; end
             local hot = imgui.IsItemHovered();
-            if (hot) then imgui.SetTooltip(big and 'Back to its size (/gchat expand)' or 'Expand: see more of the log (/gchat expand)'); end
+            if (hot) then imgui.SetTooltip(big and 'Back to its size (/mchat expand)' or 'Expand: see more of the log (/mchat expand)'); end
             V1[1], V1[2], V2[1], V2[2] = bx, by, bx + bs, by + bs;
             DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 40) or TAB_BG), 4);
             local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.28;
@@ -1090,7 +1090,7 @@ local function pieces_w(p)
     for k = 1, #p, 2 do w = w + (jp(p[k]) and jw(p[k], fs) or tw(p[k])); end
     return w;
 end
-local in_dbg, in_last = false, nil;   -- /gchat indebug: print the input buffers as bytes when they change
+local in_dbg, in_last = false, nil;   -- /mchat indebug: print the input buffers as bytes when they change
 local function hex(b) return ((b or ''):sub(1, 40):gsub('.', function (c) return ('%02X '):format(c:byte()); end)); end
 local function input_bar(cm, fs)
     local ok, open = pcall(cm.IsInputOpen, cm);
@@ -1164,7 +1164,7 @@ local function input_bar(cm, fs)
     if (clip) then DL.PopClipRect(dl); end
 end
 
--- /gchat probe: for 30 s, print each game window that opens, once per id, with its box (fractions of the screen),
+-- /mchat probe: for 30 s, print each game window that opens, once per id, with its box (fractions of the screen),
 -- to find the
 -- names of the game's input line, full log, menus.
 local probe_until, probe_seen = 0, nil;
@@ -1189,7 +1189,7 @@ local function probe_tick()
     if (os.clock() > probe_until) then probe_seen = nil; say('probe: done.'); end
 end
 
--- /gchat hidewin <id>: hide (again: show) one game window by id, to test what an id is. Not saved.
+-- /mchat hidewin <id>: hide (again: show) one game window by id, to test what an id is. Not saved.
 local test_hide = { };
 local function test_hide_tick()
     if (next(test_hide) == nil) then return; end
@@ -1220,7 +1220,7 @@ function M.render()
 end
 
 ----------------------------------------------------------------------------------------------------
--- /gchat
+-- /mchat
 ----------------------------------------------------------------------------------------------------
 local SAMPLES = {
     { 'system', 'Sample: weather is now Gales.' },
@@ -1235,21 +1235,21 @@ local SAMPLES = {
 local function command(e)
     if (e.command:sub(1, 1) == '/') then last_slash = os.clock(); end
     local args = e.command:args();
-    if (#args == 0 or (args[1] ~= '/gchat' and args[1] ~= '/meebchat')) then return; end
+    if (#args == 0 or (args[1] ~= '/mchat' and args[1] ~= '/meebchat')) then return; end
     e.blocked = true;
     local a = (args[2] or ''):lower();
     if (a == '' or a == 'settings') then
         if (M.on_open) then M.on_open(); end
     elseif (a == 'help') then
-        say('/gchat: its settings page.  on | off: meebChat itself.  show | hide: its window.  game: hide or show the game\'s log.');
-        say('expand [window]: see more of the log, again: back (bind a key: /bind <key> /gchat expand).');
+        say('/mchat: its settings page.  on | off: meebChat itself.  show | hide: its window.  game: hide or show the game\'s log.');
+        say('expand [window]: see more of the log, again: back (bind a key: /bind <key> /mchat expand).');
         say('test: sample lines.  clear: empty the window.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
     elseif (a == 'indebug') then
         in_dbg, in_last = not in_dbg, nil;
-        say(in_dbg and 'Input debug on: type a few letters, the buffers print as bytes. /gchat indebug again stops it.' or 'Input debug off.');
+        say(in_dbg and 'Input debug on: type a few letters, the buffers print as bytes. /mchat indebug again stops it.' or 'Input debug off.');
     elseif (a == 'hidewin') then
         local id = (e.command:match('^%S+%s+%S+%s+(.-)%s*$') or ''):lower();
-        if (id == '') then say('/gchat hidewin <name>: hides that game window until you do it again (not saved).'); return; end
+        if (id == '') then say('/mchat hidewin <name>: hides that game window until you do it again (not saved).'); return; end
         id = (id .. '        '):sub(1, 8);
         local okU, U = pcall(require, 'modules/ui');
         if (test_hide[id]) then
@@ -1258,7 +1258,7 @@ local function command(e)
             say(('[%s] shown again.'):format(id));
         else
             test_hide[id] = true;
-            say(('[%s] hidden while it is open (/gchat hidewin %s again shows it).'):format(id, id:gsub('%s+$', '')));
+            say(('[%s] hidden while it is open (/mchat hidewin %s again shows it).'):format(id, id:gsub('%s+$', '')));
         end
     elseif (a == 'probe') then
         local okU, U = pcall(require, 'modules/ui');
@@ -1274,7 +1274,7 @@ local function command(e)
         if (bar_cfg ~= nil) then bar_cfg.goomchat_on = (a == 'on'); M.set_bar(bar_cfg); pcall(settings.save, 'bar'); end
         say(on and 'On.' or 'Off: the game\'s chat log has every line again.');
     elseif (not on) then
-        say('meebChat is off: /gchat on (or Settings > meebChat).');
+        say('meebChat is off: /mchat on (or Settings > meebChat).');
     elseif (a == 'game') then
         cfg.hide_game = not cfg.hide_game;
         pcall(settings.save, 'goomchat');
@@ -1284,15 +1284,15 @@ local function command(e)
     elseif (a == 'clear') then
         lines, first, last, seen = { }, 1, 0, { };
         for _, w in ipairs(WIN) do w.scroll = 0; end
-    elseif (a == 'expand') then   -- (bindable: /bind <key> /gchat expand)
+    elseif (a == 'expand') then   -- (bindable: /bind <key> /mchat expand)
         local n = tonumber(args[3]) or ((type(input_wn) == 'function') and input_wn()) or 1;
         local ws = WIN[n] or WIN[1];
         ws.big = not ws.big;
     elseif (a == 'show' or a == 'hide') then
         hidden = (a == 'hide');
-        say(hidden and 'Window hidden (/gchat show brings it back).' or 'Window shown.');
+        say(hidden and 'Window hidden (/mchat show brings it back).' or 'Window shown.');
     else
-        say('Unknown: /gchat ' .. a .. '  (/gchat help lists them)');
+        say('Unknown: /mchat ' .. a .. '  (/mchat help lists them)');
     end
 end
 report.hook('command', 'goomui_goomchat_cmd', 'meebChat command', command, function () return true; end);
@@ -1376,8 +1376,8 @@ M.TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 function M.page(pg)
     pg = pg or 1;
     if (pg == 1) then
-    W.section('meebChat', 'MeebUI\'s own chat window in place of the game\'s chat log. /gchat opens this page; /gchat on, off, show, '
-        .. 'hide; /gchat help lists the rest.');
+    W.section('meebChat', 'MeebUI\'s own chat window in place of the game\'s chat log. /mchat opens this page; /mchat on, off, show, '
+        .. 'hide; /mchat help lists the rest.');
     local v = { bar_cfg ~= nil and bar_cfg.goomchat_on == true };
     if (imgui.Checkbox('Use meebChat##gc_on', v) and bar_cfg ~= nil) then
         bar_cfg.goomchat_on = v[1];
@@ -1444,7 +1444,7 @@ function M.page(pg)
     imgui.NewLine();
     num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of MeebUI\'s text size.');
     num('Max lines##gc_maxl', 'max_lines', 0, 60, 0, 'Window height in lines. 0: the height you drag it to.');
-    num('Expanded lines##gc_expl', 'expand_lines', 5, 120, 40, 'Lines shown while expanded (the arrow at the tabs\' right, or /gchat expand). Its bottom edge stays put.');
+    num('Expanded lines##gc_expl', 'expand_lines', 5, 120, 40, 'Lines shown while expanded (the arrow at the tabs\' right, or /mchat expand). Its bottom edge stays put.');
     local modes = { { 'stay', 'Stay' }, { 'shrink', 'Shrink' }, { 'hide', 'Hide' } };
     local pick = W.choice_row('When idle', modes, cfg.idle_mode or 'stay', 'gc_idle', imgui.GetFontSize() * 7);
     W.hover('No new line for a while and the mouse off it. Shrink: down to Min lines, bottom edge kept, like the '

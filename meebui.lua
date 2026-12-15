@@ -571,7 +571,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     tourist.on_open = function () gui.show_page('tourist'); end    -- /tourist
     gui.hivemind = hivemind;
     gui.goomchat = goomchat;
-    goomchat.on_open = function () gui.show_page('goomchat'); end  -- /gchat settings
+    goomchat.on_open = function () gui.show_page('goomchat'); end  -- /mchat settings
     gui.zonelines = zonelines;
     gui.jobchange = jobchange;
     gui.shorthand = shorthand;  -- Shorthand page

@@ -244,14 +244,14 @@ The same line again within 3 seconds is shown once with [x2]. Battle log > Hide 
 
 | Command | |
 |---|---|
-| `/gchat` (or `/meebchat`) | open the meebChat page |
-| `/gchat show` / `hide` | show or hide the window (meebChat stays on) |
-| `/gchat on` / `off` | meebChat itself (off: the game's log gets every line again) |
-| `/gchat game` | hide or show the game's chat log |
-| `/gchat test` / `clear` | sample lines / empty the window |
-| `/gchat probe` | for 30 s, list each game window once as it opens, with where it sits (to find the names of the game's input line, full log and menus) |
-| `/gchat hidewin <name>` | hide that game window while it is open, again to show it (a test, not saved) |
-| `/gchat indebug` | print the game's input buffers as bytes while you type (to report a typing bar problem); again to stop |
+| `/mchat` (or `/meebchat`) | open the meebChat page |
+| `/mchat show` / `hide` | show or hide the window (meebChat stays on) |
+| `/mchat on` / `off` | meebChat itself (off: the game's log gets every line again) |
+| `/mchat game` | hide or show the game's chat log |
+| `/mchat test` / `clear` | sample lines / empty the window |
+| `/mchat probe` | for 30 s, list each game window once as it opens, with where it sits (to find the names of the game's input line, full log and menus) |
+| `/mchat hidewin <name>` | hide that game window while it is open, again to show it (a test, not saved) |
+| `/mchat indebug` | print the game's input buffers as bytes while you type (to report a typing bar problem); again to stop |
 
 ## ZoneLines
 
