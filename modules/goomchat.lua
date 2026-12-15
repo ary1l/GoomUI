@@ -885,7 +885,8 @@ local function render_win(wn)
     local mode = cfg.idle_mode or 'stay';
     local idle_s = tonumber(cfg.idle) or 20;
     local spent = os.clock() - last_add;
-    if (mode ~= 'stay' and ws.scroll == 0 and spent > idle_s) then
+    -- (not while /meebui move is on: every window shows full size to place it, aryl 12-14)
+    if (mode ~= 'stay' and not snap.all and ws.scroll == 0 and spent > idle_s) then
         local mx, my = imgui.GetMousePos();
         idle = not (mx >= cfg[X] and mx < cfg[X] + cfg[Wd] and my >= cfg[Y] and my < cfg[Y] + cfg[Ht]);
     end

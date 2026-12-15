@@ -6,8 +6,8 @@
 * Sources:
 *   bags .......... container indexes 0 - 17 and names: atom0s XiPackets world/server/0x001C (GP_SERV_COMMAND_ITEM_MAX).
 *   items ......... Ashita IInventory:GetContainerCountMax / GetContainerItem (Id, Count), as modules/hbui.lua reads
-*                   them (slots from 1; slot 0 is hidden and holds gil: XiPackets 0x001C, so the space shown is
-*                   max - 1, inferred from that page, to check against the game's own 78/80); names and descriptions from
+*                   them (slots from 1; slot 0 is hidden and holds gil: XiPackets 0x001C; the space shown is the
+*                   raw max, because the game's own window read 78/80 where max - 1 read 78/79, 12-14/12-15); names and descriptions from
 *                   IResourceManager:GetItemById (Name[1], Description[1]); icons: modules/hotbar.lua action_icon
 *                   'item' (the item's own bitmap from the resource, as the hotbar and meeb equipment draw it).
 --]]
@@ -79,8 +79,8 @@ end
 
 local function bag_label(b)
     if (b == -1) then return 'All bags'; end
-    local max = (data.max[b] or 0) - 1;
-    if (max > 0) then return ('%s  %d/%d'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}), max); end
+    local max = data.max[b] or 0;   -- the game shows the raw max (78/80 in aryl's screenshots), not max - 1
+    if (max > 1) then return ('%s  %d/%d'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}), max); end
     return ('%s  (%d)'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}));
 end
 
@@ -147,7 +147,7 @@ local function draw()
         if (imgui.BeginCombo('##gbag_pick', bag_label(bag))) then
             if (imgui.Selectable('All bags##gbag_all', bag == -1)) then bag = -1; end
             for _, b in ipairs(BAGS) do
-                if ((data.max[b] or 0) > 0 and imgui.Selectable(bag_label(b) .. '##gbag_b' .. b, bag == b)) then bag = b; end
+                if ((data.max[b] or 0) > 1 and imgui.Selectable(bag_label(b) .. '##gbag_b' .. b, bag == b)) then bag = b; end
             end
             imgui.EndCombo();
         end
