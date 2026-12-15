@@ -724,6 +724,7 @@ local function draw_body(dl, x, y, w, h, fs, wn)
     if (ti == nil) then return; end
     local tab = cfg.tabs[ti];
     seen[ti] = last;
+    ws.vis, ws.menu_hit = { }, nil;   -- the lines drawn this frame (newest first); the one right-clicked
     -- no item over the lines: a left drag there moves the window (snap), as in MeebUI's other windows
     local hmx, hmy = imgui.GetMousePos();
     local over = imgui.IsWindowHovered() and hmx >= x and hmx < x + w and hmy >= y and hmy < y + h;
@@ -772,10 +773,9 @@ local function draw_body(dl, x, y, w, h, fs, wn)
                         else DL.AddText(dl, V1, A(ops[k + 3]), ops[k + 2]); end
                     end
                 end
-                -- right-click: copy the line
-                if (over and imgui.IsMouseClicked(1) and hmy >= top and hmy < by) then
-                    pcall(imgui.SetClipboardText, l.plain);
-                end
+                -- right-click on a line: the menu's Copy line takes this one
+                if (over and imgui.IsMouseClicked(1) and hmy >= top and hmy < by) then ws.menu_hit = l; end
+                ws.vis[#ws.vis + 1] = l;
                 by = top - theme.px(2);
             end
         end
@@ -881,6 +881,53 @@ local function mascot(dl, x1, y1, x2, y2, mul)
     V1[1], V1[2], V2[1], V2[2] = x2 - pad - w, y2 - pad - h, x2 - pad, y2 - pad;
     local a = math.floor(math.max(5, math.min(100, tonumber(cfg.mascot_a) or 25)) * 2.55 * mul + 0.5);
     DL.AddImage(dl, id, V1, V2, { 0, 0 }, { 1, 1 }, theme.u32(255, 255, 255, a));
+end
+
+-- The right-click menu on a meebChat window (aryl 12-15; FancyChat has click-to-copy a line, a big history mode and
+-- saving tabs to disk: github.com/ariel-logos/FancyChat README). Expand / back, Copy line, Copy what's shown, Jump to
+-- newest, Save this tab to a file, meebChat settings.
+local function save_tab(wn)
+    local ti = cur_tab(wn);
+    if (ti == nil) then return; end
+    local tab = cfg.tabs[ti];
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    local nm = party and party:GetMemberName(0) or 'char';
+    local id = party and party:GetMemberServerId(0) or 0;
+    local dir = ('%sconfig\\addons\\%s\\%s_%u\\chatlog\\'):fmt(AshitaCore:GetInstallPath(), addon.name, nm, id);
+    pcall(ashita.fs.create_directory, dir);
+    local name = (tostring(tab.name or ('tab' .. ti)):gsub('[^%w]+', '_'));
+    local path = ('%smeebchat_%s_%s.txt'):fmt(dir, name, os.date('%Y%m%d-%H%M%S'));
+    local f = io.open(path, 'w');
+    local function tell(m) print(chat.header('meebChat'):append(chat.message(m))); end
+    if (f == nil) then tell('Could not write ' .. path); return; end
+    local n = 0;
+    for i = first, last do
+        local l = lines[i];
+        if (l ~= nil and in_tab(tab, l.ch)) then f:write(os.date('%H:%M:%S', l.t or 0), ' ', l.plain or '', '\n'); n = n + 1; end
+    end
+    f:close();
+    tell(('%d line(s) of %s saved: %s'):fmt(n, tab.name or ('Tab ' .. ti), path));
+end
+local function chat_menu(wn, big)
+    local ws = WIN[wn];
+    local pid = '##gc_menu' .. wn;
+    if (not snap.all and imgui.IsMouseClicked(1) and imgui.IsWindowHovered()) then
+        ws.menu_line, ws.menu_vis = ws.menu_hit, ws.vis;
+        imgui.OpenPopup(pid);
+    end
+    if (not imgui.BeginPopup(pid)) then return; end
+    if (imgui.MenuItem(big and 'Back to its size' or 'Expand log')) then ws.big = not big; end
+    if (ws.menu_line ~= nil and imgui.MenuItem('Copy line')) then pcall(imgui.SetClipboardText, ws.menu_line.plain or ''); end
+    if (imgui.MenuItem('Copy what\'s shown')) then
+        local t, v = { }, ws.menu_vis or { };
+        for k = #v, 1, -1 do t[#t + 1] = v[k].plain or ''; end   -- oldest first, as on screen
+        pcall(imgui.SetClipboardText, table.concat(t, '\n'));
+    end
+    if (ws.scroll > 0 and imgui.MenuItem('Jump to newest')) then ws.scroll = 0; end
+    if (imgui.MenuItem('Save this tab to a file')) then save_tab(wn); end
+    imgui.Separator();
+    if (imgui.MenuItem('meebChat settings') and M.on_open) then M.on_open(); end
+    imgui.EndPopup();
 end
 
 local function render_win(wn)
@@ -991,6 +1038,7 @@ local function render_win(wn)
         end
         local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6) - bar_h, fs, wn);
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
+        pcall(chat_menu, wn, big);
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
         if (maxl > 0) then   -- height comes from the line count: a dragged height snaps back
             if (not small and not big and math.abs(nh - cfg[Ht]) > 1) then ws.placed = false; end
