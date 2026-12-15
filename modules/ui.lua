@@ -342,6 +342,35 @@ function U.game_window_list(id)
     return page, top, count;
 end
 
+-- Pick a row of an open game window as the game's own keys would: move its cursor to the row (CTkMenuCtrlData::SetCursol)
+-- and press Ok to the menu manager (CTkMenuMng::OnKeyDown, key 5). Both found by sruon/Ashita4-MenuManager's patterns
+-- (src/create.cpp, MIT); both are __thiscall (its edx argument is the fastcall stand-in), called through LuaJIT's ffi
+-- as game_window_move is. Only as its CanPress allows: the window has focus (manager +0x54), isn't closing (+0x10 0xE),
+-- and the row is a button of the page showing (1 .. +0x58); rows scrolled off the page can't be picked this way.
+-- item: from 1, counting scrolled rows (as game_window_row). Returns true when pressed. Untested in game.
+pcall(ffi.cdef, 'typedef void (__thiscall* meebui_setcursol_f)(uint32_t, int32_t, int32_t);');
+pcall(ffi.cdef, 'typedef int32_t (__thiscall* meebui_keydown_f)(uint32_t, int32_t);');
+local CURSOL_SIG = '83EC0856578B7C24148BF16685FF7F05BF01000000668B4658';
+local KEYDOWN_SIG = '568BF1E8????????84C0753A8BCEE8????????84C07420';
+local pick_fns = nil;
+function U.game_pick(id, item)
+    if (pick_fns == nil) then
+        local c, k = find_unique(CURSOL_SIG), find_unique(KEYDOWN_SIG);
+        pick_fns = (c ~= 0 and k ~= 0) and { ffi.cast('meebui_setcursol_f', c), ffi.cast('meebui_keydown_f', k) } or false;
+    end
+    if (pick_fns == false or item == nil) then return false; end
+    local p = find('list');
+    if (p == 0) then return false; end
+    local mng = rd32(p + 3);
+    local win = U.game_window_addr(id);
+    if (mng == 0 or win == nil or rd32(mng + 0x54) ~= win or rd32(win + 0x10) == 0xE) then return false; end
+    local okl, page, top = pcall(U.game_window_list, id);
+    local button = item - ((okl and page ~= nil) and top or 0);
+    if (button < 1 or button > rd16(win + 0x58)) then return false; end
+    if (not pcall(pick_fns[1], win, button, 0)) then return false; end
+    return (pcall(pick_fns[2], mng, 5));
+end
+
 -- The row picked in an open game window, from 1: its cursor, plus the scroll when it is a list window.
 function U.game_window_row(id)
     local cur = U.game_window_cursor(id);

@@ -4,7 +4,8 @@
 * While the game's Items window or a shop's buy list is open (opened as always), it is hidden and this list is drawn
 * where it was: the same rows, lit by the game's own cursor, with the lit item's description under it. The game keeps
 * the keys and the pad, so Enter / confirm, using, sorting, buying and Escape all happen in the game as always. A
-* click on a row does nothing. Nothing is sent.
+* click on an Items row picks it in the game as Enter would (rows on the game's page showing; modules/ui.lua
+* game_pick); a click on a shop row does nothing. Nothing is sent.
 *
 * It only takes over when its rows match the game's: the game's own row count must equal the items it would list.
 * When they differ, the game's window stays and the two counts are named once in chat, so the next build can follow.
@@ -130,7 +131,12 @@ local function draw(id, rows, title, row, rect)
             local right = SHOP[id] and (tostring(e.price) .. 'g') or ((e.n or 1) > 1 and ('x' .. e.n) or '');
             local on = (row == n);
             if (on) then lit = res; end
-            imgui.Selectable(((on) and '> ' or '') .. nm .. '##gitem_' .. n, on, 0, { w - theme.px(60), 0 });
+            -- a click picks the row in the game's Items window, as Enter on it (ui.lua game_pick: rows on the page
+            -- showing only); a shop's rows don't: buying stays on the game's own keys
+            if (imgui.Selectable(((on) and '> ' or '') .. nm .. '##gitem_' .. n, on, 0, { w - theme.px(60), 0 })
+                and not snap.all and not SHOP[id]) then
+                pcall(U.game_pick, id, n);
+            end
             if (on and row ~= last_row) then imgui.SetScrollHereY(0.5); end
             if (right ~= '') then imgui.SameLine(w - theme.px(56)); imgui.TextDisabled(right); end
         end

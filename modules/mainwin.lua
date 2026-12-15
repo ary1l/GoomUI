@@ -5,7 +5,8 @@
 * the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's
 * highlight follows it; Enter / confirm open the row in the game. Its list submenus (Status, Magic, Synthesis,
 * Abilities, Search, Region Info) are hidden too and drawn left of this list the same way; other windows show as
-* usual, meeb ones where MeebUI has them, like meeb equipment. A click on a row does nothing yet.
+* usual, meeb ones where MeebUI has them, like meeb equipment. A click on a submenu row picks it in the game
+* (modules/ui.lua game_pick); a click on a main menu row does nothing yet (its rows and the game's count differ).
 *
 * Sources:
 *   window id ..... 'menuwind' (onimitch/ffxi-ashita-minimapcontrol defines.lua main menu = 'menuwind'), seen in game
@@ -147,7 +148,9 @@ local function draw_sub(sid)
             local on = (cur == i);
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
-            imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 });
+            if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 }) and not snap.all) then
+                pcall(U.game_pick, sid, i);   -- picks the row in the game, as Enter on it (ui.lua game_pick)
+            end
             if (dim) then imgui.PopStyleColor(1); end
         end
     end
