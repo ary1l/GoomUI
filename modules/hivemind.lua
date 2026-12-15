@@ -116,7 +116,7 @@ local function ipc_close()
     ipc.view, ipc.map, ipc.mtx, ipc.shm, ipc.ok = nil, nil, nil, nil, false;
 end
 local function ipc_open()
-    local size = ffi.sizeof('goom_hm_shm');
+    local size = ffi.sizeof('meeb_hm_shm');
     ipc.map = C.CreateFileMappingA(ffi.cast('void*', -1), nil, 0x04, 0, size, SHM);   -- PAGE_READWRITE
     if (ipc.map ~= nil) then ipc.view = C.MapViewOfFile(ipc.map, 0xF001F, 0, 0, size); end   -- FILE_MAP_ALL_ACCESS
     if (ipc.view ~= nil) then ipc.mtx = C.CreateMutexA(nil, 0, MTX); end

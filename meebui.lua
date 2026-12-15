@@ -10,40 +10,53 @@ addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubb
 addon.link    = 'https://github.com/ary1l/goomui';
 
 -- MeebUI was goomui (to 0.99.1): its settings carry over once. config\addons\goomui\ is copied into
--- config\addons\meebui\ (files already there kept: the app may have put icons or a backup in first), then
--- carried_over.txt there says it's done; the old folder stays, for going back to goomui. The pictures the app put in
--- addons\goomui\assets\ (about 370 MB) are moved, not copied. Before anything reads either folder.
-do
+-- config\addons\meebui\, over what is there (its crash\ and backup\ left out), then carried_over2.txt there says
+-- it's done and lists what was copied; the old folder stays, for going back to goomui. (The first carry-over,
+-- carried_over.txt, kept files already there: aryl 12-15, settings did not come over. This second one runs once
+-- even after it.) /meebui carryover does it again (goomui's settings over MeebUI's) and reloads. The pictures the
+-- app put in addons\goomui\assets\ (about 370 MB) are moved, not copied. Before anything reads either folder.
+local CARRY = 'carried_over2.txt';
+local function carry_over(say_none)
     local inst = AshitaCore:GetInstallPath():gsub('[\\/]+$', '') .. '\\';
-    local function copy_tree(from, to, depth)
+    local SKIP = { crash = true, backup = true, ['carried_over.txt'] = true, [CARRY] = true };
+    local copied = { };
+    local function copy_tree(from, to, rel, depth)
         if (depth > 12) then return 0; end
         ashita.fs.create_directory(to);
         local n = 0;
         for _, name in ipairs(ashita.fs.get_directory(from) or { }) do
-            if (name ~= '.' and name ~= '..') then
+            if (name ~= '.' and name ~= '..' and not (depth == 0 and SKIP[name])) then
                 local f = io.open(from .. name, 'rb');
                 if (f ~= nil) then -- a file (a folder doesn't open)
                     local data = f:read('*a'); f:close();
-                    local o = (data ~= nil) and not ashita.fs.exists(to .. name) and io.open(to .. name, 'wb') or nil;
-                    if (o ~= nil) then o:write(data); o:close(); n = n + 1; end
+                    local o = (data ~= nil) and io.open(to .. name, 'wb') or nil;
+                    if (o ~= nil) then o:write(data); o:close(); n = n + 1; copied[#copied + 1] = rel .. name; end
                 else
-                    n = n + copy_tree(from .. name .. '\\', to .. name .. '\\', depth + 1);
+                    n = n + copy_tree(from .. name .. '\\', to .. name .. '\\', rel .. name .. '\\', depth + 1);
                 end
             end
         end
         return n;
     end
     local old, new = inst .. 'config\\addons\\goomui\\', inst .. 'config\\addons\\meebui\\';
-    if (ashita.fs.exists(old) and not ashita.fs.exists(new .. 'carried_over.txt')) then
-        local ok, n = pcall(copy_tree, old, new, 0);
-        local m = io.open(new .. 'carried_over.txt', 'w');
-        if (m ~= nil) then m:write('goomui settings copied here from config\\addons\\goomui\\ ', os.date('%Y-%m-%d %H:%M'), '\n'); m:close(); end
+    if (not ashita.fs.exists(old)) then
+        if (say_none) then print('[MeebUI] No goomui settings here (config\\addons\\goomui\\): nothing to carry over.'); end
+    elseif (not ashita.fs.exists(new .. CARRY)) then
+        local ok, n = pcall(copy_tree, old, new, '', 0);
+        local m = io.open(new .. CARRY, 'w');
+        if (m ~= nil) then
+            m:write('goomui settings copied here from config\\addons\\goomui\\ ', os.date('%Y-%m-%d %H:%M'), ': ',
+                ok and tostring(n) or ('error: ' .. tostring(n)), '\n', table.concat(copied, '\n'), '\n');
+            m:close();
+        end
         print(string.format('[MeebUI] goomui settings carried over: %s file(s) from config\\addons\\goomui\\ (the old folder is kept).',
             ok and tostring(n) or ('error: ' .. tostring(n))));
     end
     local oldA, newA = inst .. 'addons\\goomui\\assets', inst .. 'addons\\meebui\\assets';
     if (ashita.fs.exists(oldA) and not ashita.fs.exists(newA)) then os.rename(oldA, newA); end
+    return new .. CARRY;
 end
+carry_over(false);
 
 require('common');
 -- Ashita v4 runs an addon's LuaJIT with the compiler off; its own addons that loop over data turn it on (chatfix and
@@ -773,6 +786,7 @@ local HELP = {
     '/meebui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
     '/meebui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
     '/meebui clock [lines]           meeb clock on/off (Vana\'diel time, day, weather) / one line or three',
+    '/meebui carryover               goomui\'s settings over MeebUI\'s again (config\\addons\\goomui), then reload',
     '/meebui cmd                     meeb Commands menu on/off (in place of the game\'s command menu)',
     '/meebui cmd open                meeb Commands menu without the game\'s (again: close it)',
     '/meebui cmd reset               meeb Commands menu back where the game\'s menu opens',
@@ -849,6 +863,15 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     elseif (sub == 'move' or sub == 'layout') then
         say(snap.toggle() and 'Move windows on: drag any MeebUI window, it snaps to the others and the screen edges (Shift: no snap). Done on the bar at the top, or /meebui move again.'
             or 'Move windows off: each window is back to its own lock.');
+    elseif (sub == 'carryover') then   -- goomui's settings over MeebUI's again, then a reload (carry_over above)
+        local inst = AshitaCore:GetInstallPath():gsub('[\\/]+$', '') .. '\\';
+        if (not ashita.fs.exists(inst .. 'config\\addons\\goomui\\')) then
+            say('No goomui settings here (config\\addons\\goomui\\): nothing to carry over.');
+        else
+            os.remove(inst .. 'config\\addons\\meebui\\' .. CARRY);
+            say('Carrying goomui\'s settings over MeebUI\'s: MeebUI reloads now.');
+            AshitaCore:GetChatManager():QueueCommand(-1, '/addon reload meebui');
+        end
     elseif (sub == 'bug' or sub == 'report') then
         report.open();
     elseif (sub == 'pool') then

@@ -167,7 +167,7 @@ local function warm()
             local ptr = ashita.memory.read_uint32(nat.call + 2);
             if (rel ~= nil and nat.call + 14 + rel == nat.fn and ptr ~= nil and ptr >= base and ptr + 4 <= base + size) then
                 nat.terrain = ptr;
-                nat.floor_fn = ffi.cast('goomui_map_floor_f', nat.fn);
+                nat.floor_fn = ffi.cast('meebui_map_floor_f', nat.fn);
             end
         end
     end

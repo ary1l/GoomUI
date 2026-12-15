@@ -410,7 +410,7 @@ end
 
 -- key -> number, or nil when the text is not a whole colour code
 local function code_read(text)
-    local body = (text or ''):match('MEEBCOL1:(%w+)');
+    local body = (text or ''):match('MEEBCOL1:(%w+)') or (text or ''):match('GOOMCOL1:(%w+)'); -- (goomui's codes too)
     if (body == nil or (#body ~= #KEYS * 2 and #body ~= OLD_KEYS * 2)) then return nil; end
     local t = { };
     for i, k in ipairs(KEYS) do
