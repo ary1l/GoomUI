@@ -1,5 +1,5 @@
 --[[
-* goomui settings: hover preview. Hovering a page's name in the settings window's list outlines that part of goomui
+* MeebUI settings: hover preview. Hovering a page's name in the settings window's list outlines that part of MeebUI
 * on screen (party list, target bar, hotbars, timers, minimap, Sortie / pool windows, AAEV).
 *
 *   gui (nav) ........ H.hover(key) while the mouse is on that page's name

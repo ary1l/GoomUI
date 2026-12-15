@@ -1,5 +1,5 @@
 --[[
-* goomui: Absorb-TP row on the target bar. Thorny's AbsorbMonitor, per mob, read from 0x028 (modules/action.lua,
+* MeebUI: Absorb-TP row on the target bar. Thorny's AbsorbMonitor, per mob, read from 0x028 (modules/action.lua,
 * XiPackets GP_SERV_COMMAND_BATTLE2); resends skipped (modules/dupes.lua).
 *   absorb ... cmd_no 4 (magic finish), cmd_arg 275 (Absorb-TP), the first target's first result message 454
 *              ('<actor> casts <spell>. <n> TP drained from <target>.', Windower resources action_messages): anyone's.

@@ -1,7 +1,7 @@
 --[[
 * Undo / redo for the settings window: each settings.save of a tracked file ('bar', 'ring', 'aaev', 'minimap') that
 * changed something is one step (the last 30). Undo puts the file's table back as it was before that step, in place
-* (modules keep their reference), runs the file's adopt function (goomui.lua) and saves it.
+* (modules keep their reference), runs the file's adopt function (meebui.lua) and saves it.
 * A file loaded again (character switch, reload, copy from another character): its steps are dropped.
 ]]--
 
@@ -55,7 +55,7 @@ local function record(alias)
     shadow[alias] = now;
 end
 
--- goomui.lua: get = alias -> function returning its live table, on = alias -> adopt function
+-- meebui.lua: get = alias -> function returning its live table, on = alias -> adopt function
 function U.init(get, on)
     live, adopt = get, on;
     settings.save = function (alias, ...)

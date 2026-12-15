@@ -1,5 +1,5 @@
 --[[
-    goomui: party + alliance list (formerly the goomUI addon). Bars use theme.lua.
+    MeebUI: party + alliance list (formerly the meebUI addon). Bars use theme.lua.
     Based on XivParty (MIT): Tylas (Windower original), Tirem (Ashita port).
     Debuff ids: debuffs.lua (from XIUI bufftable.lua + 5 corrections). Buffs shown in game order.
 
@@ -39,12 +39,12 @@ local hilite   = require('modules/hilite'); -- settings hover preview
 local ui       = require('modules/ui');
 local crumb    = require('modules/crumb'); -- crash marker steps (modules/crumb.lua)
 local BT       = require('modules/bufftimers'); -- buff time left for the icon hover tips
-local goomswap = require('modules/goomswap'); -- a crew box's GoomSwap modes (optional)
+local goomswap = require('modules/goomswap'); -- a crew box's MeebSwap modes (optional)
 
 local M = { };
 
 -------------------------------------------------------------------------------
--- settings (per character: config/addons/goomui/<Name_Id>/settings.lua)
+-- settings (per character: config/addons/meebui/<Name_Id>/settings.lua)
 -------------------------------------------------------------------------------
 local defaults = T{
     lowfi        = false, -- alt profile: 250 ms poll, no distance, no hover/receive (still sends crew data)
@@ -62,7 +62,7 @@ local defaults = T{
     targetRange  = 50,    -- FFXIclopedia: max draw/target 50'
     showDist     = true,
     showBuffs    = true,
-    ownBuffs     = true,  -- buffs on your own row (false: only its debuffs; goomTimers shows your buffs)
+    ownBuffs     = true,  -- buffs on your own row (false: only its debuffs; meebTimers shows your buffs)
     debuffLine   = true,  -- debuffs on their own icon line (closest to the list), XIUI-style
     buffRight    = false,
     buffSize     = 16,
@@ -75,9 +75,9 @@ local defaults = T{
     tpFlash      = true,  -- TP bar flashes once as TP reaches 1000 / 2000 / 3000 (bigger each step)
     titles       = false, -- Party A / B / C label above each list
     fixedRows    = false, -- a list's panel is always 6 rows tall (Look page panel colour / border)
-    jobColors    = true,  -- main/sub job text in GoomSwap's job colours (theme.JOB_ARGB)
+    jobColors    = true,  -- main/sub job text in MeebSwap's job colours (theme.JOB_ARGB)
     leaderStar   = true,  -- star after party / alliance leader names
-    crewShare    = true,  -- send own recasts to other goomui boxes (localhost UDP)
+    crewShare    = true,  -- send own recasts to other MeebUI boxes (localhost UDP)
     crewHover    = true,  -- show crew recasts on hover
     buffTips     = true,  -- buff icon hover: name (#id), time left (exact: self / crew; else estimated)
     lofiHover    = false, -- low-fi: hover is opt-in (needs rx socket)
@@ -155,7 +155,7 @@ local function jobName(id)
     if (s == nil) then s = resMgr:GetString('jobs.names_abbr', id) or ''; jobCache[id] = s; end
     return s;
 end
--- job text colour: the job's GoomSwap colour, or dflt (setting off / no job)
+-- job text colour: the job's MeebSwap colour, or dflt (setting off / no job)
 local function jobArgb(id, dflt)
     if (not S.jobColors) then return dflt; end
     return theme.JOB_ARGB[jobName(id)] or dflt;
@@ -299,7 +299,7 @@ local function readMember(party, idx, myZone, entity)
             D.dist = 0;
         elseif (D.inZone and D.tidx ~= 0 and D.sid ~= 0 and entity:GetServerId(D.tidx) == D.sid) then
             -- this member's entity is loaded -> 0 is valid (stacked boxes). Field is squared.
-            -- (server id, not GetRawEntity: that makes 31 B of garbage per call, a getter none: goomui's old perf bench)
+            -- (server id, not GetRawEntity: that makes 31 B of garbage per call, a getter none: MeebUI's old perf bench)
             local d = math.sqrt(entity:GetDistance(D.tidx));
             D.dist = d; -- shown grey past targetRange
         end
@@ -567,7 +567,7 @@ local function cmpRecast(a, b)
     return a.s < b.s;
 end
 
--- Wire format 'GMU1' (goomui 2.x boxes only): GMU1, name, main job, sub job, then items:
+-- Wire format 'GMU1' (MeebUI 2.x boxes only): GMU1, name, main job, sub job, then items:
 -- B<buff id>=<s left, -1 = no timer> (own buffs, slot order; older boxes skip them), A<ability>=<s>, S<spell>=<s>,
 -- F<free inventory slots>, R<item id> (a Rare item in the treasure pool this box already holds; older boxes skip both).
 -- Any local program can send to these ports, so everything is validated: size, item count,
@@ -743,8 +743,8 @@ local COL = { title = { 1, 0.85, 0.4, 1 }, dim = { 0.55, 0.55, 0.58, 1 }, soon =
               ready = { 0.35, 0.85, 0.45, 1 }, mode = { 0.62, 0.78, 1, 1 } };
 local function jobF4(id) return (S.jobColors and theme.JOB_F4[jobName(id)]) or COL.title; end
 
--- A crew box's GoomSwap modes (modules/goomswap.lua; none without GoomSwap): the weapon mode ('+' when a Main / Sub /
--- Range / Ammo pick changed), then each mode changed since the job loaded and each toggle turned on, in GoomSwap's bar
+-- A crew box's MeebSwap modes (modules/meebswap.lua; none without MeebSwap): the weapon mode ('+' when a Main / Sub /
+-- Range / Ammo pick changed), then each mode changed since the job loaded and each toggle turned on, in MeebSwap's bar
 -- words (gcdisplay.lua BAR_LABEL / TOGGLE_LABEL / DEF_PARTS).
 local GS = {
     cyc = { { 'MeleeSet', 'melee' }, { 'WsSet', 'ws' }, { 'IdleSet', 'idle' }, { 'NukeSet', 'nuke' }, { 'Weapon', 'wpn' },
@@ -768,7 +768,7 @@ local function gsModes(name)
     for _, c in ipairs(GS.tog) do
         if (v.tog[c[1]] == 'true' and not v.togd[c[1]]) then out[#out + 1] = c[2]; end
     end
-    local wk = (v.cyc.Weapons ~= nil) and 'Weapons' or ((v.cyc.Main ~= nil) and 'Main' or nil); -- as GoomSwap's bar
+    local wk = (v.cyc.Weapons ~= nil) and 'Weapons' or ((v.cyc.Main ~= nil) and 'Main' or nil); -- as MeebSwap's bar
     local w = (wk ~= nil) and v.cyc[wk] or nil;
     if (w == '' or w == '-') then w = nil; end
     if (w ~= nil) then
@@ -1764,8 +1764,8 @@ local function plateFill(i, x, y, w, h)
     end
 end
 
--- After goomui loads (a new version reloaded included), texts built in the first seconds can come out blank and stay
--- so until a font change rebuilds them all (Tyler 12-14: gone after reloading goomui, back on picking a font). Cause
+-- After MeebUI loads (a new version reloaded included), texts built in the first seconds can come out blank and stay
+-- so until a font change rebuilds them all (Tyler 12-14: gone after reloading MeebUI, back on picking a font). Cause
 -- inside the gdifonts DLL not found; the same full rebuild a font change does runs on its own 3 s and 10 s after the
 -- renderer starts (a few textures a frame, serveTexts).
 local function settleTexts()
@@ -1937,7 +1937,7 @@ end
 -- Click to target (Party list > Show): over an in-zone member's row an invisible ImGui button takes the left click
 -- (so the game does not get it) and targets them by server id, the way XIUI's party list does
 -- ('/target <server id>'). The window sits behind every other ImGui window (NoBringToFrontOnFocus puts it at the
--- back), so settings or other goomui windows over the list keep their clicks. Off in setup and Move windows.
+-- back), so settings or other MeebUI windows over the list keep their clicks. Off in setup and Move windows.
 RB.CPOS, RB.CSIZE, RB.ZERO = { 0, 0 }, { 0, 0 }, { 0, 0 };
 RB.CFLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove,
     ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
@@ -1954,7 +1954,7 @@ function RB.clickTarget()
             imgui.SetNextWindowPos(RB.CPOS, ImGuiCond_Always);
             imgui.SetNextWindowSize(RB.CSIZE, ImGuiCond_Always);
             imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, RB.ZERO);
-            if (imgui.Begin('##goomui_pl_click', true, RB.CFLAGS)) then
+            if (imgui.Begin('##meebui_pl_click', true, RB.CFLAGS)) then
                 if (imgui.InvisibleButton('##pl_ct', RB.CSIZE)) then
                     AshitaCore:GetChatManager():QueueCommand(-1, '/target ' .. tostring(sid));
                 end
@@ -2011,7 +2011,7 @@ local function safeTick()
 end
 
 -------------------------------------------------------------------------------
--- setup / config (/goomui or /gui)
+-- setup / config (/meebui or /mui)
 -------------------------------------------------------------------------------
 local dragInit  = {};
 local fontBuf   = { '' };
@@ -2097,7 +2097,7 @@ local function setSetup(on)
         crew.data['member2'] = { name = 'Member2', mj = 2, sj = 8, t = ashita.time.get_tick64() / 1000,
             gsWpn = 'Godhands', gsModes = 'melee acc  dt', list = {
             { k = 'A', n = 'Focus', s = 23 }, { k = 'A', n = 'Hundred Fists', s = 3540 }, { k = 'S', n = 'Cure IV', s = 4.5 } } };
-        say('Party setup on. Drag boxes, hover Member2 for recast preview. /goomui setup again = save.');
+        say('Party setup on. Drag boxes, hover Member2 for recast preview. /meebui setup again = save.');
     else
         fakes = nil;
         crew.data['member2'] = nil;
@@ -2203,16 +2203,16 @@ function RB.fontList()
     RB.fonts = {};
     local ffi = require('ffi');
     for _, d in ipairs({
-        'typedef struct { int32_t h, w, esc, ori, weight; uint8_t it, ul, so, cs, op, cp, q, pf; uint16_t face[32]; } goom_LOGFONTW;',
-        'typedef int (__stdcall *goom_FONTENUMPROCW)(const goom_LOGFONTW*, const void*, uint32_t, intptr_t);',
+        'typedef struct { int32_t h, w, esc, ori, weight; uint8_t it, ul, so, cs, op, cp, q, pf; uint16_t face[32]; } meeb_LOGFONTW;',
+        'typedef int (__stdcall *meeb_FONTENUMPROCW)(const meeb_LOGFONTW*, const void*, uint32_t, intptr_t);',
         'void* __stdcall GetDC(void* hwnd);',
         'int __stdcall ReleaseDC(void* hwnd, void* hdc);',
-        'int __stdcall EnumFontFamiliesExW(void* hdc, goom_LOGFONTW* lf, goom_FONTENUMPROCW proc, intptr_t lp, uint32_t flags);',
+        'int __stdcall EnumFontFamiliesExW(void* hdc, meeb_LOGFONTW* lf, meeb_FONTENUMPROCW proc, intptr_t lp, uint32_t flags);',
         'int __stdcall WideCharToMultiByte(uint32_t cp, uint32_t fl, const uint16_t* w, int wn, char* s, int sn, const char* d, int* u);',
     }) do pcall(ffi.cdef, d); end
     local seen, buf = {}, ffi.new('char[128]');
     local ok, err = pcall(function ()
-        local cb = ffi.cast('goom_FONTENUMPROCW', function (lf)
+        local cb = ffi.cast('meeb_FONTENUMPROCW', function (lf)
             local n = ffi.C.WideCharToMultiByte(65001, 0, lf.face, -1, buf, 128, nil, nil);
             if (n > 1) then
                 local s = ffi.string(buf, n - 1);
@@ -2220,7 +2220,7 @@ function RB.fontList()
             end
             return 1;
         end);
-        local lf = ffi.new('goom_LOGFONTW');
+        local lf = ffi.new('meeb_LOGFONTW');
         lf.cs = 1;   -- DEFAULT_CHARSET: every family, any charset
         local dc = ffi.C.GetDC(nil);
         ffi.C.EnumFontFamiliesExW(dc, lf, cb, 0, 0);
@@ -2257,7 +2257,7 @@ function RB.fontPicker()
     W.hover('The party list\'s font: your installed fonts. Type in the box at the top of the list to filter it.');
 end
 
--- Low-fi on every other character on this PC (their settings.lua in config/addons/goomui/<Name>_<id>/), off here;
+-- Low-fi on every other character on this PC (their settings.lua in config/addons/meebui/<Name>_<id>/), off here;
 -- logged-in boxes reload via /mss (Multisend). Characters without a party list file yet are left as they are.
 function RB.lowfiOthers()
     local root, me = settings.settings_path():match('^(.*\\)([^\\]+)\\$');
@@ -2279,7 +2279,7 @@ function RB.lowfiOthers()
         end
     end
     M.set_lowfi(false);
-    AshitaCore:GetChatManager():QueueCommand(-1, '/mss /goomui reloadcfg');
+    AshitaCore:GetChatManager():QueueCommand(-1, '/mss /meebui reloadcfg');
     say(('Low-fi on for %d other character(s), off here.%s Logged-in boxes reload via /mss.'):fmt(n,
         (skip > 0) and (' %d have no party list settings yet.'):fmt(skip) or ''));
 end
@@ -2379,7 +2379,7 @@ local function drawSetup()
             hilite.snap.pre(listKeys[li]);   -- while dragged: where it snaps (grouped: the lists move together, not snapped to each other)
             imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
             imgui.PushStyleColor(ImGuiCol_WindowBg, { 1, 1, 0, 0.15 });
-            if (imgui.Begin(('goomui drag %d'):fmt(li), true, bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoSavedSettings))) then
+            if (imgui.Begin(('MeebUI drag %d'):fmt(li), true, bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoSavedSettings))) then
                 hilite.snap.post(listKeys[li], true, S.group and 'party' or nil);
                 do   -- its name on top of everything (empty ones show too)
                     local lx, ly = imgui.GetWindowPos();
@@ -2432,7 +2432,7 @@ ashita.events.register('unload', 'goomui_unload', function ()
     crewClose();
 end);
 
--- Commands (dispatched by goomui.lua): /goomui setup | lowfi | crew | bt | tdebug
+-- Commands (dispatched by meebui.lua): /meebui setup | lowfi | crew | bt | tdebug
 function M.command(sub)
     if (sub == 'lowfi') then
         S.lowfi = not S.lowfi;
@@ -2493,7 +2493,7 @@ end
 function M.toggle_setup() setSetup(not setup); end
 
 -- Treasure pool (pool.lua): a crew box's free inventory slots and the Rare pool items it holds ({ [id] = true }); nil
--- when unknown (no goomui there, crew data off, or nothing from it for 10 s).
+-- when unknown (no MeebUI there, crew data off, or nothing from it for 10 s).
 function M.crew_bag(name)
     local e = (name ~= nil and name ~= '') and crew.data[name:lower()] or nil;
     if (e == nil or e.free == nil or ashita.time.get_tick64() / 1000 - e.t > 10) then return nil; end
@@ -2503,7 +2503,7 @@ function M.in_setup() return setup; end
 
 -- The settings window's Party list page.
 function M.draw_options()
-    W.section('Position', '/goomui setup does the same as Move lists.');
+    W.section('Position', '/meebui setup does the same as Move lists.');
     if (imgui.Button(setup and 'Done: save positions##pl_setup' or 'Move lists##pl_setup')) then setSetup(not setup); end
     W.hover('Drag boxes for party / alliance 1 / alliance 2. Hover Member2 for a recast preview.');
     imgui.SameLine();
@@ -2543,7 +2543,7 @@ function M.draw_options()
     check('Distance##pl_sd', 'showDist');
     W.hover('Distance to each member. Members past the cast range below dim.');
     check('Job colours##pl_jc', 'jobColors');
-    W.hover('Main / sub job text in the GoomSwap job colours.');
+    W.hover('Main / sub job text in the MeebSwap job colours.');
     check('Leader star##pl_ls', 'leaderStar');
     check('Titles##pl_ti', 'titles', clampLists);
     W.hover('Party A / B / C at the top of each list. With full alliances, Snap alliances above party re-spaces them.');
@@ -2571,7 +2571,7 @@ function M.draw_options()
     W.row_label('Buffs', RB.row());
     check('Show##pl_sb', 'showBuffs');
     check('Yours##pl_ob', 'ownBuffs');
-    W.hover('Buffs on your own row. Off: only your debuffs show there (goomTimers lists your buffs).');
+    W.hover('Buffs on your own row. Off: only your debuffs show there (meebTimers lists your buffs).');
     check('Debuffs on own line##pl_dl', 'debuffLine');
     W.hover('Debuffs on a second line, tinted red.');
     check('Right side##pl_br', 'buffRight');
@@ -2587,7 +2587,7 @@ function M.draw_options()
     filter_picker();
     RB.prioPicker();
 
-    W.section('Crew', 'Other goomui boxes on this PC (localhost UDP). /goomui crew = link status.');
+    W.section('Crew', 'Other MeebUI boxes on this PC (localhost UDP). /meebui crew = link status.');
     W.row_label('Recasts', RB.row());
     check('Share mine##pl_cs', 'crewShare');
     W.hover('Send this character\'s recasts to your other boxes.');
@@ -2704,7 +2704,7 @@ local function present()
     if (setup or hilite.snap.all) then crumb.step('party list: setup window'); drawSetup(); end
 end
 -- Whole frame guarded (hover tip, setup window): an error is printed with its Lua stack instead of
--- Ashita unloading goomui.
+-- Ashita unloading MeebUI.
 ashita.events.register('d3d_present', 'goomui_present', require('modules/report').wrap('Party list', function ()
     crumb.begin('party list');
     theme.scale_begin();

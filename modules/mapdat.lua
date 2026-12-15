@@ -1,5 +1,5 @@
 --[[
-    goomui: the client's map images, read from a map DAT (the game's own or an XIPivot overlay such as Remapster).
+    MeebUI: the client's map images, read from a map DAT (the game's own or an XIPivot overlay such as Remapster).
 
     Format (XIUI+ minimap_maps.cpp DecodeNativeMap / DecodeMenuTexture, GPL-3.0-or-later; checked against Remapster's
     1024 and 2048 map DATs, which the game loads in place of its own):

@@ -1,5 +1,5 @@
 --[[
-* goomui hotbars: copy the layout to every character, and saved job layouts (Hotbars page). Shares hotbar.lua's
+* MeebUI hotbars: copy the layout to every character, and saved job layouts (Hotbars page). Shares hotbar.lua's
 * internals (H) as modules/hbui.lua does.
 --]]
 
@@ -38,7 +38,7 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
             t.binds, t.macros = theirs.binds or { }, theirs.macros or { };
             t.next_macro = theirs.next_macro or 1;
             t.next_id = math.max(S.next_id or 2, theirs.next_id or 2);
-            local out = { '-- goomui hotbars (written by goomui; edit in game: /goomui > Hotbars)\nreturn ' };
+            local out = { '-- MeebUI hotbars (written by MeebUI; edit in game: /meebui > Hotbars)\nreturn ' };
             H.ser(t, '', out);
             out[#out + 1] = ';\n';
             local f = io.open(fp, 'w');
@@ -49,7 +49,7 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
     print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
 end
 
--- Saved job layouts: one shared file per main job (config/addons/goomui/hotbar_jobs/<JOB>.lua) with that job's
+-- Saved job layouts: one shared file per main job (config/addons/meebui/hotbar_jobs/<JOB>.lua) with that job's
 -- actions on each bar (palettes, pet layers, its sub job layers in subs[SUB]) and the macros they use. Save writes this
 -- character's; Load puts the file's in this character's bars of the same id (else the same name), macros as new ones.
 local function jobs_dir()
@@ -106,7 +106,7 @@ function L.job_save()
     if (next(out.bars) == nil) then say_hb('Nothing to save: no actions on ' .. ctx .. ' yet.', true); return end
     local mk = ashita.fs.create_dir or ashita.fs.create_directory
     if (mk ~= nil and not ashita.fs.exists(jobs_dir())) then pcall(mk, jobs_dir()) end
-    local body = { '-- goomui saved job layout (written by goomui: /goomui > Hotbars > Job layouts)\nreturn ' }
+    local body = { '-- MeebUI saved job layout (written by MeebUI: /meebui > Hotbars > Job layouts)\nreturn ' }
     H.ser(out, '', body)
     body[#body + 1] = ';\n'
     local f = io.open(job_file(ctx), 'w')
@@ -156,7 +156,7 @@ function L.job_load()
         (#miss > 0) and (' (no bar here for: ' .. table.concat(miss, ', ') .. ')') or ''))
 end
 
--- Share with friends (modules/hbshare.lua): a text to paste, or a .txt in config/addons/goomui/hotbar_share/.
+-- Share with friends (modules/hbshare.lua): a text to paste, or a .txt in config/addons/meebui/hotbar_share/.
 -- Clipboard: imgui.Get/SetClipboardText (Ashita v4 annotations, IGuiManager.lua 'Clipboard Utilities').
 local share = require('modules/hbshare')
 local rm = AshitaCore:GetResourceManager()
@@ -195,7 +195,7 @@ function L.share_out(c, to_file)
     local text = share.encode(P)
     if (not to_file) then
         imgui.SetClipboardText(text)
-        return ('Copied (%d letters): paste it to a friend; they paste it in /goomui > Hotbars > Share with friends, or GoomSwap\'s app.'):fmt(#text)
+        return ('Copied (%d letters): paste it to a friend; they paste it in /meebui > Hotbars > Share with friends, or MeebSwap\'s app.'):fmt(#text)
     end
     local mk = ashita.fs.create_dir or ashita.fs.create_directory
     if (mk ~= nil and not ashita.fs.exists(share_dir())) then pcall(mk, share_dir()) end
@@ -203,7 +203,7 @@ function L.share_out(c, to_file)
     local f = io.open(share_dir() .. name, 'w')
     if (f == nil) then return 'Could not write ' .. share_dir() .. name end
     f:write(text, '\n'); f:close()
-    return 'Saved config/addons/goomui/hotbar_share/' .. name .. ': send the file; they put it in the same folder.'
+    return 'Saved config/addons/meebui/hotbar_share/' .. name .. ': send the file; they put it in the same folder.'
 end
 -- the share in text (a paste or a file's text): P, the line to show, and the plan (R: what the preview lists)
 function L.share_read(text)

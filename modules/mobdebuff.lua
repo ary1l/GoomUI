@@ -1,8 +1,8 @@
--- goomui: debuffs on the targeted mob, with timers, in their own panel above the target panel (modules/bar.lua).
+-- MeebUI: debuffs on the targeted mob, with timers, in their own panel above the target panel (modules/bar.lua).
 --
 -- Source: XIUI handlers/debuffhandler.lua (commit 136d08a), GPL-3.0 (https://github.com/tirem/XIUI), itself from
 -- mousseng's XITools. Durations: modules/mobdebuff_data.lua. Changes: retail durations only (no Horizon overlay),
--- no song+ settings (songs count +0), goomui packet / draw glue at the end.
+-- no song+ settings (songs count +0), MeebUI packet / draw glue at the end.
 -- The client is never sent a mob's debuffs: lands are read off 0x028, wear-offs and deaths off 0x029, so
 -- timers are estimates; a '?' marks one inferred from a hit (the second resist roll is hidden).
 require('common');
@@ -430,7 +430,7 @@ local function ResolveDuration(spellData, isOwnActor)
     return duration;
 end
 
--- goomui: each debuff keeps the order it first landed in (seq), so icons never reshuffle; a refresh keeps its place.
+-- MeebUI: each debuff keeps the order it first landed in (seq), so icons never reshuffle; a refresh keeps its place.
 local debuffSeq = 0;
 local function ApplyBuffExpiry(targetDebuffs, buffId, expiry, uncertain)
     if buffId == nil or buffId == 0 then return; end
@@ -995,7 +995,7 @@ debuffHandler.GetActiveDebuffs = function(serverId)
         return nil;
     end
 
-    -- goomui: pairs() order is not stable; sort by first-landed order (insertion sort, a handful of entries).
+    -- MeebUI: pairs() order is not stable; sort by first-landed order (insertion sort, a handful of entries).
     local tracked = debuffHandler.enemies[serverId];
     for i = 2, count do
         local id, t = reusableDebuffIds[i], reusableDebuffTimes[i];
@@ -1013,7 +1013,7 @@ end
 
 
 ------------------------------------------------------------
--- goomui glue: packets in, icons drawn in the target panel
+-- MeebUI glue: packets in, icons drawn in the target panel
 ------------------------------------------------------------
 local imgui = require('imgui');
 local theme = require('modules/theme');

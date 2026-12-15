@@ -1,11 +1,11 @@
-# goomui's releases: when goomui.lua's addon.version changes on main, a release (and its tag) of that version is
+# goomui's releases: when meebui.lua's addon.version changes on main, a release (and its tag) of that version is
 # made, with GitHub's notes and goomsuite-manifest.txt (its files, for the owner to sign). GoomSwap's app updates
 # goomui from the newest release (its tag's source zip), so bump addon.version only when main is ready for players.
 name: Release
 on:
   push:
     branches: [main]
-    paths: [goomui.lua]
+    paths: [meebui.lua]
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,12 +18,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
-          if [ -z "$v" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
-          if gh release view "$v" >/dev/null 2>&1; then echo "goomui $v is released already"; exit 0; fi
+          v=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" meebui.lua)
+          if [ -z "$v" ]; then echo "No addon.version in meebui.lua" >&2; exit 1; fi
+          if gh release view "$v" >/dev/null 2>&1; then echo "MeebUI $v is released already"; exit 0; fi
           # .github/release-notes.md when it names this version (its first line), else GitHub's notes
           if head -1 .github/release-notes.md 2>/dev/null | grep -qF " $v"; then notes=(--notes-file .github/release-notes.md); else notes=(--generate-notes); fi
-          gh release create "$v" --target "$GITHUB_SHA" --title "goomui $v" "${notes[@]}"
+          gh release create "$v" --target "$GITHUB_SHA" --title "MeebUI $v" "${notes[@]}"
           # the tag's files (its source zip, as the app reads it) listed for the owner to sign (GoomSwap's
           # companion/build/sign.sh): with the app's key set, players' apps put this release in only once
           # goomsuite-manifest.sig is on it too

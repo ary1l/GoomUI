@@ -1,10 +1,10 @@
 --[[
-* goomui: windows snap together while dragged, and one switch unlocks every goomui window (Move windows).
+* MeebUI: windows snap together while dragged, and one switch unlocks every MeebUI window (Move windows).
 *
 * Each part notes its rect every frame it draws; a window being dragged snaps its rect's edges to the edges of the
 * others near it and to the screen's edges, within SNAP px, with a guide line where it snapped. Shift held: no snap.
-* Only goomui's own windows, and GoomSwap's gear grid: Ashita's ImGui (one GuiManager for every addon, libs/imgui.lua)
-* has no call that reads another window's position, so GoomSwap writes the grid's to a file (goomswap.lua M.grid).
+* Only MeebUI's own windows, and MeebSwap's gear grid: Ashita's ImGui (one GuiManager for every addon, libs/imgui.lua)
+* has no call that reads another window's position, so MeebSwap writes the grid's to a file (meebswap.lua M.grid).
 *
 *   before Begin ..... S.pre(id)                    sets the window's place while it is dragged (after the part's own
 *                                                   SetNextWindowPos, so it wins)
@@ -61,7 +61,7 @@ S.note = note;
 
 function S.set_cfg(t) cfg = t; end
 
--- Ground rings stay out of every goomui window (ring.lua LATE): snap parts (rects) and other windows (S.cover, after
+-- Ground rings stay out of every MeebUI window (ring.lua LATE): snap parts (rects) and other windows (S.cover, after
 -- their Begin: settings, AAEV), noted within STALE.
 local covers = { };     -- id -> { x, y, w, h, at }: not snap parts (nothing snaps to them)
 function S.cover(id)
@@ -72,7 +72,7 @@ function S.cover(id)
     r.x, r.y, r.w, r.h, r.at = x, y, w, h, os.clock();
 end
 -- out[4k+1..4k+4] = x, y, w, h as fractions of the screen; returns k (0 when the screen size is unknown).
--- ids (optional, /goomui ring cuts): ids[k] = that window's id.
+-- ids (optional, /meebui ring cuts): ids[k] = that window's id.
 function S.cuts(out, ids)
     local d = imgui.GetIO().DisplaySize;
     local dw, dh = d.x, d.y;
@@ -395,7 +395,7 @@ function S.grab(id)
     return true;
 end
 
--- a part drawn by another addon (GoomSwap's gear grid, goomswap.lua): where the edge it is attached to puts it (nil:
+-- a part drawn by another addon (MeebSwap's gear grid, meebswap.lua): where the edge it is attached to puts it (nil:
 -- not attached), and dropping its link (moved over there)
 function S.attached_at(id)
     local r = rects[id];
@@ -516,12 +516,12 @@ function S.move_bar()
     imgui.SetNextWindowPos(BAR_POS, ImGuiCond_Always, BAR_PIV);
     if (S.front_ok()) then imgui.SetNextWindowFocus(); end
     local nc, nv = W.style_push();
-    if (imgui.Begin('##goomui_move_bar', { true }, BAR_FLAGS)) then
-        imgui.TextColored(W.accent(), 'Moving goomui windows');
+    if (imgui.Begin('##meebui_move_bar', { true }, BAR_FLAGS)) then
+        imgui.TextColored(W.accent(), 'Moving MeebUI windows');
         imgui.SameLine();
         imgui.TextDisabled('drag to snap  -  let go on an edge to attach (green line)  -  Shift: no snap');
         imgui.SameLine();
-        if (imgui.Button('Done##goomui_move_done')) then
+        if (imgui.Button('Done##meebui_move_done')) then
             S.toggle();
             print(chat.header(addon.name):append(chat.message('Move windows off: each window is back to its own lock.')));
         end

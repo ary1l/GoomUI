@@ -1,5 +1,5 @@
 --[[
-* goomui: drawn maps where the client has none (Odyssey, Sortie areas without a map ...). The zone's collision mesh is
+* MeebUI: drawn maps where the client has none (Odyssey, Sortie areas without a map ...). The zone's collision mesh is
 * read from the client's own zone DAT and its floor drawn top-down: no picture, no calibration (world coordinates).
 * Built a slice per frame after zoning in. Drawn as a WIN-yalm square round you (N px), redrawn when you change level
 * or near its edge, so the scale is the same everywhere (map record scale 5: 512 frame px = WIN yalms).
@@ -23,7 +23,7 @@
 *                   determinant is above 0 (Types/MZB.cs ParseMzb / ParseGridEntry / ParseGridMesh).
 *   axes .......... DAT y is up/down: Ashita X = DAT x, Ashita Y = DAT z, Ashita Z (height) = DAT y (Ashita's
 *                   position_t is X, Z, Y in memory, sdk/ffxi/entity.h). Checked on each build: the floor under you must
-*                   sit at your height (/goomui map info). Which side of a floor is up: the floor under you.
+*                   sit at your height (/meebui map info). Which side of a floor is up: the floor under you.
 --]]
 
 local ffi = require('ffi');
@@ -301,7 +301,7 @@ end
 -- Draw the floor at your level (and faint levels near it) into a BGRA buffer.
 local COL_BG, COL_FAR, COL_NEAR, COL_EDGE = 0x00000000, 0xA0263241, 0xF0455A70, 0xFFB4CCE2; -- 0xAARRGGBB
 
--- The map record for a window whose top-left is (x0, top) (gooMinimap's to_uv: u = (x - x0) / WIN, v = (top - y) / WIN).
+-- The map record for a window whose top-left is (x0, top) (meebMinimap's to_uv: u = (x - x0) / WIN, v = (top - y) / WIN).
 local function window_rec(zone, x0, top)
     local s = 512 / WIN;
     return { zone = zone, floor = -1, number = 0, flags = 0, scale = 5 * s, resource = 0, ox = x0 * s, oy = -top * s,
@@ -396,7 +396,7 @@ local function bake(px, py, ph, cx, cy)
 end
 
 -- Each frame: the drawn map for this zone at your height, or nil and a state ('building' / reason).
--- upload(key, w, h, buf) -> texture entry (gooMinimap's).
+-- upload(key, w, h, buf) -> texture entry (meebMinimap's).
 function M.get(zone, px, py, ph, upload)
     if (zone ~= st.zone) then
         st.zone, st.co, st.state, st.why, st.rec, st.up, st.fit, st.baked_h, st.bake, st.tex = zone, nil, 'idle', nil, nil, 0, nil, nil, nil, nil;
@@ -414,7 +414,7 @@ function M.get(zone, px, py, ph, upload)
         if (st.state == 'building') then return nil, 'building'; end
         st.co = nil;
     end
-    -- ready: (re)draw when your level changed, or gooMinimap dropped the texture (its cache holds 3; release() clears
+    -- ready: (re)draw when your level changed, or meebMinimap dropped the texture (its cache holds 3; release() clears
     -- an entry's id). The entry has no tex field: testing one (from before the cache kept smaller copies) dropped the
     -- map every frame after it was drawn, so it was drawn again and again (Dynamis - Jeuno [D], in game, 2026-12).
     if (st.tex ~= nil and st.tex.id == nil) then st.tex, st.baked_h = nil, nil; end
@@ -433,7 +433,7 @@ function M.get(zone, px, py, ph, upload)
         end
     end
     if (st.tex == nil) then return nil, 'building'; end
-    st.tex.used = os.clock(); -- gooMinimap's cache compares os.clock() stamps (store, image)
+    st.tex.used = os.clock(); -- meebMinimap's cache compares os.clock() stamps (store, image)
     return st.tex, st.rec;
 end
 

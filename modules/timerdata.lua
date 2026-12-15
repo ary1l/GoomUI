@@ -1,5 +1,5 @@
 --[[
-* goomui: status ids by kind, for goomTimers (modules/timers.lua).
+* MeebUI: status ids by kind, for meebTimers (modules/timers.lua).
 * Generated from Windower Resources resources_data (spells.lua, job_abilities.lua, buffs.lua):
 *   song   status of BardSong spells not aimed at enemies (targets & 32 = 0)
 *   roll   status of CorsairRoll job abilities

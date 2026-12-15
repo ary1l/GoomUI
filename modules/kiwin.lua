@@ -1,20 +1,20 @@
 --[[
-* goomui: goom Key items list, in place of the game's key item window (Home > Game UI, /goomui ki).
+* MeebUI: meeb Key items list, in place of the game's key item window (Home > Game UI, /meebui ki).
 *
 * While the game's key item window is open (opened from the game's main menu as always), it is hidden and this list
 * is drawn where it was: every key item you have, by name, with a Find box; a click shows its description. It only
-* reads: nothing is sent. Escape closes the game's window, and this list with it. /goomui ki open shows it without
+* reads: nothing is sent. Escape closes the game's window, and this list with it. /meebui ki open shows it without
 * the game's window (again: close it).
 *
 * Sources:
 *   window id ..... 'evitem  ' from onimitch/ffxi-ashita-minimapcontrol defines.lua (key_items = 'evitem'), not read
-*                   in game yet: /goomui cmd probe with the game's key item window open shows its id.
+*                   in game yet: /meebui cmd probe with the game's key item window open shows its id.
 *   owned ......... Ashita IPlayer:HasKeyItem(id) (Ashita v4 SDK); ids 0 - 3583: the server fills the client's key
 *                   items in tables 0 - 6 of 512 bits (atom0s XiPackets 0x0055 GP_SERV_COMMAND_SCENARIOITEM,
 *                   GetItemFlag[16] x 32 bits, TableIndex 0 - 6).
 *   names ......... IResourceManager:GetString('keyitems.names' / 'keyitems.descriptions', id) (Ashita's own
 *                   itemwatch addon listmanager.lua; tables in config/ashita/ashita.datmap.ini).
-*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as goom Commands.
+*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands.
 --]]
 
 require('common');
@@ -101,7 +101,7 @@ local function draw(native)
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('ki', true);
     local fp = theme.font_push((tonumber(cfg.ki_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_ki', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##meebui_ki', P_OPEN, FLAGS)) then
         snap.post('ki', snap.all);
         snap.grab('ki');
         local wx, wy = imgui.GetWindowPos();
@@ -112,7 +112,7 @@ local function draw(native)
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- goom Commands' look
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         local list = shown();
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, ('Key Items  (%d)'):format(#have.list));
         imgui.SetNextItemWidth(w);
@@ -177,11 +177,11 @@ function M.command(arg)
         cfg.ki_x, cfg.ki_y = nil, nil;
         pcall(snap.detach, 'ki');
         pcall(settings.save, 'bar');
-        return 'goom Key items: back where the game\'s key item window opens.';
+        return 'meeb Key items: back where the game\'s key item window opens.';
     end
     cfg.ki_replace = (cfg.ki_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'goom Key items ' .. (cfg.ki_replace and 'on: it takes the place of the game\'s key item window.' or 'off.');
+    return 'meeb Key items ' .. (cfg.ki_replace and 'on: it takes the place of the game\'s key item window.' or 'off.');
 end
 
 return M;

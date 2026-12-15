@@ -1,5 +1,5 @@
 --[[
-* goomui: settings window look + small widgets shared by gui.lua, party.lua and aaev.lua.
+* MeebUI: settings window look + small widgets shared by gui.lua, party.lua and aaev.lua.
 * Colours follow the colour preset: accent = the preset's MP colour (theme.P.mp).
 * Only calls that exist in both Ashita ImGui builds (main and 4.3): constants are looked up by name and skipped
 * when missing, BeginChild is called without flags (its 3rd argument differs between the builds).

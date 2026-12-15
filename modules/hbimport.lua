@@ -6,9 +6,9 @@ local H = nil;   -- hotbar.lua's internals (init)
 
 -- Import Thorny's tHotBar / tCrossBar bindings. Their bindings.lua: config/addons/<addon>/<Name>_<id>/bindings/
 -- globals.lua (all jobs) and <JOB>.lua = { Default = {...} (the job), Palettes = { { Name, Bindings } } }, written as
--- 'return T{ ... }'. A binding is keyed by its hotkey ('1', '^1' ...: goomui's key syntax) or, tCrossBar,
--- '<combo>:<button>' (bindinggui.lua: LT RT LTRT RTLT LT2 RT2 = goomui's crossbar rows; buttons 1-8 = Macro1-8 =
--- goomui's columns). Fields: ActionType (Ability / Weaponskill / Item: Id; Spell / Trust: Id = the spell's Index;
+-- 'return T{ ... }'. A binding is keyed by its hotkey ('1', '^1' ...: MeebUI's key syntax) or, tCrossBar,
+-- '<combo>:<button>' (bindinggui.lua: LT RT LTRT RTLT LT2 RT2 = MeebUI's crossbar rows; buttons 1-8 = Macro1-8 =
+-- MeebUI's columns). Fields: ActionType (Ability / Weaponskill / Item: Id; Spell / Trust: Id = the spell's Index;
 -- Command), Macro lines, Label, Image ('ITEM:<id>', 'STATUS:<id>' or a path in the icon pack).
 local TB_KIND = { Ability = 'ja', Weaponskill = 'ws', Spell = 'ma', Trust = 'ma', Item = 'item', Command = 'cmd' };
 local TC_ROW = { LT = 1, RT = 2, LTRT = 3, RTLT = 4, LT2 = 5, RT2 = 6 };
@@ -21,7 +21,7 @@ local function tb_read(path)
     return (ok and type(t) == 'table') and t or nil;
 end
 
--- tHotBar's own picture for an action (bindinggui.lua): dropped, so goomui picks its own
+-- tHotBar's own picture for an action (bindinggui.lua): dropped, so MeebUI picks its own
 local function tb_default_icon(e, img)
     if (e.kind == 'ja') then return img == ('abilities/%d.png'):fmt(e.id - 0x200) or img == 'abilities/1hr.png'; end
     if (e.kind == 'ma') then return img == ('spells/%d.png'):fmt(e.id); end
@@ -59,7 +59,7 @@ local function tb_entry(v)
     return e;
 end
 
--- which: 'thotbar' | 'tcrossbar'. Their slots replace goomui's in the same place (one undo step).
+-- which: 'thotbar' | 'tcrossbar'. Their slots replace MeebUI's in the same place (one undo step).
 local function import_thorny(which)
     local S = H.store();
     local cross = (which == 'tcrossbar');
@@ -137,8 +137,8 @@ local function import_thorny(which)
     if (#files == 0) then return ('No %s bindings for %s (looked in config/addons/%s/%s/bindings).'):fmt(addon_name, src, addon_name, src); end
     if (set > 0) then H.save(); end
     return ('%s: %d slot(s) imported (%s)%s.%s'):fmt(addon_name, set, table.concat(files, ', '),
-        (miss > 0) and (', %d left out (no goomui slot on that key)'):fmt(miss) or '',
-        (set > 0) and ' /goomui hb undo puts back what they replaced.' or '');
+        (miss > 0) and (', %d left out (no MeebUI slot on that key)'):fmt(miss) or '',
+        (set > 0) and ' /meebui hb undo puts back what they replaced.' or '');
 end
 
 return { init = function (h) H = h; return import_thorny; end };

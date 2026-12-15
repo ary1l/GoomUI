@@ -1,6 +1,6 @@
 --[[
-* goomui: which other characters a copy goes to (Settings > All characters, Hotbars > Copy hotbar layout).
-* The character folders in config/addons/goomui/ (<Name>_<id>) but this one's, each ticked unless unticked this
+* MeebUI: which other characters a copy goes to (Settings > All characters, Hotbars > Copy hotbar layout).
+* The character folders in config/addons/meebui/ (<Name>_<id>) but this one's, each ticked unless unticked this
 * session; one pick shared by both copies.
 --]]
 
@@ -13,7 +13,7 @@ local list, read_at = {}, -100;
 local tick = {};   -- folder -> { bool } (imgui checkbox buffer); new folders start ticked
 local lbl = {};    -- id -> folder -> { checkbox label, width }: made once
 
--- this character's folder and the folder that holds them all ('...\goomui\'), nil when logged out
+-- this character's folder and the folder that holds them all ('...\meebui\'), nil when logged out
 function M.where()
     local root, src = settings.settings_path():match('^(.*\\)([^\\]+)\\$');
     if (root == nil or src == nil or not src:match('^%a+_%d+$')) then return nil, nil; end
@@ -57,7 +57,7 @@ function M.draw(id)
     local l = M.list();
     if (#l == 0) then
         imgui.PushTextWrapPos(0);
-        imgui.TextDisabled('No other characters yet (each gets a folder when it loads goomui).');
+        imgui.TextDisabled('No other characters yet (each gets a folder when it loads MeebUI).');
         imgui.PopTextWrapPos();
         return 0;
     end

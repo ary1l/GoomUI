@@ -1,4 +1,4 @@
--- goomui: status effect ids treated as DEBUFFS in the party buff list (everything else = buff).
+-- MeebUI: status effect ids treated as DEBUFFS in the party buff list (everything else = buff).
 --
 -- Source: XIUI libs/bufftable.lua (commit e7e390b), buffTable.statusEffects entries with value 1.
 --         XIUI is GPL-3.0 (https://github.com/tirem/HXUI); this is its factual id classification.

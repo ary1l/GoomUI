@@ -1,5 +1,5 @@
 --[[
-    goomui: Sortie radar. In Outer Ra'Kaznar [U1] / [U2] / [U3] a small window shows the current sector's NM and,
+    MeebUI: Sortie radar. In Outer Ra'Kaznar [U1] / [U2] / [U3] a small window shows the current sector's NM and,
     in sectors E-H, its Bitzer: distance, direction and position. Gone outside those zones.
     Port of SortieRadar 1.2.0 (Psyn, Windower; github.com/Superdela/ffxi-windower-addons): its landing spots, boss
     room exit (100 from the arena spot: the A-D region there or the sector before), A-D walking regions, zone-in
@@ -8,8 +8,8 @@
     Sources (checked 2026-12):
       zones ........ 275 / 133 / 189 = Outer Ra'Kaznar [U1] / [U2] / [U3] (sortieradar).
       indices ...... NM / Bitzer target indices from sortieradar (Windower version, not re-verified):
-                     /goomui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
-      sector ....... SortieRadar 1.2.0 (above); /goomui sortie <A-H> sets it by hand. Another Sortie zone straight
+                     /meebui sortie index <A-H> <nm|bitzer> <n> overrides one per character.
+      sector ....... SortieRadar 1.2.0 (above); /meebui sortie <A-H> sets it by hand. Another Sortie zone straight
                      after: a new run (A).
       0x0F5 x/y/z 0 = NM dead / despawned; a State other than 1: the track ended (SortieRadar).
       0x0F5 out .... XiPackets GP_CLI_COMMAND_TRACKING_START (size 0x08): 0x04 ActIndex u32. Asks the server to
@@ -70,7 +70,7 @@ local POLL           = 0.5;
 local TRACK_RETRY    = 10;    -- s without a track update before asking again
 local BITZER_PING    = 5;     -- s between asks while the Bitzer isn't loaded
 -- yalms (ground) from an arena's landing spot: inside its room within, out of it past. SortieRadar had 100 to leave
--- and only the landing spot to enter; in game (owner, /goomui sortie where, Gartell's room, after a Sage Warp): 102-104
+-- and only the landing spot to enter; in game (owner, /meebui sortie where, Gartell's room, after a Sage Warp): 102-104
 -- from (624, -620) inside the arena. The nearest other landing spot is ~400 away, at another height.
 local BOSS_ROOM_R    = 150;
 local BOSS_HEIGHT    = 10;    -- and this close to the arena's height
@@ -270,7 +270,7 @@ local function draw(px, py)
     snap.pre('sortie', true);   -- while dragged: where it snaps; attached: on that edge
     p_open[1] = true;
     -- Lock all (Home): it stays put
-    if (imgui.Begin('##goomui_sortie', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
+    if (imgui.Begin('##meebui_sortie', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
         if (hilite.want('content')) then hilite.add_window(); end
         snap.post('sortie', true);
         local wx, wy = imgui.GetWindowPos();
@@ -282,7 +282,7 @@ local function draw(px, py)
         imgui.SameLine();
         imgui.TextColored(COL.dir, (sector == 'Boss') and 'boss arena' or ('sector ' .. sector .. (dual and (' + ' .. dual) or '')));
         if (sd == nil) then
-            imgui.TextColored(COL.wait, 'not tracking here (/goomui sortie A-H)');
+            imgui.TextColored(COL.wait, 'not tracking here (/meebui sortie A-H)');
         else
             local d2 = dual and SECTORS[dual] or nil;
             local names = { sd.nm[1], d2 and d2.nm[1] or nil, sd.bitzer and sd.bitzer[1] or nil };
@@ -302,7 +302,7 @@ local function draw(px, py)
     imgui.End();
 end
 
--- goomui's settings page, outside Sortie: the radar as it looks in sector F (NM and Bitzer), sample numbers
+-- MeebUI's settings page, outside Sortie: the radar as it looks in sector F (NM and Bitzer), sample numbers
 local function draw_sample()
     local keep = { sector, nm, bz, dual };
     sector, dual = 'F', nil;
@@ -376,12 +376,12 @@ end
 
 function M.unload() track_end(); end
 
--- for /goomui's page: the sector now ('A'-'H', 'Boss'; nil outside Sortie)
+-- for /meebui's page: the sector now ('A'-'H', 'Boss'; nil outside Sortie)
 function M.sector() return inzone and sector or nil; end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
--- /goomui sortie [on|off|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]; args = the whole command line, split
+-- /meebui sortie [on|off|<A-H|boss>|index <A-H> <nm|bitzer> <n|reset>]; args = the whole command line, split
 function M.command(args)
     if (cfg == nil) then return nil; end
     local a = args[3] and args[3]:lower() or nil;

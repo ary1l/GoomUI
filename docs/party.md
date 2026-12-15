@@ -6,12 +6,12 @@ Party + two alliance lists (based on XivParty).
 
 ## Setup
 
-Options live on the settings window's *Party list* page (`/goomui`): hide solo / alliance / in cutscenes, distance,
+Options live on the settings window's *Party list* page (`/meebui`): hide solo / alliance / in cutscenes, distance,
 click to target, TP flash, titles, fixed size, buffs, filters, buffs shown first, crew hover, update rate, bar width,
 text and buff size, cast range, per-list scale, font (a dropdown of your installed fonts, with a filter box). Each
 change saves right away. Hover an option to see what it does. On / off options are checkboxes, lined up in rows.
 
-`/goomui setup` (or *Move lists* on that page) shows a drag box per list and opens the page. `/goomui setup` again,
+`/meebui setup` (or *Move lists* on that page) shows a drag box per list and opens the page. `/meebui setup` again,
 *Done: save positions*, or closing the settings window saves the positions.
 
 - **Move lists together** (default): dragging one moves all three. *Snap alliances above party* re-places them
@@ -22,7 +22,7 @@ change saves right away. Hover an option to see what it does. On / off options a
 
 - Hide the game's party list, alliance lists and target frame (atom0s' *hideparty* method: unload hideparty if you use
   these). Hiding the target frame also hides the game's target arrow.
-- *Hide the game's spell cost box*: the MP cost box the game draws by its party list. goomui's *Menu recast info*
+- *Hide the game's spell cost box*: the MP cost box the game draws by its party list. MeebUI's *Menu recast info*
   shows the same.
 - *Hide the game's status icons*: your own buffs the game draws (statustimers' method: use this or statustimers, not
   both).
@@ -42,10 +42,10 @@ WAR55  [HP 5114 ==============]
 | Bars | HP (gradient by %), MP, TP (colour at 1000 / 3000, ticks at 1000 / 2000); theme style |
 | Numbers | inside the bars on a dark plate: HP by %, MP light blue, TP white / lavender 1000+ / gold 3000 |
 | Name | gold = party leader, orange = alliance leader; green box = quartermaster, teal = alliance QM |
-| Jobs | main / sub job in GoomSwap's job colours (same palette as its bar); *Job colours* turns it off |
+| Jobs | main / sub job in MeebSwap's job colours (same palette as its bar); *Job colours* turns it off |
 | Star | drawn star after the leader's name (party gold, alliance orange); *Leader star* |
 | Distance | green within cast range (21.8'), yellow to target range (50'), grey beyond; out-of-range rows dim |
-| Buffs | game icons in game order, two lines; debuffs framed red, on their own line (*Debuffs on their own line (tinted red)*); *Yours* off: your own row shows only its debuffs (goomTimers lists your buffs) |
+| Buffs | game icons in game order, two lines; debuffs framed red, on their own line (*Debuffs on their own line (tinted red)*); *Yours* off: your own row shows only its debuffs (meebTimers lists your buffs) |
 
 ![Alliance leader (orange name, star) who is also alliance quartermaster (teal box) (names pixelated)](party_leader_qm.png)
 
@@ -65,7 +65,7 @@ order (*Up* / *Down* / *Remove*). The rest stay in game order.
 
 ## Low-fi
 
-`/goomui lowfi`: text only, no bars, 250 ms updates, for alts. Its rows are as tall as the full list's, so a list keeps its size and place
+`/meebui lowfi`: text only, no bars, 250 ms updates, for alts. Its rows are as tall as the full list's, so a list keeps its size and place
 in either mode.
 
 ![Low-fi rows in game (names pixelated)](lowfi.png)
@@ -80,14 +80,14 @@ character's low-fi as it is, so copying the party list from your main keeps your
 
 ## Crew recast hover
 
-Load goomui on every box. Each box sends its ability and spell recasts to 127.0.0.1 ports 37810-37817; hover a
+Load MeebUI on every box. Each box sends its ability and spell recasts to 127.0.0.1 ports 37810-37817; hover a
 member's row to see what is on cooldown.
 
 ![Hovering the PLD's row in game: abilities on cooldown (names pixelated)](crew_hover.png)
 
 - Abilities in white, spells in grey; yellow at 10 s or less. Nothing cooling down: *All ready*.
-- **GoomSwap** on that box: a line with its weapon mode and each mode or toggle changed since the job loaded.
-- Boxes need this goomui version. Silent for 60 s: dropped. `/goomui crew` shows what is seen.
+- **MeebSwap** on that box: a line with its weapon mode and each mode or toggle changed since the job loaded.
+- Boxes need this MeebUI version. Silent for 60 s: dropped. `/meebui crew` shows what is seen.
 - Each box also sends its free inventory slots and the Rare items it holds, for the treasure pool's *can't receive*.
 
 ## Buff timers on hover
@@ -105,5 +105,5 @@ The game sends timers for your own buffs only, so other members' times are estim
 | *gained 0:40 ago, length unknown* | no length learned yet |
 | *time unknown* | already on when first seen |
 
-Lengths vary with the caster's gear, merits and job points. A refresh out of range is missed. `/goomui bt` (dev and alpha
+Lengths vary with the caster's gear, merits and job points. A refresh out of range is missed. `/meebui bt` (dev and alpha
 builds only) lists what was learned.

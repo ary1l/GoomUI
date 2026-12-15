@@ -1,7 +1,7 @@
 --[[
-    goomui: gooMinimap. A north-up map around your character: the client's own map image for the zone and floor, or
+    MeebUI: meebMinimap. A north-up map around your character: the client's own map image for the zone and floor, or
     the XIPivot overlay of it (Remapster), with party, alliance, pet, target, other player, NPC and mob dots and the
-    map's grid edge. Zoom is kept per zone, per character (config/addons/goomui/<Name>_<id>/minimap.lua).
+    map's grid edge. Zoom is kept per zone, per character (config/addons/meebui/<Name>_<id>/minimap.lua).
 
     Sources (checked 2026-12):
       map table .... XIUI+ src/runtime/modules/minimap/minimap_source.cpp (GPL-3.0-or-later): FFXiMain.dll pattern
@@ -15,7 +15,7 @@
                      out, lines kept), 1024 ones smoothed 2x2. Then copies at half size down to LEVEL_MIN for zoomed
                      out views. Those 8-bit maps come in full colour from assets/minimap instead (art_for below:
                      Remapster's own art, CC BY-SA 4.0). Maps under UP_W wide (the game's own, 512) are enlarged to it
-                     first (mapdat.upscale, cubic). PNG / JPG override: config/addons/goomui/maps/<zone>_<floor>
+                     first (mapdat.upscale, cubic). PNG / JPG override: config/addons/meebui/maps/<zone>_<floor>
                      .png (.jpg), the naming of Remapster's minimaps/ffxidb set (XIUI+ NOTICES: native zone and floor
                      ids).
       Sheol ........ Odyssey's Sheol A / B / C floors (zones 298 / 279: no client map): sheolhelper's floor pictures,
@@ -63,7 +63,7 @@ local band = bit.band;
 local floor, min, max, abs = math.floor, math.min, math.max, math.abs;
 
 local M = {};
-M.view = { x = 0, y = 0, w = 0, t = -1 };   -- where the map was last drawn (window pos, size) and when (os.clock): the goom clock docks under it
+M.view = { x = 0, y = 0, w = 0, t = -1 };   -- where the map was last drawn (window pos, size) and when (os.clock): the meeb clock docks under it
 
 M.defaults = T{
     enabled  = true,
@@ -139,7 +139,7 @@ local function read_table(base, size)
     return nil, 'map table has no end in 2048 rows';
 end
 
-pcall(ffi.cdef, 'typedef int32_t (__thiscall *goomui_map_floor_f)(void*, float, float, float);');
+pcall(ffi.cdef, 'typedef int32_t (__thiscall *meebui_map_floor_f)(void*, float, float, float);');
 
 -- One step per call (pattern scans of FFXiMain.dll are slow); true once done.
 local function warm()
@@ -185,7 +185,7 @@ local function floor_at(x, h, y)
     if (f < 0 or f >= 128) then return nil, f; end
     return f, f;
 end
--- The game's own function (__thiscall) is called interpreted, as before goomui turned the compiler on.
+-- The game's own function (__thiscall) is called interpreted, as before MeebUI turned the compiler on.
 if (jit ~= nil and jit.off ~= nil) then jit.off(floor_at); end
 
 -- The record for floor fl (nil: not known). A zone's one map, unless the lookup names another floor: a place that
@@ -199,7 +199,7 @@ local function pick(list, fl)
 end
 
 -- Dynamis [D] (Divergence): no client map for these four (Remapster's list of the game's map DATs has none, and
--- gooMinimap drew Dynamis - Jeuno [D] from its mesh: in game, 2026-12). Each is its original city's zone:
+-- meebMinimap drew Dynamis - Jeuno [D] from its mesh: in game, 2026-12). Each is its original city's zone:
 -- LandSandBoat's collision meshes for the two are one file, its navmeshes (built from each zone's DAT) 5-8 bytes apart,
 -- and Remapster's pictures of the two (minimaps/ffxidb 185_0 / 294_0 ...) differ only in a few markers (0.04% of
 -- pixels). So the original's map fits, on the same frame. Used only when the client has no records of its own.
@@ -237,7 +237,7 @@ function M.floor_at(x, h, y) local f, raw = floor_at(x, h, y); return f, raw; en
 ------------------------------------------------------------
 local tex_cache = {};   -- key -> { lv = { { tex, id, w }, ... } (the texture, then its smaller copies), id, w, used, src }
 local job = nil;        -- the image being made: { key, s, info, buf, row, w, h, lv, src, ... }
-local failed = {};      -- key -> reason (not retried until /goomui map reload)
+local failed = {};      -- key -> reason (not retried until /meebui map reload)
 local art_bad = {};     -- key -> why the shipped full colour art could not be read (the DAT is used)
 local DECODE_BUDGET = 0.004;
 local MAX_TEX = 3;
@@ -268,12 +268,12 @@ local function read_file(path)
     return s;
 end
 
--- <zone>_<floor>.png / .jpg in config\addons\goomui\maps, or nil. Remapster's minimaps/ffxidb set uses the client's
+-- <zone>_<floor>.png / .jpg in config\addons\meebui\maps, or nil. Remapster's minimaps/ffxidb set uses the client's
 -- floor numbers (184_15, 184_1 ...; 291_1) and names a zone it holds one map for <zone>_0 (scripts/ffxidb.ps1), so
 -- for a zone with one map _0 is tried too. A Dynamis [D] zone's own picture first (Remapster's 294_0 ... carry its
 -- markers), then its original city's.
 local function override_path(r)
-    local dir = ('%s\\config\\addons\\goomui\\maps\\'):fmt(AshitaCore:GetInstallPath());
+    local dir = ('%s\\config\\addons\\meebui\\maps\\'):fmt(AshitaCore:GetInstallPath());
     local list = nat.byzone and nat.byzone[r.zone];
     local floors = { r.floor };
     if (r.floor ~= 0 and list ~= nil and #list == 1) then floors[2] = 0; end
@@ -453,7 +453,7 @@ local function art_job(key, path, mname)
         at = at + len;
     end
     if (n == 0 or at ~= #s or sh * n < h or w < 2 * LEVEL_MIN or w % 2 ~= 0 or h % 2 ~= 0) then
-        return nil, 'not a goomui map file: ' .. path;
+        return nil, 'not a MeebUI map file: ' .. path;
     end
     local dev = d3d8.get_device();
     if (dev == nil) then return nil, 'no Direct3D device'; end
@@ -1207,7 +1207,7 @@ function M.render()
         local e, why = drawn, nil;
         if (e == nil) then e, why = image(rec); end
         if (e == nil) then
-            st.msg = (why == 'loading') and 'Loading map...' or 'Map unavailable (/goomui map info)';
+            st.msg = (why == 'loading') and 'Loading map...' or 'Map unavailable (/meebui map info)';
         else
             -- zoomed out: the largest copy drawn at LEVEL_PX px per texel or more (else the smallest)
             local id, lw = e.id, e.w;
@@ -1237,7 +1237,7 @@ function M.render()
     local lock = (cfg.lock or snap.held()) and not snap.all;   -- (Lock all on Home: locked too)
     local flags = lock and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     snap.pre('map', true);   -- while dragged: where it snaps; attached: on that edge
-    if (imgui.Begin('##goomui_minimap', p_open, flags)) then
+    if (imgui.Begin('##meebui_minimap', p_open, flags)) then
         if (hilite.want('map')) then hilite.add_window(); end
         snap.post('map', not lock);
         local wx, wy = imgui.GetWindowPos();
@@ -1274,7 +1274,7 @@ end
 function M.set_cfg(t)
     cfg = t;
     if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end
-    -- Letters ('labels', goomui's own grid letters) is gone: Map edge in its place
+    -- Letters ('labels', MeebUI's own grid letters) is gone: Map edge in its place
     if (cfg.edges ~= 'map' and cfg.edges ~= 'off') then cfg.edges = 'map'; end
     -- 0.58 grey was the first brightness default: moved once to today's default (the fitted warm 0.40)
     if (cfg.bright_v == nil) then
@@ -1290,7 +1290,7 @@ function M.unload()
     for k, e in pairs(tex_cache) do release(e); tex_cache[k] = nil; end
 end
 
--- Lines for /goomui map info.
+-- Lines for /meebui map info.
 function M.info()
     local out = {};
     local function say(s) out[#out + 1] = s; end
@@ -1298,7 +1298,7 @@ function M.info()
     say(('Map table: %s'):fmt(nat.byzone and ('%d maps'):fmt(nat.count) or ('not read: ' .. tostring(nat.why))));
     say(('Floor lookup: %s'):fmt(nat.floor_fn and (cfg.floors and 'on' or 'found, turned off') or 'not found'));
     if (jit ~= nil) then
-        say(('Lua: %s, compiler %s (%s when goomui loaded)'):fmt(jit.version or '?', jit.status() and 'on' or 'off',
+        say(('Lua: %s, compiler %s (%s when MeebUI loaded)'):fmt(jit.version or '?', jit.status() and 'on' or 'off',
             (M.jit_at_load == nil) and '?' or (M.jit_at_load and 'on' or 'off')));
     end
     local party = AshitaCore:GetMemoryManager():GetParty();
@@ -1344,7 +1344,7 @@ function M.info()
             if (cfg.art == false) then art = art .. ' (turned off)'; end
         end
         say(('    full colour art: %s; your own picture: %s'):fmt(art, override_path(r)
-            or ('none (config\\addons\\goomui\\maps\\%d_%d.png or .jpg)'):fmt(r.zone, r.floor)));
+            or ('none (config\\addons\\meebui\\maps\\%d_%d.png or .jpg)'):fmt(r.zone, r.floor)));
     end
     say(('XIPivot overlays: %s'):fmt((pivot == nil) and 'not read yet'
         or (pivot and ('%s in %s'):fmt(table.concat(pivot.list, ', '), pivot.root) or 'none found')));
@@ -1366,7 +1366,7 @@ function M.info()
     return out;
 end
 
--- /goomui map [on|off|zoom <1-8>|size <px>|edges map|off|floors on|off|drawn on|off|art on|off|sheol on|off|lock|
+-- /meebui map [on|off|zoom <1-8>|size <px>|edges map|off|floors on|off|drawn on|off|art on|off|sheol on|off|lock|
 -- reload|info]
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
@@ -1406,11 +1406,11 @@ function M.command(args)
         M.unload();
         failed, art_bad = {}, {};
         save();
-        return { 'Minimap full colour art for the 8-bit maps (Remapster, shipped with goomui) ' .. b .. '.' };
+        return { 'Minimap full colour art for the 8-bit maps (Remapster, shipped with MeebUI) ' .. b .. '.' };
     elseif (a == 'sheol' and (b == 'on' or b == 'off')) then
         cfg.sheol = (b == 'on');
         save();
-        return { 'Minimap Sheol floor pictures (Odyssey, sheolhelper\'s, shipped with goomui) ' .. b .. '.' };
+        return { 'Minimap Sheol floor pictures (Odyssey, sheolhelper\'s, shipped with MeebUI) ' .. b .. '.' };
     elseif (a == 'lock') then
         cfg.lock = not cfg.lock;
         save();
@@ -1424,7 +1424,7 @@ function M.command(args)
         sheolmap.reset();
         return { 'Minimap images reloaded.' };
     end
-    return { '/goomui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | drawn on|off | art on|off | sheol on|off | lock | reload | info' };
+    return { '/meebui map [on|off] | zoom <1-8> | size <120-600> | edges map|off | floors on|off | drawn on|off | art on|off | sheol on|off | lock | reload | info' };
 end
 
 return M;

@@ -1,12 +1,12 @@
 --[[
-* goomChat: goomui's own chat window in place of the game's chat log. Off until turned on (Settings > goomChat;
-* key goomchat_on in bar.lua). /gchat opens its settings page, /gchat help lists the rest.
+* meebChat: MeebUI's own chat window in place of the game's chat log. Off until turned on (Settings > meebChat;
+* key meebchat_on in bar.lua). /gchat opens its settings page, /gchat help lists the rest.
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/goomchat.lua (alias 'goomchat'): tabs, look, window place.
+*   settings ..... config/addons/meebui/<Name>_<id>/meebchat.lua (alias 'meebchat'): tabs, look, window place.
 *   lines in ..... Ashita's text_in event: e.mode (low byte = the chat mode), e.message, e.blocked. A line another
-*                  addon already blocked is left alone. With "Send chat to goomChat only" on, every line goomChat
+*                  addon already blocked is left alone. With "Send chat to meebChat only" on, every line meebChat
 *                  keeps is blocked so the game's log gets none, except NPC talk (modes 150 / 151), which the
-*                  game's dialog needs. Turning goomChat off (or unloading goomui) lets lines through again at once.
+*                  game's dialog needs. Turning meebChat off (or unloading MeebUI) lets lines through again at once.
 *   modes ........ say 1/9, shout and yell 2/3/10/11, tell 4/12, party 5/13, linkshell 6/14/205, emote 7/15,
 *                  linkshell 2 213/214/217, unity 211/212, NPC 150-152, combat 20-80, 100-122 (not 121), 129, 191. 131 (experience, limit, capacity
 *                  and job points, chains, level, tabs, sparks) goes to System with the merit point line, so they stay together.
@@ -15,16 +15,16 @@
 *                  from the client, modules/chatpal.lua), 0x7F n [m] are timed-message markers (dropped), the rest
 *                  is Shift-JIS (code page 932), turned into UTF-8 for ImGui with Windows' MultiByteToWideChar /
 *                  WideCharToMultiByte. Auto-translate phrases: IChatManager:ParseAutoTranslate(msg, true) first;
-*                  its braces EF 27 / EF 28 (and EF 1F-26 element icons) are drawn by goomChat, not code page 932.
+*                  its braces EF 27 / EF 28 (and EF 1F-26 element icons) are drawn by meebChat, not code page 932.
 *   others ....... M.add(channel, text, via) puts a line straight in (Hivemind's relayed lines, with the character
 *                  they came from). Battle log lines (modules/chatlog.lua) arrive through text_in like the game's.
 *   game's log ... "Hide the game's chat log": the log windows (logwindo, logwin2) hidden each frame by their
 *                  primitive's visibility bytes (modules/ui.lua game_windows_vis, hideparty's method); shown once
-*                  when switched off or goomChat stops.
-*   drawing ...... ImGui draw list in one goomui window (plate, Move windows / snapping, Lock all). Lines are laid
+*                  when switched off or meebChat stops.
+*   drawing ...... ImGui draw list in one MeebUI window (plate, Move windows / snapping, Lock all). Lines are laid
 *                  out once per width and font size and kept; only the lines in view are drawn.
 *
-* Written for goomui; no code from other chat addons. Not done yet: combat glyph rows (phase 2), clickable names,
+* Written for MeebUI; no code from other chat addons. Not done yet: combat glyph rows (phase 2), clickable names,
 * the game's input line styled, keeping the game's log window shut by a memory write.
 ]]--
 
@@ -85,7 +85,7 @@ local NEVER_BLOCK = { [150] = true, [151] = true };   -- NPC talk: the game's di
 
 -- The battle log (modules/chatlog.lua, on with chatlog_on) blocks the game's own lines in these modes that end in
 -- 0x7F 0x31 (modules/chatlog/lib/texthandlers.lua, constants.lua block_modes) and adds its own in their place.
--- Ashita doesn't promise which text_in handler runs first, so goomChat leaves those lines out itself and takes the
+-- Ashita doesn't promise which text_in handler runs first, so meebChat leaves those lines out itself and takes the
 -- battle log's line instead (no doubles, whatever the order).
 local LOG_BLOCKS = { };
 for _, m in ipairs({ 20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,40,41,42,43,56,57,59,60,61,63,104,109,114,
@@ -100,11 +100,11 @@ local function log_takes(mode, msg)
 end
 
 M.defaults = T{
-    hide_game = true,      -- block the lines goomChat shows, so the game's own log gets no new lines
+    hide_game = true,      -- block the lines meebChat shows, so the game's own log gets no new lines
     hide_window = false,   -- hide the game's chat log windows themselves (logwindo, logwin2, fulllog)
     time      = 'long',    -- 'off' | 'short' (HH:MM) | 'long' (HH:MM:SS)
     keep      = 1000,      -- lines kept (all tabs share them)
-    fs        = 100,       -- text size, % of goomui's
+    fs        = 100,       -- text size, % of MeebUI's
     alpha     = 100,       -- plate opacity, %
     fade      = 0,         -- old setting: seconds before fading (moved to idle / idle_mode)
     idle_mode = 'stay',    -- with no new line for `idle` s: 'stay' | 'shrink' (to min_lines) | 'hide' (fade out)
@@ -121,10 +121,10 @@ M.defaults = T{
     fade = false, top = T{ 32, 34, 36, 0 },   -- fade: the background goes toward this colour/opacity at the top
     frame = T{ 77, 191, 204, 0 }, frame_w = 1, round = 4,   -- frame colour/opacity, thickness, corner rounding
     mascot = false, mascot_a = 25,      -- the theme's mascot, faint, in window 1's bottom right corner
-    dock_aaev = true,      -- AAEV's strip sits inside the bottom of goomChat's lowest window (room kept for it)
-    input_bar = true,      -- while typing: goomChat's own bar shows what you type (the game still does the typing)
+    dock_aaev = true,      -- AAEV's strip sits inside the bottom of meebChat's lowest window (room kept for it)
+    input_bar = true,      -- while typing: meebChat's own bar shows what you type (the game still does the typing)
     input_win = 'auto',    -- the window the typing bar sits in: 'auto' = the lowest one, '1'-'4' = that window
-    glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to goomChat only)
+    glyphs    = true,      -- battle log lines: an action glyph in place of the mark (needs Send chat to meebChat only)
     x = 20, y = 520, w = 620, h = 300,
     x2 = 660, y2 = 520, w2 = 460, h2 = 300,   -- window 2 (shown while a tab is in it)
     x3 = 20, y3 = 380, w3 = 460, h3 = 120,    -- windows 3 and 4 the same
@@ -307,7 +307,7 @@ local seen = { };           -- tab index -> last line number seen (unread counts
 local last_add = 0;         -- os.clock() of the newest line (fade)
 
 -- A line that already starts with its own time ([13:05:23], from the battle log or Ashita's timestamp addon): the
--- same pieces without it (bare). goomChat always shows bare, so its Time setting alone decides (Off: no time).
+-- same pieces without it (bare). meebChat always shows bare, so its Time setting alone decides (Off: no time).
 local function strip_stamp(p, plain)
     local stamp = plain:match('^%s*%[%d%d?:%d%d:?%d?%d?%]%s*');
     if (stamp == nil) then return nil; end
@@ -358,7 +358,7 @@ local function push(ch, p, plain, via, g)
     last_add = os.clock();
 end
 
--- a line from another goomui module: channel key, plain text (UTF-8 or ASCII), who it came through
+-- a line from another MeebUI module: channel key, plain text (UTF-8 or ASCII), who it came through
 function M.add(ch, text, via)
     if (not on) then return false; end
     ch = CH[ch] and ch or 'system';
@@ -393,7 +393,7 @@ local function text_in(e)
 end
 
 -- A battle log line handed over straight (modules/chatlog.lua gEmit), with its action glyph kind. Only while the
--- game's log is not getting goomChat's lines anyway; false: the battle log adds it to the game's chat as usual.
+-- game's log is not getting meebChat's lines anyway; false: the battle log adds it to the game's chat as usual.
 function M.take_combat(mode, msg, g)
     if (not on or cfg == nil or not cfg.hide_game or type(msg) ~= 'string' or msg == '') then return false; end
     mode = bit.band(mode or 0, 0xFF);
@@ -413,7 +413,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- on / off
 ----------------------------------------------------------------------------------------------------
-local wrapped = report.wrap('goomChat lines', text_in);
+local wrapped = report.wrap('meebChat lines', text_in);
 -- The chat mode a plain line (no /command) goes to: learnt from the game's own chat packet (0x00B5, Kind at
 -- 0x04: XiPackets GP_CLI_COMMAND_CHAT_STD) for a line sent with no slash command just before it. nil until then.
 local KIND = { [0x00] = { 'say', 'Say' }, [0x01] = { 'shout', 'Shout' }, [0x04] = { 'party', 'Party' },
@@ -436,7 +436,7 @@ function M.start()
     if (on or cfg == nil) then return; end
     on = true;
     hook();
-    -- numpad + / - (the game's keys for growing and shrinking its log) wake goomChat too.
+    -- numpad + / - (the game's keys for growing and shrinking its log) wake meebChat too.
     -- key_state: DirectInput's key array, one byte per DIK scan code (DIK_ADD 0x4E, DIK_SUBTRACT 0x4A)
     ashita.events.register('key_state', 'goomui_goomchat_keys', function (e)
         if (e.data_raw == nil) then return; end
@@ -475,7 +475,7 @@ function M.stop()
     ashita.events.unregister('key_state', 'goomui_goomchat_keys');
     ashita.events.unregister('packet_out', 'goomui_goomchat_pout');
 end
--- after another module adds its own text_in handler (battle log), goomChat's goes after it again
+-- after another module adds its own text_in handler (battle log), meebChat's goes after it again
 function M.restack() if (on) then hook(); end end
 function M.unload() M.stop(); end
 
@@ -530,7 +530,7 @@ local function layout(l, width, fs)
     local x, y = x0, 0;
     local space = tw(' ');
     local function wd(t) if (jp(t)) then return jw(t, fs); end return tw(t); end
-    local p = l.bare or l.p;   -- a line's own time is always dropped: goomChat's Time setting decides
+    local p = l.bare or l.p;   -- a line's own time is always dropped: meebChat's Time setting decides
     if (l.via ~= nil) then
         n = n + 4; ops[n - 3], ops[n - 2], ops[n - 1], ops[n] = x, y, '[' .. l.via .. ']', theme.u32(125, 135, 144);
         x = x + tw('[' .. l.via .. ']') + space;
@@ -607,10 +607,10 @@ end
 -- Up to four windows: each tab shows in the window its 1-4 picks (tab.win; none = 1). A window is drawn only while
 -- a tab is in it. Each keeps its own current tab (cfg.tab, tab2..), place, scroll and height in lines (linesN).
 local WIN = {
-    { id = 'goomchat',  name = '##goomui_goomchat',  tab = 'tab',  x = 'x',  y = 'y',  w = 'w',  h = 'h',  scroll = 0, placed = false },
+    { id = 'goomchat',  name = '##meebui_meebchat',  tab = 'tab',  x = 'x',  y = 'y',  w = 'w',  h = 'h',  scroll = 0, placed = false },
 };
 for wn = 2, 4 do
-    WIN[wn] = { id = 'goomchat' .. wn, name = '##goomui_goomchat' .. wn, tab = 'tab' .. wn, x = 'x' .. wn, y = 'y' .. wn,
+    WIN[wn] = { id = 'goomchat' .. wn, name = '##meebui_meebchat' .. wn, tab = 'tab' .. wn, x = 'x' .. wn, y = 'y' .. wn,
         w = 'w' .. wn, h = 'h' .. wn, scroll = 0, placed = false };
 end
 for wn = 1, #WIN do WIN[wn].ml = 'lines' .. wn; end
@@ -715,7 +715,7 @@ local function draw_body(dl, x, y, w, h, fs, wn)
     if (ti == nil) then return; end
     local tab = cfg.tabs[ti];
     seen[ti] = last;
-    -- no item over the lines: a left drag there moves the window (snap), as in goomui's other windows
+    -- no item over the lines: a left drag there moves the window (snap), as in MeebUI's other windows
     local hmx, hmy = imgui.GetMousePos();
     local over = imgui.IsWindowHovered() and hmx >= x and hmx < x + w and hmy >= y and hmy < y + h;
     local width = w;
@@ -822,7 +822,7 @@ end
 
 local typing = false;              -- the game's input line is open and the typing bar is on (M.render)
 local bar_box = { 0, 0, 0, 0, at = 0 };   -- where render_win left room for the typing bar this frame
--- AAEV's strip docked inside the lowest window: AAEV asks each frame with its height (M.strip), goomChat keeps
+-- AAEV's strip docked inside the lowest window: AAEV asks each frame with its height (M.strip), meebChat keeps
 -- that much room at the window's bottom and hands back the box it left (the frame before).
 local strip_req = { h = 0, at = -1 };
 local strip_box = { 0, 0, 0, at = -1 };
@@ -973,7 +973,7 @@ end
 -- holds the typed bytes (phrases as FD tokens) and the caret is a raw byte index, so the caret's x is the width
 -- of the raw prefix drawn the same way.
 ----------------------------------------------------------------------------------------------------
-local function say(s) print(chat.header('goomChat'):append(chat.message(s))); end
+local function say(s) print(chat.header('meebChat'):append(chat.message(s))); end
 local CMD_CH = {
     ['/p'] = 'party', ['/party'] = 'party', ['/l'] = 'ls1', ['/linkshell'] = 'ls1', ['/l2'] = 'ls2',
     ['/linkshell2'] = 'ls2', ['/t'] = 'tell', ['/tell'] = 'tell', ['/r'] = 'tell', ['/s'] = 'say', ['/say'] = 'say',
@@ -1106,7 +1106,7 @@ function M.render()
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     inline_window(cfg.input_bar ~= false and not hidden);
     if (hidden) then return; end
-    -- typing in the game's input line shows goomChat again when it has gone idle
+    -- typing in the game's input line shows meebChat again when it has gone idle
     local cm = AshitaCore:GetChatManager();
     local ok, inp = pcall(cm.IsInputOpen, cm);   -- 0 closed (ChatInputOpenStatus)
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
@@ -1137,13 +1137,13 @@ local SAMPLES = {
 local function command(e)
     if (e.command:sub(1, 1) == '/') then last_slash = os.clock(); end
     local args = e.command:args();
-    if (#args == 0 or (args[1] ~= '/gchat' and args[1] ~= '/goomchat')) then return; end
+    if (#args == 0 or (args[1] ~= '/gchat' and args[1] ~= '/meebchat')) then return; end
     e.blocked = true;
     local a = (args[2] or ''):lower();
     if (a == '' or a == 'settings') then
         if (M.on_open) then M.on_open(); end
     elseif (a == 'help') then
-        say('/gchat: its settings page.  on | off: goomChat itself.  show | hide: its window.  game: hide or show the game\'s log.');
+        say('/gchat: its settings page.  on | off: meebChat itself.  show | hide: its window.  game: hide or show the game\'s log.');
         say('test: sample lines.  clear: empty the window.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
     elseif (a == 'indebug') then
         in_dbg, in_last = not in_dbg, nil;
@@ -1175,7 +1175,7 @@ local function command(e)
         if (bar_cfg ~= nil) then bar_cfg.goomchat_on = (a == 'on'); M.set_bar(bar_cfg); pcall(settings.save, 'bar'); end
         say(on and 'On.' or 'Off: the game\'s chat log has every line again.');
     elseif (not on) then
-        say('goomChat is off: /gchat on (or Settings > goomChat).');
+        say('meebChat is off: /gchat on (or Settings > meebChat).');
     elseif (a == 'game') then
         cfg.hide_game = not cfg.hide_game;
         pcall(settings.save, 'goomchat');
@@ -1192,10 +1192,10 @@ local function command(e)
         say('Unknown: /gchat ' .. a .. '  (/gchat help lists them)');
     end
 end
-report.hook('command', 'goomui_goomchat_cmd', 'goomChat command', command, function () return true; end);
+report.hook('command', 'goomui_goomchat_cmd', 'meebChat command', command, function () return true; end);
 
 ----------------------------------------------------------------------------------------------------
--- Settings > goomChat
+-- Settings > meebChat
 ----------------------------------------------------------------------------------------------------
 local function save() pcall(settings.save, 'goomchat'); end
 local function check(label, key, tip)
@@ -1224,9 +1224,9 @@ local function rgba_pick(label, key, tip)
     W.hover(tip);
 end
 local function look_section()
-    W.section('Look', 'goomChat\'s own background and frame in place of the theme\'s panel.');
+    W.section('Look', 'meebChat\'s own background and frame in place of the theme\'s panel.');
     check('Own background and frame##gc_lookown', 'look_own', 'Off: the theme\'s panel (Settings > Look), as the '
-        .. 'other goomui windows.');
+        .. 'other MeebUI windows.');
     if (cfg.look_own) then
         rgba_pick('Background##gc_bg', 'bg', 'Colour and opacity (the bar under the colours in the picker).');
         imgui.SameLine(0, imgui.GetFontSize() * 2);
@@ -1273,10 +1273,10 @@ M.TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 function M.page(pg)
     pg = pg or 1;
     if (pg == 1) then
-    W.section('goomChat', 'goomui\'s own chat window in place of the game\'s chat log. /gchat opens this page; /gchat on, off, show, '
+    W.section('meebChat', 'MeebUI\'s own chat window in place of the game\'s chat log. /gchat opens this page; /gchat on, off, show, '
         .. 'hide; /gchat help lists the rest.');
     local v = { bar_cfg ~= nil and bar_cfg.goomchat_on == true };
-    if (imgui.Checkbox('Use goomChat##gc_on', v) and bar_cfg ~= nil) then
+    if (imgui.Checkbox('Use meebChat##gc_on', v) and bar_cfg ~= nil) then
         bar_cfg.goomchat_on = v[1];
         M.set_bar(bar_cfg);
         pcall(settings.save, 'bar');
@@ -1289,13 +1289,13 @@ function M.page(pg)
     end
 
     W.section('Window');
-    check('Send chat to goomChat only##gc_hide', 'hide_game', 'New lines go to goomChat and not to the game\'s log. '
+    check('Send chat to meebChat only##gc_hide', 'hide_game', 'New lines go to meebChat and not to the game\'s log. '
         .. 'NPC talk still reaches the game, which needs it for its dialog box.');
     check('Hide the game\'s chat log##gc_hidewin', 'hide_window', 'Hides the game\'s chat log windows themselves, '
-        .. 'old lines included. Off, or goomChat off: they show again.');
+        .. 'old lines included. Off, or meebChat off: they show again.');
     local vb = { cfg.input_bar ~= false };
     if (imgui.Checkbox('Typing bar##gc_inbar', vb)) then cfg.input_bar = vb[1]; save(); end
-    W.hover('While you type, a bar under goomChat shows the line in goomChat\'s look: the channel it goes to, '
+    W.hover('While you type, a bar under meebChat shows the line in meebChat\'s look: the channel it goes to, '
         .. 'auto-translate braces, the cursor. The game\'s own input line is hidden meanwhile. The game still does the '
         .. 'typing and sending.');
     if (cfg.input_bar ~= false) then
@@ -1315,11 +1315,11 @@ function M.page(pg)
     end
     vb[1] = cfg.dock_aaev ~= false;
     if (imgui.Checkbox('Dock AAEV at the bottom of the chat log##gc_dockaaev', vb)) then cfg.dock_aaev = vb[1]; save(); end
-    W.hover('AAEV\'s chat strip sits inside the bottom of goomChat\'s lowest window, and the lines stop above it, so it '
+    W.hover('AAEV\'s chat strip sits inside the bottom of meebChat\'s lowest window, and the lines stop above it, so it '
         .. 'never covers a line or jumps between windows. Off: it sits just under that window.');
     check('Action glyphs##gc_glyphs', 'glyphs', 'Battle log lines start with a small picture of the action: blade '
         .. 'swing, crit, miss, bow, weapon skill, nuke, spell, heal, ability, buff, debuff, resist, skillchain, burst, '
-        .. 'defeat. Needs "Send chat to goomChat only".');
+        .. 'defeat. Needs "Send chat to meebChat only".');
     imgui.AlignTextToFramePadding();
     imgui.Text('Channel marks');
     W.hover('Click a mark to show or hide it at the start of that channel\'s lines.');
@@ -1339,7 +1339,7 @@ function M.page(pg)
         imgui.SameLine();
     end
     imgui.NewLine();
-    num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of goomui\'s text size.');
+    num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of MeebUI\'s text size.');
     num('Max lines##gc_maxl', 'max_lines', 0, 60, 0, 'Window height in lines. 0: the height you drag it to.');
     local modes = { { 'stay', 'Stay' }, { 'shrink', 'Shrink' }, { 'hide', 'Hide' } };
     local pick = W.choice_row('When idle', modes, cfg.idle_mode or 'stay', 'gc_idle', imgui.GetFontSize() * 7);
@@ -1416,15 +1416,15 @@ function M.page(pg)
         num('Lines kept##gc_keep', 'keep', 200, 5000, 1000, 'All tabs share them; the oldest go first.');
         W.advanced_end();
     end
-    W.section('Share', 'goomChat\'s settings (tabs, colours, look, places) as a text to paste on another character or '
-        .. 'send to a friend. Home > Share settings does all of goomui.');
+    W.section('Share', 'meebChat\'s settings (tabs, colours, look, places) as a text to paste on another character or '
+        .. 'send to a friend. Home > Share settings does all of MeebUI.');
     require('modules/setshare').ui('gc_share', 'goomchat');
 
     end
     if (cfg ~= nil and pg == 3) then
         local fs = imgui.GetFontSize();
         local flags = bit.bor(ImGuiColorEditFlags_NoAlpha, ImGuiColorEditFlags_NoInputs);
-        W.section('Chat colours', 'Each channel\'s text colour in goomChat. Battle lines take theirs from the battle '
+        W.section('Chat colours', 'Each channel\'s text colour in meebChat. Battle lines take theirs from the battle '
             .. 'log colours below.');
         local col_w = fs * 9;
         local n = 0;
@@ -1463,7 +1463,7 @@ function M.page(pg)
             for _, ch in pairs(CH) do ch.text = ch.def; end
             save();
         end
-        W.hover('Back to goomChat\'s own colours (new lines).');
+        W.hover('Back to meebChat\'s own colours (new lines).');
 
         W.section('Action glyphs', 'The small pictures on battle lines (Window tab > Action glyphs). Click a colour '
             .. 'to change it.');

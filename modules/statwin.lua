@@ -1,5 +1,5 @@
 --[[
-* goomui: goom Status, a read-only page of your character (/goomui status). Its own window, opened and closed by
+* MeebUI: meeb Status, a read-only page of your character (/meebui status). Its own window, opened and closed by
 * command; the game's Status window is left alone (its id isn't read in game yet). Nothing is sent.
 *
 * Sources:
@@ -102,7 +102,7 @@ local function draw()
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('stat', true);
     local fp = theme.font_push((tonumber(cfg.stat_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_stat', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##meebui_stat', P_OPEN, FLAGS)) then
         snap.post('stat', snap.all);
         snap.grab('stat');
         local wx, wy = imgui.GetWindowPos();
@@ -113,7 +113,7 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- goom Commands' look
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         imgui.TextColored(GOLD, 'Status');
         local pl = mm:GetPlayer();
         if (pl == nil) then imgui.TextDisabled('Not loaded yet.'); else body(pl); end
@@ -136,7 +136,7 @@ function M.command(arg)
         cfg.stat_x, cfg.stat_y = nil, nil;
         pcall(snap.detach, 'stat');
         pcall(settings.save, 'bar');
-        return 'goom Status: back to its first place.';
+        return 'meeb Status: back to its first place.';
     end
     M.open = not M.open;
     return nil;

@@ -1,19 +1,19 @@
 --[[
-* goomui: goom main menu, in place of the game's main menu (the "+" menu, Home > Game UI, /goomui main).
+* MeebUI: meeb main menu, in place of the game's main menu (the "+" menu, Home > Game UI, /meebui main).
 *
 * While the game's main menu is open (opened as always), it is hidden and this list is drawn beside where it was, with
 * the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's
-* highlight follows it; Enter / confirm open the row in the game (its submenus and windows show as usual, goom ones
-* where goomui has them, like goom equipment). A click on a row does nothing yet.
+* highlight follows it; Enter / confirm open the row in the game (its submenus and windows show as usual, meeb ones
+* where MeebUI has them, like meeb equipment). A click on a row does nothing yet.
 *
 * Sources:
 *   window id ..... 'menuwind' (onimitch/ffxi-ashita-minimapcontrol defines.lua main menu = 'menuwind'), seen in game
-*                   in aryl's /goomui cmd probe 12-14 (frame 2432,48 to 2544,250 of 2560x1080). Page 2 'socialme':
+*                   in aryl's /meebui cmd probe 12-14 (frame 2432,48 to 2544,250 of 2560x1080). Page 2 'socialme':
 *                   from that list too, not seen in game yet.
 *   cursor ........ CTkMenuCtrlData +0x4C (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT): aryl's probe,
 *                   cursor on Magic = 3, so 1 = the first row. Count +0x58 reads 15 with 12 rows shown (unknown why).
 *   rows .......... aryl's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
-*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as goom Commands.
+*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands.
 --]]
 
 require('common');
@@ -41,10 +41,10 @@ local was_open = false;
 local moved = false;
 local P_OPEN = { true };
 local trace, last = false, nil;
--- /goomui main move (testing, off by default, not saved): moves the game's main menu frame past the right edge of the
+-- /meebui main move (testing, off by default, not saved): moves the game's main menu frame past the right edge of the
 -- screen, as its visibility bytes don't hide it (aryl 12-14). moved_w[win] = { l, t, r, b, nx, ny } as the game had it
--- (nx, ny: its left / top as a share of the screen, for goom's place).
-local move_on, moved_w = false, {};   -- /goomui main trace: the game window's raw fields in chat, on every change
+-- (nx, ny: its left / top as a share of the screen, for meeb's place).
+local move_on, moved_w = false, {};   -- /meebui main trace: the game window's raw fields in chat, on every change
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -65,7 +65,7 @@ local function draw()
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('main', true);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_main', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##meebui_main', P_OPEN, FLAGS)) then
         snap.post('main', snap.all);
         snap.grab('main');
         local wx, wy = imgui.GetWindowPos();
@@ -76,7 +76,7 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- goom Commands' look
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Menu');
         local id = out[1];
         local rows = PAGES[id] or PAGES.menuwind;
@@ -117,7 +117,7 @@ function M.render()
             local okf, f = pcall(U.focus_id);
             local line = ('%s %s | vis %d %d | status %d | focus %s'):fmt(out[1], table.concat(t, ' '),
                 r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10), okf and f or '?');
-            if (line ~= last) then last = line; print('goom main: ' .. line); end
+            if (line ~= last) then last = line; print('meeb main: ' .. line); end
         end
     end
     pcall(U.game_windows_vis, WANT, 0);
@@ -153,22 +153,22 @@ function M.command(arg)
     if (cfg == nil) then return nil; end
     if (arg == 'trace') then
         trace, last = not trace, nil;
-        return 'goom main menu trace ' .. (trace and 'on: a chat line each time the game\'s main menu changes.' or 'off.');
+        return 'meeb main menu trace ' .. (trace and 'on: a chat line each time the game\'s main menu changes.' or 'off.');
     end
     if (arg == 'move') then
         move_on = not move_on;
         if (not move_on) then unmove(); end
-        return 'goom main menu move test ' .. (move_on and 'on: the game\'s main menu frame goes off screen while goom\'s shows.' or 'off.');
+        return 'meeb main menu move test ' .. (move_on and 'on: the game\'s main menu frame goes off screen while meeb\'s shows.' or 'off.');
     end
     if (arg == 'reset') then
         cfg.main_x, cfg.main_y = nil, nil;
         pcall(snap.detach, 'main');
         pcall(settings.save, 'bar');
-        return 'goom main menu: back beside the game\'s main menu.';
+        return 'meeb main menu: back beside the game\'s main menu.';
     end
     cfg.main_replace = (cfg.main_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'goom main menu ' .. (cfg.main_replace and 'on: it takes the place of the game\'s main menu.' or 'off.');
+    return 'meeb main menu ' .. (cfg.main_replace and 'on: it takes the place of the game\'s main menu.' or 'off.');
 end
 
 return M;

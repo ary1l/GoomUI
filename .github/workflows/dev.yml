@@ -1,5 +1,5 @@
 # goomui's dev builds: each push to the dev branch replaces the hidden branch 'builds': a zip of that commit with the dev
-# version in goomui.lua, and release.json (the app reads it as a release). Version: the last release's (goomui.lua addon.version) with the build number added,
+# version in meebui.lua, and release.json (the app reads it as a release). Version: the last release's (meebui.lua addon.version) with the build number added,
 # <version>.<run>: newer than that release, older than the next. GoomSwap's app takes it with Home's "Dev builds".
 # The alpha branch (the owner's, before dev) the same way into the hidden branch 'builds-alpha' (goomui-alpha-<version>.zip):
 # Home's "Alpha builds". One run counter for both, so a later build is always the newer one.
@@ -26,21 +26,21 @@ jobs:
         run: |
           ch='${{ github.ref_name }}'
           case "$ch" in dev) out=builds ;; alpha) out=builds-alpha ;; *) echo "not dev or alpha: $ch" >&2; exit 1 ;; esac
-          base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
-          if [ -z "$base" ]; then echo "No addon.version in goomui.lua" >&2; exit 1; fi
+          base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" meebui.lua)
+          if [ -z "$base" ]; then echo "No addon.version in meebui.lua" >&2; exit 1; fi
           n=$GITHUB_RUN_NUMBER
           # (GoomSuite's private dev repos count from 1000: their builds stay newer than the public repos' old ones)
           case "$GITHUB_REPOSITORY" in GoomSuite/*) n=$((n + 1000)) ;; esac
           v="$base.$n"
           # notes: every change since that release, newest first: from its tag, or (no tags in the private repos) from
           # the commit that set this version
-          from=$(git rev-parse -q --verify "refs/tags/$base^{commit}" || git log -1 --format=%H -S"addon.version = '$base'" -- goomui.lua)
+          from=$(git rev-parse -q --verify "refs/tags/$base^{commit}" || git log -1 --format=%H -S"addon.version = '$base'" -- meebui.lua goomui.lua)
           { echo "Changes since $base:"; if [ -n "$from" ]; then git log -n 40 --no-merges --format='- %s' "$from..HEAD" | sed 's/ Co-Authored-By:.*//'; fi; } > /tmp/notes.md
-          # the tag points at a commit (on no branch) with this version in goomui.lua: its source zip is the build
-          sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" goomui.lua
+          # the tag points at a commit (on no branch) with this version in meebui.lua: its source zip is the build
+          sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" meebui.lua
           # test build: the diagnostic commands (bt, tdebug, tinfo, menudbg) on
-          grep -q '^local TEST_BUILD = false;' goomui.lua || { echo "No TEST_BUILD line in goomui.lua" >&2; exit 1; }
-          sed -i 's/^local TEST_BUILD = false;/local TEST_BUILD = true;/' goomui.lua
+          grep -q '^local TEST_BUILD = false;' meebui.lua || { echo "No TEST_BUILD line in meebui.lua" >&2; exit 1; }
+          sed -i 's/^local TEST_BUILD = false;/local TEST_BUILD = true;/' meebui.lua
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git commit -q -am "$ch build $v"

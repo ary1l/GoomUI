@@ -1,8 +1,8 @@
 --[[
-* goomui Autojoin: answers party and alliance invites for you, by name or for anyone (goomui's own code; the idea is
+* MeebUI Autojoin: answers party and alliance invites for you, by name or for anyone (MeebUI's own code; the idea is
 * the autojoin addon by atom0s and Thorny). Off until turned on (Settings > Autojoin; key autojoin_on in bar.lua).
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/autojoin.lua (alias 'autojoin'): mode for anyone else, and the
+*   settings ..... config/addons/meebui/<Name>_<id>/autojoin.lua (alias 'autojoin'): mode for anyone else, and the
 *                  join / decline / ask name lists. The first time, the character's
 *                  config/addons/autojoin/<Name>_<id>/settings.lua is brought over.
 *   packets ...... (atom0s XiPackets) in 0x00DC GP_SERV_GROUP_SOLICIT_REQ: sName[16] at 0x0C, Kind at 0x0B
@@ -192,7 +192,7 @@ function A.stop()
 end
 function A.running() return on; end
 
--- the autojoin settings table (load and character switch); bar: goomui's bar table (autojoin_on)
+-- the autojoin settings table (load and character switch); bar: MeebUI's bar table (autojoin_on)
 function A.set_cfg(s)
     cfg = s;
     if (on) then import(); end

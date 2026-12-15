@@ -180,8 +180,8 @@ function exports:set_auto_render(enabled)
         end
     end
 end
--- goomui: auto-render starts OFF (the renderer draws manually). Registering d3d_present while Ashita runs d3d_present
--- callbacks can make it call a nil callback and unload goomui (see libs/gdifonts/include.lua). Upstream: true.
+-- MeebUI: auto-render starts OFF (the renderer draws manually). Registering d3d_present while Ashita runs d3d_present
+-- callbacks can make it call a nil callback and unload MeebUI (see libs/gdifonts/include.lua). Upstream: true.
 -- exports:set_auto_render(true);
 
 return exports;

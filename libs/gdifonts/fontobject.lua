@@ -30,7 +30,7 @@ local default_settings = {
     text = '',
 };
 
--- goomui patch: one reused GdiFontData_t (~4.3 KB) instead of a new one per texture build (GC churn).
+-- MeebUI patch: one reused GdiFontData_t (~4.3 KB) instead of a new one per texture build (GC churn).
 -- Every field is overwritten below; string fields are copied with their terminating zero.
 local sharedFontData = nil;
 local function CreateFontData(settings)
@@ -70,7 +70,7 @@ function object:get_texture()
             return;
         else
             self.texture = d3d.gc_safe_release(tx.Texture);
-            -- goomui patch: reuse this object's RECT instead of allocating one per rebuild
+            -- MeebUI patch: reuse this object's RECT instead of allocating one per rebuild
             local r = self.rectBuf;
             if (r == nil) then r = ffi.new('RECT'); self.rectBuf = r; end
             r.left, r.top, r.right, r.bottom = 0, 0, tx.Width, tx.Height;

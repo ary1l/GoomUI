@@ -1,5 +1,5 @@
 --[[
-* goomui: Odyssey resistances on the target bar (goomui page Odyssey, Sortie, Pool > Odyssey resistances).
+* MeebUI: Odyssey resistances on the target bar (MeebUI page Odyssey, Sortie, Pool > Odyssey resistances).
 *
 * sheolhelper's resistance table (Marian Arlt / Deridjian; Ashita v4 port 2.1a): for a Nostos / Agon mob, its weapon
 * and element damage taken and whether Cruel Joke can land, as a row in the target panel's colours.
@@ -274,7 +274,7 @@ local TYPES = {
 };
 
 local WEAPONS = { { 'Slashing', 'Slash' }, { 'Piercing', 'Pierce' }, { 'Blunt', 'Blunt' } };
--- Elements in RES order (5-12): goomui's element names (theme.ELEMENT_ORDER) and the row's labels.
+-- Elements in RES order (5-12): MeebUI's element names (theme.ELEMENT_ORDER) and the row's labels.
 local ELEMENTS = { { 'Fire', 'Fi' }, { 'Ice', 'Ic' }, { 'Wind', 'Wi' }, { 'Earth', 'Ea' },
     { 'Thunder', 'Th' }, { 'Water', 'Wa' }, { 'Light', 'Li' }, { 'Dark', 'Da' } };
 

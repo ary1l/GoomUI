@@ -1,5 +1,5 @@
 --[[
-* goomui: undead monster names, for burst hints (Cure I-VI on an undead target deal light damage that can Magic Burst:
+* MeebUI: undead monster names, for burst hints (Cure I-VI on an undead target deal light damage that can Magic Burst:
 * LandSandBoat cure.lua sends an undead target through xi.spells.damage.useDamageSpell, which applies Magic Burst).
 * Undead = LandSandBoat's ecosystem 'undead' (families corpselight, corse, defiant, doomed, dullahan, fomor, ghost,
 * hound, naraka, qutrub, shadow, skeleton, vampyr). Names from its data/zones/*/mobs.yaml (template display_name or key,

@@ -1,6 +1,6 @@
 --[[
-* goomui: settings window. Every value here lives in the settings lib's
-* per-character files: config/addons/goomui/<Name>_<id>/{bar,ring,aaev,settings,minimap}.lua
+* MeebUI: settings window. Every value here lives in the settings lib's
+* per-character files: config/addons/meebui/<Name>_<id>/{bar,ring,aaev,settings,minimap}.lua
 * (settings.lua = party list). Layout: Home (the theme's mascot, a tile per page with On / Off) opens first; a page
 * fills the window, with Home, a page picker and the search box above it.
 --]]
@@ -17,14 +17,14 @@ local timers   = require('modules/timers');   -- recast filter list (names seen 
 local chat     = require('chat');
 local boxpick  = require('modules/boxpick');   -- which characters a copy goes to
 local guifind  = require('modules/guifind');   -- the search box: where each option is
-local undo     = require('modules/undo');      -- Undo / Redo (goomui.lua sets it up)
+local undo     = require('modules/undo');      -- Undo / Redo (meebui.lua sets it up)
 local hilite   = require('modules/hilite');    -- hover preview: a page's name outlines its part on screen
-local snap     = require('modules/snap');      -- Move windows: every goomui window unlocked, snapping together
+local snap     = require('modules/snap');      -- Move windows: every MeebUI window unlocked, snapping together
 local chatpage = require('modules/chatpage');  -- Battle log page: the battle log's messages, filters, colours
 local ffi      = require('ffi');
 local d3d8     = require('d3d8');
 
--- the settings files a copy can take (goomui.lua ALIASES): alias, label, checkbox buffer, what is in it
+-- the settings files a copy can take (meebui.lua ALIASES): alias, label, checkbox buffer, what is in it
 local COPY_PARTS = {
     { 'bar', 'Look & target bar##cp_bar', { true }, 'bar.lua: look, panels, target bar, timers, recasts, treasure pool, '
         .. 'Sortie radar, game UI hiding, UI scale.' },
@@ -38,7 +38,7 @@ local COPY_PARTS = {
     { 'autojoin', 'Autojoin##cp_autojoin', { true }, 'autojoin.lua: who is joined, declined or asked.' },
     { 'tourist', 'Tourist##cp_tourist', { true }, 'tourist.lua: picture size and options.' },
     { 'hivemind', 'Hivemind##cp_hivemind', { true }, 'hivemind.lua: what is relayed and its colours.' },
-    { 'goomchat', 'goomChat##cp_goomchat', { true }, 'goomchat.lua: its tabs, look and window place.' },
+    { 'goomchat', 'meebChat##cp_meebchat', { true }, 'meebchat.lua: its tabs, look and window place.' },
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
@@ -104,8 +104,8 @@ end
 
 -- Look keys live in bar.lua but belong to the Look page: Reset bar defaults leaves them alone.
 local PANEL_FX = { { 'bar', 'Target bar' }, { 'hotbar', 'Hotbars' }, { 'timers', 'Timers' }, { 'party', 'Party list' }, { 'aaev', 'AAEV' }, { 'pool', 'Pool' },
-    { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' }, { 'goomchat', 'goomChat' },
-    { 'vclock', 'goom clock' }, { 'equip', 'goom equipment' }, { 'cmd', 'goom Commands' } };
+    { 'sortie', 'Sortie' }, { 'minimap', 'Minimap' }, { 'gui', 'Settings windows' }, { 'goomchat', 'meebChat' },
+    { 'vclock', 'meeb clock' }, { 'equip', 'meeb equipment' }, { 'cmd', 'meeb Commands' } };
 local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_texture = true, bar_frame = true, panel_style = true,
     panel_alpha = true, ui_scale = true, panel_bg_on = true, panel_bg_col = true, panel_border = true,
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
@@ -203,7 +203,7 @@ local function tab_tb_target(c, bar)
     -- Text: size and colours of the whole bar (bar.lua M.text_begin / C.TL)
     W.section('Text');
     slider(c, 'bar', 'Text size##thud_fs', 'bar_fs', 50, 200, '%.0f%%', true, function () bar.update_rcache(); end);
-    W.hover('Every panel\'s text, as a % of goomui\'s text size (UI scale on the Look page). Panels grow or shrink '
+    W.hover('Every panel\'s text, as a % of MeebUI\'s text size (UI scale on the Look page). Panels grow or shrink '
         .. 'to fit. Needs Ashita 4.3 or later.');
     local x = label_col('Warning');
     W.colour_opt(c, 'Text', 'bar_tcol', 'thud_tcol', x, 'Built-in (default)', TB_RGB.txt, TB_RGB.save);
@@ -287,15 +287,15 @@ local function tab_tb_debuffs(c, bar)
     W.hover('A frame round the whole row in the debuff colour (Timers > Debuffs, red by default), so it reads as '
         .. 'debuffs on you. The icons have their own frames either way.');
     if (v[1] and c.timers_on == false) then
-        imgui.TextDisabled('goomTimers is off (Timers page): this row needs it on.');
+        imgui.TextDisabled('meebTimers is off (Timers page): this row needs it on.');
     end
 end
 
 local function tab_tb_mobinfo(c)
-    W.section('Mob info', 'What goomui saw happen to your target.');
+    W.section('Mob info', 'What MeebUI saw happen to your target.');
     check(c, 'bar', 'Treasure Hunter on the name line', 'show_th');
     W.hover('TH 9: the level from the last TH proc seen on that mob. Outlined TH: you tagged it, shown while '
-        .. 'GoomSwap\'s /th is on or you are THF.');
+        .. 'MeebSwap\'s /th is on or you are THF.');
     check(c, 'bar', 'Skillchain and burst window', 'show_sc');
     W.hover('Own panel right above the target panel: the last skillchain on that mob, its level, step, burst elements '
         .. 'and the 10 s burst window left. Another weapon skill on it ends the window.');
@@ -398,14 +398,14 @@ local function page_content(c, m)
         .. 'Community-sourced data, not exact.');
     if (m ~= nil) then
         check(m, 'minimap', 'Sheol floor pictures on the minimap##gui_map_sheol', 'sheol');
-        W.hover('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with goomui), conflux and translocator labels '
+        W.hover('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with MeebUI), conflux and translocator labels '
             .. 'included, lined up with the zone so the dots sit on them. Off: the floor drawn from the zone\'s own mesh.');
     end
 
     W.section('Sortie');
     check(c, 'bar', 'Sortie radar', 'show_sortie');
     W.hover('In Outer Ra\'Kaznar [U1-3]: the sector\'s NM and Bitzer (E-H), distance, direction, position. '
-        .. 'Drag to move. Wrong index: /goomui sortie index <A-H> <nm|bitzer> <n>');
+        .. 'Drag to move. Wrong index: /meebui sortie index <A-H> <nm|bitzer> <n>');
     do
         local sortie = require('modules/sortie');
         local now = sortie.sector();
@@ -430,9 +430,9 @@ local function page_content(c, m)
     W.hover('Click the summary for the full window. Off: window only.');
     check(c, 'bar', 'Lotting here makes my other characters pass', 'pool_mine');
     W.hover('Game menu or pool window: once the server takes the lot, your other characters in this party / alliance '
-        .. 'and zone pass that item. Needs MultiSend and goomui on each. Once only: /goomui pool mine');
+        .. 'and zone pass that item. Needs MultiSend and MeebUI on each. Once only: /meebui pool mine');
     slider(c, 'bar', 'Text size##pool_fs', 'pool_fs', 50, 200, '%.0f%%', true);
-    W.hover('The pool window\'s and summary\'s text, as a % of goomui\'s text size. Needs Ashita 4.3 or later.');
+    W.hover('The pool window\'s and summary\'s text, as a % of MeebUI\'s text size. Needs Ashita 4.3 or later.');
     local px = label_col('Warning');
     W.colour_opt(c, 'Text', 'pool_tcol', 'pool_tcol', px, 'White (default)', TB_RGB.white, TB_RGB.save);
     W.hover('Item names, in the window and the summary. Theme: white, or one of the preset\'s swatch. Own: any colour.');
@@ -584,8 +584,8 @@ local function page_look()
     local fh = imgui.GetFrameHeight();
 
     W.section('Colour preset', 'Bar colours of the target bar, party list and AAEV (and this window\'s accent). '
-        .. 'Panel tints, stripes and text stay the same. AAEV keeps its own colours when its Layout > goomui colours '
-        .. 'is off. In game: /goomui look next | prev | <preset>');
+        .. 'Panel tints, stripes and text stay the same. AAEV keeps its own colours when its Layout > MeebUI colours '
+        .. 'is off. In game: /meebui look next | prev | <preset>');
     if (preset_w.fs ~= fs) then             -- widest preset name, re-measured when the font size changes
         local w = 0;
         for _, name in ipairs(theme.PRESET_ORDER) do
@@ -705,7 +705,7 @@ local function page_look()
             .. '(the party list: none).');
     end
 
-    W.section('UI scale', 'Text and sizes of every goomui window. Also: /goomui scale <0.5-3>. '
+    W.section('UI scale', 'Text and sizes of every MeebUI window. Also: /meebui scale <0.5-3>. '
         .. 'Party lists keep their own scale on top of this.');
     W.row_label('Scale', x);
     local scn = W.number('##gui_ui_scale', theme.ui_scale, 0.5, 3.0, { fmt = '%.2f', def = 1.0 });
@@ -715,7 +715,7 @@ local function page_look()
 
     W.section('All characters');
     if (imgui.Button('Apply look to all characters##gui_look_all')) then
-        AshitaCore:GetChatManager():QueueCommand(-1, ('/mss /goomui look set %s %s %s %s %s %.2f'):fmt(
+        AshitaCore:GetChatManager():QueueCommand(-1, ('/mss /meebui look set %s %s %s %s %s %.2f'):fmt(
             theme.current or theme.DEFAULT, theme.shape, theme.texture, theme.frame and 'on' or 'off', theme.panel_style,
             theme.panel_alpha));
     end
@@ -751,7 +751,7 @@ local function page_look()
         if (nbox > 0 and npart > 0) then
             if (imgui.Button(('Copy to %d character(s)##gui_all'):fmt(nbox))) then G.confirm_all = true; end
             W.hover('The ticked parts of this character\'s settings over the ticked characters\' (their files in '
-                .. 'config/addons/goomui/). Logged-in boxes reload via /mss. Hotbars: Hotbars page.');
+                .. 'config/addons/meebui/). Logged-in boxes reload via /mss. Hotbars: Hotbars page.');
         end
     else
         imgui.TextColored(WARN, ('Overwrite those parts on %d character(s)?'):fmt(nbox));
@@ -790,9 +790,9 @@ local function page_look()
         end
     end
 
-    -- the starter: the settings new characters on this PC begin with (/goomui starter)
+    -- the starter: the settings new characters on this PC begin with (/meebui starter)
     if (G.on_starter ~= nil) then
-        W.section('Starter', 'The settings new characters on this PC begin with. Also: /goomui starter');
+        W.section('Starter', 'The settings new characters on this PC begin with. Also: /meebui starter');
         if (W.confirm('Save this character as starter', 'gui_starter_save')) then G.on_starter('save'); end
         W.hover('Every page of this character becomes what new characters on this PC start with (starter.lua).');
         imgui.SameLine();
@@ -808,7 +808,7 @@ local function page_party(party, c)
     party.draw_options();
 end
 
--- Game UI (on Home): hide the game's own frames, and the goom clock / equipment window that replace some of them
+-- Game UI (on Home): hide the game's own frames, and the meeb clock / equipment window that replace some of them
 local function page_gameui(c)
     W.section('Game UI', 'Hide the game\'s own frames (this character). Same as Ashita\'s hideparty: '
         .. 'unload hideparty if you use these, it keeps showing them.');
@@ -821,10 +821,10 @@ local function page_gameui(c)
     local HIDES = {
         { "Party list##gui_hide_party", 'hide_game_party', nil },
         { "Spell cost box##gui_hide_cast", 'hide_game_castinfo', 'MP cost / Next box the game shows by its party list '
-            .. 'while a spell or ability list is open. goomui\'s Menu recast info (Target bar page) shows the same.' },
+            .. 'while a spell or ability list is open. MeebUI\'s Menu recast info (Target bar page) shows the same.' },
         { "Alliance lists##gui_hide_ally", 'hide_game_alliance', nil },
-        { "Target frame##gui_hide_target", 'hide_game_target', "The game's target arrow goes with it (goomui's cursor takes its place)." },
-        { "Status icons##gui_hide_status", 'hide_game_status', 'Your own buffs and debuffs the game draws (goomui\'s party '
+        { "Target frame##gui_hide_target", 'hide_game_target', "The game's target arrow goes with it (MeebUI's cursor takes its place)." },
+        { "Status icons##gui_hide_status", 'hide_game_status', 'Your own buffs and debuffs the game draws (MeebUI\'s party '
             .. 'list shows them on your row). Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.' },
         { "Compass##gui_hide_compass", 'hide_game_compass', 'Method of hudbegone / UIBegone (one byte of the game\'s code, '
             .. 'put back when switched off). Unload hudbegone, UIBegone or FancyCompass if you use this.' },
@@ -848,11 +848,11 @@ local function page_gameui(c)
     if (hidegame.compass_state() == false) then
         imgui.TextColored(WARN, 'Compass: not found in this client, or another addon already changed it, does nothing.');
     end
-    W.section('goom clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
-    check(c, 'bar', 'goom clock##gui_vclock', 'show_vclock');
-    W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /goomui clock');
+    W.section('meeb clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
+    check(c, 'bar', 'meeb clock##gui_vclock', 'show_vclock');
+    W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /meebui clock');
     check(c, 'bar', 'On the minimap##gui_vclock_map', 'vclock_on_map');
-    W.hover('A strip on gooMinimap, as wide as the map: the day\'s colour dot, time, day, weather icons. Off, or with '
+    W.hover('A strip on meebMinimap, as wide as the map: the day\'s colour dot, time, day, weather icons. Off, or with '
         .. 'the minimap hidden: drag it anywhere.');
     if (c.vclock_on_map ~= false) then
         check(c, 'bar', 'Short strip##gui_vclock_icons', 'vclock_icons');
@@ -870,7 +870,7 @@ local function page_gameui(c)
                 c[key] = (p2 == 'own') and T{ e[3][1], e[3][2], e[3][3], e[3][4] } or false;
                 settings.save('bar');
             end
-            W.hover('Map: gooMinimap\'s own colours. Own: pick a colour; the bar under the square sets its opacity.');
+            W.hover('Map: meebMinimap\'s own colours. Own: pick a colour; the bar under the square sets its opacity.');
             if (type(c[key]) == 'table') then
                 local t = c[key];
                 local v = { tonumber(t[1]) or 1, tonumber(t[2]) or 1, tonumber(t[3]) or 1, tonumber(t[4]) or 1 };
@@ -887,30 +887,30 @@ local function page_gameui(c)
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
-    W.section('goom equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
-    check(c, 'bar', 'goom equipment window##gui_equip', 'equip_replace');
+    W.section('meeb equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
+    check(c, 'bar', 'meeb equipment window##gui_equip', 'equip_replace');
     W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter '
-        .. 'move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /goomui equip');
+        .. 'move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui equip');
     slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
-    W.section('goom Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
-    check(c, 'bar', 'goom Commands menu##gui_cmd', 'cmd_replace');
+    W.section('meeb Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
+    check(c, 'bar', 'meeb Commands menu##gui_cmd', 'cmd_replace');
     W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
-        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /goomui cmd');
+        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui cmd');
     slider(c, 'bar', 'Text size##cmd_fs', 'cmd_fs', 50, 300, '%.0f%%', true);
-    W.section('goom Magic / Abilities list', 'Opens in place of the game\'s spell and ability lists.');
-    check(c, 'bar', 'goom Magic / Abilities list##gui_list', 'list_replace');
+    W.section('meeb Magic / Abilities list', 'Opens in place of the game\'s spell and ability lists.');
+    check(c, 'bar', 'meeb Magic / Abilities list##gui_list', 'list_replace');
     W.hover('The game\'s own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; '
-        .. 'a click sends the row\'s command. Escape closes it as usual. /goomui list');
+        .. 'a click sends the row\'s command. Escape closes it as usual. /meebui list');
     slider(c, 'bar', 'Text size##list_fs', 'list_fs', 50, 300, '%.0f%%', true);
-    W.section('goom Key items', 'Opens in place of the game\'s key item window.');
-    check(c, 'bar', 'goom Key items##gui_ki', 'ki_replace');
+    W.section('meeb Key items', 'Opens in place of the game\'s key item window.');
+    check(c, 'bar', 'meeb Key items##gui_ki', 'ki_replace');
     W.hover('Every key item you have, by name, with a Find box; a click shows its description. Read only: nothing is '
-        .. 'sent. Escape closes it as usual. /goomui ki (/goomui ki open: without the game\'s window)');
+        .. 'sent. Escape closes it as usual. /meebui ki (/meebui ki open: without the game\'s window)');
     slider(c, 'bar', 'Text size##ki_fs', 'ki_fs', 50, 300, '%.0f%%', true);
-    W.section('goom main menu', 'Opens beside the game\'s main menu, which it hides.');
-    check(c, 'bar', 'goom main menu##gui_main', 'main_replace');
+    W.section('meeb main menu', 'Opens beside the game\'s main menu, which it hides.');
+    check(c, 'bar', 'meeb main menu##gui_main', 'main_replace');
     W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '
-        .. 'this one follows it; Enter opens the row as usual. A click does nothing yet. /goomui main');
+        .. 'this one follows it; Enter opens the row as usual. A click does nothing yet. /meebui main');
     slider(c, 'bar', 'Text size##main_fs', 'main_fs', 50, 300, '%.0f%%', true);
 end
 
@@ -919,7 +919,7 @@ end
 ----------------------------------------------------------------------------------------------------
 local EDGES = { { 'map', 'Map edge' }, { 'off', 'None' } };
 
-local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/goomui map ' .. s); end
+local function map_cmd(s) AshitaCore:GetChatManager():QueueCommand(-1, '/meebui map ' .. s); end
 
 local function page_map(c)
     local fs = imgui.GetFontSize();
@@ -943,7 +943,7 @@ local function page_map(c)
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
     slider(c, 'minimap', 'Dot size##gui_map_dot', 'dot', 2, 8, '%.0f px', true);
     check(c, 'minimap', 'Full colour art for the older maps##gui_map_art', 'art', function () map_cmd('reload'); end);
-    W.hover('Remapster\'s own full colour pictures (shipped with goomui, CC BY-SA 4.0) for the 110 maps its DATs keep at '
+    W.hover('Remapster\'s own full colour pictures (shipped with MeebUI, CC BY-SA 4.0) for the 110 maps its DATs keep at '
         .. '256 colours: Bastok, Windurst, Jeuno, the older fields and dungeons. Off: those maps from their DATs, cleaned.');
 
     W.section('Dots');
@@ -964,19 +964,19 @@ local function page_map(c)
     W.section('Floors');
     check(c, 'minimap', 'Ask the game which floor you are on##gui_map_floors', 'floors');
     W.hover('Calls one of the game\'s own functions (XIUI+ method). Picks the map in zones with several maps, and '
-        .. 'tells spots a zone\'s one map leaves out (Reisenjima\'s Domain Invasion area). If goomui ever reports a '
+        .. 'tells spots a zone\'s one map leaves out (Reisenjima\'s Domain Invasion area). If MeebUI ever reports a '
         .. 'crash during "minimap: floor lookup", switch this off: zones with several maps then show no map.');
     if (imgui.Button('Map details (only you see them)##gui_map_info')) then map_cmd('info'); end
     W.hover('Writes the minimap\'s details to your own chat log: map table, floor lookup, zone, maps, your position. '
         .. 'Only on your screen: nothing is sent to party, linkshell or anyone. For a bug report. '
-        .. 'Also: /goomui map info.');
+        .. 'Also: /meebui map info.');
     imgui.SameLine();
     if (imgui.Button('Reload map images##gui_map_reload')) then map_cmd('reload'); end
-    W.hover('Reads the map pictures again (after adding or changing an XIPivot map pack). Also: /goomui map reload.');
+    W.hover('Reads the map pictures again (after adding or changing an XIPivot map pack). Also: /meebui map reload.');
 end
 
 ----------------------------------------------------------------------------------------------------
--- Battle log (SimpleLog inside goomui: modules/chatlog.lua; key in bar.lua)
+-- Battle log (SimpleLog inside MeebUI: modules/chatlog.lua; key in bar.lua)
 ----------------------------------------------------------------------------------------------------
 local function page_chat(c, tab)
     if ((tab or 1) > 1 and not (c.chatlog_on and G.chatlog ~= nil and G.chatlog.running())) then
@@ -984,7 +984,7 @@ local function page_chat(c, tab)
         return;
     end
     if ((tab or 1) == 1) then
-    W.section('Battle log', 'SimpleLog (Battlemod for Ashita, by Spike2D) inside goomui: battle messages on one line, '
+    W.section('Battle log', 'SimpleLog (Battlemod for Ashita, by Spike2D) inside MeebUI: battle messages on one line, '
         .. 'filters and colours. Unload the simplelog addon when this is on, or lines show twice.');
     local on = { c.chatlog_on == true };
     if (imgui.Checkbox('Use the battle log##gui_chat_on', on)) then
@@ -1028,7 +1028,7 @@ end
 -- Window
 ----------------------------------------------------------------------------------------------------
 ----------------------------------------------------------------------------------------------------
--- goomTimers (keys in bar.lua)
+-- meebTimers (keys in bar.lua)
 ----------------------------------------------------------------------------------------------------
 local TIMER_KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abilities' }, { 'ja', 'Job abilities' },
     { 'magic', 'Magic buffs' }, { 'other', 'Other (food, etc.)' } };
@@ -1239,7 +1239,7 @@ local function box_colour(c, which, col_key, id)
     W.hover('How solid this box\'s card is: its background and the Colour wash over it. 0: no card, the icons and '
         .. 'text only. Times the Look page\'s panel Opacity.');
     slider(c, 'bar', 'Text size##tm_fs_' .. which, 'timers_fs_' .. which, 50, 200, '%.0f%%', true);
-    W.hover('This box\'s names and times, as a % of goomui\'s text size (UI scale on the Look page). '
+    W.hover('This box\'s names and times, as a % of MeebUI\'s text size (UI scale on the Look page). '
         .. 'Rows grow or shrink to fit. Needs Ashita 4.3 or later.');
 end
 
@@ -1400,7 +1400,7 @@ local function tab_tm_recasts(c)
 end
 
 local function page_timers(c, bar)
-    W.section('goomTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
+    W.section('meebTimers', 'Your own buffs with a timer, as bars, and your debuffs on their own strip. '
         .. 'Party members: hover their buffs on the party list. With this page open, empty windows show a preview.');
     check(c, 'bar', 'On##tm_on', 'timers_on');
     imgui.SameLine(0, imgui.GetFontSize() * 2);
@@ -1444,7 +1444,7 @@ local PAGES = {
     { 'autojoin', 'Autojoin' },
     { 'tourist', 'Tourist' },
     { 'hivemind', 'Hivemind' },
-    { 'goomchat', 'goomChat' },
+    { 'goomchat', 'meebChat' },
     { 'zonelines', 'ZoneLines' },
     { 'jobchange', 'Job Change' },
     { 'shorthand', 'Shorthand' },
@@ -1473,10 +1473,9 @@ local ON = {
     content = function (c) return c.bar.show_sheol == true or c.bar.show_sortie == true or c.bar.show_pool == true; end,
 };
 
--- The mascot: the theme's own (Meeble, Daifuku: GoomSwap's), else Goomy. Pictures from GoomSwap's common/, in
--- modules/art/; made into a texture once, as GoomSwap's editor does (gcedit.lua png()). nil when it can't be made.
+-- The mascot: the theme's own (Meeble, Daifuku: MeebSwap's), else Meeble. Pictures from MeebSwap's common/, in
+-- modules/art/; made into a texture once, as MeebSwap's editor does (gcedit.lua png()). nil when it can't be made.
 local MASCOT = { meeble = { 'meeble_sit.png', 150, 163 }, daifuku = { 'daifuku_body.png', 203, 168 } };
-local GOOMY = { 'goomy_wave.png', 70, 92 };
 local pngs = {};
 local function png(name)
     local t = pngs[name];
@@ -1502,22 +1501,22 @@ local function png(name)
 end
 -- the mascot h pixels tall (its width from the picture); false when there is no picture
 local function mascot(h)
-    local m = MASCOT[theme.current] or GOOMY;
+    local m = MASCOT[theme.current] or MASCOT.meeble;
     local t = png(m[1]);
     if (t == nil) then return false; end
     imgui.Image(t.id, { math.floor(h * m[2] / m[3] + 0.5), h });
     return true;
 end
 G.mascot = mascot;
--- the mascot's texture id and picture size (goomChat's faint corner picture); nil when there is no picture
+-- the mascot's texture id and picture size (meebChat's faint corner picture); nil when there is no picture
 function G.mascot_tex()
-    local m = MASCOT[theme.current] or GOOMY;
+    local m = MASCOT[theme.current] or MASCOT.meeble;
     local t = png(m[1]);
     if (t == nil) then return nil; end
     return t.id, m[2], m[3];
 end
 
--- goomChat's tabs: its own two, then the battle log's (Battle log page folded in here)
+-- meebChat's tabs: its own two, then the battle log's (Battle log page folded in here)
 local GC_TABS = { 'Window', 'Tabs', 'Battle log', 'Filters', 'Colours' };
 local function page_label(id)
     for _, p in ipairs(PAGES) do if (p[1] == id) then return p[2]; end end
@@ -1577,12 +1576,12 @@ local CMD_SECT = {
     look = { 'General' }, party = { 'Party list' }, content = { 'Sortie radar', 'Treasure pool', 'Einherjar' },
     map = { 'Minimap' }, ring = { 'Rings and GEO' }, geo = { 'Rings and GEO' }, cursor = { 'Target cursor' },
     aaev = { 'AAEV' }, hotbar = { 'Hotbars' }, roe = { 'RoE' }, vanish = { 'Vanish' }, autojoin = { 'Autojoin' },
-    tourist = { 'Tourist' }, hivemind = { 'Hivemind' }, goomchat = { 'goomChat (alpha)', 'Battle log' },
+    tourist = { 'Tourist' }, hivemind = { 'Hivemind' }, goomchat = { 'meebChat (alpha)', 'Battle log' },
     zonelines = { 'ZoneLines' }, jobchange = { 'Job Change' },
 };
 local CMD_MAIN = {
-    look = '/goomui look', party = '/goomui setup', content = '/goomui sortie', map = '/goomui map', ring = '/goomui ring',
-    geo = '/goomui geo', cursor = '/goomui cursor', aaev = '/goomui aaev', hotbar = '/goomui hb lib', roe = '/roe',
+    look = '/meebui look', party = '/meebui setup', content = '/meebui sortie', map = '/meebui map', ring = '/meebui ring',
+    geo = '/meebui geo', cursor = '/meebui cursor', aaev = '/meebui aaev', hotbar = '/meebui hb lib', roe = '/roe',
     vanish = '/vanish', autojoin = '/autojoin', tourist = '/tourist', hivemind = '/hivemind', goomchat = '/gchat',
     zonelines = '/zl', jobchange = '/jc',
 };
@@ -1619,18 +1618,18 @@ local function cmds_of(page)
     end
     return out;
 end
--- Home: pages with no tile (Battle log is in goomChat; Job Change has no settings worth a tile; Shorthand is the
+-- Home: pages with no tile (Battle log is in meebChat; Job Change has no settings worth a tile; Shorthand is the
 -- button at the top right), and tiles that hold two pages side by side
 local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true };
--- Home tiles for another addon's settings (not goomui pages): a click runs its command, which opens them there.
--- GoomSwap's /gcgrid: its Gear grid page in GoomSwap settings (needs GoomSwap loaded; without it the game says so).
-local OUTSIDE = { { 'gcgrid', 'Gear grid', 'GoomSwap worn-gear window', '/gcgrid settings' } };
+-- Home tiles for another addon's settings (not MeebUI pages): a click runs its command, which opens them there.
+-- MeebSwap's /gcgrid: its Gear grid page in MeebSwap settings (needs MeebSwap loaded; without it the game says so).
+local OUTSIDE = { { 'gcgrid', 'Gear grid', 'MeebSwap worn-gear window', '/gcgrid settings' } };
 local SHARE = { zonelines = { { 'zonelines', 'ZoneLines' }, { 'tourist', 'Tourist' } } };
 local SHORT = { zonelines = 'Zone exits', tourist = 'Zone pictures' };
 local function page_home(cfg, party)
     local fs = imgui.GetFontSize();
     imgui.Dummy({ 0, fs * 0.3 });
-    -- Shorthand (config, not a goomsuite module): a button at the header's top right, across from the mascot
+    -- Shorthand (config, not a meebsuite module): a button at the header's top right, across from the mascot
     local hx, hy = imgui.GetCursorPosX(), imgui.GetCursorPosY();
     local sw = math.floor((imgui.CalcTextSize('Shorthand') or fs * 5) + fs);
     imgui.SetCursorPosX(hx + (imgui.GetContentRegionAvail() or 0) - sw);
@@ -1650,14 +1649,14 @@ local function page_home(cfg, party)
     end
     imgui.TextDisabled(('%d of %d switches on'):fmt(n_on, n_sw));
     if (imgui.Button(snap.all and 'Done moving windows##gui_layout' or 'Move windows##gui_layout')) then snap.toggle(); end
-    W.hover('Unlocks every goomui window at once: target bar, timers, party list, hotbars, minimap. A window you drag '
+    W.hover('Unlocks every MeebUI window at once: target bar, timers, party list, hotbars, minimap. A window you drag '
         .. 'snaps to the edges of the others and of the screen; hold Shift to place it freely. Let go flush on an edge, it '
         .. 'stays attached and moves when that window grows; drag it off to detach. The timers show sample timers meanwhile. '
-        .. 'Each one\'s own lock comes back when you press Done or close this window. Also /goomui move.');
+        .. 'Each one\'s own lock comes back when you press Done or close this window. Also /meebui move.');
     -- Lock all: every window stays put whatever its own lock says (snap.held)
     imgui.SameLine(0, fs);
     check(cfg.bar, 'bar', 'Lock all##gui_lockall', 'lock_all');
-    W.hover('Every goomui window stays where it is: target bar, timers, hotbars, minimap, treasure pool, Sortie. '
+    W.hover('Every MeebUI window stays where it is: target bar, timers, hotbars, minimap, treasure pool, Sortie. '
         .. 'Their own Lock position boxes show ticked meanwhile; each one\'s own setting is kept, so unticking this gives them back. Move windows still moves '
         .. 'them all while it is on.');
     imgui.EndGroup();
@@ -1722,7 +1721,7 @@ local function page_home(cfg, party)
             end
         end
     end
-    for _, o in ipairs(OUTSIDE) do -- after goomui's own: same tile, a click runs the other addon's command
+    for _, o in ipairs(OUTSIDE) do -- after MeebUI's own: same tile, a click runs the other addon's command
         if (i % cols ~= 0) then imgui.SameLine(0, sp); end
         i = i + 1;
         local x, y = imgui.GetCursorScreenPos();
@@ -1735,12 +1734,12 @@ local function page_home(cfg, party)
         DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, o[3]);
         DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, o[4]);
         if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
-        if (hov) then imgui.SetTooltip('Opens GoomSwap settings on this page (' .. o[4] .. ').'); end
+        if (hov) then imgui.SetTooltip('Opens MeebSwap settings on this page (' .. o[4] .. ').'); end
         if (hit) then AshitaCore:GetChatManager():QueueCommand(-1, o[4]); end
     end
     imgui.Dummy({ 0, fs * 0.2 });
     page_gameui(cfg.bar);
-    W.section('Share settings', 'All of goomui\'s settings, or one module\'s, as a text to paste on another character '
+    W.section('Share settings', 'All of MeebUI\'s settings, or one module\'s, as a text to paste on another character '
         .. 'or send to a friend.');
     require('modules/setshare').ui('home_share');
 end
@@ -1790,8 +1789,8 @@ function G.show_page(name)
     G.page = name; G.open[1] = true;
 end
 
--- First run (once per PC, after login): a short start. goomui.lua sets G.want_welcome when
--- config/addons/goomui/welcome.txt is missing, G.char_ok (logged in), G.on_welcome_done (writes that file).
+-- First run (once per PC, after login): a short start. meebui.lua sets G.want_welcome when
+-- config/addons/meebui/welcome.txt is missing, G.char_ok (logged in), G.on_welcome_done (writes that file).
 G.welcome = { false };
 local SCALES = { 1.0, 1.25, 1.5, 2.0 };
 local function welcome(cfg, ring, aaev, party)
@@ -1803,13 +1802,13 @@ local function welcome(cfg, ring, aaev, party)
     imgui.SetNextWindowPos({ fs * 12, fs * 8 }, ImGuiCond_FirstUseEver);
     imgui.SetNextWindowSize({ fs * 28, 0 }, ImGuiCond_Always);
     local nc, nv = W.style_push();
-    if (imgui.Begin('Welcome to goomui##gui_welcome', G.welcome, ImGuiWindowFlags_NoCollapse)) then
+    if (imgui.Begin('Welcome to meebui##gui_welcome', G.welcome, ImGuiWindowFlags_NoCollapse)) then
         if (mascot(math.floor(fs * 3.5))) then imgui.SameLine(0, fs * 0.8); end
         imgui.BeginGroup();
         imgui.Dummy({ 0, fs * 0.5 });
         imgui.TextColored(W.accent(), 'Hi! A quick start.');
         imgui.PushTextWrapPos(0);
-        imgui.TextDisabled('All of it (and much more) is in the settings: /goomui (or /gui).');
+        imgui.TextDisabled('All of it (and much more) is in the settings: /meebui (or /mui).');
         imgui.PopTextWrapPos();
         imgui.EndGroup();
 
@@ -1835,14 +1834,14 @@ local function welcome(cfg, ring, aaev, party)
         local on = { cfg.aaev ~= nil and cfg.aaev.enabled == true };
         if (imgui.Checkbox('Auto-attack chart (AAEV)##wl_aaev', on)) then aaev.set_enabled(on[1]); end
         local bl = { bar_cfg.chatlog_on == true };
-        if (imgui.Checkbox('Battle log (SimpleLog inside goomui)##wl_chat', bl)) then
+        if (imgui.Checkbox('Battle log (SimpleLog inside MeebUI)##wl_chat', bl)) then
             bar_cfg.chatlog_on = bl[1];
             if (G.chatlog ~= nil) then if (bl[1]) then G.chatlog.start(); else G.chatlog.stop(); end end
             settings.save('bar');
         end
         W.hover('Battle messages on one line, with filters and colours. Unload the simplelog addon if you use this.');
         local ro = { bar_cfg.roe_on == true };
-        if (imgui.Checkbox('RoE profiles (the roe addon inside goomui)##wl_roe', ro)) then
+        if (imgui.Checkbox('RoE profiles (the roe addon inside MeebUI)##wl_roe', ro)) then
             bar_cfg.roe_on = ro[1];
             if (G.roe ~= nil) then G.roe.set_bar(bar_cfg); end
             settings.save('bar');
@@ -1917,14 +1916,14 @@ function G.render(cfg, bar, ring, aaev, party)
     W.keep_on(G.place);
 
     local nc, nv = W.style_push();
-    if (imgui.Begin('goomui##gui_main', G.open, ImGuiWindowFlags_NoCollapse)) then
+    if (imgui.Begin('meebui##gui_main', G.open, ImGuiWindowFlags_NoCollapse)) then
         snap.cover('gui');   -- ground rings stay out of it (ring.lua LATE)
         W.keep_note(G.place);
         G.win_w, G.win_h = imgui.GetWindowSize();
         imgui.TextDisabled('Settings for');
         imgui.SameLine();
         imgui.Text(char_label());
-        W.hover('Saved per character, in config/addons/goomui/' .. char_folder() .. '/');
+        W.hover('Saved per character, in config/addons/meebui/' .. char_folder() .. '/');
         -- Undo / Redo: the last 30 saved changes (party list and hotbars not included)
         imgui.SameLine(0, fs * 1.5);
         undo_button('undo', 'Undo', undo.can_undo(), undo.undo);

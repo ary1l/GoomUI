@@ -1,15 +1,15 @@
 --[[
-* goomui: starter settings. A new character's settings files start from goomui's defaults with a starter set laid
-* over them: one player's own settings (/goomui starter save), their window positions and UI scale scaled from that
-* player's screen to this one. A character that has its files keeps them; /goomui starter apply puts the starter on it.
+* MeebUI: starter settings. A new character's settings files start from MeebUI's defaults with a starter set laid
+* over them: one player's own settings (/meebui starter save), their window positions and UI scale scaled from that
+* player's screen to this one. A character that has its files keeps them; /meebui starter apply puts the starter on it.
 *
-* The starter is config/addons/goomui/starter.lua when there is one (/goomui starter save writes it), else starter.lua
-* in the addon folder (shipped with goomui). It holds the screen it was saved on and, per settings file (bar, ring,
-* aaev, settings = party list, minimap), the settings that differ from goomui's defaults, plus every window position
+* The starter is config/addons/meebui/starter.lua when there is one (/meebui starter save writes it), else starter.lua
+* in the addon folder (shipped with MeebUI). It holds the screen it was saved on and, per settings file (bar, ring,
+* aaev, settings = party list, minimap), the settings that differ from MeebUI's defaults, plus every window position
 * and the UI scale. Character state is left out (SKIP: map zooms, import flags, Sortie index fixes, multibox keys).
 *
 * Scaling to this screen (Ashita's scaling lib: the game's window resolution, which is ImGui's screen):
-* - UI scale (every goomui size and font): times this screen's height / the saved screen's height, so goomui keeps its
+* - UI scale (every MeebUI size and font): times this screen's height / the saved screen's height, so MeebUI keeps its
 *   share of the screen's height (0.5 - 3).
 * - Windows keep to the side of the screen their centre was in: left, middle or right third (top, middle, bottom for
 *   y). The gap to that edge, or the centre's offset from the screen's centre, changes as the UI scale did, so a
@@ -29,7 +29,7 @@ local scaling = require('scaling');
 local M = {};
 local floor, min, max = math.floor, math.min, math.max;
 
--- Every settings file goomui writes per character (settings = party list), in the starter's order.
+-- Every settings file MeebUI writes per character (settings = party list), in the starter's order.
 M.ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap' };
 
 -- Not in a starter, and kept as they are by apply: character state, and choices made per box of a multibox setup.
@@ -41,7 +41,7 @@ local SKIP = {
     minimap  = { zooms = true },
 };
 
--- Saved even where they equal goomui's defaults: they are scaled to the screen, the defaults are not.
+-- Saved even where they equal MeebUI's defaults: they are scaled to the screen, the defaults are not.
 local ALWAYS = {
     bar      = { 'pos_x', 'pos_y', 'pool_x', 'pool_y', 'sortie_x', 'sortie_y', 'ui_scale' },
     aaev     = { 'ChartStartX', 'ChartStartY', 'PetChartStartX', 'PetChartStartY', 'StripX', 'StripW', 'StripH',
@@ -112,11 +112,11 @@ local function same(a, b)
     return true;
 end
 
--- A table goomui's defaults hold empty (a list such as the party list's buff filters) or as a list (a colour) is
+-- A table MeebUI's defaults hold empty (a list such as the party list's buff filters) or as a list (a colour) is
 -- taken whole; other tables key by key.
 local function whole(dv) return next(dv) == nil or is_list(dv); end
 
--- Lays the starter's values s over goomui's defaults d: keys d has (and skip does not), values of the same type.
+-- Lays the starter's values s over MeebUI's defaults d: keys d has (and skip does not), values of the same type.
 local function overlay(d, s, skip)
     for k, v in pairs(s) do
         local dv = rawget(d, k);
@@ -132,7 +132,7 @@ local function overlay(d, s, skip)
     end
 end
 
--- The settings s holds that differ from goomui's defaults d (keys d has, values of the same type), or nil.
+-- The settings s holds that differ from MeebUI's defaults d (keys d has, values of the same type), or nil.
 local function diff(s, d, skip)
     local out = nil;
     for k, dv in pairs(d) do
@@ -172,7 +172,7 @@ local function factors(st)
     local bar = (type(st.bar) == 'table') and st.bar or { };
     local W0, H0 = num(sc.w, 0), num(sc.h, 0);
     local W1, H1 = num(scaling.window.w, 0), num(scaling.window.h, 0);
-    local u0 = max(0.5, min(3, num(bar.ui_scale, 1)));   -- 1: goomui's default (bar.lua), for a starter without it
+    local u0 = max(0.5, min(3, num(bar.ui_scale, 1)));   -- 1: MeebUI's default (bar.lua), for a starter without it
     local f = { W0 = W0, H0 = H0, W1 = W1, H1 = H1, u0 = u0, u1 = u0, k = 1, rx = 1, ry = 1, known = false };
     if (W0 > 0 and H0 > 0 and W1 > 0 and H1 > 0) then
         f.known, f.rx, f.ry = true, W1 / W0, H1 / H0;
@@ -239,7 +239,7 @@ end
 -- the starter file
 -------------------------------------------------------------------------------
 local data, data_path, loaded = nil, nil, false;
-local pristine, defs = { }, { };   -- per alias: goomui's own defaults (a copy), the module's defaults table
+local pristine, defs = { }, { };   -- per alias: MeebUI's own defaults (a copy), the module's defaults table
 
 local function warn(s) print(chat.header(addon.name):append(chat.error(s))); end
 
@@ -304,7 +304,7 @@ local function refresh()
 end
 
 -------------------------------------------------------------------------------
--- writing a starter: /goomui starter save
+-- writing a starter: /meebui starter save
 -------------------------------------------------------------------------------
 local KEYWORDS = { };
 for w in ('and break do else elseif end false for function goto if in local nil not or repeat return then true until while')
@@ -358,7 +358,7 @@ local function text(v, ind)
     return table.concat(lines, '\n');
 end
 
--- Writes this character's settings (get(alias): the settings lib's table) as the starter: config/addons/goomui.
+-- Writes this character's settings (get(alias): the settings lib's table) as the starter: config/addons/meebui.
 -- Returns the path and the number of settings, or nil and why.
 function M.save(get)
     local W, H = num(scaling.window.w, 0), num(scaling.window.h, 0);
@@ -379,9 +379,9 @@ function M.save(get)
         end
     end
     local lines = {
-        ('-- goomui starter settings: /goomui starter save, %s, on a %dx%d screen.'):fmt(os.date('%Y-%m-%d'), W, H),
+        ('-- MeebUI starter settings: /meebui starter save, %s, on a %dx%d screen.'):fmt(os.date('%Y-%m-%d'), W, H),
         '-- New characters start with these (modules/starter.lua); window positions and the UI scale are scaled from',
-        '-- this screen to each player\'s own. Only settings that differ from goomui\'s defaults, plus every window',
+        '-- this screen to each player\'s own. Only settings that differ from MeebUI\'s defaults, plus every window',
         '-- position and the UI scale.',
         'return {',
         ('    screen = { w = %d, h = %d },'):fmt(W, H),
@@ -401,13 +401,13 @@ function M.save(get)
 end
 
 -------------------------------------------------------------------------------
--- /goomui starter apply, /goomui starter
+-- /meebui starter apply, /meebui starter
 -------------------------------------------------------------------------------
 -- Copies this character's files to <its folder>\backup, then puts the starter (as laid over the defaults, scaled to
 -- this screen) on every setting but the character state. The caller saves and reloads. Returns the backup folder, or
 -- nil and why.
 function M.put(get, folder)
-    if (data == nil) then return nil, 'no starter settings (goomui\'s own defaults are in use)'; end
+    if (data == nil) then return nil, 'no starter settings (MeebUI\'s own defaults are in use)'; end
     local bak = folder .. 'backup\\';
     ashita.fs.create_dir(bak);
     for _, alias in ipairs(M.ALIASES) do
@@ -436,7 +436,7 @@ end
 function M.status()
     if (not loaded) then load_data(); end
     if (data == nil) then
-        return { 'No starter settings: new characters start with goomui\'s own defaults. /goomui starter save makes one.' };
+        return { 'No starter settings: new characters start with MeebUI\'s own defaults. /meebui starter save makes one.' };
     end
     local f = factors(data);
     local n = 0;
@@ -451,7 +451,7 @@ function M.status()
     else
         r[2] = 'Not scaled: a screen size is unknown.';
     end
-    r[3] = 'New characters start with it. /goomui starter apply puts it on this one (old files kept in backup).';
+    r[3] = 'New characters start with it. /meebui starter apply puts it on this one (old files kept in backup).';
     return r;
 end
 

@@ -1,6 +1,6 @@
 --[[
-* goomui: bar module.
-* From targetbar 1.1 (aryl). Settings, GUI and events live in goomui.lua / modules/gui.lua.
+* MeebUI: bar module.
+* From targetbar 1.1 (aryl). Settings, GUI and events live in meebui.lua / modules/gui.lua.
 --]]
 
 require('common')
@@ -17,8 +17,8 @@ local crumb    = require('modules/crumb') -- crash marker steps (modules/crumb.l
 local mobdebuff = require('modules/mobdebuff')
 local mobmarks = require('modules/mobmarks') -- TH tag / level, skillchain burst window
 local absorb   = require('modules/absorb')   -- Absorb-TP row: the last Absorb-TP that landed
-local goomswap = require('modules/goomswap') -- GoomSwap's /th, when it runs here (optional)
-local hidegame = require('modules/hidegame') -- /goomui menudbg: the game's spell cost box
+local goomswap = require('modules/goomswap') -- MeebSwap's /th, when it runs here (optional)
+local hidegame = require('modules/hidegame') -- /meebui menudbg: the game's spell cost box
 local ui       = require('modules/ui')       -- mouse position (the panels take no mouse input)
 
 local M = {}
@@ -63,18 +63,18 @@ local default_cfg = T{
     debuff_inline = true,    -- the mob's debuffs on its name line, after the name (own row only when they don't fit)
     debuff_self_frame = true, -- your debuff row on the target bar: a frame round it in the debuff colour (Timers > Debuffs)
     debuff_self_col = false, -- your debuff row colour: false = the theme's grey (zero), else { r, g, b } 0-1
-    -- Target > Text: text size (% of goomui's; Ashita 4.3+), Text / Warning colours (theme.opt_rgb: <key>_on own,
+    -- Target > Text: text size (% of MeebUI's; Ashita 4.3+), Text / Warning colours (theme.opt_rgb: <key>_on own,
     -- <key>_sw a preset swatch; unset: the built-in), M.text_look
     bar_fs = 100, bar_tcol_on = false, bar_tcol_sw = false, bar_wcol_on = false, bar_wcol_sw = false,
-    -- goomTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
+    -- meebTimers (modules/timers.lua): own buffs by kind, own debuffs on their own strip
     timers_on     = true,
-    chatlog_on    = false,   -- goomui's battle log (SimpleLog inside goomui: modules/chatlog.lua)
-    roe_on        = false,   -- RoE profiles (the roe addon inside goomui: modules/roe.lua)
-    vanish_on     = false,   -- Vanish (Broguypal's addon inside goomui: modules/vanish.lua)
+    chatlog_on    = false,   -- MeebUI's battle log (SimpleLog inside MeebUI: modules/chatlog.lua)
+    roe_on        = false,   -- RoE profiles (the roe addon inside MeebUI: modules/roe.lua)
+    vanish_on     = false,   -- Vanish (Broguypal's addon inside MeebUI: modules/vanish.lua)
     autojoin_on   = false,   -- Autojoin: answers party invites (modules/autojoin.lua)
     tourist_on    = false,   -- Tourist: the next zone's picture while it loads (modules/tourist.lua)
-    zonelines_on  = false,   -- loads the ZoneLines addon with goomui (modules/zonelines.lua)
-    goomchat_on   = false,   -- goomChat: goomui's own chat window in place of the game's log (modules/goomchat.lua)
+    zonelines_on  = false,   -- loads the ZoneLines addon with MeebUI (modules/zonelines.lua)
+    goomchat_on   = false,   -- meebChat: MeebUI's own chat window in place of the game's log (modules/meebchat.lua)
     hivemind_on   = false,   -- Hivemind: tells and linkshell lines shared between your characters (modules/hivemind.lua)
     timers_locked = true,
     timers_x = 1500, timers_y = 400, timers_w = 200, timers_rows = 0,     -- buff list (rows per column; 0: one column)
@@ -87,7 +87,7 @@ local default_cfg = T{
     timers_warn   = 10,      -- time text turns amber at this many seconds left
     timers_bg_b = 100, timers_bg_d = 100, timers_bg_r = 100, -- each timers box's background card opacity, % (0: no card)
     lock_all = false, -- Settings > Home: every window stays put (snap.held), whatever its own lock
-    timers_fs_b = 100, timers_fs_d = 100, timers_fs_r = 100, -- each timers box's text size, % of goomui's (Ashita 4.3+)
+    timers_fs_b = 100, timers_fs_d = 100, timers_fs_r = 100, -- each timers box's text size, % of MeebUI's (Ashita 4.3+)
     timers_bbarpos = 'icon', timers_dbarpos = 'icon', -- buff / debuff list: time bar under the icon ('icon') or the name ('text')
     timers_song = true, timers_roll = true, timers_sp = true, timers_ja = true, timers_magic = true,
     timers_other = false, timers_debuff = true,
@@ -102,13 +102,13 @@ local default_cfg = T{
     timers_rc_spell_list = '|',                                             -- spells tracked (only these)
     show_pool     = true,    -- treasure pool window (modules/pool.lua); shown while the pool has items
     pool_x = 1010, pool_y = 520,
-    pool_fs = 100,           -- pool window and summary: text size, % of goomui's (Content > Treasure pool > Text)
+    pool_fs = 100,           -- pool window and summary: text size, % of MeebUI's (Content > Treasure pool > Text)
     pool_dock     = true,    -- a one-line summary by the party list; click it for the full window (false: window only)
     pool_open     = false,   -- the full window shown (docked: toggled by clicking the summary)
     pool_mine     = false,   -- a lot on this character makes the other characters pass it (MultiSend /mso)
     show_sortie   = true,    -- Sortie radar window in Outer Ra'Kaznar [U1-3] (modules/sortie.lua)
     sortie_x = 25, sortie_y = 200,
-    sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/goomui sortie index)
+    sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/meebui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
@@ -132,30 +132,30 @@ local default_cfg = T{
     hide_game_status   = false, -- the game's status icons (your own buffs and debuffs) hidden
     hide_game_compass  = false, -- the game's compass hidden (one byte of its code, hudbegone's method; modules/hidegame.lua)
     hide_game_clock    = false, -- the game's clock hidden (the game's own /clock off)
-    show_vclock        = false, -- goom clock: Vana'diel time, day, weather (modules/vclock.lua, Party list > Game UI)
+    show_vclock        = false, -- meeb clock: Vana'diel time, day, weather (modules/vclock.lua, Party list > Game UI)
     vclock_x = 20, vclock_y = 300,
-    vclock_fs = 100,            -- goom clock text size, % of goomui's
+    vclock_fs = 100,            -- meeb clock text size, % of MeebUI's
     vclock_one_line = true,     -- time, day and weather on one line (false: three lines)
-    vclock_on_map = true,       -- under gooMinimap while the map shows (its own spot otherwise)
+    vclock_on_map = true,       -- under meebMinimap while the map shows (its own spot otherwise)
     vclock_map_top = false,     -- that strip above the map instead of under it
     vclock_bg = false,          -- the strip's background { r, g, b, a } 0-1 (false: the map's own colours)
     vclock_frame = false,       -- the strip's frame { r, g, b, a } 0-1 (false: the map's own rim)
     vclock_bg_op = 100,         -- strip background opacity % (times the colour's own alpha)
     vclock_frame_op = 100,      -- strip frame opacity %
     vclock_icons = true,        -- strip: day dot, time and weather icons, day / weather in words on hover
-    cmd_replace        = false, -- goom Commands menu in place of the game's command menu (modules/cmdmenu.lua)
-    cmd_fs = 100,               -- its text size, % of goomui's
-    equip_replace      = false, -- goom equipment window in place of the game's Equipment menu (modules/equipwin.lua)
-    equip_fs = 100,             -- its text size, % of goomui's
-    list_replace       = false, -- goom Magic / Abilities list in place of the game's (modules/listwin.lua)
-    list_fs = 100,              -- its text size, % of goomui's
-    ki_replace         = false, -- goom Key items in place of the game's key item window (modules/kiwin.lua)
-    ki_fs = 100,                -- its text size, % of goomui's
-    main_replace       = false, -- goom main menu in place of the game's main menu (modules/mainwin.lua)
-    main_fs = 100,              -- its text size, % of goomui's
-    bag_fs = 100,               -- goom Bags text size, % of goomui's (modules/bagwin.lua)
+    cmd_replace        = false, -- meeb Commands menu in place of the game's command menu (modules/cmdmenu.lua)
+    cmd_fs = 100,               -- its text size, % of MeebUI's
+    equip_replace      = false, -- meeb equipment window in place of the game's Equipment menu (modules/equipwin.lua)
+    equip_fs = 100,             -- its text size, % of MeebUI's
+    list_replace       = false, -- meeb Magic / Abilities list in place of the game's (modules/listwin.lua)
+    list_fs = 100,              -- its text size, % of MeebUI's
+    ki_replace         = false, -- meeb Key items in place of the game's key item window (modules/kiwin.lua)
+    ki_fs = 100,                -- its text size, % of MeebUI's
+    main_replace       = false, -- meeb main menu in place of the game's main menu (modules/mainwin.lua)
+    main_fs = 100,              -- its text size, % of MeebUI's
+    bag_fs = 100,               -- meeb Bags text size, % of MeebUI's (modules/bagwin.lua)
     locked        = true,
-    theme         = 'vivid', -- colour preset for every goomui bar (modules/theme.lua)
+    theme         = 'vivid', -- colour preset for every MeebUI bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass
     bar_texture   = 'none',  -- none / segmented / striped
     bar_frame     = false,   -- a light frame in the fill colour
@@ -173,7 +173,7 @@ local default_cfg = T{
     -- which windows take the own colour / border / rounding above (off: the plain plate / no plate)
     panel_fx_bar = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_party = false, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     panel_fx_minimap = false, panel_fx_gui = false, panel_fx_goomchat = true,
-    ui_scale      = 1.0,     -- goomui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
+    ui_scale      = 1.0,     -- meebui-wide UI scale, text + sizes (0.5 - 3): small / high-DPI screens
     migrated      = false,   -- old targetbar settings imported
 }
 M.defaults = default_cfg
@@ -217,7 +217,7 @@ local ACT_INTERRUPT = 28787
 -- COLORS & TABLES
 ------------------------------------------------------------
 local C = {
-    -- goomui theme: dark plate tinted by target kind + 5px accent stripe on the left.
+    -- MeebUI theme: dark plate tinted by target kind + 5px accent stripe on the left.
     PANEL_BG     = theme.u32( 8, 12, 14, 125),
     PANEL_BLUE   = theme.u32(14, 20, 48, 160),
     PANEL_NPC    = theme.u32(12, 30, 16, 155),
@@ -307,7 +307,7 @@ function M.text_look()
     end
 end
 
--- before each frame's draw (goomui.lua): the Text colours, and the Text size pushed (pop with theme.font_pop)
+-- before each frame's draw (meebui.lua): the Text colours, and the Text size pushed (pop with theme.font_pop)
 function M.text_begin()
     M.text_look()
     return theme.font_push((tonumber(cfg.bar_fs) or 100) / 100)
@@ -673,7 +673,7 @@ local function menu_selected_raw(sel_sig, getitem_fn)
     return getitem_fn(obj, idx)
 end
 
--- The game's own list function (__thiscall) is called interpreted, as before goomui turned the compiler on.
+-- The game's own list function (__thiscall) is called interpreted, as before MeebUI turned the compiler on.
 if (jit ~= nil and jit.off ~= nil) then jit.off(menu_selected_raw); end
 
 local function menu_selected_id(sel_sig, getitem_fn)
@@ -697,7 +697,7 @@ function M.menu_list(kind, out)
     local n = ashita.memory.read_int32(obj + 0x44)
     if n <= 0 or n > 1024 then return 0, 0 end
     if out ~= nil then
-        crumb.sub('goom list: the game\'s list rows (game call)')
+        crumb.sub('meeb list: the game\'s list rows (game call)')
         for i = 0, n - 1 do out[i + 1] = fn(obj, i) end
         crumb.back()
         for i = #out, n + 1, -1 do out[i] = nil end
@@ -778,7 +778,7 @@ function M.set_st_pending(kind, id, name, flags)
     st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false, flags = flags }
 end
 
--- /goomui menudbg: a chat line each time what the menu panel reads changes (to find why it shows or not)
+-- /meebui menudbg: a chat line each time what the menu panel reads changes (to find why it shows or not)
 local menu_dbg = { on = false, last = nil }
 function M.menu_debug() menu_dbg.on = not menu_dbg.on; menu_dbg.last = nil; return menu_dbg.on end
 local function menu_debug_line(sid, lo, focus, raw)
@@ -787,11 +787,11 @@ local function menu_debug_line(sid, lo, focus, raw)
         tostring((function() local ok, v = pcall(hidegame.cast_debug or function() return '?' end); return ok and v or 'err' end)()),
         tostring(lo), st_pending and (st_pending.name .. (st_pending.seen and '+' or '')) or '-',
         tostring(t and t:GetIsSubTargetActive() or '?'), tostring(t and t:GetSubTargetFlags() or '?'), sid, raw)
-    if line ~= menu_dbg.last then menu_dbg.last = line; print('[goomui menudbg] ' .. line) end
+    if line ~= menu_dbg.last then menu_dbg.last = line; print('[MeebUI menudbg] ' .. line) end
 end
 
 -- The game's magic / ability list menus by their name (ui.menu: 'menu    magic   ' read in game; the others by
--- /goomui menudbg).
+-- /meebui menudbg).
 local LIST_MENU = { 'menu    magic' }
 local function is_list_menu(name)
     for _, n in ipairs(LIST_MENU) do if name:sub(1, #n) == n then return true end end
@@ -803,7 +803,7 @@ local function rebuild_menu_info()
     menu_cache.is_charge = false
 
     -- Magic menu --------------------------------------------------------------
-    -- the game's lists only while one has focus (LIST_MENU, as read in game with /goomui menudbg): a closed list's
+    -- the game's lists only while one has focus (LIST_MENU, as read in game with /meebui menudbg): a closed list's
     -- object stays in memory with its last entry (Barpetrify long after the menu closed). Not during a target pick,
     -- the menu's or a hotbar macro's: the target line shows '(action) name' then. Mounts: any menu has focus.
     local name = ui.menu()
@@ -1244,10 +1244,10 @@ end
 
 local function draw_drag_handles()
     if (cfg.locked or snap.held()) and not snap.all then return end -- (Move windows unlocks them too; Lock all locks)
-    draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'goomui - drag to move  -  re-check Lock when done')
+    draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'MeebUI - drag to move  -  re-check Lock when done')
     for _, k in ipairs(SPLIT) do
         if split_on(k) then
-            draw_drag_handle(k, k .. '_x', k .. '_y', split_h(k), 'goomui ' .. SPLIT_NAME[k] .. ' - drag to move')
+            draw_drag_handle(k, k .. '_x', k .. '_y', split_h(k), 'MeebUI ' .. SPLIT_NAME[k] .. ' - drag to move')
         end
     end
     force_handle = false
@@ -1299,7 +1299,7 @@ function M.ability_recast(ab)
     local raw, full = get_ability_recast_raw(ab)
     return (raw or 0) / 60, full or 0
 end
--- goomTimers recast list: charges for an ability timer (Stratagems 231, Quick Draw 195, Ready 102), from its
+-- meebTimers recast list: charges for an ability timer (Stratagems 231, Quick Draw 195, Ready 102), from its
 -- recast left (s) and the slot's calc1 / calc2. Returns avail, max, s to the next charge, s per charge; nil otherwise.
 function M.charges(tid, recast_sec, c1, c2)
     local mc, ctime = charge_params(tid, c1, c2)
@@ -1324,7 +1324,7 @@ function M.spell_recast(sp)
     return (t and t > 0) and (t / 60) or 0, (sp.RecastDelay or 0) / 4
 end
 
--- /goomui tinfo: what the target bar reads for the current target(s), for a target it does not show.
+-- /meebui tinfo: what the target bar reads for the current target(s), for a target it does not show.
 function M.target_info()
     local mm2 = AshitaCore:GetMemoryManager()
     local t, ent = mm2:GetTarget(), mm2:GetEntity()
@@ -1634,7 +1634,7 @@ end
 ------------------------------------------------------------
 -- MOB MARKS (modules/mobmarks.lua)
 ------------------------------------------------------------
--- The bare TH tag shows only while Treasure Hunter matters to you: GoomSwap's /th on (its HUD file), or THF main.
+-- The bare TH tag shows only while Treasure Hunter matters to you: MeebSwap's /th on (its HUD file), or THF main.
 -- A level from a proc always shows.
 local function th_wanted()
     if mgr.player and mgr.player:GetMainJob() == 6 then return true end -- THF
@@ -2491,7 +2491,7 @@ function M.render(preview, odyssey)
             local buffs = mpl:GetBuffs()
             if buffs then
                 -- (a counted loop: pairs is a bytecode moonjit can't compile, so every 0.2 s it started a trace
-                -- that aborted, 155 times in 20 s in goomui's old perf timer. 0 to 32 covers 0- or 1-based, as party.lua)
+                -- that aborted, 155 times in 20 s in MeebUI's old perf timer. 0 to 32 covers 0- or 1-based, as party.lua)
                 for i = 0, 32 do
                     if buffs[i] == 252 then
                         is_mounted = true
@@ -2617,7 +2617,7 @@ function M.render(preview, odyssey)
     local down = (mode == 'down')
     if mode == 'auto' then
         -- detached panels are not in the stack. Written out, not a local function: making a closure here each frame
-        -- was garbage and a bytecode the JIT can't compile (abort error 7 here in goomui's old perf timer).
+        -- was garbage and a bytecode the JIT can't compile (abort error 7 here in MeebUI's old perf timer).
         local tallest = rcache.h_sc + DEBUFF_GAP + rcache.h_debuff + DEBUFF_GAP + (split_on('pet') and 0 or pet.bar_h)
             + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)

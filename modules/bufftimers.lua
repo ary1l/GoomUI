@@ -1,12 +1,12 @@
 --[[
-    goomui: time left on party members' buffs, for the party list's buff icon hover tips (party.lua).
+    MeebUI: time left on party members' buffs, for the party list's buff icon hover tips (party.lua).
 
     The client gets timers for its own buffs only; other members come as ids, no times (XiPackets 0x0076).
       own ......... IPlayer StatusIcons / StatusTimers and the game's UTC stamp, as statustimers party.lua
                     (HealsCodes: get_utcstamp, buff_duration). XiPackets 0x0063 type 0x09: statusicons_t
                     { int16 icon[32]; uint32 timestamp[32] }, the timestamp overflows on purpose, 0x7FFFFFFF = no
                     timer. The overflow is undone mod 2^32 (statustimers adds 0xFFFFFFFF per wrap: 1/60 s off each).
-      crew ........ other goomui boxes send their own list (party.lua crew payload, 'B<id>=<sec>'): exact.
+      crew ........ other MeebUI boxes send their own list (party.lua crew payload, 'B<id>=<sec>'): exact.
       others ...... estimate, from when the buff landed:
                       gained:  the id shows up in 0x0076 (own list for self), or a 0x028 result lands it (refreshes
                                too: a recast does not change the 0x0076 ids). 0x028 only reaches us in range.
@@ -257,7 +257,7 @@ function M.info(sid, id, k, now)
     return now - e.g, 'since';
 end
 
--- /goomui bt: what is tracked and learned
+-- /meebui bt: what is tracked and learned
 function M.debug(out, nameOf)
     local now = ashita.time.get_tick64() / 1000;
     local parts = {};

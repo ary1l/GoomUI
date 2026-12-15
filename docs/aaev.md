@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Off by default: `/goomui aaev on`. Settings: /goomui, AAEV (pages Display, Layout, Stats (with Weaponskills and Additional effects), Pet).
+Off by default: `/meebui aaev on`. Settings: /meebui, AAEV (pages Display, Layout, Stats (with Weaponskills and Additional effects), Pet).
 
 ## Position
 
@@ -12,11 +12,11 @@ AAEV > Layout, *Position*:
 |---|---|
 | **Under chat log** (default) | one line in the gap under the chat log: bars on the left, then every stat cell and the last weaponskill |
 | **Under target bar** | flush under the target bar, same x and width, two-row stat grid (move the bar to move both) |
-| **Free (drag)** | anywhere: `/goomui aaev unlock`, drag, `/goomui aaev lock` |
+| **Free (drag)** | anywhere: `/meebui aaev unlock`, drag, `/meebui aaev lock` |
 
 ![The strip under the chat log, in game](aaev_strip.png)
 
-Under chat log: goomui can't read where the chat log is, so place the strip with X, Width, Height and *Gap to screen
+Under chat log: MeebUI can't read where the chat log is, so place the strip with X, Width, Height and *Gap to screen
 bottom* (AAEV > Layout; X and Width -1 = auto, made for the default log at 2560x1080).
 
 Strip cells, packed left with 12px between them: `LAST <dmg> <landed>/<swings>`, `AVG`, `ACC/CRIT` (zone-wide

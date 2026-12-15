@@ -1,11 +1,11 @@
 --[[
-* goomui: keys and gamepad for the goom menus that take the place of a game menu (goom Commands, goom equipment).
+* MeebUI: keys and gamepad for the meeb menus that take the place of a game menu (meeb Commands, meeb equipment).
 *
-* While such a goom menu is up and a game menu has focus (the game's own menu, hidden under it), the arrow keys,
-* numpad 8 / 2 / 4 / 6 and Enter / numpad Enter move and pick in the goom menu, and the game does not get them (so its
-* hidden cursor stays put and its hidden menu does not act). Escape goes to the goom menu only while it has a list or
+* While such a meeb menu is up and a game menu has focus (the game's own menu, hidden under it), the arrow keys,
+* numpad 8 / 2 / 4 / 6 and Enter / numpad Enter move and pick in the meeb menu, and the game does not get them (so its
+* hidden cursor stays put and its hidden menu does not act). Escape goes to the meeb menu only while it has a list or
 * a slot open (it closes that, as the game's menus step back); otherwise the game gets it and closes its menu.
-* Typing in a goom filter box (Find...): the goom menu's cursor stays put, but arrows and Enter still don't reach the
+* Typing in a meeb filter box (Find...): the meeb menu's cursor stays put, but arrows and Enter still don't reach the
 * game's hidden menu (aryl 12-14: with the box focused they moved it to Chat and changed the chat mode; the box takes
 * its keys from the window messages, not DirectInput). Escape is the game's then.
 *
@@ -31,7 +31,7 @@ local KEYS = { [0xC8] = 'up', [0x48] = 'up', [0xD0] = 'down', [0x50] = 'down', [
 local PAD = { BindingUp = 'up', BindingDown = 'down', BindingPrevious = 'left', BindingNext = 'right',
     BindingConfirm = 'ok', BindingCancel = 'back' };
 local LISTS = { ['magic   '] = true, ['ability '] = true };   -- game lists that keep their keys (U.focus_id)
-local RANK = { equip = 2, cmd = 1 };   -- both up (equipment opened from goom Commands): equipment gets the keys
+local RANK = { equip = 2, cmd = 1 };   -- both up (equipment opened from meeb Commands): equipment gets the keys
 
 local claims = {};    -- owner -> { t = os.clock() of its last claim, back = it has something Escape closes }
 local queue = {};     -- commands not yet taken
@@ -39,7 +39,7 @@ local qpad = {};      -- qpad[i]: queue[i] came from the pad
 local qowner = nil;
 local held = {};      -- key code -> true while its press was kept from the game (its release is kept too)
 
--- Each frame a goom menu is drawn in a game menu's place: it wants the keys. back: Escape / cancel would close
+-- Each frame a meeb menu is drawn in a game menu's place: it wants the keys. back: Escape / cancel would close
 -- something in it (a list, a picked slot). find: its own Find box is the text box being typed in (its Down / Enter /
 -- Escape then come to it, to leave the box).
 function M.claim(owner, back, find)
@@ -48,7 +48,7 @@ function M.claim(owner, back, find)
     c.t, c.back, c.find = os.clock(), back == true, find == true;
 end
 
--- The goom menu that has the keys now, or nil.
+-- The meeb menu that has the keys now, or nil.
 local function owner()
     local now, best, rank = os.clock(), nil, 0;
     for o, c in pairs(claims) do
@@ -90,7 +90,7 @@ local function take(cmd, down, src)
     return true;
 end
 
--- The commands queued for this goom menu since its last call (up / down / left / right / ok / back), oldest first,
+-- The commands queued for this meeb menu since its last call (up / down / left / right / ok / back), oldest first,
 -- and which of them came from the pad (second return, [i] = true).
 function M.pop(o)
     if (next(rep) ~= nil) then
@@ -127,7 +127,7 @@ end
 
 -- The game also reads the keyboard's state each frame (DirectInput key array), not only key events: a held or pressed
 -- arrow / Enter reached its hidden menu that way (aryl 12-14: the hidden Abilities submenu opened and its cursor moved
--- while goom Commands had the keys). So while a goom menu has the keys, those keys read as up to the game there too.
+-- while meeb Commands had the keys). So while a meeb menu has the keys, those keys read as up to the game there too.
 -- key_state: e.data_raw is the writable 256-byte array, one byte per DIK code (Ashita's example addon).
 local ffi = require('ffi');
 ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
@@ -151,10 +151,10 @@ ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').
         if (held[e.key]) then held[e.key] = nil; e.blocked = true; end
         return;
     end
-    if (typing()) then   -- typing in a Find box: not for the goom cursor, and still not for the hidden game menu
+    if (typing()) then   -- typing in a Find box: not for the meeb cursor, and still not for the hidden game menu
         local o = owner();
         if (o == nil) then return; end
-        -- the goom menu's own Find box: Down / Enter / Escape go back to its list (aryl 12-14)
+        -- the meeb menu's own Find box: Down / Enter / Escape go back to its list (aryl 12-14)
         if (claims[o].find and (cmd == 'down' or cmd == 'ok' or cmd == 'back')) then
             if (qowner ~= o) then queue, qpad, qowner = {}, {}, o; end
             if (#queue < 8) then queue[#queue + 1] = cmd; qpad[#queue] = false; end

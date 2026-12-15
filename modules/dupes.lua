@@ -1,11 +1,11 @@
 --[[
-* goomui: resent action packets (0x028).
+* MeebUI: resent action packets (0x028).
 *
 * The server sends a packet the client did not acknowledge again, byte for byte (its header sync count included),
 * and the client hands it to addons a second time: AAEV logged weapon skills twice. simplelog (Byrth; Spiken's Ashita
 * port) blocks the same repeats in its check_duplicates (identical packets seen in the last three chunks).
 *
-* Here an identical 0x028 first seen SAME to WINDOW seconds earlier is a repeat. Every goomui 0x028 handler asks;
+* Here an identical 0x028 first seen SAME to WINDOW seconds earlier is a repeat. Every MeebUI 0x028 handler asks;
 * the answer is worked out once per packet (the handlers of one packet run within SAME of each other), so the first
 * handler's record does not turn the packet into a repeat for the next one. Two identical packets in one chunk (same
 * sync count, same moment) both count.
@@ -35,7 +35,7 @@ function M.repeated(e)
     local key = e.data;
     if (key == nil) then return false; end
     local now = os.clock();
-    if (key == cur_key and now - cur_t < SAME) then return cur_dupe; end -- this packet, the next goomui handler
+    if (key == cur_key and now - cur_t < SAME) then return cur_dupe; end -- this packet, the next MeebUI handler
     forget(now);
     local t = seen[key];
     local dupe = (t ~= nil) and (now - t >= SAME);

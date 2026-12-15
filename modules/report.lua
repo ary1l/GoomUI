@@ -1,12 +1,12 @@
 --[[
-* goomui bug report: /goomui report, or the bug in Settings' header. The moment is captured on the press (goomui's
+* MeebUI bug report: /meebui report, or the bug in Settings' header. The moment is captured on the press (MeebUI's
 * version, what's on, zone and job, the last errors), then a small window asks a category and a line; Send posts it to
-* GoomSuite's report relay (a Cloudflare Worker that opens an issue on GitHub: no account, no email). Character names,
+* MeebSuite's report relay (a Cloudflare Worker that opens an issue on GitHub: no account, no email). Character names,
 * the Windows user name and the Ashita folder are left out. Sent by Windows' own curl.exe (no window), checked each
 * frame; nothing waits on it.
 * Crash files: each new error (where + its first line) is also written, as the report would send it, to
-* config\addons\goomui\crash\goomui-<date>-<time>.txt (the newest 10 kept), for when /goomui bug can't be used;
-* GoomSwap's app offers to send new ones.
+* config\addons\meebui\crash\meebui-<date>-<time>.txt (the newest 10 kept), for when /meebui bug can't be used;
+* MeebSwap's app offers to send new ones.
 ]]--
 
 require('common');
@@ -22,10 +22,10 @@ local URL  = 'https://goomsuite-report.aryllcycle.workers.dev/report';
 local CATS = { 'Interface', 'Combat', 'Targeting', 'Movement / map', 'Hotbars', 'Not responding', 'Freeze / crash',
     'Other' };
 
--- the last errors goomui printed (goomui.lua's guarded handlers), newest first
+-- the last errors MeebUI printed (meebui.lua's guarded handlers), newest first
 local errors = { };
 
-local state_fn = nil;   -- goomui.lua: what's on, as lines
+local state_fn = nil;   -- meebui.lua: what's on, as lines
 function R.set_state(fn) state_fn = fn; end
 
 local ui = { open = { false }, cat = 1, text = { '' }, show = false, snap = nil, at = nil, said = nil, bad = false };
@@ -50,7 +50,7 @@ local function scrub(s)
 end
 
 local function capture()
-    local out = { ('goomui %s (Ashita v4)'):fmt(tostring(addon.version)) };
+    local out = { ('MeebUI %s (Ashita v4)'):fmt(tostring(addon.version)) };
     local ok, party = pcall(function () return AshitaCore:GetMemoryManager():GetParty(); end);
     local okp, player = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer(); end);
     if (ok and okp and party ~= nil and player ~= nil) then
@@ -80,21 +80,21 @@ local function capture()
 end
 
 -- each new error: in the list the report sends, and as a crash file (once per where + first line)
-local CRASH = AshitaCore:GetInstallPath() .. 'config\\addons\\goomui\\crash\\';
+local CRASH = AshitaCore:GetInstallPath() .. 'config\\addons\\meebui\\crash\\';
 local saved = { };
 local function save_crash()
     ashita.fs.create_directory(CRASH);
-    local name = os.date('goomui-%Y%m%d-%H%M%S');
+    local name = os.date('meebui-%Y%m%d-%H%M%S');
     local n = 1;
-    while (ashita.fs.exists(CRASH .. name .. '.txt')) do n = n + 1; name = os.date('goomui-%Y%m%d-%H%M%S-') .. n; end
+    while (ashita.fs.exists(CRASH .. name .. '.txt')) do n = n + 1; name = os.date('meebui-%Y%m%d-%H%M%S-') .. n; end
     local f = io.open(CRASH .. name .. '.txt', 'w');
     if (f == nil) then return nil; end
     f:write(capture(), '\n');
     f:close();
-    local list = ashita.fs.get_directory(CRASH, '^goomui-.*\\.txt$') or { };
+    local list = ashita.fs.get_directory(CRASH, '^meebui-.*\\.txt$') or { };
     table.sort(list);
     for i = 1, #list - 10 do os.remove(CRASH .. list[i]); end
-    local idx = io.open(CRASH .. 'list.txt', 'w');   -- the kept names, for GoomSuite's app
+    local idx = io.open(CRASH .. 'list.txt', 'w');   -- the kept names, for MeebSuite's app
     if (idx ~= nil) then idx:write(table.concat(list, '\n', math.max(1, #list - 9)), '\n'); idx:close(); end
     return name .. '.txt';
 end
@@ -107,8 +107,8 @@ function R.error(where, text)
     saved[key] = true;
     local ok, name = pcall(save_crash);
     if (ok and name ~= nil) then
-        print(chat.header(addon.name):append(chat.message(('Saved for the developer: config\\addons\\goomui\\crash\\%s '
-            .. '(/goomui bug or the GoomSuite app sends it).'):fmt(name))));
+        print(chat.header(addon.name):append(chat.message(('Saved for the developer: config\\addons\\meebui\\crash\\%s '
+            .. '(/meebui bug or the MeebSuite app sends it).'):fmt(name))));
     end
 end
 
@@ -130,10 +130,10 @@ function R.wrap(label, fn, again)
     return function (...) return after(xpcall(fn, trace, ...)); end
 end
 
--- A module's event handler, registered once when the module is required (goomui's own load) and run only while
+-- A module's event handler, registered once when the module is required (MeebUI's own load) and run only while
 -- running() is true. A module turned on from its page is inside d3d_present, and registering a d3d_present
--- handler there can make Ashita call a nil handler and unload goomui. A d3d_present handler that fails is
--- reported once and stops until goomui is reloaded, so one module's error never takes the rest down.
+-- handler there can make Ashita call a nil handler and unload MeebUI. A d3d_present handler that fails is
+-- reported once and stops until MeebUI is reloaded, so one module's error never takes the rest down.
 function R.hook(event, alias, label, fn, running)
     local broken, done = false, false;
     local w = R.wrap(label, function (...) done = false; fn(...); done = true; end);
@@ -188,7 +188,7 @@ local function read(path)
 end
 
 local function send(text)
-    local dir = ('%s\\config\\addons\\goomui\\report\\'):fmt((AshitaCore:GetInstallPath():gsub('[\\/]+$', '')));
+    local dir = ('%s\\config\\addons\\meebui\\report\\'):fmt((AshitaCore:GetInstallPath():gsub('[\\/]+$', '')));
     ashita.fs.create_directory(dir);
     local body = ('{"part":"goomui","category":%s,"version":%s,"text":%s,"info":%s}'):fmt(json_str(CATS[ui.cat]),
         json_str(addon.version), json_str(text), json_str(ui.snap or ''));
@@ -255,7 +255,7 @@ function R.bug_button(id)
 end
 
 ----------------------------------------------------------------------------------------------------
--- the window (goomui.lua draws it each frame, guarded)
+-- the window (meebui.lua draws it each frame, guarded)
 ----------------------------------------------------------------------------------------------------
 function R.render()
     poll();
@@ -263,7 +263,7 @@ function R.render()
     local fs = imgui.GetFontSize();
     imgui.SetNextWindowSize({ fs * 24, 0 }, ImGuiCond_Always);
     local nc, nv = W.style_push();
-    if (imgui.Begin('Report a bug##goomui_report', ui.open, bit.bor(ImGuiWindowFlags_NoCollapse,
+    if (imgui.Begin('Report a bug##meebui_report', ui.open, bit.bor(ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoSavedSettings))) then
         imgui.Text('Something went wrong?');
         imgui.TextColored({ 0.45, 0.85, 0.55, 1.0 }, ('Data was collected (%s).'):fmt(ui.at or '?'));
@@ -307,7 +307,7 @@ function R.render()
         if (imgui.SmallButton((ui.show and 'Hide what gets sent' or 'What gets sent') .. '##rep_show')) then
             ui.show = not ui.show;
         end
-        W.hover('Goes to GoomSuite\'s private bug list, without your name or email.');
+        W.hover('Goes to MeebSuite\'s private bug list, without your name or email.');
         if (ui.show) then
             imgui.BeginChild('##rep_prev', { 0, fs * 9 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
             imgui.PushTextWrapPos(0);

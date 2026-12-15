@@ -1,5 +1,5 @@
 --[[
-* goomui: goom Commands menu, in place of the game's command menu (Home > Game UI, /goomui cmd).
+* MeebUI: meeb Commands menu, in place of the game's command menu (Home > Game UI, /meebui cmd).
 *
 * While the game's command menu is open (opened from the game as always: Enter / the menu key), it and the windows
 * that open with it (the help strip at the top...) are hidden, and this menu is drawn where it was: the game's
@@ -7,7 +7,7 @@
 * command the game's menu would use. The game's menu stays open underneath: Escape closes it, and this menu with it.
 * Keys and gamepad (modules/menukeys.lua): arrows / numpad 8 2 4 6 move, Enter picks, Right / Left go between the
 * entries and the list, Escape closes the list (then the game's menu); the pad's crossbar library buttons the same.
-* /goomui cmd open shows it without the game's menu (and closes it again).
+* /meebui cmd open shows it without the game's menu (and closes it again).
 *
 * Sources:
 *   window names .. 'playermo' (the command menu) from onimitch/ffxi-ashita-minimapcontrol defines.lua
@@ -53,11 +53,11 @@ local cat = nil;          -- 'ma', 'ja', 'ws', 'trust', 'item'
 local filter = { '' };
 local was_open = false;
 local opened_at = 0;      -- os.clock() when the game's menu opened
-local equip_ours = false; -- goom equipment opened from this menu (it closes with the game's menu)
+local equip_ours = false; -- meeb equipment opened from this menu (it closes with the game's menu)
 local moved = false;
 local P_OPEN = { true };
 -- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
--- find: the keys belong to the list's Find box (goom's own state: set on the way in or on a click into it, cleared on
+-- find: the keys belong to the list's Find box (meeb's own state: set on the way in or on a click into it, cleared on
 -- the way out, so Down / Enter / Escape always come back even if ImGui never took the focus; aryl 12-14 got stuck);
 -- to_find / from_find: go into it / out of it next frame; wait: asked ImGui for the focus, not given yet
 local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false, find = false, to_find = false, from_find = false,
@@ -337,7 +337,7 @@ local function draw(native)
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('cmd', true);
     local fp = theme.font_push((tonumber(cfg.cmd_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_cmd', P_OPEN, (kb.find or kb.to_find) and FLAGS_FIND or FLAGS)) then
+    if (imgui.Begin('##meebui_cmd', P_OPEN, (kb.find or kb.to_find) and FLAGS_FIND or FLAGS)) then
         snap.post('cmd', snap.all);
         snap.grab('cmd');
         local wx, wy = imgui.GetWindowPos();
@@ -384,7 +384,7 @@ local function draw(native)
 end
 
 -- Each list's resources are read once (all_of); the first time a list was opened that cost a stall (aryl 12-14:
--- the first ability after opening goom Commands was slow). Read them ahead, one list a frame, while it is shut.
+-- the first ability after opening meeb Commands was slow). Read them ahead, one list a frame, while it is shut.
 local WARM = { 'ma', 'ja', 'ws' };
 local warmed = 0;
 -- then the icons of what you can use now (loaded on a list's first draw otherwise), six a frame; again after a job
@@ -428,7 +428,7 @@ function M.render()
     pcall(U.game_window_ids, ids);
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); pcall(U.help_bar, 'cmd', false); end
-        -- the game's menu closed (Escape): goom equipment opened from it closes with it (aryl 12-14)
+        -- the game's menu closed (Escape): meeb equipment opened from it closes with it (aryl 12-14)
         if (was_open and equip_ours) then
             local okE, ew = pcall(require, 'modules/equipwin');
             if (okE) then ew.free = false; end
@@ -446,7 +446,7 @@ function M.render()
     was_open = true;
     -- only windows that open with the menu (its help strip...), in its first half second: later ones (the cast bar,
     -- a target pick, a game list) are not the menu's (aryl 12-14: casttime / targetwi / ability were taken in).
-    -- Listed in /goomui cmd probe, not in chat.
+    -- Listed in /meebui cmd probe, not in chat.
     if (os.clock() - opened_at < 0.5) then
         for id in pairs(ids) do
             if (not base[id] and not KEEP[id] and not HIDE[id]) then HIDE[id] = true; told[id] = true; end
@@ -476,7 +476,7 @@ function M.command(arg)
     if (arg == 'probe') then   -- every open game window with its frame and visibility (which one holds a leftover)
         local all, tmp = {}, {};
         pcall(U.game_window_ids, all);
-        print('goom Commands: open game windows (hidden by this menu: ' .. table.concat((function ()
+        print('meeb Commands: open game windows (hidden by this menu: ' .. table.concat((function ()
             local t = {}; for k in pairs(HIDE) do t[#t + 1] = k; end; return t; end)(), ', ') .. ')');
         pcall(U.game_windows, all, tmp, true, true);
         local okf, f = pcall(U.focus_id);
@@ -487,11 +487,11 @@ function M.command(arg)
         cfg.cmd_x, cfg.cmd_y = nil, nil;
         pcall(snap.detach, 'cmd');
         pcall(settings.save, 'bar');
-        return 'goom Commands menu: back where the game\'s command menu opens.';
+        return 'meeb Commands menu: back where the game\'s command menu opens.';
     end
     cfg.cmd_replace = (cfg.cmd_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'goom Commands menu ' .. (cfg.cmd_replace and 'on: it takes the place of the game\'s command menu.' or 'off.');
+    return 'meeb Commands menu ' .. (cfg.cmd_replace and 'on: it takes the place of the game\'s command menu.' or 'off.');
 end
 
 return M;

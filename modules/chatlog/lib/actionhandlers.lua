@@ -64,7 +64,7 @@ actionhandlers.parse_action_packet = function(act)
 
     if not act.action then
         if gProfileSettings.mode.show_debug_messages then
-            print(chat.header('goomLog') .. chat.error("Received a packet with no action message."))
+            print(chat.header('meebLog') .. chat.error("Received a packet with no action message."))
         end
         return act
     end
@@ -218,7 +218,7 @@ actionhandlers.parse_action_packet = function(act)
                     and (v.actions[1].message == m.actions[1].message or (message_map[m.actions[1].message] and message_map[m.actions[1].message]:contains(v.actions[1].message)))
                     and res_actmsg[m.actions[1].message] ~= nil
                     and (res_actmsg[m.actions[1].message].color == 'D' or res_actmsg[m.actions[1].message].color == 'H') then
-                    -- goomui: same action, different amounts (a Curaga, an area nuke): one line, each amount after its name
+                    -- MeebUI: same action, different amounts (a Curaga, an area nuke): one line, each amount after its name
                     local a = m.actions[1]
                     if a.amts == nil then
                         a.amts = {}
@@ -392,7 +392,7 @@ actionhandlers.parse_action_packet = function(act)
                     gFuncs.Error('Missing filter: '..tostring(act.actor.owner)..' '..tostring(act.actor.type))
                 end
                 local amount = (m.message == 674 and m.add_effect_param or m.cparam or m.param)
-                if m.amts then   -- goomui: the total of the condensed amounts
+                if m.amts then   -- MeebUI: the total of the condensed amounts
                     amount = 0
                     for _, t in pairs(v.target) do amount = amount + (tonumber(m.amts[t] or m.param) or 0) end
                 end
@@ -764,7 +764,7 @@ actionhandlers.StringToAct = function(packet)
 end
 
 actionhandlers.PrefSuf = function (param, msg_ID, actor_dmg, col)
-    -- (goomui) a heal amount (colour H) takes the healer's heal colour (mydmg -> myheal ...), only when one is set:
+    -- (MeebUI) a heal amount (colour H) takes the healer's heal colour (mydmg -> myheal ...), only when one is set:
     -- 0 leaves it the game's own healing colour, as before
     local heal = (col == 'H' and type(actor_dmg) == 'string') and tonumber(gProfileColor[(actor_dmg:gsub('dmg$', 'heal'))]) or nil
     if heal ~= nil and heal <= 0 then heal = nil end
@@ -904,7 +904,7 @@ actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effe
     end
     local out_str
     if gProfileSettings.mode.targetnumber and total > 1 then
-        out_str =  '('..total..') '   -- goomui: ( ) so it isn't read as an auto-translate phrase
+        out_str =  '('..total..') '   -- MeebUI: ( ) so it isn't read as an auto-translate phrase
     else
         out_str = ''
     end
@@ -916,7 +916,7 @@ actionhandlers.AssembleTargets = function (actor, targs, category, msg, add_effe
             article = common_nouns:contains(v.id) and (not gProfileSettings.mode.simplify or msg == 206) and 'The ' or ''
         end
         local numb = gProfileSettings.mode.condensetargetname and samename[v.name] > 1 and ' ('..samename[v.name]..')' or ''
-        if amts and amts[v] ~= nil then numb = numb..' '..tostring(amts[v]) end   -- goomui: this target's amount
+        if amts and amts[v] ~= nil then numb = numb..' '..tostring(amts[v]) end   -- MeebUI: this target's amount
         if i == 1 then
             name = gFuncs.ColorIt(name, gProfileColor[v.owner or v.type])..v.owner_name
             if samename[v.name] > 1 then

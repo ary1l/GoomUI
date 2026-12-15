@@ -1,5 +1,5 @@
 --[[
-    goomui: treasure pool window. Items in the pool, time left, and every member's lot / pass.
+    MeebUI: treasure pool window. Items in the pool, time left, and every member's lot / pass.
 
     Sources (checked 2026-11):
       items ........ Ashita v4 SDK ffxi/inventory.h treasureitem_t via IInventory:GetTreasurePoolItem(0-9)
@@ -12,11 +12,11 @@
                      0x15 JudgeFlg u8 (>= 1: item gone), 0x26 sLootName2[16] (who acted).
                      Lot vs pass is read from EntryPoint (< 0 = pass, as XIUI does): XiPackets and XIUI
                      disagree on the EntryFlg bit, so it is not used. Lots are 0-999 (FFXIclopedia "Cast Lots").
-      timeout ...... 5 minutes from the drop (FFXIclopedia "Treasure Pool"). Timed from when goomui saw the
+      timeout ...... 5 minutes from the drop (FFXIclopedia "Treasure Pool"). Timed from when MeebUI saw the
                      0x0D2; items already in the pool at load / zone-in show no timer.
-    Lots made before goomui loaded (or before you zoned in) are not known; the leader still comes from memory.
+    Lots made before MeebUI loaded (or before you zoned in) are not known; the leader still comes from memory.
 
-    Look (2026-12): drawn like goomTimers on the theme plate: per item its icon, name, time left and a draining bar for the
+    Look (2026-12): drawn like meebTimers on the theme plate: per item its icon, name, time left and a draining bar for the
     5 minutes, Lot / Pass pills (or your lot / Passed), then who lotted (leader gold, you green), who passed, how many wait.
 
     Docked (pool_dock, the default): a one-line summary (items, how many you have not acted on, soonest time left)
@@ -29,11 +29,11 @@
                      0x04 TrophyItemIndex.
       injected with AshitaCore:GetPacketManager():AddOutgoingPacket(id, bytes) (Ashita v4 IPacketManager).
 
-    Lot here, the other characters pass (/goomui pool mine; pool_mine = every lot on this character):
+    Lot here, the other characters pass (/meebui pool mine; pool_mine = every lot on this character):
       trigger ...... the server's 0x0D3 for our own lot (EntryUniqueNo = our server id, EntryPoint >= 0, JudgeFlg 0),
                      not the click: a lot the server refuses (full inventory, rare item already owned) sends no
                      0x0D3 (LandSandBoat CTreasurePool::lotItem), so nobody passes for it.
-      send ......... '/mso /goomui pool passfor <name> <slot>:<item> ...' (MultiSend: /mso = every character but
+      send ......... '/mso /meebui pool passfor <name> <slot>:<item> ...' (MultiSend: /mso = every character but
                      this one; /mss includes this one. ThornyFFXI/MultiSend README).
       receive ...... one pool per party / alliance in a zone, same slot numbers for every member (LandSandBoat
                      CParty::ReloadTreasurePool, CTreasurePool::addItem), so a character passes only when the
@@ -64,7 +64,7 @@ local gone = {};           -- slot -> empty reads in a row
 local zoned_at = -100;
 local idle_next = 0;       -- empty pool: next memory read
 local demo = false;
-local sample_on = false; -- goomui's settings page shows sample rows (nothing is sent)
+local sample_on = false; -- MeebUI's settings page shows sample rows (nothing is sent)
 local function fake() return demo or sample_on; end
 local placed = false;      -- window position applied since it last appeared (then it is dragged freely)
 local moved = false;
@@ -114,7 +114,7 @@ local function item_name(id)
     return n;
 end
 
--- Your boxes' bags (party.lua crew data: goomui on each box): free inventory slots, Rare pool items held. nil: unknown.
+-- Your boxes' bags (party.lua crew data: MeebUI on each box): free inventory slots, Rare pool items held. nil: unknown.
 local function crew_bag(name)
     local party = package.loaded['modules/party'];
     if (party == nil or party.crew_bag == nil) then return nil; end
@@ -137,9 +137,9 @@ local function pass(slot) if (not fake()) then send(0x42, slot); end end
 ------------------------------------------------------------
 -- mine: lot here, the other characters pass (header: trigger / send / receive)
 ------------------------------------------------------------
-local WANT_SECS = 10;    -- a /goomui pool mine lot waits this long for the server's 0x0D3
+local WANT_SECS = 10;    -- a /meebui pool mine lot waits this long for the server's 0x0D3
 local OUT_WAIT  = 0.2;   -- s to gather a Lot all's confirmations into one /mso
-local want = {};         -- slot -> { item, t }: lotted by /goomui pool mine
+local want = {};         -- slot -> { item, t }: lotted by /meebui pool mine
 local outq, outAt = {}, nil; -- slot -> item: our confirmed lots, not sent yet
 
 local function queue_pass(slot, item)
@@ -155,7 +155,7 @@ local function flush()
     table.sort(parts);
     local me = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0);
     if (#parts == 0 or me == nil or me == '') then return; end
-    AshitaCore:GetChatManager():QueueCommand(-1, ('/mso /goomui pool passfor %s %s'):fmt(me, table.concat(parts, ' ')));
+    AshitaCore:GetChatManager():QueueCommand(-1, ('/mso /meebui pool passfor %s %s'):fmt(me, table.concat(parts, ' ')));
 end
 
 local function pool_item(slot) -- id in that pool slot (0: none)
@@ -165,9 +165,9 @@ local function pool_item(slot) -- id in that pool slot (0: none)
     return id, it;
 end
 
--- /goomui pool mine [item]: every item (or those whose name contains it) not passed here: lot it, then the others pass
+-- /meebui pool mine [item]: every item (or those whose name contains it) not passed here: lot it, then the others pass
 local function mine(filter)
-    if (demo) then return 'Treasure pool demo is on (/goomui pool demo): nothing sent.'; end
+    if (demo) then return 'Treasure pool demo is on (/meebui pool demo): nothing sent.'; end
     local got = {};
     for slot = 0, 9 do
         local id, it = pool_item(slot);
@@ -204,7 +204,7 @@ local function mine_slot(slot)
     end
 end
 
--- /goomui pool passfor <lotter> <slot>:<item> ...: run here by the lotter's /mso
+-- /meebui pool passfor <lotter> <slot>:<item> ...: run here by the lotter's /mso
 local function pass_for(args)
     local who = args[4];
     if (who == nil) then return nil; end
@@ -324,7 +324,7 @@ local function read_pool()
 end
 
 ------------------------------------------------------------
--- demo rows (/goomui pool demo)
+-- demo rows (/meebui pool demo)
 ------------------------------------------------------------
 local function demo_rows()
     local t = now();
@@ -348,7 +348,7 @@ local function demo_rows()
 end
 
 ------------------------------------------------------------
--- draw: the goomTimers look. Theme plate + stripe, outlined text, the item's icon, the 5 minutes as a draining
+-- draw: the meebTimers look. Theme plate + stripe, outlined text, the item's icon, the 5 minutes as a draining
 -- bar, small pill buttons. Laid out on the window's draw list; each button is an InvisibleButton over its pill, so
 -- the window still drags from anywhere off them.
 ------------------------------------------------------------
@@ -474,17 +474,17 @@ local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
     local ty = y + math.floor((lh - fs) / 2);
     if (r.my ~= 65535) then
         bx = bx - pill_w('Pass');
-        if (pill(dl, '##goomui_pool_pass' .. sid, 'Pass', bx, y, bh, BTN.pass)) then pass(r.slot); end
+        if (pill(dl, '##meebui_pool_pass' .. sid, 'Pass', bx, y, bh, BTN.pass)) then pass(r.slot); end
         bx = bx - theme.px(4);
     end
     if (r.my == 0) then
         bx = bx - pill_w('Lot');
-        if (pill(dl, '##goomui_pool_lot' .. sid, 'Lot', bx, y, bh, BTN.lot)) then lot(r.slot); end
+        if (pill(dl, '##meebui_pool_lot' .. sid, 'Lot', bx, y, bh, BTN.lot)) then lot(r.slot); end
         bx = bx - theme.px(4);
     end
     if (r.my ~= 65535) then
         bx = bx - pill_w('Mine');
-        if (pill(dl, '##goomui_pool_mine' .. sid, 'Mine', bx, y, bh, BTN.all, (r.my == 0)
+        if (pill(dl, '##meebui_pool_mine' .. sid, 'Mine', bx, y, bh, BTN.all, (r.my == 0)
             and 'Lot here; your other characters pass it once the lot lands (MultiSend)'
             or 'Your other characters pass it (MultiSend)')) then mine_slot(r.slot); end
         bx = bx - theme.px(6);
@@ -536,7 +536,7 @@ local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
         if (l.name == myName) then mineShown = true; end
         flow(dl, col, ('%s %d'):fmt(l.name, l.lot)); any = true;
     end
-    if (not mineShown and r.my > 0 and r.my < 65535) then -- own lot from memory (e.g. made before goomui saw it)
+    if (not mineShown and r.my > 0 and r.my < 65535) then -- own lot from memory (e.g. made before MeebUI saw it)
         flow(dl, U.me, ('%s %d'):fmt(myName, r.my)); any = true; acted[myName] = true;
     end
     if (#lots == 0 and r.lead ~= '' and r.leadLot > 0 and not acted[r.lead]) then
@@ -578,7 +578,7 @@ local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
     return fl.y + lh;
 end
 
--- Free inventory slots of your boxes in this zone, when two or more report them (goomui crew data).
+-- Free inventory slots of your boxes in this zone, when two or more report them (MeebUI crew data).
 local function draw_free(dl, party, myZone, x0, y, W, lh)
     if (party == nil or fake()) then return y; end
     local names, free = {}, {};
@@ -619,7 +619,7 @@ local function draw_title(dl, n, x0, y, W, lh)
     local confirm = (now() - passAllAt) < 3;
     local pl = confirm and 'Pass all? again' or 'Pass all';
     local bx = x0 + W - pill_w(pl);
-    if (pill(dl, '##goomui_pool_passall', pl, bx, y, lh, confirm and BTN.lot or BTN.pass,
+    if (pill(dl, '##meebui_pool_passall', pl, bx, y, lh, confirm and BTN.lot or BTN.pass,
         'Pass every item you have not passed (click twice)')) then
         if (confirm) then
             passAllAt = -100;
@@ -629,11 +629,11 @@ local function draw_title(dl, n, x0, y, W, lh)
         end
     end
     bx = bx - theme.px(4) - pill_w('Lot all');
-    if (pill(dl, '##goomui_pool_lotall', 'Lot all', bx, y, lh, BTN.lot, 'Lot every item you have not acted on')) then
+    if (pill(dl, '##meebui_pool_lotall', 'Lot all', bx, y, lh, BTN.lot, 'Lot every item you have not acted on')) then
         for i = 1, n do if (rows[i].my == 0) then lot(rows[i].slot); end end
     end
     bx = bx - theme.px(4) - pill_w('Mine all');
-    if (pill(dl, '##goomui_pool_mineall', 'Mine all', bx, y, lh, BTN.all,
+    if (pill(dl, '##meebui_pool_mineall', 'Mine all', bx, y, lh, BTN.all,
         'Lot every item here; your other characters pass each once its lot lands (MultiSend)')) then
         if (not fake()) then mine(nil); end
     end
@@ -645,7 +645,7 @@ local function draw_title(dl, n, x0, y, W, lh)
     theme.text_outlined(dl, x0, ty, U.title, title);
     local tw = imgui.CalcTextSize(title);
     if (mineOn and hovering(x0, y, x0 + tw, y + lh)) then
-        tip = 'A lot here makes your other characters pass that item (MultiSend). /goomui pool mine off';
+        tip = 'A lot here makes your other characters pass that item (MultiSend). /meebui pool mine off';
     end
     local cnt = (n == 1) and '1 item' or (n .. ' items');
     if (tw + theme.px(8) + imgui.CalcTextSize(cnt) <= room) then
@@ -728,7 +728,7 @@ local function draw_chip(n)
     imgui.SetNextWindowPos(CHIP_V, ImGuiCond_Always);
     chip_open[1] = true;
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, CHIP_PAD);
-    if (imgui.Begin('##goomui_pool_chip', chip_open, CHIP_FLAGS)) then
+    if (imgui.Begin('##meebui_pool_chip', chip_open, CHIP_FLAGS)) then
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         chipW, chipH = ww, wh;
@@ -777,7 +777,7 @@ local function draw_chip(n)
 end
 
 -- Content > Treasure pool > Text: item names (and the summary's) and the time left under 60 s (Theme / Own,
--- theme.opt_rgb on bar.lua's pool_tcol / pool_wcol), and the text size pushed (goomui.lua pops it)
+-- theme.opt_rgb on bar.lua's pool_tcol / pool_wcol), and the text size pushed (meebui.lua pops it)
 COL.base = { item = { 1.00, 1.00, 1.00 }, urgent = { 1.00, 0.45, 0.35 } };
 COL.keys = { item = 'pool_tcol', urgent = 'pool_wcol' };
 function M.text_begin()
@@ -833,7 +833,7 @@ function M.render(preview)
     WIN_PAD[1], WIN_PAD[2] = theme.px(8), theme.px(6);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WIN_PAD);
     -- Lock all (Home): it stays put
-    if (imgui.Begin('##goomui_pool', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
+    if (imgui.Begin('##meebui_pool', p_open, snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS)) then
         if (hilite.want('content')) then hilite.add_window(); end
         snap.post('pool', true);
         local wx, wy = imgui.GetWindowPos();
@@ -857,7 +857,7 @@ end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
--- /goomui pool [demo|open|dock|mine [item|on|off]|passfor ...]; args = the whole command line, split
+-- /meebui pool [demo|open|dock|mine [item|on|off]|passfor ...]; args = the whole command line, split
 function M.command(arg, args)
     if (arg == 'demo') then demo = not demo; return demo and 'Treasure pool demo on.' or 'Treasure pool demo off.'; end
     if (arg == 'passfor') then return pass_for(args or {}); end

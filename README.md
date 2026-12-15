@@ -1,9 +1,9 @@
-# goomui
+# MeebUI
 
 One HUD for FFXI on **Ashita v4**: party list, target bar, treasure pool, ground rings, target cursor, GEO bubbles
 and an auto-attack chart, in one look, saved per character.
 
-![In game: target bar, AAEV strip under the chat log, party list, GEO bubble and member rings; the bar at the top is GoomSwap's (names pixelated)](docs/goomui.png)
+![In game: target bar, AAEV strip under the chat log, party list, GEO bubble and member rings; the bar at the top is MeebSwap's (names pixelated)](docs/meebui.png)
 
 ## Features
 
@@ -11,11 +11,11 @@ and an auto-attack chart, in one look, saved per character.
   debuffs framed. Hover a row for its recasts. Text-only mode.
 - **Target bar** ([details](docs/bar.md)): target, sub-target and pet; the mob's debuffs with timers; TH; skillchain
   burst window; Odyssey resistances; cast and recast bars.
-- **Treasure pool:** summary by the party list, click for lots; `/goomui pool mine` lots here, your others pass.
+- **Treasure pool:** summary by the party list, click for lots; `/meebui pool mine` lots here, your others pass.
 - **Sortie radar** ([details](docs/bar.md#sortie-radar)), **Minimap** ([details](docs/minimap.md)).
 - **Rings, cursor, GEO bubbles** ([details](docs/ring.md)) and **AAEV**, an auto-attack chart ([details](docs/aaev.md)).
 - **Hotbars** ([details](docs/hotbars.md)): keyboard and controller bars with recasts and skillchain / burst hints;
-  edit in game or in the GoomSuite app.
+  edit in game or in the MeebSuite app.
 - **Look** ([details](docs/settings.md)): 30 colour presets, bar shapes and textures, UI scale; can hide the game's
   own frames. Settings are per character; copy them to the characters you pick.
 
@@ -33,37 +33,37 @@ Built in (off until ticked in Settings; Einherjar and Job Change are always on).
 | ZoneLines | zone exits, warps, ship times in the world and on /map | `/zl` | zonelines |
 | Job Change | change jobs at a moogle, no menu | `/jc war/nin` | jobchange |
 
-Also replaces targethud and customtarget. With GoomSwap: shared job colours, a box's weapon and modes on hover, `/th`.
+Also replaces targethud and customtarget. With MeebSwap: shared job colours, a box's weapon and modes on hover, `/th`.
 
 ## Install
 
-1. Put this repository in `Ashita/addons/goomui/` (keep `libs/gdifonts`).
-2. `/addon load goomui`, then `/goomui` (or `/gui`) for Settings. Hover an option to see what it does.
+1. Put this repository in `Ashita/addons/meebui/` (keep `libs/gdifonts`).
+2. `/addon load meebui`, then `/meebui` (or `/mui`) for Settings. Hover an option to see what it does.
 3. Pictures (map art, Sheol floors, icons) come from the `assets` branch: GoomSuite.exe puts them in
-   `addons/goomui/assets/`; without it, take the [assets zip](https://github.com/ary1l/goomui/archive/refs/heads/assets.zip).
+   `addons/meebui/assets/`; without it, take the [assets zip](https://github.com/ary1l/goomui/archive/refs/heads/assets.zip).
 
-Updates: the GoomSuite app (from [GoomSwap](https://github.com/ary1l/goomswap)) installs new
-[releases](https://github.com/ary1l/goomui/releases), keeps the old files in `config/addons/goomui/backup/`, and
-reloads goomui when you press Reload in game. Tourist's pictures: tick them on the app's Home. Without the app,
-copy the newest release over `addons/goomui/`.
+Updates: the MeebSuite app (from [MeebSwap](https://github.com/ary1l/goomswap)) installs new
+[releases](https://github.com/ary1l/goomui/releases), keeps the old files in `config/addons/meebui/backup/`, and
+reloads MeebUI when you press Reload in game. Tourist's pictures: tick them on the app's Home. Without the app,
+copy the newest release over `addons/meebui/`.
 
-Moving things: Party list page > *Move lists* (or `/goomui setup`); Target bar > untick *Lock position*.
+Moving things: Party list page > *Move lists* (or `/meebui setup`); Target bar > untick *Lock position*.
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `/goomui setup` | drag the party lists; again = save |
-| `/goomui lowfi` | text-only party list (this character) |
-| `/goomui look next\|prev\|<preset>` | colour preset |
-| `/goomui scale <0.5-3>` | UI scale |
-| `/goomui ring\|cursor\|geo on\|off` | target rings / cursor / GEO bubbles |
-| `/goomui aaev on\|off\|demo` | auto-attack chart |
-| `/goomui pool [demo\|open\|dock\|mine]` | treasure pool |
-| `/goomui sortie [on\|off]` | Sortie radar |
-| `/goomui map [on\|off\|info]` | minimap |
-| `/goomui applyall` | this character's settings to every character (or pick some: Look > Copy settings) |
-| `/goomui starter [save\|apply]` | starter settings: show / save this character's / put on this character |
+| `/meebui setup` | drag the party lists; again = save |
+| `/meebui lowfi` | text-only party list (this character) |
+| `/meebui look next\|prev\|<preset>` | colour preset |
+| `/meebui scale <0.5-3>` | UI scale |
+| `/meebui ring\|cursor\|geo on\|off` | target rings / cursor / GEO bubbles |
+| `/meebui aaev on\|off\|demo` | auto-attack chart |
+| `/meebui pool [demo\|open\|dock\|mine]` | treasure pool |
+| `/meebui sortie [on\|off]` | Sortie radar |
+| `/meebui map [on\|off\|info]` | minimap |
+| `/meebui applyall` | this character's settings to every character (or pick some: Look > Copy settings) |
+| `/meebui starter [save\|apply]` | starter settings: show / save this character's / put on this character |
 
 [All commands](docs/commands.md) · [Settings and files](docs/settings.md)
 
@@ -71,15 +71,15 @@ Moving things: Party list page > *Move lists* (or `/goomui setup`); Target bar >
 
 | Problem | Check |
 |---|---|
-| Unloads with an error | line number off? An old file is still in `addons/goomui/` |
-| Unloads with `EXCEPTION_ACCESS_VIOLATION` | `/addon load goomui` prints the step that crashed: report it |
+| Unloads with an error | line number off? An old file is still in `addons/meebui/` |
+| Unloads with `EXCEPTION_ACCESS_VIOLATION` | `/addon load meebui` prints the step that crashed: report it |
 | "... off until reload" | only that part stopped; report the lines printed with it |
 | `Rings skipped a frame` | rings stay on (3 failed frames in a row turn them off); report the line |
-| Two party lists / none | unload the other party list addon / `/goomui setup` (*Hide solo* hides it solo) |
+| Two party lists / none | unload the other party list addon / `/meebui setup` (*Hide solo* hides it solo) |
 | Bar or chart over other UI | move the bar; the chart follows. Tiny AAEV text: widen the bar or drop cells |
 
-**Report a bug:** `/goomui bug`, or the bug at the right of Settings' header. Say what happened, press **Send report to
-dev**. Sent: goomui's version, zone and job, what's on, look and scale, errors since load (**What gets sent** shows it).
+**Report a bug:** `/meebui bug`, or the bug at the right of Settings' header. Say what happened, press **Send report to
+dev**. Sent: MeebUI's version, zone and job, what's on, look and scale, errors since load (**What gets sent** shows it).
 No character names, GitHub account or email.
 
 ## Credits

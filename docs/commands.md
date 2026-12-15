@@ -2,129 +2,129 @@
 
 [← Back to the README](../README.md)
 
-`/goomui` and `/gui` are the same command. Anything not listed prints the list in game. In game, each tile on Settings > Home shows its page's main command, and hovering the tile lists the rest.
+`/meebui` and `/mui` are the same command. Anything not listed prints the list in game. In game, each tile on Settings > Home shows its page's main command, and hovering the tile lists the rest.
 
 ## General
 
 | Command | Does |
 |---|---|
-| `/goomui` | settings window |
-| `/goomui look` | current colour preset and bar look |
-| `/goomui bug` | report a bug (also the bug in Settings' header): say what happened, **Send report to dev**. Sends version, zone and job, what's on, errors since load (**What gets sent** shows it). No GitHub account or email |
-| `/goomui look next\|prev\|<preset>` | colour preset |
-| `/goomui look shape soft\|flat\|glass` | bar shape |
-| `/goomui look texture none\|segmented\|striped\|quarters\|scanline\|fade` | bar texture |
-| `/goomui look frame [on\|off]` | bar frame (no word flips it) |
-| `/goomui look panel tinted\|dark\|clear\|framed` | panel backgrounds |
-| `/goomui look opacity <0.25-2>` | panel opacity |
-| `/goomui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply look to all characters* sends) |
-| `/goomui scale <0.5-3>` | UI scale: text and sizes of every goomui window (small / high-DPI screens) |
-| `/goomui applyall` | this character's settings (all but Hotbars) to every character; boxes logged in reload (MultiSend). Some characters or parts only: Look > Copy settings |
-| `/goomui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
-| `/goomui starter save` | save this character's settings as the starter: `config/addons/goomui/starter.lua` ([details](settings.md#starter-settings)) |
-| `/goomui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
+| `/meebui` | settings window |
+| `/meebui look` | current colour preset and bar look |
+| `/meebui bug` | report a bug (also the bug in Settings' header): say what happened, **Send report to dev**. Sends version, zone and job, what's on, errors since load (**What gets sent** shows it). No GitHub account or email |
+| `/meebui look next\|prev\|<preset>` | colour preset |
+| `/meebui look shape soft\|flat\|glass` | bar shape |
+| `/meebui look texture none\|segmented\|striped\|quarters\|scanline\|fade` | bar texture |
+| `/meebui look frame [on\|off]` | bar frame (no word flips it) |
+| `/meebui look panel tinted\|dark\|clear\|framed` | panel backgrounds |
+| `/meebui look opacity <0.25-2>` | panel opacity |
+| `/meebui look set <preset> <shape> <texture> <frame on\|off> <panel> <opacity>` | all at once (what *Apply look to all characters* sends) |
+| `/meebui scale <0.5-3>` | UI scale: text and sizes of every MeebUI window (small / high-DPI screens) |
+| `/meebui applyall` | this character's settings (all but Hotbars) to every character; boxes logged in reload (MultiSend). Some characters or parts only: Look > Copy settings |
+| `/meebui starter` | the starter settings in use (file, the screen it was saved on, the scale on this screen) |
+| `/meebui starter save` | save this character's settings as the starter: `config/addons/meebui/starter.lua` ([details](settings.md#starter-settings)) |
+| `/meebui starter apply` | put the starter on this character (old files kept in its `backup` folder) |
 
 ## Party list
 
 | Command | Does |
 |---|---|
-| `/goomui setup` | drag boxes + list options; again (or *Done: save positions*, or closing Settings) saves |
-| `/goomui move` | Move windows: unlocks every goomui window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. GoomSwap's gear grid (`/gcgrid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in GoomSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
-| `/goomui lowfi` | text-only mode for this character |
-| `/goomui crew` | crew link: receive port, boxes seen |
-| `/goomui clock` | goom clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |
-| `/goomui clock lines` | goom clock on one line or three |
-| `/goomui cmd` | goom Commands menu on / off: opens in place of the game's command menu (also *Home > Game UI*) |
-| `/goomui cmd open` | goom Commands menu without the game's menu (again closes it) |
-| `/goomui cmd reset` | goom Commands menu back where the game's command menu opens (moved with *Move windows*, /gui move) |
-| `/goomui equip` | goom equipment window on / off: opens in place of the game's Equipment menu (also *Home > Game UI*) |
-| `/goomui equip reset` | goom equipment window back where the game's Equipment menu opens (it is moved with *Move windows*, /gui move) |
-| `/goomui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
-| `/goomui tdebug` | (dev / alpha builds only) target / sub-target values per party row (for a missing `>` / highlight) |
-| `/goomui tinfo` | (dev / alpha builds only) what the target bar reads for your current target and sub-target (for a target it does not show) |
+| `/meebui setup` | drag boxes + list options; again (or *Done: save positions*, or closing Settings) saves |
+| `/meebui move` | Move windows: unlocks every MeebUI window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. MeebSwap's gear grid (`/gcgrid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in MeebSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
+| `/meebui lowfi` | text-only mode for this character |
+| `/meebui crew` | crew link: receive port, boxes seen |
+| `/meebui clock` | meeb clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |
+| `/meebui clock lines` | meeb clock on one line or three |
+| `/meebui cmd` | meeb Commands menu on / off: opens in place of the game's command menu (also *Home > Game UI*) |
+| `/meebui cmd open` | meeb Commands menu without the game's menu (again closes it) |
+| `/meebui cmd reset` | meeb Commands menu back where the game's command menu opens (moved with *Move windows*, /mui move) |
+| `/meebui equip` | meeb equipment window on / off: opens in place of the game's Equipment menu (also *Home > Game UI*) |
+| `/meebui equip reset` | meeb equipment window back where the game's Equipment menu opens (it is moved with *Move windows*, /mui move) |
+| `/meebui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
+| `/meebui tdebug` | (dev / alpha builds only) target / sub-target values per party row (for a missing `>` / highlight) |
+| `/meebui tinfo` | (dev / alpha builds only) what the target bar reads for your current target and sub-target (for a target it does not show) |
 
 ## Sortie radar
 
 | Command | Does |
 |---|---|
-| `/goomui sortie` | Sortie radar on / off (also *Odyssey, Sortie, Pool* page) |
-| `/goomui sortie on\|off` | the same, explicit |
-| `/goomui sortie <A-H\|boss>` | set the sector by hand (the warps set it on their own) |
-| `/goomui sortie index <A-H> <nm\|bitzer> <n>` | this character's index for that NM / Bitzer (Bitzer: E-H) |
-| `/goomui sortie index <A-H> <nm\|bitzer> reset` | back to the built-in index |
-| `/goomui sortie where` | your position, the sector and the nearest warp spot (to report a wrong sector) |
+| `/meebui sortie` | Sortie radar on / off (also *Odyssey, Sortie, Pool* page) |
+| `/meebui sortie on\|off` | the same, explicit |
+| `/meebui sortie <A-H\|boss>` | set the sector by hand (the warps set it on their own) |
+| `/meebui sortie index <A-H> <nm\|bitzer> <n>` | this character's index for that NM / Bitzer (Bitzer: E-H) |
+| `/meebui sortie index <A-H> <nm\|bitzer> reset` | back to the built-in index |
+| `/meebui sortie where` | your position, the sector and the nearest warp spot (to report a wrong sector) |
 
 ## Minimap
 
 | Command | Does |
 |---|---|
-| `/goomui map` | minimap on / off (also Settings > Minimap) |
-| `/goomui map on\|off` | the same, explicit |
-| `/goomui map zoom <1-8>` | zoom for this zone (the mouse wheel over the map does the same) |
-| `/goomui map size <120-600>` | view size, px |
-| `/goomui map edges map\|off` | grid edge: the map's own border / none |
-| `/goomui map floors on\|off` | ask the game which floor you are on (zones with several maps) |
-| `/goomui map drawn on\|off` | draw the floor from the zone's mesh where the client has no map |
-| `/goomui map art on\|off` | Remapster's full colour art for the older 8-bit maps |
-| `/goomui map sheol on\|off` | Odyssey's Sheol A / B / C: sheolhelper's floor pictures |
-| `/goomui map lock` | lock / unlock dragging |
-| `/goomui map reload` | load the map images again (after changing a pack or your own images) |
-| `/goomui map info` | what was found for this zone: maps, floor, files |
+| `/meebui map` | minimap on / off (also Settings > Minimap) |
+| `/meebui map on\|off` | the same, explicit |
+| `/meebui map zoom <1-8>` | zoom for this zone (the mouse wheel over the map does the same) |
+| `/meebui map size <120-600>` | view size, px |
+| `/meebui map edges map\|off` | grid edge: the map's own border / none |
+| `/meebui map floors on\|off` | ask the game which floor you are on (zones with several maps) |
+| `/meebui map drawn on\|off` | draw the floor from the zone's mesh where the client has no map |
+| `/meebui map art on\|off` | Remapster's full colour art for the older 8-bit maps |
+| `/meebui map sheol on\|off` | Odyssey's Sheol A / B / C: sheolhelper's floor pictures |
+| `/meebui map lock` | lock / unlock dragging |
+| `/meebui map reload` | load the map images again (after changing a pack or your own images) |
+| `/meebui map info` | what was found for this zone: maps, floor, files |
 
 ## Treasure pool
 
 | Command | Does |
 |---|---|
-| `/goomui pool` | treasure pool on / off (also *Odyssey, Sortie, Pool* page) |
-| `/goomui pool open` | show / hide the window (same as clicking the summary) |
-| `/goomui pool dock` | summary by the party list on / off (off: the window alone) |
-| `/goomui pool demo` | sample items, to place it (drag the window; buttons send nothing in the demo) |
-| `/goomui pool mine` | lot every item this character has not passed; your other characters pass them once the lot lands (MultiSend) |
-| `/goomui pool mine <item>` | the same, for items whose name contains `<item>` |
-| `/goomui pool mine on\|off` | every lot on this character (game menu or pool window) does that (also *Odyssey, Sortie, Pool* page) |
-| `/goomui pool passfor ...` | internal: what the lotting character's `/mso` runs on the others |
+| `/meebui pool` | treasure pool on / off (also *Odyssey, Sortie, Pool* page) |
+| `/meebui pool open` | show / hide the window (same as clicking the summary) |
+| `/meebui pool dock` | summary by the party list on / off (off: the window alone) |
+| `/meebui pool demo` | sample items, to place it (drag the window; buttons send nothing in the demo) |
+| `/meebui pool mine` | lot every item this character has not passed; your other characters pass them once the lot lands (MultiSend) |
+| `/meebui pool mine <item>` | the same, for items whose name contains `<item>` |
+| `/meebui pool mine on\|off` | every lot on this character (game menu or pool window) does that (also *Odyssey, Sortie, Pool* page) |
+| `/meebui pool passfor ...` | internal: what the lotting character's `/mso` runs on the others |
 
 ## Rings and GEO
 
 | Command | Does |
 |---|---|
-| `/goomui ring` | ring status |
-| `/goomui ring on\|off\|arrow\|runes\|fade\|flip\|under` | toggles (`under`: rings under the game UI and windows) |
-| `/goomui ring cuts` | test: tints the goomui window boxes rings stay out of red, and lists them |
-| `/goomui ring hide [clear]` | boxes over game windows (chat log) that rings stay out of: drag them, then Done; `clear` removes them |
-| `/goomui ring hide log` | rings stay out of the game's chat logs at their live size: on / off (on by default) |
-| `/goomui ring scale <n>` \| `slices <n>` | size / smoothness |
-| `/goomui ring range on\|off\|geo\|hitbox` | range fill toggles |
-| `/goomui ring range base <n>` \| `fill <n>` | range in yalms / fill strength |
-| `/goomui geo [on\|off\|buffs\|cure\|bubble\|clear]` | GEO bubble rings |
-| `/goomui geo radius\|cap\|scan\|slices <n>` | bubble radius, max rings, scan radius, slices |
+| `/meebui ring` | ring status |
+| `/meebui ring on\|off\|arrow\|runes\|fade\|flip\|under` | toggles (`under`: rings under the game UI and windows) |
+| `/meebui ring cuts` | test: tints the MeebUI window boxes rings stay out of red, and lists them |
+| `/meebui ring hide [clear]` | boxes over game windows (chat log) that rings stay out of: drag them, then Done; `clear` removes them |
+| `/meebui ring hide log` | rings stay out of the game's chat logs at their live size: on / off (on by default) |
+| `/meebui ring scale <n>` \| `slices <n>` | size / smoothness |
+| `/meebui ring range on\|off\|geo\|hitbox` | range fill toggles |
+| `/meebui ring range base <n>` \| `fill <n>` | range in yalms / fill strength |
+| `/meebui geo [on\|off\|buffs\|cure\|bubble\|clear]` | GEO bubble rings |
+| `/meebui geo radius\|cap\|scan\|slices <n>` | bubble radius, max rings, scan radius, slices |
 
 ## Target cursor
 
 | Command | Does |
 |---|---|
-| `/goomui cursor [on\|off]` | target cursor (no word: toggle) |
-| `/goomui cursor style gem\|flat\|hollow\|crystal` | style |
-| `/goomui cursor color\|sub <colour>` | cursor / sub-target colour (`white`, `kind`, `mp`, `tp`, ...; a wrong name lists them) |
-| `/goomui cursor size <n>` | 0.5-3 |
-| `/goomui cursor lift <px>` | how much higher over players, 0-40 (clears their master level stars) |
-| `/goomui cursor float\|spin [on\|off]` | drift up and down / turn the crystal (no word: toggle) |
-| `/goomui cursor set <on\|off> <style> <colour> <sub> <size> <float> <spin> [lift]` | all at once (what *Apply cursor to all characters* sends) |
+| `/meebui cursor [on\|off]` | target cursor (no word: toggle) |
+| `/meebui cursor style gem\|flat\|hollow\|crystal` | style |
+| `/meebui cursor color\|sub <colour>` | cursor / sub-target colour (`white`, `kind`, `mp`, `tp`, ...; a wrong name lists them) |
+| `/meebui cursor size <n>` | 0.5-3 |
+| `/meebui cursor lift <px>` | how much higher over players, 0-40 (clears their master level stars) |
+| `/meebui cursor float\|spin [on\|off]` | drift up and down / turn the crystal (no word: toggle) |
+| `/meebui cursor set <on\|off> <style> <colour> <sub> <size> <float> <spin> [lift]` | all at once (what *Apply cursor to all characters* sends) |
 
 ## AAEV
 
 | Command | Does |
 |---|---|
-| `/goomui aaev on\|off` | enable / disable (off = no packet parsing) |
-| `/goomui aaev` | show / hide the chart |
-| `/goomui aaev show\|hide` | force shown / hidden |
-| `/goomui aaev demo` | sample data |
-| `/goomui aaev lock\|unlock` | drag charts (Free position; under chat / under bar follow their spot) |
-| `/goomui aaev simple\|full` | uniform squares / damage-scaled bars |
-| `/goomui aaev bars <n>` | bars kept |
-| `/goomui aaev delay <n>` \| `autohide` \| `always` | hiding after disengage |
-| `/goomui aaev zone` \| `zonereset` | zone accuracy / reset it |
-| `/goomui aaev config` \| `reload` \| `help` | settings page / reload settings / help |
+| `/meebui aaev on\|off` | enable / disable (off = no packet parsing) |
+| `/meebui aaev` | show / hide the chart |
+| `/meebui aaev show\|hide` | force shown / hidden |
+| `/meebui aaev demo` | sample data |
+| `/meebui aaev lock\|unlock` | drag charts (Free position; under chat / under bar follow their spot) |
+| `/meebui aaev simple\|full` | uniform squares / damage-scaled bars |
+| `/meebui aaev bars <n>` | bars kept |
+| `/meebui aaev delay <n>` \| `autohide` \| `always` | hiding after disengage |
+| `/meebui aaev zone` \| `zonereset` | zone accuracy / reset it |
+| `/meebui aaev config` \| `reload` \| `help` | settings page / reload settings / help |
 
 ## Hotbars
 
@@ -132,18 +132,18 @@ How they work: [Hotbars](hotbars.md).
 
 | Command | Does |
 |---|---|
-| `/goomui hb lib` | bind window: click a slot, then an action (or drag an action onto any slot) |
-| `/goomui hb keys` | a bar's keybinds: red = two goomui slots on one key, amber = bound in Ashita by something else |
-| `/goomui hb stop` | stop running macros |
-| `/goomui hb undo` | undo the last change to slots and macros (30 steps) |
-| `/goomui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
-| `/goomui hb share copy` / `paste [drop]` | copy this job's layout as text / put a copied one in (`drop`: leave out what this character can't use; one undo step) |
-| `/goomui hb import thotbar\|tcrossbar` | this character's tHotBar / tCrossBar bindings onto goomui's slots (replaces them; one undo step) |
-| `/goomui hb <bar id> <slot>` | press a slot |
+| `/meebui hb lib` | bind window: click a slot, then an action (or drag an action onto any slot) |
+| `/meebui hb keys` | a bar's keybinds: red = two MeebUI slots on one key, amber = bound in Ashita by something else |
+| `/meebui hb stop` | stop running macros |
+| `/meebui hb undo` | undo the last change to slots and macros (30 steps) |
+| `/meebui hb pal <bar id\|name> next\|prev\|last\|<palette>` | change palette |
+| `/meebui hb share copy` / `paste [drop]` | copy this job's layout as text / put a copied one in (`drop`: leave out what this character can't use; one undo step) |
+| `/meebui hb import thotbar\|tcrossbar` | this character's tHotBar / tCrossBar bindings onto MeebUI's slots (replaces them; one undo step) |
+| `/meebui hb <bar id> <slot>` | press a slot |
 
 ## Einherjar
 
-In Hazhalm Testing Grounds, near the Entry Gate (5 yalms, or target it). Every box with goomui takes a Glowing Lamp
+In Hazhalm Testing Grounds, near the Entry Gate (5 yalms, or target it). Every box with MeebUI takes a Glowing Lamp
 trade from an alliance member by itself.
 
 | Command | |
@@ -155,7 +155,7 @@ trade from an alliance member by itself.
 
 ## Battle log
 
-On when Settings > goomChat > Battle log > Use the battle log is ticked (unload the simplelog addon).
+On when Settings > meebChat > Battle log > Use the battle log is ticked (unload the simplelog addon).
 
 | Command | |
 |---|---|
@@ -208,7 +208,7 @@ On when Settings > Autojoin > Use Autojoin is ticked. While the autojoin addon i
 ## Tourist
 
 On when Settings > Tourist > Use Tourist is ticked. While the tourist addon is loaded it does nothing
-(`/addon unload tourist`). Pictures: `addons/goomui/assets/tourist`, else the tourist addon's own `data` folder.
+(`/addon unload tourist`). Pictures: `addons/meebui/assets/tourist`, else the tourist addon's own `data` folder.
 
 | Command | |
 |---|---|
@@ -219,7 +219,7 @@ On when Settings > Tourist > Use Tourist is ticked. While the tourist addon is l
 ## Hivemind
 
 On when Settings > Hivemind > Use Hivemind is ticked, on each character. While the hivemind addon is loaded it does
-nothing (`/addon unload hivemind`); characters on the addon and on goomui still hear each other.
+nothing (`/addon unload hivemind`); characters on the addon and on MeebUI still hear each other.
 
 | Command | |
 |---|---|
@@ -228,25 +228,25 @@ nothing (`/addon unload hivemind`); characters on the addon and on goomui still 
 | `/hm status` | who is online |
 | `/hm diag` / `/hm diag on\|off` | counters / a trace of every chat line in and out |
 
-## goomChat (alpha)
+## meebChat (alpha)
 
-On when Settings > goomChat > Use goomChat is ticked, on each character. Its window shows the chat lines in tabs;
-with "Send chat to goomChat only" on, the game's own log gets no new lines (NPC talk still goes there for its dialog
+On when Settings > meebChat > Use meebChat is ticked, on each character. Its window shows the chat lines in tabs;
+with "Send chat to meebChat only" on, the game's own log gets no new lines (NPC talk still goes there for its dialog
 box), and "Hide the game's chat log" hides the game's log windows themselves.
 Hivemind's relayed lines go into it straight. Mouse wheel scrolls, right-click copies a line.
 Unload other chat-log addons (FancyChat and the like) while it is on. A line's own time from another addon
-(timestamp) is dropped; goomChat's Time setting decides.
+(timestamp) is dropped; meebChat's Time setting decides.
 Max lines sets the height in lines; Place and size types X, Y, width and height for each window. When idle (no new line, mouse off it) it can stay, shrink to Min lines with
-its bottom edge kept, or fade out. Action glyphs (on by default, with "Send chat to goomChat only") start
-each battle log line with a small picture of the action in place of the C mark. AAEV set to "Under chat log" sits flush under goomChat's main window.
+its bottom edge kept, or fade out. Action glyphs (on by default, with "Send chat to meebChat only") start
+each battle log line with a small picture of the action in place of the C mark. AAEV set to "Under chat log" sits flush under meebChat's main window.
 Channel marks: click each mark to show or hide it (combat is off by default). The settings page has tabs Window, Tabs, Battle log, Filters and Colours; the battle log's settings live here now (/bmod opens them). A count of repeated hits or spikes shows at the end of the line as [x2].
-The same line again within 3 seconds is shown once with [x2]. Battle log > Hide start lines (on by default) drops the "starts casting" and "readies" lines of players; monsters' readies still show. Typing, or numpad + / -, wakes an idle goomChat.
+The same line again within 3 seconds is shown once with [x2]. Battle log > Hide start lines (on by default) drops the "starts casting" and "readies" lines of players; monsters' readies still show. Typing, or numpad + / -, wakes an idle meebChat.
 
 | Command | |
 |---|---|
-| `/gchat` (or `/goomchat`) | open the goomChat page |
-| `/gchat show` / `hide` | show or hide the window (goomChat stays on) |
-| `/gchat on` / `off` | goomChat itself (off: the game's log gets every line again) |
+| `/gchat` (or `/meebchat`) | open the meebChat page |
+| `/gchat show` / `hide` | show or hide the window (meebChat stays on) |
+| `/gchat on` / `off` | meebChat itself (off: the game's log gets every line again) |
 | `/gchat game` | hide or show the game's chat log |
 | `/gchat test` / `clear` | sample lines / empty the window |
 | `/gchat probe` | for 30 s, list each game window once as it opens, with where it sits (to find the names of the game's input line, full log and menus) |

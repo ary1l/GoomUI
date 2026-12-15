@@ -1,5 +1,5 @@
 --[[
-* goomui Settings > Battle log: the battle log's (SimpleLog's) options, filters and colours as goomui pages, in place of
+* MeebUI Settings > Battle log: the battle log's (SimpleLog's) options, filters and colours as MeebUI pages, in place of
 * SimpleLog's own window. Each change is saved at once (modules/chatlog.lua M.save) for this character.
 * Tabs (nav, under Battle log): 1 Messages, 2 Filters, 3 Colours.
 ]]--
@@ -389,9 +389,9 @@ local function picker(cur, on_pick)
     end
 end
 
--- Colour code: 'GOOMCOL1:' then each key of GROUPS, in order, as two base-36 digits (0-508); groups marked newer
+-- Colour code: 'MEEBCOL1:' then each key of GROUPS, in order, as two base-36 digits (0-508); groups marked newer
 -- (g[4]: Heal numbers) after all the others, so a code from before them (shorter) still reads, leaving theirs as they are
-local CODE, B36 = 'GOOMCOL1:', '0123456789abcdefghijklmnopqrstuvwxyz';
+local CODE, B36 = 'MEEBCOL1:', '0123456789abcdefghijklmnopqrstuvwxyz';
 local KEYS = { };
 for _, g in ipairs(GROUPS) do if (not g[4]) then for _, r in ipairs(g[2]) do KEYS[#KEYS + 1] = r[1]; end end end
 local OLD_KEYS = #KEYS;
@@ -410,7 +410,7 @@ end
 
 -- key -> number, or nil when the text is not a whole colour code
 local function code_read(text)
-    local body = (text or ''):match('GOOMCOL1:(%w+)');
+    local body = (text or ''):match('MEEBCOL1:(%w+)');
     if (body == nil or (#body ~= #KEYS * 2 and #body ~= OLD_KEYS * 2)) then return nil; end
     local t = { };
     for i, k in ipairs(KEYS) do
@@ -432,7 +432,7 @@ local function sharing(co)
     imgui.SameLine();
     if (imgui.Button('Paste code##cl_pcode')) then
         local t = code_read(imgui.GetClipboardText());
-        if (t == nil) then share.msg = 'Your clipboard has no colour code (it starts GOOMCOL1:).';
+        if (t == nil) then share.msg = 'Your clipboard has no colour code (it starts MEEBCOL1:).';
         else cl.use_scheme(co, t, GROUPS); share.msg = 'Colours set from the code and shown in chat.'; end
     end
     W.hover('Sets this character\'s colours from a code on your clipboard (saved at once).');
@@ -452,7 +452,7 @@ local function copy_popup(co)
         local root = boxpick.where();
         local dirs = boxpick.targets();
         local done = (root ~= nil) and cl.copy_colours(co, root, dirs) or 0;
-        AshitaCore:GetChatManager():QueueCommand(-1, '/mso /goomui reloadcfg');
+        AshitaCore:GetChatManager():QueueCommand(-1, '/mso /meebui reloadcfg');
         share.msg = ('Colours copied to %d character(s).'):fmt(done);
         imgui.CloseCurrentPopup();
     end
@@ -599,8 +599,8 @@ local function tab_colours(co)
             .. 'example in your chat log in that colour.');
     W.warn('Abilities, weapon skills, spells (healing ones too) and items: the Spells, abilities row (Show each gives '
         .. 'each its own colour). Damage numbers and Heal numbers colour the amounts, by who dealt or healed; Game\'s own '
-        .. 'leaves heal amounts in your game\'s healing colour. The rest of each line (hits, for, uses): goomChat\'s '
-        .. 'Battle text colour (goomChat > Colours), or the game\'s own Font Colors in the game\'s log.', true);
+        .. 'leaves heal amounts in your game\'s healing colour. The rest of each line (hits, for, uses): meebChat\'s '
+        .. 'Battle text colour (meebChat > Colours), or the game\'s own Font Colors in the game\'s log.', true);
     columns();
     imgui.TextDisabled('Who');
     imgui.SameLine(COLS.colour); imgui.TextDisabled('Colour');

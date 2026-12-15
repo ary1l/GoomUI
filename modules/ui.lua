@@ -1,5 +1,5 @@
 --[[
-* goomui: client UI state shared by the party list, the rings and the mob debuff row.
+* MeebUI: client UI state shared by the party list, the rings and the mob debuff row.
 *   hidden / event / menu: signatures from Tirem's statushelpers (credit Velyn), as XIUI uses them.
 *   mouse: WM_MOUSEMOVE (512) position, as atom0s' crosshair addon reads it.
 *   list: the game's open-window list, signature and layout as XIUI+ reads them (Team-XIUI/XIUIplus,
@@ -69,7 +69,7 @@ end
 -- Fills out with name, left, top, right, bottom per window as fractions of the screen; returns the count.
 -- A window also counts as gone while its two visibility bytes (+0x69, +0x6A: what Ashita's hideparty clears) read 0.
 -- Reads only on the game's own thread (render events), where the list isn't changing under us.
--- dump: print every window named in want with its raw state (for /goomui ring cuts).
+-- dump: print every window named in want with its raw state (for /meebui ring cuts).
 local rd32, rd16, rd8 = ashita.memory.read_uint32, ashita.memory.read_int16, ashita.memory.read_uint8;
 function U.game_windows(want, out, dump, any_vis)   -- any_vis: count windows hidden by U.game_windows_vis too
     local p = find('list');
@@ -204,7 +204,7 @@ end
 
 -- Move a game window's frame (+0x3A int16 left, top, right, bottom) to l, t, r, b, only while win is still a node of
 -- the open-window list (closed or not), so a freed window is never written. Returns true when written. For
--- /goomui main move (testing whether the frame is where the game draws it; unconfirmed).
+-- /meebui main move (testing whether the frame is where the game draws it; unconfirmed).
 function U.game_window_frame(win, l, t, r, b)
     local p = find('list');
     if (p == 0 or win == nil) then return false; end
@@ -267,9 +267,9 @@ function U.game_windows_cursor(want, v)
     return n;
 end
 
--- The game's help bar at the top ('helpwind', its title box 'titlewin': read in game with /goomui cmd probe, aryl
--- 12-14): it shows the hidden game menu's help ('Commands: Open input window...') under a goom menu. Hidden while any
--- goom menu that takes a game menu's place asks (owner: 'cmd', 'equip', ...), its own visibility given back when the
+-- The game's help bar at the top ('helpwind', its title box 'titlewin': read in game with /meebui cmd probe, aryl
+-- 12-14): it shows the hidden game menu's help ('Commands: Open input window...') under a meeb menu. Hidden while any
+-- meeb menu that takes a game menu's place asks (owner: 'cmd', 'equip', ...), its own visibility given back when the
 -- last one lets go.
 local HELP = { ['helpwind'] = true, ['titlewin'] = true };
 local help = { owners = {}, saved = nil };

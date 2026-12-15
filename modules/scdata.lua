@@ -1,5 +1,5 @@
 --[[
-* goomui: skillchain data for the hotbar hints (modules/hotbar.lua, modules/mobmarks.lua).
+* MeebUI: skillchain data for the hotbar hints (modules/hotbar.lua, modules/mobmarks.lua).
 * From tHotBar state/skillchain.lua (Thorny, MIT): weaponskillResonationMap (WS id -> properties) and
 * possibleSkillchains ({ result, open property, closing property }), checked in that order.
 --]]

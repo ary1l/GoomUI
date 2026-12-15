@@ -111,7 +111,7 @@ data.zone_cache = T{};
 data.zone_cache_id = -1;
 
 function data.init(addon_path)
-    local addon_dir = addon_path;   -- (goomui: the folder these data files are in)
+    local addon_dir = addon_path;   -- (MeebUI: the folder these data files are in)
     local zones_file = addon_dir .. '\\zones_data.lua';
 
     local ok, static = pcall(dofile, zones_file);

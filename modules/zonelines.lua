@@ -1,12 +1,12 @@
 --[[
-* goomui ZoneLines: zone exits, portals, NPC warps, ship times and conquest crests drawn in the world and on /map. The
+* MeebUI ZoneLines: zone exits, portals, NPC warps, ship times and conquest crests drawn in the world and on /map. The
 * ZoneLines addon v1.4.2 by SQLCommit (MIT, github.com/SQLCommit/zonelines; notice in modules/zl/LICENSE), folded
-* into goomui: its files are in modules/zl/ as they were, but for the paths to them, its settings name and the
+* into MeebUI: its files are in modules/zl/ as they were, but for the paths to them, its settings name and the
 * labels' font library (Thorny's gdifonts, MIT, as ZoneLines rebuilt it: modules/zl/gdifonts/gdifonttexture_zl.dll,
-* renamed so it never stands in for goomui's own libs/gdifonts). Off until turned on (Settings > ZoneLines; key
-* zonelines_on in bar.lua). Its options: goomui's ZoneLines page (also /zl); its own window is not used.
+* renamed so it never stands in for MeebUI's own libs/gdifonts). Off until turned on (Settings > ZoneLines; key
+* zonelines_on in bar.lua). Its options: MeebUI's ZoneLines page (also /zl); its own window is not used.
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/zonelines.lua (alias 'zonelines'). The first time, the
+*   settings ..... config/addons/meebui/<Name>_<id>/zonelines.lua (alias 'zonelines'). The first time, the
 *                  character's config/addons/zonelines/<Name>_<id>/settings.lua is brought over.
 *   fonts ........ the label fonts ZoneLines lists, plus any .ttf / .otf put in modules/zl/fonts/.
 *   addon ........ while the standalone zonelines addon is loaded, this does nothing (/addon unload zonelines).
@@ -35,7 +35,7 @@ local teleporters = require('modules/zl/teleporters');
 local docks    = require('modules/zl/docks');
 
 local Z = { };
-local page_err = nil;   -- the settings page failed once: it stays off (the rest of goomui and ZoneLines go on)
+local page_err = nil;   -- the settings page failed once: it stays off (the rest of MeebUI and ZoneLines go on)
 local NAME = 'zonelines';
 
 local default_settings = T{
@@ -124,7 +124,7 @@ local default_settings = T{
     sign_board_color     = T{ 0.612, 0.941, 0.659 },
     show_teleporters     = true,
     conquest             = T{},       -- Per-character store.
-    imported             = false,     -- (goomui) the zonelines addon's settings were looked for
+    imported             = false,     -- (MeebUI) the zonelines addon's settings were looked for
 };
 Z.defaults = default_settings;
 
@@ -172,7 +172,7 @@ end
 local function print_help()
     print(chat.header(NAME):append(chat.message('Available commands:')));
     local cmds = T{
-        { '/zl',                    'Open goomui\'s ZoneLines page.' },
+        { '/zl',                    'Open MeebUI\'s ZoneLines page.' },
         { '/zl show / hide',        'Show or hide zone line markers.' },
         { '/zl list',               'Print zone lines for current zone.' },
         { '/zl help',               'Show this help message.' },
@@ -225,7 +225,7 @@ function Z.addon_loaded() return addon_on; end
 local function init()
     if (inited or s == nil) then return; end
     inited = true;
-    textures.log('---- loaded v1.4.2 in goomui ----');
+    textures.log('---- loaded v1.4.2 in MeebUI ----');
     if (clean_saved(s)) then pcall(settings.save, 'zonelines'); end
     pcall(renderer.scan_fonts);   -- Scan and load fonts.
     renderer.sync(s, default_settings);
@@ -367,7 +367,7 @@ local function part_failed(part, what, err)
     if (p.fails >= MAX_FAILS) then
         p.off = true;
         print(chat.header(NAME):append(chat.error(what .. ' stopped after repeated errors (' .. tostring(err) .. ').'))
-            :append(chat.message(' Turn it off and on again in goomui (Settings > ZoneLines) to restart it.')));
+            :append(chat.message(' Turn it off and on again in MeebUI (Settings > ZoneLines) to restart it.')));
     else
         p.retry_at = now + RETRY_S;
         if (p.fails == 1) then
@@ -482,7 +482,7 @@ local function import()
 end
 
 ----------------------------------------------------------------------------------------------------
--- on / off, settings (goomui)
+-- on / off, settings (MeebUI)
 ----------------------------------------------------------------------------------------------------
 function Z.start()
     if (on or s == nil) then return; end
@@ -507,7 +507,7 @@ report.hook('command', 'goomui_zl_cmd', 'ZoneLines command', function (e) if (no
 report.hook('packet_in', 'goomui_zl_in', 'ZoneLines packets', function (e) if (not standalone()) then packet_in(e); end end, Z.running);
 report.hook('d3d_beginscene', 'goomui_zl_scene', 'ZoneLines', function () if (not standalone()) then beginscene(); end end, Z.running);
 report.hook('d3d_present', 'goomui_zl_present', 'ZoneLines', function () if (not standalone()) then present(); end end, Z.running);
--- goomui unloads: as the addon's unload
+-- MeebUI unloads: as the addon's unload
 function Z.unload()
     Z.stop();
     if (not inited) then return; end
@@ -517,7 +517,7 @@ function Z.unload()
     pcall(function() require('modules/zl/signs').release(); end);
 end
 
--- the zonelines settings table (load and character switch); bar: goomui's bar table (zonelines_on)
+-- the zonelines settings table (load and character switch); bar: MeebUI's bar table (zonelines_on)
 function Z.set_cfg(new_s)
     if (new_s == nil) then return; end
     local first = (s == nil);
@@ -539,7 +539,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Settings > ZoneLines
 ----------------------------------------------------------------------------------------------------
--- The page's tabs (goomui's top strip, as on the Timers page), while the page draws them; else nil.
+-- The page's tabs (MeebUI's top strip, as on the Timers page), while the page draws them; else nil.
 function Z.tabs()
     if (not on or page_err ~= nil or Z.addon_loaded()) then return nil; end
     return ui.TABS;
@@ -563,7 +563,7 @@ function Z.page(tab)
         return;
     end
     if (page_err ~= nil) then
-        W.warn('This page hit an error and is off until goomui is reloaded (/goomui bug to report it).');
+        W.warn('This page hit an error and is off until MeebUI is reloaded (/meebui bug to report it).');
         return;
     end
     local ok, err = pcall(ui.page, current_zone, zone_name, tab);

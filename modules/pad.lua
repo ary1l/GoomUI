@@ -1,12 +1,12 @@
 --[[
-* goomui: controller input for the crossbar. Reads Ashita's xinput_button / dinput_button events (e.button, e.state,
+* MeebUI: controller input for the crossbar. Reads Ashita's xinput_button / dinput_button events (e.button, e.state,
 * e.blocked: AshitaXI/example example.lua), turns them into named buttons and the six trigger combos, and blocks
 * only what the crossbar uses (the game keeps everything else).
 *
 * Bind mode: hold both combo buttons and both palette buttons for the hold time (1 s, tCrossBar BindMenuTimer).
 * While on, a combo + macro button picks that slot for the action library instead of firing it, and with the
 * library open (no combo held) the dpad / confirm / cancel / tab buttons drive the library; the palette buttons (no
-* combo) step Save to, and From / Type / Target have a button each (goomui's own, not tCrossBar's).
+* combo) step Save to, and From / Type / Target have a button each (MeebUI's own, not tCrossBar's).
 *
 * Sources (tCrossBar, Thorny, MIT):
 *   button ids, button names, POV angles, stick axes + dead zones (10837 XInput, 42 DirectInput), trigger offsets
@@ -146,7 +146,7 @@ end
 local INV = { ['menu    inventor'] = true, ['menu    bank    '] = true };
 local MNAV = { BindingUp = true, BindingDown = true, BindingPrevious = true, BindingNext = true, BindingConfirm = true,
     BindingCancel = true };
-local DPAD = { Up = 'up', Down = 'down', Left = 'left', Right = 'right' };   -- dpad under a goom menu, when not library-bound
+local DPAD = { Up = 'up', Down = 'down', Left = 'left', Right = 'right' };   -- dpad under a meeb menu, when not library-bound
 local NAV = { 'BindingUp', 'BindingDown', 'BindingNext', 'BindingPrevious', 'BindingConfirm', 'BindingCancel', 'BindingTab',
     'BindingScopePrev', 'BindingScopeNext', 'BindingFrom', 'BindingType', 'BindingTarget' };
 
@@ -194,7 +194,7 @@ local function trigger(name, down)
         end
         if (C.mode ~= 0) then return true; end
     end
-    -- a goom menu in a game menu's place (goom Commands / equipment, modules/menukeys.lua): the library's
+    -- a meeb menu in a game menu's place (meeb Commands / equipment, modules/menukeys.lua): the library's
     -- up / down / previous / next / confirm / cancel buttons drive it
     if (C.mode == 0) then
         for k in pairs(MNAV) do
@@ -204,9 +204,9 @@ local function trigger(name, down)
                 break;
             end
         end
-        -- the dpad is the game's menu cursor: under a goom menu it never reaches the hidden menu, even where the
+        -- the dpad is the game's menu cursor: under a meeb menu it never reaches the hidden menu, even where the
         -- library's buttons are bound elsewhere or it is a diagonal (aryl 12-14: chat mode changed by itself while
-        -- goom Commands stayed on Attack). Its four directions move the goom menu.
+        -- meeb Commands stayed on Attack). Its four directions move the meeb menu.
         if (name:sub(1, 5) == 'Dpad_') then
             local okm, mk = pcall(require, 'modules/menukeys');
             if (okm and mk.owner() ~= nil) then

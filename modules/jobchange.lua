@@ -1,5 +1,5 @@
 --[[
-* goomui Job Change: changes main and sub job at a moogle without its menu (the Windower JobChange addon by Sammeh
+* MeebUI Job Change: changes main and sub job at a moogle without its menu (the Windower JobChange addon by Sammeh
 * and Akaden, Copyright (c) 2017 Sammeh of Quetzalcoatl, BSD; its notice is at the end of this header), for Ashita.
 * Always available (no switch); does nothing while an Ashita jobchange addon is loaded. /jc, and Settings > Job Change.
 *
@@ -63,8 +63,8 @@ local seen = { };            -- jobs from the last 0x001B: { main, sub }
 local last = '';             -- the last line said (shown on the page)
 local ids = nil;             -- 'war' -> 1 ...
 
-local function say(m) last = m; print(chat.header('goomui'):append(chat.message('Job Change: ' .. m))); end
-local function oops(m) last = m; print(chat.header('goomui'):append(chat.error('Job Change: ' .. m))); end
+local function say(m) last = m; print(chat.header(addon.name):append(chat.message('Job Change: ' .. m))); end
+local function oops(m) last = m; print(chat.header(addon.name):append(chat.error('Job Change: ' .. m))); end
 
 local function res() return AshitaCore:GetResourceManager(); end
 local function abbr(id) return res():GetString('jobs.names_abbr', id) or ('#' .. tostring(id)); end

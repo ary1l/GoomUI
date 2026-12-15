@@ -1,21 +1,22 @@
 --[[
-* goomui hotbars: share a layout with a friend as a text to paste (or a .txt file). One main job's whole layout
+* MeebUI hotbars: share a layout with a friend as a text to paste (or a .txt file). One main job's whole layout
 * (every bar: main job layer, palettes, pet and sub job layers), or one bar's palette or layer.
-* The same file is GoomSwap's app companion/src/hbshare.lua: keep the two the same.
+* The same file is MeebSwap's app companion/src/hbshare.lua: keep the two the same.
 *
-* Text: 'GOOMHB1:' .. base64 of a plain table literal. It is read by the small reader below, never run as Lua, so a
-* pasted text cannot run code. An action goes as its kind, id (spells: the spell's Index, as goomui's slots keep it;
+* Text: 'MEEBHB1:' .. base64 of a plain table literal. It is read by the small reader below, never run as Lua, so a
+* pasted text cannot run code. An action goes as its kind, id (spells: the spell's Index, as MeebUI's slots keep it;
 * abilities and weapon skills: Id; items: Id) and target; the importer's own game data names it again. A slot whose
 * lines were edited keeps its lines. Commands and shared macros go as their lines.
 * Import: into the share's main job (sub job layers: JOB/SUB), on bars of the same kind (crossbar / keyboard), by
 * name, else in order. Spells: flagged when not learned, or not castable by that job at any level (LevelRequired < 0,
-* as goomui's spell_jobs). Job abilities: flagged when not known, only while the importer is on that job (HasAbility
+* as MeebUI's spell_jobs). Job abilities: flagged when not known, only while the importer is on that job (HasAbility
 * is the current job's). Weapon skills and items: not checked (weapon / bags change). Flagged ones go in greyed, or
 * are left out.
 --]]
 
 local Z = {}
-local TAG = 'GOOMHB1:'
+local TAG = 'MEEBHB1:'
+local OLD_TAG = 'GOOMHB1:' -- goomui's shares (before MeebUI) read too
 local CMD = { ma = '/ma', ja = '/ja', ws = '/ws', item = '/item' }
 local WORD = { ma = 'spell', ja = 'ability', ws = 'weapon skill', item = 'item' }
 local MAX = 262144   -- longest text read
@@ -344,15 +345,16 @@ end
 -- A share from any text holding one (a chat line, a file); nil, why.
 function Z.decode(text)
     if type(text) ~= 'string' then return nil, 'Nothing to read.' end
-    if #text > MAX then return nil, 'Too long to be a goomui hotbar share.' end
-    local at = text:find(TAG, 1, true)
-    if at == nil then return nil, 'No goomui hotbar share in it (it starts ' .. TAG .. ').' end
-    local body = (text:sub(at + #TAG):match('^[%w%+/=%s]*') or ''):gsub('%s', '')
+    if #text > MAX then return nil, 'Too long to be a MeebUI hotbar share.' end
+    local at, tag = text:find(TAG, 1, true), TAG
+    if at == nil then at, tag = text:find(OLD_TAG, 1, true), OLD_TAG end -- (made before MeebUI was goomui)
+    if at == nil then return nil, 'No MeebUI hotbar share in it (it starts ' .. TAG .. ').' end
+    local body = (text:sub(at + #tag):match('^[%w%+/=%s]*') or ''):gsub('%s', '')
     local raw = b64d(body)
     if raw == nil then return nil, 'The share text is cut or changed: copy it again.' end
     local ok, P = pcall(read, raw)
     if not ok or type(P) ~= 'table' or type(P.bars) ~= 'table' then return nil, 'The share text does not read: copy it again.' end
-    if P.v ~= 1 then return nil, 'Made by a newer goomui: update first.' end
+    if P.v ~= 1 then return nil, 'Made by a newer MeebUI: update first.' end
     if P.job ~= nil and (type(P.job) ~= 'string' or not P.job:match('^%u%u%u$')) then return nil, 'The share names no job.' end
     for _, pb in ipairs(P.bars) do
         if type(pb) ~= 'table' then return nil, 'The share text does not read.' end

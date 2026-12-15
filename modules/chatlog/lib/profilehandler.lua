@@ -20,7 +20,7 @@ status.Init = function()
 	gStatus.AutoLoadProfile();
 end
 
--- goomui: the first time, a character's old SimpleLog files (config\\addons\\simplelog\\<Name>_<id>\\) are copied in.
+-- MeebUI: the first time, a character's old SimpleLog files (config\\addons\\simplelog\\<Name>_<id>\\) are copied in.
 status.Import = function()
 	local dir = gStatus.SettingsFolder;
 	if dir == nil or ashita.fs.exists(dir .. 'config.lua') then return; end
@@ -29,7 +29,7 @@ status.Import = function()
 	for _, f in ipairs(ashita.fs.get_directory(old, '.*\\.lua') or {}) do
 		if gFileTools.CopyFile(old .. f, dir .. f, false) == true then n = n + 1; end
 	end
-	if n > 0 then print(chat.header('goomLog') .. chat.message(('%d SimpleLog file(s) brought over.'):fmt(n))); end
+	if n > 0 then print(chat.header('meebLog') .. chat.message(('%d SimpleLog file(s) brought over.'):fmt(n))); end
 end
 
 status.AutoLoadProfile = function()
@@ -44,15 +44,15 @@ end
 local function TryLoadFile(path)
     local success, loadError = loadfile(path);
 	if not success then
-		print(chat.header('goomLog') .. chat.error('Failed to load file: ') .. chat.color1(2, path));
-		print(chat.header('goomLog') .. chat.error(loadError));
+		print(chat.header('meebLog') .. chat.error('Failed to load file: ') .. chat.color1(2, path));
+		print(chat.header('meebLog') .. chat.error(loadError));
 		return;
 	end
 	
     local result, output = pcall(success);
     if not result then
-		print(chat.header('goomLog') .. chat.error('Failed to execute file: ') .. chat.color1(2, path));
-		print(chat.header('goomLog') .. chat.error(loadError));
+		print(chat.header('meebLog') .. chat.error('Failed to execute file: ') .. chat.color1(2, path));
+		print(chat.header('meebLog') .. chat.error(loadError));
         return;
     end
 
@@ -75,7 +75,7 @@ status.LoadConfiguration = function()
 			return;
 		end
 
-		print(chat.header('goomLog') .. chat.error("Could not load default configuration file. Saving will be disabled."));
+		print(chat.header('meebLog') .. chat.error("Could not load default configuration file. Saving will be disabled."));
 	end
 	
 	-- Fall back on defaults..
@@ -114,7 +114,7 @@ status.LoadFilters = function()
 			return;
 		end
 		
-		print(chat.header('goomLog') .. chat.error("Could not load default filters. Saving will be disabled."));
+		print(chat.header('meebLog') .. chat.error("Could not load default filters. Saving will be disabled."));
 	end
 	
 	-- Fall back on defaults..
@@ -135,13 +135,13 @@ status.LoadColors = function()
 		-- Attempt to load color file.
 		local colors = TryLoadFile(colorsPath);
 		if colors then
-			-- (goomui) keys added since this file was saved (heal colours) take the built-in value
+			-- (MeebUI) keys added since this file was saved (heal colours) take the built-in value
 			for k, v in pairs(static_colors) do if colors[k] == nil then colors[k] = v; end end
 			gProfileColor = colors;
 			return;
 		end
 
-		print(chat.header('goomLog') .. chat.error("Could not load default colors file. Saving will be disabled."));
+		print(chat.header('meebLog') .. chat.error("Could not load default colors file. Saving will be disabled."));
 	end
 	
 	-- Fall back on defaults..

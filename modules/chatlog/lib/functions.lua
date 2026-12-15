@@ -330,7 +330,7 @@ local CheckFilter = function(actor, target, category, msg)
     or col=='H' and filtertab['healing']
     or (msg == 43 or msg == 326) and filtertab['readies']
     or (msg == 3 or msg==327) and filtertab['casting']
-    or gProfileSettings.mode.hidestarts ~= false and actor.filter ~= 'enemies' and actor.filter ~= 'monsters' and (msg == 43 or msg == 326)   -- goomui
+    or gProfileSettings.mode.hidestarts ~= false and actor.filter ~= 'enemies' and actor.filter ~= 'monsters' and (msg == 43 or msg == 326)   -- MeebUI
     then
         return false
     end
@@ -610,7 +610,7 @@ local SendDelayedMessage = function (color, msg)
 end
 
 local Error = function(text)
-    print(chat.header('goomLog') .. chat.error(text));
+    print(chat.header('meebLog') .. chat.error(text));
 end
 
 local GetPartyType = function(actor_id)

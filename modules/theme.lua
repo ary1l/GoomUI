@@ -1,5 +1,5 @@
 --[[
-* goomui: shared look (style B "soft gauge"; colour presets, see PRESET_ORDER).
+* MeebUI: shared look (style B "soft gauge"; colour presets, see PRESET_ORDER).
 * One place for every bar/plate colour so the target bar, cast/JA/menu panels,
 * AAEV chart and party list read as one HUD.
 *
@@ -17,7 +17,7 @@ local crumb = require('modules/crumb'); -- crash marker steps (modules/crumb.lua
 local T = { };
 
 -- Draw-list methods, each looked up once and kept: T.DL.AddRectFilled(dl, ...) for DL.AddRectFilled(dl, ...).
--- goomui's old perf bench (in game): each dl:Method lookup hands back a new 40-byte function (garbage on every draw
+-- MeebUI's old perf bench (in game): each dl:Method lookup hands back a new 40-byte function (garbage on every draw
 -- call); a kept one costs nothing, and acts on the list it is given (the same method from the foreground and
 -- the background list, carrying no list; one taken from one list read the other's clip rect). A method this
 -- Ashita lacks reads false (PathClear before 4.3).
@@ -120,7 +120,7 @@ local PRESETS = {
         ae = { 255, 121, 198 },
         r1 = {  98, 114, 164 }, r2 = { 139, 233, 253 }, r3 = { 189, 147, 249 }, r4 = { 255, 121, 198 }, r5 = { 255, 184, 108 },
     },
-    onyx = { -- black-window pastels: mint HP, pale blue MP, lavender TP (GoomSwap's Onyx)
+    onyx = { -- black-window pastels: mint HP, pale blue MP, lavender TP (MeebSwap's Onyx)
         hp_full = { 120, 215, 150 }, hp_75 = { 178, 210, 130 }, hp_50 = { 235, 205, 110 },
         hp_25 = { 235, 150,  90 }, hp_0 = { 230,  90,  95 },
         mp = { 150, 190, 255 }, tp = { 170, 160, 220 }, tp_rdy = { 200, 190, 255 }, tp_max = { 240, 220, 150 },
@@ -170,7 +170,7 @@ local PRESETS = {
         ae = { 154, 140, 152 },
         r1 = {  61,   0,   0 }, r2 = { 106,   4,  15 }, r3 = { 157,   2,   8 }, r4 = { 200,  60,  60 }, r5 = { 206,  90,  60 },
     },
-    classic = { -- the old targetbar / goomUI / AAEV colours
+    classic = { -- the old targetbar / meebUI / AAEV colours
         hp_full = {  31, 140,  31 }, hp_75 = { 128, 166,  26 }, hp_50 = { 255, 204,   0 },
         hp_25   = { 255, 115,   0 }, hp_0  = { 230,  26,  26 },
         mp      = {  63, 127, 232 }, tp = { 106,  99, 214 }, tp_rdy = { 150, 140, 255 }, tp_max = { 255, 208,  64 },
@@ -180,7 +180,7 @@ local PRESETS = {
         ae      = { 192, 192, 192 },
         r1 = {   0,   0, 237 }, r2 = {   0, 170, 255 }, r3 = {  60, 220, 120 }, r4 = { 255, 200,   0 }, r5 = { 255,  90,   0 },
     },
-    meeble = { -- Adoulin's Meebles: sage HP, rose MP, plum TP, leather rounds (GoomSwap's Meeble)
+    meeble = { -- Adoulin's Meebles: sage HP, rose MP, plum TP, leather rounds (MeebSwap's Meeble)
         hp_full = { 141, 209, 140 }, hp_75 = { 187, 203, 125 }, hp_50 = { 232, 196, 110 },
         hp_25 = { 229, 165,  75 }, hp_0 = { 226,  92,  98 },
         mp = { 232, 135, 159 }, tp = { 190, 120, 160 }, tp_rdy = { 224, 160, 200 }, tp_max = { 240, 200, 120 },
@@ -190,7 +190,7 @@ local PRESETS = {
         ae = { 224, 160, 200 },
         r1 = { 101,  77,  53 }, r2 = { 151, 116,  80 }, r3 = { 201, 154, 106 }, r4 = { 224, 160, 200 }, r5 = { 240, 200, 120 },
     },
-    daifuku = { -- Grape Daifuku: green HP, grape MP and TP, gold rounds (GoomSwap's Daifuku)
+    daifuku = { -- Grape Daifuku: green HP, grape MP and TP, gold rounds (MeebSwap's Daifuku)
         hp_full = { 146, 204, 120 }, hp_75 = { 189, 200, 115 }, hp_50 = { 232, 196, 110 },
         hp_25 = { 230, 160,  90 }, hp_0 = { 228,  96, 112 },
         mp = { 190, 152, 220 }, tp = { 150, 110, 180 }, tp_rdy = { 222, 186, 240 }, tp_max = { 238, 206, 140 },
@@ -207,11 +207,11 @@ T.PRESET_ORDER = { 'vivid', 'ocean', 'abyss', 'moss', 'royal', 'dusk', 'nord', '
 T.PRESET_LABEL = { vivid = 'Vivid', ocean = 'Ocean', abyss = 'Abyss', moss = 'Moss', royal = 'Royal', dusk = 'Dusk',
                    nord = 'Nord', dracula = 'Dracula', onyx = 'Onyx', sunset = 'Sunset', galaxy = 'Galaxy', gems = 'Gems',
                    bloodmoon = 'Blood Moon', classic = 'Classic', meeble = 'Meeble', daifuku = 'Daifuku' };
--- Same presets, order and colours as GoomSwap and its app (GoomSwap common/gctheme.lua ORDER; onyx, meeble and daifuku:
--- their bar colours here, their own window backgrounds and pictures only in GoomSwap). Keys GoomSwap has no use for
+-- Same presets, order and colours as MeebSwap and its app (MeebSwap common/gctheme.lua ORDER; onyx, meeble and daifuku:
+-- their bar colours here, their own window backgrounds and pictures only in MeebSwap). Keys MeebSwap has no use for
 -- (hp_75, menu_*, miss, block, zero, ae, r1 r2 r4 r5) are worked out from its for onyx, meeble and daifuku: hp_75
 -- between full and half, menu_sp = mp, menu_ja = spell, ae = item, r1 / r2 darker r3, r4 = tp_rdy, r5 = tp_max.
--- Presets taken out: a saved old name takes the closest kept one (as GoomSwap's gctheme.RENAMED).
+-- Presets taken out: a saved old name takes the closest kept one (as MeebSwap's gctheme.RENAMED).
 T.RENAMED = {
     ember = 'sunset', synth = 'dracula', aurora = 'ocean', frost = 'nord', sakura = 'dusk', citrus = 'vivid',
     candy = 'dusk', toxic = 'dracula', matrix = 'moss', obsidian = 'onyx', duality = 'abyss', vaporwave = 'galaxy',
@@ -414,10 +414,10 @@ function T.plate(dl, x1, y1, x2, y2, col, mod, mul)
     end
 end
 
--- UI scale (0.5 - 3): one multiplier for goomui's text and pixel sizes, for small or high-DPI screens.
+-- UI scale (0.5 - 3): one multiplier for MeebUI's text and pixel sizes, for small or high-DPI screens.
 -- Text: ImGui 1.92's PushFont(font, size) sets the base font size and recomputes the current size at once
 -- (imgui.cpp PushFont -> SetCurrentFont -> UpdateCurrentFontSize); Begin keeps it, PopFont restores it. So
--- goomui pushes base * scale around its own draws and other addons keep their size. Same call XIUI uses for
+-- MeebUI pushes base * scale around its own draws and other addons keep their size. Same call XIUI uses for
 -- its config window (XIUI.lua PushChromeFont), gated the same way: Ashita 4.3 (ImGui 1.92) exposes a numeric
 -- style.FontSizeBase; older builds have no size argument, so text stays unscaled there.
 -- Pixel sizes: modules multiply by T.ui_scale (T.px).
@@ -430,7 +430,7 @@ function T.px(n) return floor(n * T.ui_scale + 0.5); end
 
 local font_size_ok = nil;   -- Ashita 4.3+: PushFont takes a size
 local font_pushed = false;
--- Wrap every goomui draw (d3d_present) in these two. No-ops at scale 1.
+-- Wrap every MeebUI draw (d3d_present) in these two. No-ops at scale 1.
 function T.scale_begin()
     if (T.ui_scale == 1.0 or font_pushed) then return; end
     local st = imgui.GetStyle();
@@ -476,7 +476,7 @@ function T.scale_alpha(c, m)
 end
 T.shape, T.texture, T.frame = 'soft', 'none', false;
 
--- Old single-style names (goomui 2.0) map onto shape + texture + frame.
+-- Old single-style names (MeebUI 2.0) map onto shape + texture + frame.
 local OLD_STYLE = { segmented = { 'soft', 'segmented' }, striped = { 'flat', 'striped' }, outline = { 'flat', 'none', true } };
 function T.set_look(shape, texture, frame)
     local old = OLD_STYLE[shape];
@@ -626,7 +626,7 @@ function T.bar(dl, x, y, w, h, frac, col)
     cur_dl = nil;
 end
 
--- Job colours: copied verbatim from GoomSwap common/gcdisplay.lua JOB_COL (keep in sync).
+-- Job colours: copied verbatim from MeebSwap common/gcdisplay.lua JOB_COL (keep in sync).
 -- Keyed by the client's job abbreviation (resource 'jobs.names_abbr'). JOB_F4: imgui floats, JOB_ARGB: party sprite tint.
 local JOB_COL = {
     WAR = { 1.00, 0.45, 0.40 }, MNK = { 0.96, 0.70, 0.04 }, WHM = { 1.00, 0.82, 0.75 },
@@ -671,7 +671,7 @@ function T.contrast(a, b)
     return (la + 0.05) / (lb + 0.05);
 end
 -- A preset colour shown as text on bg: under 3:1 (hard to read, as Blood Moon's MP) it is lightened toward white
--- until it reaches 4.5:1; others as they are. GoomSwap's app does the same (gctheme.Readable).
+-- until it reaches 4.5:1; others as they are. MeebSwap's app does the same (gctheme.Readable).
 function T.readable(c, bg)
     if (T.contrast(c, bg) >= 3) then return { c[1], c[2], c[3], c[4] or 1.0 }; end
     local out = { c[1], c[2], c[3], c[4] or 1.0 };

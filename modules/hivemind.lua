@@ -1,9 +1,9 @@
 --[[
-* goomui Hivemind: relays tells and linkshell chat between your characters on this PC (the Hivemind addon,
+* MeebUI Hivemind: relays tells and linkshell chat between your characters on this PC (the Hivemind addon,
 * Copyright (c) 2026 Broguypal, BSD 3-Clause, github.com/Broguypal/Addons; Ashita v4 port by Tyler; its notice is at
-* the end of this header), inside goomui. Off until turned on (Settings > Hivemind; key hivemind_on in bar.lua).
+* the end of this header), inside MeebUI. Off until turned on (Settings > Hivemind; key hivemind_on in bar.lua).
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/hivemind.lua (alias 'hivemind'). The first time, the character's
+*   settings ..... config/addons/meebui/<Name>_<id>/hivemind.lua (alias 'hivemind'). The first time, the character's
 *                  config/addons/hivemind/<Name>_<id>/settings.lua is brought over.
 *   sharing ...... as the port: Win32 shared memory 'Local\HivemindV1_Shm' (128 slots) and mutex
 *                  'Local\HivemindV1_Mtx', lines 'kind|from|arg|body'. Same names and format as the addon, so a
@@ -58,7 +58,7 @@ H.defaults = T{
     relay_tells     = true,
     relay_linkshell = true,
     relay_own       = true,    -- linkshell lines you type yourself
-    plain_output    = false,   -- as goomui messages, not as tell / linkshell lines
+    plain_output    = false,   -- as MeebUI messages, not as tell / linkshell lines
     online_timeout  = 20,      -- seconds without a heartbeat before a character counts as gone
     heartbeat       = 5,
     poll_interval   = 0.2,
@@ -100,8 +100,8 @@ for _, d in ipairs({
     'int ReleaseMutex(void* h);',
     'int CloseHandle(void* h);',
     'uint32_t GetLastError(void);',
-    'typedef struct { uint32_t seq; uint32_t len; char data[504]; } goom_hm_slot;',
-    'typedef struct { uint32_t magic; uint32_t seq; goom_hm_slot slots[128]; } goom_hm_shm;',
+    'typedef struct { uint32_t seq; uint32_t len; char data[504]; } meeb_hm_slot;',
+    'typedef struct { uint32_t magic; uint32_t seq; meeb_hm_slot slots[128]; } meeb_hm_shm;',
 }) do pcall(ffi.cdef, d); end
 
 local C = ffi.C;
@@ -125,7 +125,7 @@ local function ipc_open()
         ipc_close();
         return false;
     end
-    ipc.shm = ffi.cast('goom_hm_shm*', ipc.view);
+    ipc.shm = ffi.cast('meeb_hm_shm*', ipc.view);
     if (ipc.shm.magic ~= MAGIC) then ipc.shm.magic, ipc.shm.seq = MAGIC, 0; end
     ipc.last, ipc.ok, ipc.err = ipc.shm.seq, true, nil;
     return true;
@@ -184,7 +184,7 @@ end
 
 local function add_line(kind, text)
     if (cfg.plain_output) then say(text); return; end
-    -- goomChat on: straight into its window (Tell / Linkshell tabs), not through the game's log
+    -- meebChat on: straight into its window (Tell / Linkshell tabs), not through the game's log
     local okg, gc = pcall(require, 'modules/goomchat');
     if (okg and gc.running() and gc.add(kind, text)) then return; end
     local cl = require('modules/chatlog');
@@ -421,7 +421,7 @@ report.hook('packet_in', 'goomui_hm_in', 'Hivemind packets', packet_in, H.runnin
 report.hook('packet_out', 'goomui_hm_out', 'Hivemind packets', packet_out, H.running);
 report.hook('command', 'goomui_hm_cmd', 'Hivemind command', command, H.running);
 
--- the hivemind settings table (load and character switch); bar: goomui's bar table (hivemind_on)
+-- the hivemind settings table (load and character switch); bar: MeebUI's bar table (hivemind_on)
 function H.set_cfg(s)
     cfg = s;
     if (on) then import(); end
@@ -478,7 +478,7 @@ function H.page()
         check('Your own lines##hm_o', 'relay_own', 'What this character says in a linkshell shows on the others too.');
         imgui.Unindent(fs);
     end
-    check('As goomui messages##hm_p', 'plain_output', 'Relayed lines show as goomui messages, not as tells and '
+    check('As MeebUI messages##hm_p', 'plain_output', 'Relayed lines show as MeebUI messages, not as tells and '
         .. 'linkshell lines (so not in their chat windows or colours).');
 
     if (not cfg.plain_output) then

@@ -1,5 +1,5 @@
 --[[
-* goomui: 0x028 action packet (XiPackets GP_SERV_COMMAND_BATTLE2) as plain tables, for the rings, AAEV, the
+* MeebUI: 0x028 action packet (XiPackets GP_SERV_COMMAND_BATTLE2) as plain tables, for the rings, AAEV, the
 * mob debuff row and the party buff timers. Bit widths:
 *   head    m_uID 32 (from bit 40), trg_sum 6, res_sum 4, cmd_no 4, cmd_arg 32, info 32
 *   target  m_uID 32, result_sum 4

@@ -1,13 +1,13 @@
 --[[
-* goomui Tourist: a picture of the zone you are going to, while it loads. The Tourist addon: original Windower addon
+* MeebUI Tourist: a picture of the zone you are going to, while it loads. The Tourist addon: original Windower addon
 * Copyright (c) 2025/2026 Bryenne - Sylph [DragonGuard], github.com/Bryenne-Sylph/tourist (zoning lookup improved
 * by Kenshi); Ashita v4 port by Tyler, made with the author's permission on condition of credit (FFXIAH forum thread
 * 58775). modules/tourist_zonelines.lua and modules/tourist_subtitles.lua are the original data, unchanged, under
 * the original author's terms (their headers). Off until turned on (Settings > Tourist; key tourist_on in bar.lua).
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/tourist.lua (alias 'tourist'). The first time, the character's
+*   settings ..... config/addons/meebui/<Name>_<id>/tourist.lua (alias 'tourist'). The first time, the character's
 *                  config/addons/tourist/<Name>_<id>/settings.lua is brought over.
-*   pictures ..... the original data/<large|small>/<zone>.png: addons/goomui/assets/tourist/, else the tourist addon's
+*   pictures ..... the original data/<large|small>/<zone>.png: addons/meebui/assets/tourist/, else the tourist addon's
 *                  own addons/tourist/data/. Your own: <that folder>/custom/<zone or file>.<png|jpg|bmp|tga|dds>.
 *   packets ...... (atom0s XiPackets) out 0x005E GP_CLI_MAPRECT: RectID 0x04, MyRoomExitBit 0x16, MyRoomExitMode
 *                  0x17. out 0x005B GP_CLI_EVENTEND: EndPara 0x08 (option), ActIndex 0x0C, EventPara 0x12 (Windower
@@ -93,7 +93,7 @@ function TR.addon_loaded() return addon_on; end
 ----------------------------------------------------------------------------------------------------
 -- pictures
 ----------------------------------------------------------------------------------------------------
--- the folder holding large\ and small\: goomui's assets, else the tourist addon's data (nil: neither)
+-- the folder holding large\ and small\: MeebUI's assets, else the tourist addon's data (nil: neither)
 local dir_cache = nil;
 function TR.picture_dir()
     if (dir_cache ~= nil) then return dir_cache or nil; end
@@ -392,7 +392,7 @@ end
 
 function TR.page()
     local fs = imgui.GetFontSize();
-    W.section('Tourist', 'Tourist (Bryenne\'s addon, Ashita port by Tyler) inside goomui: a picture of the zone you '
+    W.section('Tourist', 'Tourist (Bryenne\'s addon, Ashita port by Tyler) inside MeebUI: a picture of the zone you '
         .. 'are going to, while it loads. Unload the tourist addon when this is on.');
     local v = { bar_cfg ~= nil and bar_cfg.tourist_on == true };
     if (imgui.Checkbox('Use Tourist##tr_on', v) and bar_cfg ~= nil) then
@@ -410,10 +410,10 @@ function TR.page()
     local dir = TR.picture_dir();
     if (dir == nil) then
         imgui.TextColored(W.accent(), 'No pictures found.');
-        W.hover('Tick Tourist pictures on the GoomSuite app\'s Home: they download from Bryenne\'s own tourist '
-            .. 'repository into addons\\goomui\\assets\\tourist. A tourist addon folder\'s pictures are used too.');
+        W.hover('Tick Tourist pictures on the MeebSuite app\'s Home: they download from Bryenne\'s own tourist '
+            .. 'repository into addons\\meebui\\assets\\tourist. A tourist addon folder\'s pictures are used too.');
     else
-        imgui.TextDisabled('Pictures: ' .. ((dir:find('goomui', 1, true) ~= nil) and 'goomui assets' or 'the tourist addon\'s folder'));
+        imgui.TextDisabled('Pictures: ' .. ((dir:find('meebui', 1, true) ~= nil) and 'MeebUI assets' or 'the tourist addon\'s folder'));
         W.hover(dir .. '\\. Your own pictures: ' .. dir .. '\\custom\\<zone id>.png (or jpg, bmp, tga, dds).');
     end
     local pick = W.choice_row('Size', { { 'large', 'Large (1024 x 582)' }, { 'small', 'Small (512 x 300)' } },

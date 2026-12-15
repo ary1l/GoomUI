@@ -6,7 +6,7 @@ local imgui, guard = require('modules/zl/guard').wrap(require('imgui'));
 local renderer = require('modules/zl/renderer');
 local W = require('modules/widgets');
 
--- goomui: drawn inside goomui's ZoneLines page (ui.page) in goomui's style: its sections, and number boxes in place
+-- MeebUI: drawn inside MeebUI's ZoneLines page (ui.page) in MeebUI's style: its sections, and number boxes in place
 -- of sliders. Its own window (ui.render) is not opened.
 local embedded = false;
 
@@ -213,9 +213,9 @@ local function section(key, title, body)
     imgui.PopID();
 end
 
--- goomui (embedded): no table. row() / subrow() keep the label for the control that follows, which draws it in
--- goomui's way: a checkbox with its label on the right, a number box / colour swatch / choice after the label at
--- goomui's row column (as on the Timers and Target bar pages); a sub row indented under its switch.
+-- MeebUI (embedded): no table. row() / subrow() keep the label for the control that follows, which draws it in
+-- MeebUI's way: a checkbox with its label on the right, a number box / colour swatch / choice after the label at
+-- MeebUI's row column (as on the Timers and Target bar pages); a sub row indented under its switch.
 local P = { label = nil, help = nil, sub = false };
 local SUB_IN = 14;
 local function colx() return imgui.GetFontSize() * 12; end
@@ -289,7 +289,7 @@ end
 -- Fixed-width widgets.
 local function done(c) if (c) then st.dirty = true; end return c; end
 
--- goomui: a number box (- / typed / +) where the addon had a slider
+-- MeebUI: a number box (- / typed / +) where the addon had a slider
 local function number(id, buf, lo, hi, fmt)
     local l, h, s = open_row();
     local v = W.number((l or '') .. '##zl' .. id, buf[1], lo, hi, { fmt = fmt });
@@ -327,7 +327,7 @@ local function color(id, buf)
     return done(imgui.ColorEdit3(id, buf));
 end
 
--- Combo (embedded: a few fixed items as goomui's choice buttons, a longer list as a dropdown).
+-- Combo (embedded: a few fixed items as MeebUI's choice buttons, a longer list as a dropdown).
 local CHOICES = {};
 local function choices(items)
     local t = CHOICES[items];
@@ -574,7 +574,7 @@ end
 -- Reset button section.
 local function reset_section(key, label, help, lists)
     if (embedded) then
-        -- goomui: the Reset section at the bottom, a button that asks twice (page() adds Reset everything beside it)
+        -- MeebUI: the Reset section at the bottom, a button that asks twice (page() adds Reset everything beside it)
         W.section('Reset');
         if (W.confirm(label, 'zl_' .. key)) then reset_keys(lists); end
         W.hover(help);
@@ -728,7 +728,7 @@ local function body_ltext()
     if (not rows_begin('##ltext')) then return; end
     row('Font', 'Font of the labels.');
     combo('##font', B.d3d_font_idx, font_names());
-    info('Font files', 'Picks up .ttf and .otf files added to goomui\'s modules\\zl\\fonts folder. No install or restart needed.');
+    info('Font files', 'Picks up .ttf and .otf files added to MeebUI\'s modules\\zl\\fonts folder. No install or restart needed.');
     if (imgui.Button('Rescan fonts folder')) then
         pcall(renderer.scan_fonts);
         ui.apply_settings(settings_ref);   -- keep the chosen font selected
@@ -1106,14 +1106,14 @@ local QUICK = {
     { 'Portals', 'show_teleporters', 'Windurst teleporters and Delkfutt telepads.' },
     { 'Travel', 'show_travel', 'Ship-time signs at the docks and the times over schedule NPCs. The Travel tab has each part.' },
     { 'Map', 'show_map_exits', 'Markers on the native /map for this zone. The Map tab picks which.' } };
--- goomui's tab names (its page's top strip), in TABS order
+-- MeebUI's tab names (its page's top strip), in TABS order
 ui.TABS = {};
 for i, t in ipairs(TABS) do ui.TABS[i] = t[2]:match('^(.-)###') or t[2]; end
 ui.tab = 1;
 
 local function body_show()
     if (embedded) then
-        -- goomui: the switches side by side (as many columns as fit), then where you are
+        -- MeebUI: the switches side by side (as many columns as fit), then where you are
         if (not B.visible[1]) then
             W.warn('All hidden by /zl hide.');
             if (imgui.Button('Show again##zl_unhide')) then B.visible[1] = true; st.dirty = true; end
@@ -1197,7 +1197,7 @@ end
 
 local function draw_tabs()
     if (embedded) then
-        -- goomui: the tab is picked in its page's top strip (ui.tab), as on the Timers page
+        -- MeebUI: the tab is picked in its page's top strip (ui.tab), as on the Timers page
         local t = TABS[ui.tab] or TABS[1];
         st.top = imgui.GetCursorPosY();
         DRAW[t[1]]();
@@ -1259,7 +1259,7 @@ local function window(zone_id, zone_name)
     end
 end
 
--- goomui's ZoneLines page: the same options, in goomui's page and style (sections down the page, then the tabs)
+-- MeebUI's ZoneLines page: the same options, in MeebUI's page and style (sections down the page, then the tabs)
 local function page(zone_id, zone_name)
     measure();
     st.zone_id, st.zone_name = zone_id or 0, zone_name or '';

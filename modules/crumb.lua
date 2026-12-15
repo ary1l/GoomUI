@@ -1,18 +1,18 @@
 --[[
-* goomui crash marker.
+* MeebUI crash marker.
 *
-* A native crash inside a d3d_present callback (EXCEPTION_ACCESS_VIOLATION) makes Ashita unload goomui without a
-* Lua stack, so the chat line cannot say which part of goomui crashed. Each draw step writes its name into a small
+* A native crash inside a d3d_present callback (EXCEPTION_ACCESS_VIOLATION) makes Ashita unload MeebUI without a
+* Lua stack, so the chat line cannot say which part of MeebUI crashed. Each draw step writes its name into a small
 * block of process memory before it runs and clears it when its callback ends. That block outlives the addon: it
 * is VirtualAlloc'd once and its address kept in a process environment variable (kernel32 through LuaJIT's ffi.C,
 * which on Windows includes kernel32.dll: luajit.org/ext_ffi_api.html). On the next load a name still there is the
-* step that was running when goomui was unloaded.
+* step that was running when MeebUI was unloaded.
 *
 * begin(name): a d3d_present callback starts. A name already there means the previous step never finished; the
 *              first such name is kept apart, so a later callback in the same frame cannot overwrite it.
 * step(name):  a part of that callback starts (replaces the name).
 * sub(name) / back(): a nested part (texture builds, game calls) and the name it interrupted, restored.
-* done():      the callback finished (also after a Lua error, which goomui catches and prints itself).
+* done():      the callback finished (also after a Lua error, which MeebUI catches and prints itself).
 * report():    the step a previous load died in, or nil; then clears it.
 --]]
 
@@ -21,7 +21,7 @@ local ffi = require('ffi');
 local M = {};
 
 local SIZE = 64;              -- bytes per slot; names are shorter
-local ENV  = 'GOOMUI_CRASH_MARKER';
+local ENV  = 'MEEBUI_CRASH_MARKER';
 local cur, first = nil, nil;  -- char* slots: the step running now / the first step found unfinished
 local now, prev = '', '';     -- Lua copies of the names: sub() / back() restore without reading the slot
 local active = false;         -- inside a begin() ... done() callback: step / sub / back write only then
@@ -46,7 +46,7 @@ local function init()
     cur   = ffi.cast('char*', addr);
     first = cur + SIZE;
 end
-if (not pcall(init)) then cur, first = nil, nil; end -- no marker; goomui runs as before
+if (not pcall(init)) then cur, first = nil, nil; end -- no marker; MeebUI runs as before
 
 local function fit(name) return (#name < SIZE) and name or name:sub(1, SIZE - 1); end
 
@@ -58,7 +58,7 @@ function M.begin(name)
     now, prev, active = name, '', true;
 end
 
--- Outside a callback (a command such as /goomui map info calling a game function) nothing is written: back() there
+-- Outside a callback (a command such as /meebui map info calling a game function) nothing is written: back() there
 -- put the last callback's name back after its done(), and the next callback took it for a step that never finished
 -- (a reload then reported 'a crash during: Game UI hiding', in game 2026-12).
 function M.step(name)

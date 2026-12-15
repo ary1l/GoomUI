@@ -1,6 +1,6 @@
--- goomui starter settings: /goomui starter save, 2026-12-03, on a 2560x1080 screen.
+-- MeebUI starter settings: /meebui starter save, 2026-12-03, on a 2560x1080 screen.
 -- New characters start with these (modules/starter.lua); window positions and the UI scale are scaled from
--- this screen to each player's own. Only settings that differ from goomui's defaults, plus every window
+-- this screen to each player's own. Only settings that differ from MeebUI's defaults, plus every window
 -- position and the UI scale.
 return {
     screen = { w = 2560, h = 1080 },

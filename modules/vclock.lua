@@ -1,5 +1,5 @@
 --[[
-* goomui: goom clock. Vana'diel time, day of the week and the zone's weather in one small window, so the game's own
+* MeebUI: meeb clock. Vana'diel time, day of the week and the zone's weather in one small window, so the game's own
 * compass and clock can be hidden (Party list > Game UI, modules/hidegame.lua).
 *
 * Sources:
@@ -15,7 +15,7 @@
 *                  0x0057 GP_SERV_WEATHER WeatherNumber u16 at 0x08. Ids 0x00-0x15 and their elements from the
 *                  0x0057 table (fine suny clod mist dryw heat rain squl dust sand wind stom snow bliz thdr bolt aura
 *                  ligt fogd dark fin1 sun1).
-*                  Before the first packet (goomui loaded mid-zone): the client's weather global, found by its
+*                  Before the first packet (MeebUI loaded mid-zone): the client's weather global, found by its
 *                  effects range check (mov ax,[global]; cmp ax,4; jb; cmp ax,20; from Subligar/headsup
 *                  tests/test_native_locate.cpp). Read once, only when the pattern matches exactly once and the
 *                  value is in range; else '?' until the next zone or weather change. Untested in game.
@@ -86,7 +86,7 @@ end
 function M.weather() return weather; end
 function M.weather_name(id) local w = WEATHER[id]; return w and w[1] or nil; end
 
--- 0x000A (zone in) and 0x0057 (weather change), from goomui's PACKET_IN list.
+-- 0x000A (zone in) and 0x0057 (weather change), from MeebUI's PACKET_IN list.
 function M.packet_in(e)
     if (e.id == 0x00A) then
         local d = e.data;
@@ -146,7 +146,7 @@ end
 local DAY_DOT = { Fire = { 235, 60, 40 }, Earth = { 215, 170, 60 }, Water = { 50, 110, 255 }, Wind = { 60, 205, 90 },
     Ice = { 150, 225, 255 }, Thunder = { 215, 90, 245 }, Light = { 255, 255, 255 }, Dark = { 45, 35, 60 } };
 local function pct(v) return math.max(0, math.min(100, tonumber(v) or 100)) / 100; end
--- On gooMinimap: a thin framed strip flush under it (or over it, vclock_map_top). Short (vclock_icons, default):
+-- On meebMinimap: a thin framed strip flush under it (or over it, vclock_map_top). Short (vclock_icons, default):
 -- a dot in the day's colour, the time, and the weather as its storm status icon(s), one or two for single / double
 -- weather (Windower Resources buffs.lua 178-185; a dot in its colour if the icon isn't loaded; nothing for weather
 -- with no element), in a small tab at the map's left; day and weather in words on hover. Otherwise as wide as the map:
@@ -169,7 +169,7 @@ local function docked(mv, COL, t1, d, w, mon, day)
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ W_, H }, ImGuiCond_Always);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, ZERO);
-    if (imgui.Begin('##goomui_vclock_map', p_open, DOCK_FLAGS)) then
+    if (imgui.Begin('##meebui_vclock_map', p_open, DOCK_FLAGS)) then
         local dl = imgui.GetWindowDrawList();
         local bg = theme.scale_alpha(u32f(cfg.vclock_bg, COL and COL.plate or PANEL_BG), pct(cfg.vclock_bg_op));
         local fr = u32f(cfg.vclock_frame, COL and COL.rim or nil);
@@ -230,7 +230,7 @@ function M.render(preview)
     local t2 = d[1];
     local t3 = w and (w[3] == 2 and (w[1] .. ' (x2)') or w[1]) or 'Weather ?';
 
-    -- On the minimap (default): a strip under gooMinimap, as wide as the map, while the map is shown
+    -- On the minimap (default): a strip under meebMinimap, as wide as the map, while the map is shown
     local mv = nil;
     if (cfg.vclock_on_map ~= false) then
         local okm, mmod = pcall(require, 'modules/minimap');
@@ -257,7 +257,7 @@ function M.render(preview)
     end
     p_open[1] = true;
     local fp = theme.font_push((tonumber(cfg.vclock_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_vclock', p_open, flags)) then
+    if (imgui.Begin('##meebui_vclock', p_open, flags)) then
         if (mv == nil) then snap.post('vclock', true); end
         local wx, wy = imgui.GetWindowPos();
         local pad = theme.px(6);
@@ -301,18 +301,18 @@ end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
--- /goomui clock [lines]
+-- /meebui clock [lines]
 function M.command(arg)
     if (cfg == nil) then return nil; end
     if (arg == 'lines') then
         cfg.vclock_one_line = (cfg.vclock_one_line == false);
         pcall(settings.save, 'bar');
-        return 'goom clock: ' .. (cfg.vclock_one_line and 'one line.' or 'three lines.');
+        return 'meeb clock: ' .. (cfg.vclock_one_line and 'one line.' or 'three lines.');
     end
     cfg.show_vclock = (cfg.show_vclock ~= true);
     pcall(settings.save, 'bar');
     local y, mo, da, hh, mi, wd = M.now();
-    return ('goom clock %s. Vana\'diel %d/%02d/%02d %02d:%02d %s, weather %s.'):format(cfg.show_vclock and 'on' or 'off',
+    return ('meeb clock %s. Vana\'diel %d/%02d/%02d %02d:%02d %s, weather %s.'):format(cfg.show_vclock and 'on' or 'off',
         y, mo, da, hh, mi, DAYS[wd][1], weather and WEATHER[weather][1] or 'not known yet');
 end
 

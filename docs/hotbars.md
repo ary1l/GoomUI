@@ -6,15 +6,15 @@ Keyboard bars and controller crossbars, set up on Settings > Hotbars. A new char
 
 ## Binding
 
-- **Bind window** (`/goomui hb lib`): click a slot, then an action, or drag an action onto any slot.
+- **Bind window** (`/meebui hb lib`): click a slot, then an action, or drag an action onto any slot.
 - **Slot menu** (right-click): bind, set key, clear, test, undo.
 - **Move:** Shift-drag a slot onto another (a plain drag while Settings is open). Hold Ctrl at the drop to copy, or
   drop it off every bar to clear it.
 - **Layers** (first found wins): pet out > palette > sub job > main job > all jobs.
-- **Undo:** `/goomui hb undo`, 30 steps.
-- **GoomSuite app:** **Hotbars** on its top strip edits the same bars. goomui loads the changed file within 2 s.
+- **Undo:** `/meebui hb undo`, 30 steps.
+- **MeebSuite app:** **Hotbars** on its top strip edits the same bars. MeebUI loads the changed file within 2 s.
   An edit made in game at the same time is merged; a slot changed on both sides keeps the game's.
-- **From tHotBar / tCrossBar:** `/goomui hb import thotbar|tcrossbar`, or the buttons on the Hotbars page.
+- **From tHotBar / tCrossBar:** `/meebui hb import thotbar|tcrossbar`, or the buttons on the Hotbars page.
 
 ## Crossbar (as tCrossBar)
 
@@ -39,7 +39,7 @@ Keyboard bars and controller crossbars, set up on Settings > Hotbars. A new char
   in the element's colour, with the 10 s window draining along the bottom.
 - **Badges:** the tier bottom right (II, IV, G = Geo-, I = Indi-); bottom left a stat or status and the element's
   dot, to tell same-picture actions apart.
-- **GoomSwap modes:** the bind window's *GoomSwap* list puts a mode command on a slot (`/mset`, `/wm`, `/def` ...).
+- **MeebSwap modes:** the bind window's *MeebSwap* list puts a mode command on a slot (`/mset`, `/wm`, `/def` ...).
   The slot shows the mode's value now.
 - Bars hide in cutscenes and while the game's interface is hidden (*Hide in cutscenes*). A keyboard bar can show,
   dim or hide out of combat; its keys work either way.
@@ -51,11 +51,11 @@ else one named after it (Sword, Dagger, GK, GS, GA, Polearm, Scythe, Katana, Axe
 
 ## Icons
 
-The GoomSuite app installs goomui's own icon set. To use a tHotBar-style pack instead, refine it first:
+The MeebSuite app installs MeebUI's own icon set. To use a tHotBar-style pack instead, refine it first:
 
 ```
 python scripts/refine_icons.py <pack resources folder> <out folder>
 ```
 
 (Python with Pillow and numpy.) Put the out folder's `abilities`, `spells`, `weaponskills`, `misc` and
-`skillchains` in `Ashita/config/addons/goomui/icons/`. Any icon the pack lacks comes from goomui's own set.
+`skillchains` in `Ashita/config/addons/meebui/icons/`. Any icon the pack lacks comes from MeebUI's own set.

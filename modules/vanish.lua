@@ -1,9 +1,9 @@
 --[[
-* goomui Vanish: hides other players' models on your screen (the Vanish addon, Copyright (c) 2026 Broguypal,
-* BSD 3-Clause, github.com/Broguypal/Addons; its notice is at the end of this header), inside goomui.
+* MeebUI Vanish: hides other players' models on your screen (the Vanish addon, Copyright (c) 2026 Broguypal,
+* BSD 3-Clause, github.com/Broguypal/Addons; its notice is at the end of this header), inside MeebUI.
 * Off until turned on (Settings > Vanish; key vanish_on in bar.lua). /vanish (or /van) and its commands as before.
 *
-*   settings ..... config/addons/goomui/<Name>_<id>/vanish.lua (alias 'vanish'): mode, blacklist, whitelist. The
+*   settings ..... config/addons/meebui/<Name>_<id>/vanish.lua (alias 'vanish'): mode, blacklist, whitelist. The
 *                  first time, the character's config/addons/vanish/<Name>_<id>/settings.lua (the Ashita port's
 *                  comma-separated lists) is brought over.
 *   how .......... as the addon's native module: on every player entity (Type 0, not you), bit 0x1000 of
@@ -331,7 +331,7 @@ local report = require('modules/report');
 report.hook('d3d_present', 'goomui_vanish', 'Vanish', tick, V.running);
 report.hook('command', 'goomui_vanish_cmd', 'Vanish command', command, V.running);
 
--- the vanish settings table (load and character switch); bar: goomui's bar table (vanish_on)
+-- the vanish settings table (load and character switch); bar: MeebUI's bar table (vanish_on)
 function V.set_cfg(s)
     if (on) then pcall(restore_all); end
     cfg, session = s, nil;
@@ -379,7 +379,7 @@ end
 
 function V.page()
     local fs = imgui.GetFontSize();
-    W.section('Vanish', 'Vanish (Broguypal\'s addon) inside goomui: hides other players\' models on your screen only. '
+    W.section('Vanish', 'Vanish (Broguypal\'s addon) inside MeebUI: hides other players\' models on your screen only. '
         .. 'Nothing is sent to the server. Unload the vanish addon when this is on, or /vanish runs twice.');
     local v = { bar_cfg ~= nil and bar_cfg.vanish_on == true };
     if (imgui.Checkbox('Use Vanish##van_on', v) and bar_cfg ~= nil) then

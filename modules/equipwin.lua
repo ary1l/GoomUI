@@ -1,5 +1,5 @@
 --[[
-* goomui: goom equipment window, in place of the game's Equipment menu (Party list > Game UI, /goomui equip).
+* MeebUI: meeb equipment window, in place of the game's Equipment menu (Party list > Game UI, /meebui equip).
 *
 * While the game's Equipment menu is open (opened from the game's menus as always), its windows are hidden and this
 * window is drawn where it was. The game's menu stays open underneath: Escape / the game's back key closes it, and
@@ -114,7 +114,7 @@ end
 local function name_of(res) return (res and res.Name and res.Name[1]) or '?'; end
 
 -- An item's text as the game stores it: Shift-JIS with the game's control bytes (colours, 0x7F codes, element
--- glyphs), lines split by 0x0A. Decoded line by line with goomChat's decoder (modules/goomchat.lua pieces), then
+-- glyphs), lines split by 0x0A. Decoded line by line with meebChat's decoder (modules/meebchat.lua pieces), then
 -- full-width forms (U+FF01-FF5E, U+3000) folded to ASCII, as ImGui's font has no glyph for them (drawn as '?').
 local descs = {};
 local function fold(u)
@@ -303,7 +303,7 @@ function M.render()
     for k in pairs(ids) do ids[k] = nil; end
     pcall(U.game_window_ids, ids);
     local native = ok and n > 0;
-    if (not native and M.free) then return draw(false); end   -- opened from the goom Commands menu, no game menu
+    if (not native and M.free) then return draw(false); end   -- opened from the meeb Commands menu, no game menu
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.help_bar, 'equip', false); end   -- (open ones the game keeps: shown again)
         was_open, sel = false, nil;
@@ -314,7 +314,7 @@ function M.render()
     end
     if (not was_open) then opened_at = os.clock(); end
     was_open = true;
-    -- only windows that open with the menu, in its first half second (as goom Commands); not printed in chat
+    -- only windows that open with the menu, in its first half second (as meeb Commands); not printed in chat
     if (os.clock() - opened_at < 0.5) then
         for id in pairs(ids) do
             if (not base[id] and not KEEP[id] and not HIDE[id]) then HIDE[id] = true; told[id] = true; end
@@ -342,7 +342,7 @@ draw = function (native)
         V2[1], V2[2] = math.ceil(out[4] * d.x), math.ceil(out[5] * d.y);
         DL.AddRectFilled(bl, V1, V2, COVER, theme.px(4));
     end
-    -- where it was moved to (Move windows: dragged like the other goomui windows), else where the game's menu is
+    -- where it was moved to (Move windows: dragged like the other MeebUI windows), else where the game's menu is
     local ex, ey = tonumber(cfg.equip_x), tonumber(cfg.equip_y);
     if (ex == nil or ey == nil) then
         if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
@@ -351,7 +351,7 @@ draw = function (native)
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('equip', true);
     local fp = theme.font_push((tonumber(cfg.equip_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_equip', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##meebui_equip', P_OPEN, FLAGS)) then
         snap.post('equip', snap.all);   -- only with Move windows on, so a click on a slot never starts a drag
         snap.grab('equip');             -- (and then from anywhere in it, slots too: they do nothing while moving)
         local wx, wy = imgui.GetWindowPos();
@@ -396,11 +396,11 @@ function M.command(arg)
         cfg.equip_x, cfg.equip_y = nil, nil;
         pcall(snap.detach, 'equip');
         pcall(require('settings').save, 'bar');
-        return 'goom equipment window: back where the game\'s Equipment menu opens.';
+        return 'meeb equipment window: back where the game\'s Equipment menu opens.';
     end
     cfg.equip_replace = (cfg.equip_replace ~= true);
     pcall(require('settings').save, 'bar');
-    return 'goom equipment window ' .. (cfg.equip_replace and 'on: it takes the place of the game\'s Equipment menu.' or 'off.');
+    return 'meeb equipment window ' .. (cfg.equip_replace and 'on: it takes the place of the game\'s Equipment menu.' or 'off.');
 end
 
 return M;

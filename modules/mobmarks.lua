@@ -1,18 +1,18 @@
 --[[
-* goomui: per-mob marks for the target panel, read from 0x028 (modules/action.lua) alone, so they work the same with or
-* without GoomSwap.
+* MeebUI: per-mob marks for the target panel, read from 0x028 (modules/action.lua) alone, so they work the same with or
+* without MeebSwap.
 *
 * Treasure Hunter
 *   tag ...... your melee, ranged, weapon skill or ability on the mob (cmd_no 1 2 3 6), or your spell, step or Effusion
 *              that landed on it (4 14 15: first result not missed, its message not a resist / no effect / miss / out
-*              of range one). GoomSwap's TH tag rule (gcruntime.lua TAGCAT / NOLAND).
+*              of range one). MeebSwap's TH tag rule (gcruntime.lua TAGCAT / NOLAND).
 *   level .... the value of a TH proc, anyone's (proc message 603, 'Treasure Hunter effectiveness against <mob>
 *              increases to <n>'; AAEV reads it the same way). BG-Wiki: a mob's starting TH caps at 8; procs raise it
 *              to 12, 14 with THF job point gifts.
 * Skillchain
 *   a result whose proc message is a skillchain (modules/aaev_data.lua: 288-301, 385-398, 767-770) opens a 10 s burst
-*   window on that mob; another weapon skill on it without one ends it (BG-Wiki Magic Burst; GoomSwap's MBWindow).
-*   A chain inside an open window counts as the next step (2, 3, ...). Burst elements: GoomSwap's MBELEM.
+*   window on that mob; another weapon skill on it without one ends it (BG-Wiki Magic Burst; MeebSwap's MBWindow).
+*   A chain inside an open window counts as the next step (2, 3, ...). Burst elements: MeebSwap's MBELEM.
 * Resonance (hotbar skillchain hints): the properties a mob is open to and its chain window, as tHotBar
 *   state/skillchain.lua: a weapon skill that lands (messages 103 185 187 238) opens its own properties (depth 0), a
 *   spell under Immanence / Chain Affinity / Azure Lore its own (depth 1);

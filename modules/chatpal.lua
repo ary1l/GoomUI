@@ -1,5 +1,5 @@
 --[[
-* goomui: the game's own chat colours, read from the client (FFXiMain.dll), so the battle log's colour page can show
+* MeebUI: the game's own chat colours, read from the client (FFXiMain.dll), so the battle log's colour page can show
 * each colour as it really is. Same tables and patterns as XIUI+ (src/shared/native_chat_palette.cpp):
 *   colours: { index u32, colour u32 } pairs (the first of an index counts), then 0-16 from a fixed table;
 *   modes:   { mode u16, colour u8, category u8 }: a chat mode's colour (what 0x1F n shows).

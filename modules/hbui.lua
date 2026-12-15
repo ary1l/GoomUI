@@ -1,11 +1,11 @@
 --[[
-* goomui: hotbar set-up windows (modules/hotbar.lua draws and runs the bars).
+* MeebUI: hotbar set-up windows (modules/hotbar.lua draws and runs the bars).
 *   Action library: stays open; pick a slot (click it, or a combo + button in controller bind mode), then click an
 *     action, or drag one onto any slot. Yours (known / carried) or All; abilities, weapon skills, spells, items,
 *     shared macros. Saves to the palette, the sub job, the main job, all jobs or the pet out.
 *   Slot editor: lines, target, label, icon, key, layer; a shared macro is edited once for every slot using it.
 *   Icon picker: the pack's pictures by folder, named from their ids.
-*   Keybinds: every key of a bar, with conflicts (another goomui slot: red; bound by something else in Ashita: amber).
+*   Keybinds: every key of a bar, with conflicts (another MeebUI slot: red; bound by something else in Ashita: amber).
 *   Key capture: press the key combination (Esc cancels).
 *
 * Sources:
@@ -135,7 +135,7 @@ local function build_list(kind)
         if (kind == 'ma' and H.is_trust(res)) then e.trust = true; end
     end
     if (kind == 'gs') then
-        -- GoomSwap modes (modules/hotbar.lua GS): kept in GoomSwap's bar order, not sorted
+        -- MeebSwap modes (modules/hotbar.lua GS): kept in MeebSwap's bar order, not sorted
         for _, g in ipairs(H.GS) do
             local m = H.gs_mode(g[1]);
             out[#out + 1] = { name = ('%s  /%s'):fmt(g[3], g[1]), low = (g[3] .. ' /' .. g[1]):lower(), id = g[1], gs = m,
@@ -282,7 +282,7 @@ local function draw_capture()
     local nc, nv = W.style_push();
     imgui.SetNextWindowSize({ theme.px(340), 0 }, ImGuiCond_Always);
     imgui.SetNextWindowFocus();
-    if (imgui.Begin('Set key###goomui_hb_cap', { true }, bit.bor(WFLAGS, ImGuiWindowFlags_NoResize))) then
+    if (imgui.Begin('Set key###meebui_hb_cap', { true }, bit.bor(WFLAGS, ImGuiWindowFlags_NoResize))) then
         imgui.Text(U.slot_title(cap.b, cap.n));
         local held = {};
         for _, k in ipairs({ 'ctrl', 'alt', 'shift', 'win', 'apps' }) do if (cap.mods[k]) then held[#held + 1] = k; end end
@@ -358,7 +358,7 @@ local function draw_picker()
     local nc, nv = W.style_push();
     imgui.SetNextWindowSize({ theme.px(520), theme.px(520) }, ImGuiCond_Appearing);
     local open = { true };
-    if (imgui.Begin('Pick an icon###goomui_hb_icons', open, WFLAGS)) then
+    if (imgui.Begin('Pick an icon###meebui_hb_icons', open, WFLAGS)) then
         local lw = imgui.CalcTextSize('Search') + imgui.GetFontSize() * 2;
         local f = W.choice_row('Folder', FOLDERS, pick.folder, 'hbic_f', lw);
         if (f ~= nil and f ~= pick.folder) then pick_free(); pick.folder, pick.page = f, 1; end
@@ -452,7 +452,7 @@ local function draw_macro_editor()
     imgui.SetNextWindowSize({ theme.px(460), theme.px(380) }, ImGuiCond_Appearing);
     local open = { true };
     local title = med.id and 'Edit shared macro' or 'New shared macro';
-    if (imgui.Begin(title .. '###goomui_hb_macro', open, WFLAGS)) then
+    if (imgui.Begin(title .. '###meebui_hb_macro', open, WFLAGS)) then
         local lw = imgui.CalcTextSize('Label') + imgui.GetFontSize() * 2;
         W.row_label('Name', lw);
         imgui.PushItemWidth(-1);
@@ -498,7 +498,7 @@ end
 -- BIND WINDOW: the action list (left) and the picked slot (right), one window
 ------------------------------------------------------------
 local CATS = { { 'ja', 'Abilities' }, { 'ws', 'Weapon skills' }, { 'ma', 'Spells' }, { 'item', 'Items' }, { 'macro', 'Macros' },
-    { 'gs', 'GoomSwap' } };
+    { 'gs', 'MeebSwap' } };
 -- cat / mine / scope / matype / wstype / target stay as picked until changed (picking a slot does not change them)
 local lib = { open = false, place = { }, b = nil, n = nil, cat = 'ja', mine = true, scope = 'job', search = { '' }, matype = 'notrust', wstype = 'all', target = 'auto',
     sel = 1, view = {}, key = '', vt = 0, scroll = false, confirm = nil };
@@ -738,7 +738,7 @@ function U.slot_tooltip(b, n, bd, i)
     elseif (i.kind == 'item' and r ~= nil) then
         t[1] = 'Carried ' .. i.cost;
     elseif (i.kind == 'gs' and r ~= nil) then
-        t[1] = ('GoomSwap %s: %s'):fmt(r.name, i.gs_val or '-');
+        t[1] = ('MeebSwap %s: %s'):fmt(r.name, i.gs_val or '-');
     end
     if (i.rem > 0) then t[#t + 1] = 'ready in ' .. fmt_s(i.rem * 4); end
     if (#t > 0) then imgui.Text(table.concat(t, '   ')); end
@@ -776,7 +776,7 @@ local function entry_tooltip(e)
     elseif (lib.cat == 'gs') then
         imgui.TextDisabled(e.gs.toggle and ('/%s turns it on / off.'):fmt(e.gs.word)
             or ('/%s: the next value (/%s <name> sets one).'):fmt(e.gs.word, e.gs.word));
-        W.warn('The slot shows the value now (lit: on, or changed from the value it loads with). Needs GoomSwap.', true);
+        W.warn('The slot shows the value now (lit: on, or changed from the value it loads with). Needs MeebSwap.', true);
     elseif (lib.cat == 'macro') then
         for _, l in ipairs(e.m.lines or {}) do imgui.TextDisabled(l); end
     end
@@ -791,7 +791,7 @@ local function entry_tooltip(e)
     imgui.EndTooltip();
 end
 
--- an entry's name cut with '..' to the room beside its icon (a GoomSwap mode keeps its /command); kept per width
+-- an entry's name cut with '..' to the room beside its icon (a MeebSwap mode keeps its /command); kept per width
 local function fit_name(e, room, fs)
     if (e.fit ~= nil and e.fit_room == room and e.fit_fs == fs) then return e.fit; end
     local t = e.name;
@@ -1005,7 +1005,7 @@ local function draw_bind_window()
     imgui.SetNextWindowSize({ theme.px(860), theme.px(560) }, ImGuiCond_Appearing);
     W.keep_on(lib.place);
     local open = { true };
-    if (imgui.Begin('Bind###goomui_hb_lib', open, WFLAGS)) then
+    if (imgui.Begin('Bind###meebui_hb_lib', open, WFLAGS)) then
         W.keep_note(lib.place);
         local lw = imgui.CalcTextSize('Save to') + imgui.GetFontSize() * 2;
         local s = W.choice_row('Save to', scope_items(), U.scope(), 'hbl_scope', lw);
@@ -1013,7 +1013,7 @@ local function draw_bind_window()
         W.hover('Layers, top wins: Pet (only while it is out), Palette (this palette), Sub job (this main/sub, e.g. '
             .. 'WAR/SAM: every palette), Main job (WAR with any subjob, every palette), All jobs. A main job change '
             .. 'shows on every subjob unless that subjob has its own action on the slot. Main job is the default; '
-            .. 'palettes are extras (switch: /goomui hb pal).');
+            .. 'palettes are extras (switch: /meebui hb pal).');
         local tg = W.choice_row('Target', TARGET_OPTS, lib.target, 'hbl_tgt', lw);
         if (tg ~= nil) then lib.target = tg; end
         W.hover('Target for new binds. Auto: <t>, or <me> for actions that only target you. Self-only actions always keep <me>.');
@@ -1120,7 +1120,7 @@ local function draw_keybinds()
     local nc, nv = W.style_push();
     imgui.SetNextWindowSize({ theme.px(520), theme.px(520) }, ImGuiCond_Appearing);
     local open = { true };
-    if (imgui.Begin('Hotbar keys###goomui_hb_keys', open, WFLAGS)) then
+    if (imgui.Begin('Hotbar keys###meebui_hb_keys', open, WFLAGS)) then
         local items = {};
         for _, b in ipairs(H.bars()) do if (not b.cross) then items[#items + 1] = { b.id, b.name }; end end
         if (#items == 0) then
@@ -1133,7 +1133,7 @@ local function draw_keybinds()
             local b = H.find_bar(kbw.bar);
             local users = key_users();
             imgui.TextColored(RED, 'red');
-            imgui.SameLine(); W.warn('= used by another goomui slot (only the first gets it).', true);
+            imgui.SameLine(); W.warn('= used by another MeebUI slot (only the first gets it).', true);
             imgui.TextColored(AMBER, 'amber');
             imgui.SameLine(); W.warn('= also bound in Ashita by something else (a script or addon).', true);
             if (not b.on) then imgui.TextDisabled('This bar is off: its keys are not bound.'); end

@@ -1,5 +1,5 @@
 --[[
-* goomui: goomTimers. Your own buffs with a timer, by kind (songs, rolls, SP, job abilities, magic, other), as
+* MeebUI: meebTimers. Your own buffs with a timer, by kind (songs, rolls, SP, job abilities, magic, other), as
 * draining bars; your own debuffs on their own strip: bigger icons, red frames, pulsing in their last seconds.
 * Party members' buffs stay on the party list's icon hover.
 *
@@ -531,7 +531,7 @@ end
 
 -- recast icons: the hotbar's pictures (modules/hotbar.lua action_icon: abilities/<Id - 0x200>.png, spells/<Index>.png,
 -- SP: 1hr.png); an ability by its timer id, a spell by its name, else the name as an ability then a spell (samples)
-local hb = nil;   -- modules/hotbar, loaded on first use (goomui.lua loads it before this)
+local hb = nil;   -- modules/hotbar, loaded on first use (meebui.lua loads it before this)
 local rcic = {};  -- key -> texture entry, or false: none
 local function rc_icon(r)
     local key = r.tid and AKEY[r.tid] or r.name;
@@ -650,7 +650,7 @@ local function draw_buff_strip(now, save_fn, shown)
     local sz = theme.px(tonumber(cfg.timers_bsize) or 32);
     local fs = imgui.GetFontSize();
     local warn = tonumber(cfg.timers_warn) or 10;
-    M.b_w, M.b_h = strip({ id = '##goomui_timers', list = shown, cw = sz, ch = sz + fs + 2, pre = 'timers_b',
+    M.b_w, M.b_h = strip({ id = '##meebui_timers', list = shown, cw = sz, ch = sz + fs + 2, pre = 'timers_b',
         perrow = math.floor(tonumber(cfg.timers_rows) or 0), up = cfg.timers_up == true, left = cfg.timers_bleft == true,
         kx = 'timers_x', krx = 'timers_brx', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'), box = 'b',
         cell = function (dl, r, x, y)
@@ -789,7 +789,7 @@ local function draw_buffs(now, save_fn, preview)
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end   -- empty: no card (Test mode / Move windows fill it with samples)
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
-    M.b_h = icon_list(now, save_fn, shown, { id = '##goomui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b', kbar = 'timers_bbarpos',
+    M.b_h = icon_list(now, save_fn, shown, { id = '##meebui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b', kbar = 'timers_bbarpos',
         kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'), box = 'b' });
 end
 
@@ -799,7 +799,7 @@ local function draw_debuffs(now, save_fn, preview)
     if (cfg.timers_debuff == false or #list == 0) then return; end
     if (cfg.timers_dmode == 'tbar') then return; end   -- the target bar draws them (M.self_debuffs below)
     if (cfg.timers_dmode == 'list') then
-        M.d_h = icon_list(now, save_fn, list, { id = '##goomui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
+        M.d_h = icon_list(now, save_fn, list, { id = '##meebui_timers_deb', kw = 'timers_dw', krows = 'timers_drow', kup = 'timers_dup',
             kx = 'timers_dx', ky = 'timers_dy', kby = 'timers_dby', plate = C.plate, acc = M.accent('d'), box = 'd', noname = true, pre = 'timers_d', kbar = 'timers_dbarpos' });
         return;
     end
@@ -823,7 +823,7 @@ local function draw_debuffs(now, save_fn, preview)
     if (lft and cfg.timers_drx == nil) then cfg.timers_drx = (cfg.timers_dx or 900) + M.d_w; save_fn(); end
     if (lft) then cfg.timers_dx = cfg.timers_drx - M.d_w; end   -- the left edge follows, for the list mode
     -- anchored every frame (see begin_win)
-    if (begin_win('##goomui_timers_deb', lft and 'timers_drx' or 'timers_dx', up and 'timers_dby' or 'timers_dy', save_fn,
+    if (begin_win('##meebui_timers_deb', lft and 'timers_drx' or 'timers_dx', up and 'timers_dby' or 'timers_dy', save_fn,
             up and M.d_h or 0, lft and M.d_w or 0)) then
         local dl = imgui.GetWindowDrawList();
         local x0, y0 = imgui.GetCursorScreenPos();
@@ -865,7 +865,7 @@ local function draw_recast_strip(now, save_fn, list)
     local fs = imgui.GetFontSize();
     local sz = theme.px(tonumber(cfg.timers_rsize) or 32);
     local bh = theme.px(3);
-    M.rc_w, M.rc_h = strip({ id = '##goomui_timers_rc', list = list, cw = sz, ch = sz + fs + 2, pre = 'timers_rc',
+    M.rc_w, M.rc_h = strip({ id = '##meebui_timers_rc', list = list, cw = sz, ch = sz + fs + 2, pre = 'timers_rc',
         perrow = math.floor(tonumber(cfg.timers_rc_rows) or 0), up = cfg.timers_rc_up == true, left = cfg.timers_rc_bleft == true,
         kx = 'timers_rx', krx = 'timers_rc_brx', ky = 'timers_ry', kby = 'timers_rby', plate = C.plate, acc = M.accent('r'), box = 'r',
         cell = function (dl, r, x, y)
@@ -940,9 +940,9 @@ local function draw_recasts(now, save_fn, preview)
     local ok;
     if (cfg.timers_rc_up == true) then
         if (cfg.timers_rby == nil) then cfg.timers_rby = (cfg.timers_ry or 250) + M.rc_h; save_fn(); end
-        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_rby', save_fn, M.rc_h, ox);
+        ok = begin_win('##meebui_timers_rc', 'timers_rx', 'timers_rby', save_fn, M.rc_h, ox);
     else
-        ok = begin_win('##goomui_timers_rc', 'timers_rx', 'timers_ry', save_fn, 0, ox);
+        ok = begin_win('##meebui_timers_rc', 'timers_rx', 'timers_ry', save_fn, 0, ox);
     end
     if (ok) then
         local dl = imgui.GetWindowDrawList();
@@ -1119,7 +1119,7 @@ function M.render(save_fn, preview)
         read(now);
         if (cfg.timers_rc ~= false) then read_recasts(now); end
     end
-    -- each box's Text size (% of goomui's text; Ashita 4.3+): pushed before the box measures itself
+    -- each box's Text size (% of MeebUI's text; Ashita 4.3+): pushed before the box measures itself
     local fp = theme.font_push((tonumber(cfg.timers_fs_b) or 100) / 100);
     box_cols('b');
     draw_buffs(now, save_fn, preview);

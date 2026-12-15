@@ -1,8 +1,8 @@
 --[[
-* goomui settings as a text to paste: all of goomui's settings, or one module's, for another character or a friend.
-* Text: 'GOOMSET1:' .. base64 of a plain table literal { v = 1, s = { [alias] = settings table } }. Read by the small
+* MeebUI settings as a text to paste: all of MeebUI's settings, or one module's, for another character or a friend.
+* Text: 'MEEBSET1:' .. base64 of a plain table literal { v = 1, s = { [alias] = settings table } }. Read by the small
 * reader below (the same as modules/hbshare.lua's), never run as Lua, so a pasted text cannot run code.
-* Paste: each alias in the text that goomui has loaded gets the text's values (a value whose type differs from the
+* Paste: each alias in the text that MeebUI has loaded gets the text's values (a value whose type differs from the
 * one it replaces is skipped), is saved, then reloaded through Ashita's settings library, so each module takes it
 * the way it takes a character switch (its settings.register callback).
 --]]
@@ -10,7 +10,8 @@
 local settings = require('settings');
 
 local Z = {}
-local TAG = 'GOOMSET1:'
+local TAG = 'MEEBSET1:'
+local OLD_TAG = 'GOOMSET1:' -- goomui's shares (before MeebUI) read too
 local MAX = 1048576   -- longest text read
 
 ------------------------------------------------------------
@@ -174,11 +175,11 @@ local function b64d(s)
 end
 
 ------------------------------------------------------------
--- goomui's settings blocks (Ashita settings aliases), in the order shown
+-- MeebUI's settings blocks (Ashita settings aliases), in the order shown
 ------------------------------------------------------------
 Z.ALIASES = {
-    { 'bar', 'goomui (Home, Look, target bar, timers, hotbars and more)' }, { 'settings', 'Party list' },
-    { 'goomchat', 'goomChat' }, { 'aaev', 'AAEV' }, { 'minimap', 'Minimap' }, { 'ring', 'Rings' },
+    { 'bar', 'MeebUI (Home, Look, target bar, timers, hotbars and more)' }, { 'settings', 'Party list' },
+    { 'goomchat', 'meebChat' }, { 'aaev', 'AAEV' }, { 'minimap', 'Minimap' }, { 'ring', 'Rings' },
     { 'zonelines', 'ZoneLines' }, { 'roe', 'RoE' }, { 'vanish', 'Vanish' }, { 'autojoin', 'AutoJoin' },
     { 'tourist', 'Tourist' }, { 'hivemind', 'Hivemind' },
 }
@@ -218,15 +219,16 @@ end
 -- a settings text from any text holding one; nil, why
 function Z.decode(text)
     if type(text) ~= 'string' or text == '' then return nil, 'Your clipboard is empty.' end
-    if #text > MAX then return nil, 'Too long to be goomui settings.' end
-    local at = text:find(TAG, 1, true)
-    if at == nil then return nil, 'Your clipboard has no goomui settings (they start ' .. TAG .. ').' end
-    local body = (text:sub(at + #TAG):match('^[%w%+/=%s]*') or ''):gsub('%s', '')
+    if #text > MAX then return nil, 'Too long to be MeebUI settings.' end
+    local at, tag = text:find(TAG, 1, true), TAG
+    if at == nil then at, tag = text:find(OLD_TAG, 1, true), OLD_TAG end -- (made before MeebUI was goomui)
+    if at == nil then return nil, 'Your clipboard has no MeebUI settings (they start ' .. TAG .. ').' end
+    local body = (text:sub(at + #tag):match('^[%w%+/=%s]*') or ''):gsub('%s', '')
     local raw = b64d(body)
     if raw == nil then return nil, 'The settings text is cut or changed: copy it again.' end
     local ok, P = pcall(read, raw)
     if not ok or type(P) ~= 'table' or type(P.s) ~= 'table' then return nil, 'The settings text does not read: copy it again.' end
-    if P.v ~= 1 then return nil, 'Made by a newer goomui: update first.' end
+    if P.v ~= 1 then return nil, 'Made by a newer MeebUI: update first.' end
     return P
 end
 
@@ -271,7 +273,7 @@ function Z.apply(P, only)
     return n
 end
 
--- Copy / Paste buttons for all of goomui (only nil, with a pick of one module) or one module's block (only: alias)
+-- Copy / Paste buttons for all of MeebUI (only nil, with a pick of one module) or one module's block (only: alias)
 local msg = {}
 local pick = { 'all' }
 function Z.ui(id, only)
@@ -279,9 +281,9 @@ function Z.ui(id, only)
     local W = require('modules/widgets')
     local cur = only
     if only == nil then
-        local items = { { 'all', 'All of goomui' } }
+        local items = { { 'all', 'All of MeebUI' } }
         for _, a in ipairs(Z.ALIASES) do items[#items + 1] = { a[1], a[2] } end
-        local shown = 'All of goomui'
+        local shown = 'All of MeebUI'
         for _, it in ipairs(items) do if it[1] == pick[1] then shown = it[2] end end
         imgui.PushItemWidth(imgui.GetFontSize() * 16)
         if imgui.BeginCombo('##' .. id .. '_pick', shown) then
@@ -298,7 +300,7 @@ function Z.ui(id, only)
         local txt, why = Z.export(cur and { cur } or nil)
         if txt ~= nil then
             imgui.SetClipboardText(txt)
-            msg[id] = (cur and Z.name(cur) or 'All goomui') .. ' settings copied: paste them on another character or to a friend.'
+            msg[id] = (cur and Z.name(cur) or 'All MeebUI') .. ' settings copied: paste them on another character or to a friend.'
         else msg[id] = why end
     end
     W.hover('As a text on your clipboard (it starts ' .. TAG .. '). Window places and sizes go too.')
@@ -310,10 +312,10 @@ function Z.ui(id, only)
         else
             local names = Z.describe(P, cur)
             local n = Z.apply(P, cur)
-            msg[id] = (n > 0) and ('Set and saved for this character: ' .. names .. '.') or 'Nothing in it that goomui has loaded.'
+            msg[id] = (n > 0) and ('Set and saved for this character: ' .. names .. '.') or 'Nothing in it that MeebUI has loaded.'
         end
     end
-    W.hover('Replaces ' .. (cur and Z.name(cur) or 'goomui') .. '\'s settings on this character with the ones on your '
+    W.hover('Replaces ' .. (cur and Z.name(cur) or 'MeebUI') .. '\'s settings on this character with the ones on your '
         .. 'clipboard (click twice). Settings the text doesn\'t have stay as they are.')
     if msg[id] ~= nil then imgui.TextDisabled(msg[id]) end
 end

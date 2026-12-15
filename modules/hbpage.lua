@@ -1,5 +1,5 @@
 --[[
-* goomui: the Hotbars settings page (/goomui > Hotbars), moved out of modules/hotbar.lua. Its internals come
+* MeebUI: the Hotbars settings page (/meebui > Hotbars), moved out of modules/hotbar.lua. Its internals come
 * through H (hotbar.lua's table for modules/hbui.lua too); M is hotbar.lua's module (layouts, import).
 --]]
 
@@ -112,7 +112,7 @@ local function icon_status()
     H.tex_drop('spells/1.png');   -- read again: icons may have been put in since
     local probe = H.tex_from_file('spells/1.png');   -- Cure
     if (n == 0) then
-        icon_state.txt, icon_state.bad = 'No icons found: goomui\'s assets\\icons is missing (GoomSwap\'s app puts it in; or the assets branch zip, see goomui\'s README), or put a set in Ashita\\config\\addons\\goomui\\icons.', true;
+        icon_state.txt, icon_state.bad = 'No icons found: MeebUI\'s assets\\icons is missing (MeebSwap\'s app puts it in; or the assets branch zip, see MeebUI\'s README), or put a set in Ashita\\config\\addons\\meebui\\icons.', true;
     elseif (probe ~= nil and probe.pack) then
         icon_state.txt, icon_state.bad = ('%d icons: the original pack (labels baked in). The refined set (scripts/refine_icons.py) reads better.'):fmt(n), true;
     else
@@ -179,9 +179,9 @@ local function page_look()
 
     imgui.Dummy({ 0, imgui.GetFontSize() * 0.3 });
     local x = math.max(imgui.CalcTextSize('Labels'), imgui.CalcTextSize('Recast')) + imgui.GetFontSize() * 2;
-    local pick = W.choice_row('Labels', { { 'goomui', 'goomui text' }, { 'hover', 'On hover' }, { 'none', 'None' },
+    local pick = W.choice_row('Labels', { { 'goomui', 'MeebUI text' }, { 'hover', 'On hover' }, { 'none', 'None' },
         { 'pack', 'Icon\'s own' } }, S.labels, 'hb_labels', x);
-    W.hover('goomui text: the name on a strip over the bottom of the icon. On hover: icons only, no badges either; the '
+    W.hover('MeebUI text: the name on a strip over the bottom of the icon. On hover: icons only, no badges either; the '
         .. 'name and badges show on the slot under the mouse. None: icons only. Icon\'s own: the original pack\'s picture with its own label strip '
         .. '(the refined set from scripts/refine_icons.py has none).');
     if (pick ~= nil) then S.labels = pick; save(); end
@@ -224,7 +224,7 @@ local function page_all_chars()
     if (not hb_confirm_all) then
         if (nbox > 0 and imgui.Button(('Copy hotbar layout to %d character(s)##hb_all'):fmt(nbox))) then hb_confirm_all = true; end
         W.hover('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to the ticked '
-            .. 'characters\' folders in config/addons/goomui/. Their actions and macros stay their own. Logged-in boxes '
+            .. 'characters\' folders in config/addons/meebui/. Their actions and macros stay their own. Logged-in boxes '
             .. 'pick it up within 2 s. The ticks are shared with Settings > All characters.');
     else
         imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, ('Replace the bars of %d character(s) with these?'):fmt(nbox));
@@ -239,7 +239,7 @@ local function page_all_chars()
         imgui.SameLine()
         if (imgui.Button(('Save %s layout##hb_jsave'):fmt(ctx))) then M.job_save() end
         W.hover('This main job\'s actions on every bar (palettes, pet and sub job layers) and the macros they use, into a file every '
-            .. 'character can load (config/addons/goomui/hotbar_jobs/). Saving again replaces it.')
+            .. 'character can load (config/addons/meebui/hotbar_jobs/). Saving again replaces it.')
         if (saved ~= nil) then
             imgui.SameLine()
             if (not hb_confirm_load) then
@@ -268,12 +268,12 @@ local function page_all_chars()
         end
         imgui.PopItemWidth()
         W.hover('What to share: this main job\'s whole layout (every bar), or one bar\'s palette or layer. Actions go by '
-            .. 'their id, so any character with goomui (or GoomSwap\'s app) reads them; shared macros go with them.')
+            .. 'their id, so any character with MeebUI (or MeebSwap\'s app) reads them; shared macros go with them.')
         if (imgui.Button('Copy text##hb_sh_copy')) then sh.msg = M.share_out(ch[sh.pick], false) end
-        W.hover('Copies a text (starts GOOMHB1:) to paste in chat, Discord ...')
+        W.hover('Copies a text (starts MEEBHB1:) to paste in chat, Discord ...')
         imgui.SameLine()
         if (imgui.Button('Save file##hb_sh_file')) then sh.msg = M.share_out(ch[sh.pick], true) end
-        W.hover('A .txt in config/addons/goomui/hotbar_share/.')
+        W.hover('A .txt in config/addons/meebui/hotbar_share/.')
         imgui.TextDisabled('Import a share:')
         imgui.SameLine()
         if (imgui.Button('Paste##hb_sh_paste')) then share_pick(M.share_read(imgui.GetClipboardText() or '')) end
@@ -288,7 +288,7 @@ local function page_all_chars()
             local w = (imgui.CalcTextSize(name) or 0) + fs * 1.3
             if (used + w <= avail) then imgui.SameLine(); used = used + w; else used = w; end -- (a full line: the next)
             if (imgui.Button(name .. '##hb_sh_f' .. i)) then share_pick(M.share_read(M.share_file_text(f))) end
-            W.hover('config/addons/goomui/hotbar_share/' .. f)
+            W.hover('config/addons/meebui/hotbar_share/' .. f)
         end
         if (sh.msg ~= nil) then imgui.TextWrapped(sh.msg) end
         if (sh.P ~= nil and sh.R ~= nil) then share_preview(sh.P, sh.R) end
@@ -310,7 +310,7 @@ local function page_all_chars()
         imgui.SameLine();
         if (imgui.Button(w[2] .. '##hb_imp_' .. w[1])) then hb_import_msg = M.import_thorny(w[1]); end
     end
-    W.hover('This character\'s bindings from tHotBar (keys: onto the goomui slot with the same key) or tCrossBar (onto '
+    W.hover('This character\'s bindings from tHotBar (keys: onto the MeebUI slot with the same key) or tCrossBar (onto '
         .. 'the first crossbar): all jobs, each job and each palette. They replace what is on those slots; Undo puts it back.');
     if (hb_import_msg ~= nil) then imgui.TextWrapped(hb_import_msg); end
 
@@ -370,7 +370,7 @@ local function page_bar(idx, b)
         local p2 = W.choice_row('Out of combat', { { 'show', 'Show' }, { 'faint', 'Dim' }, { 'hide', 'Hide' } },
             b.calm or 'show', 'hb_calm' .. b.id, lx);
         if (p2 ~= nil) then b.calm = (p2 ~= 'show') and p2 or nil; save(); end
-        W.hover('While you are not engaged. Its keys work either way; hidden, it shows while /goomui or the bind '
+        W.hover('While you are not engaged. Its keys work either way; hidden, it shows while /meebui or the bind '
             .. 'window is open or the bars are unlocked.');
     end
     float_slider('Scale', b, 'scale', 0.5, 2.0, '%.2f', 1.0);
@@ -390,7 +390,7 @@ local function page_bar(idx, b)
         js.last, js.pal = js.pal, #js.pals;
         save();
     end
-    W.hover(('Switch: /goomui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /goomui hb pal %d prev)')
+    W.hover(('Switch: /meebui hb pal %d next | prev | last | <name>  (bind a key: /bind ^up /meebui hb pal %d prev)')
         :fmt(b.id, b.id));
     check(('Palette follows weapon##hb_wpal%d'):fmt(b.id), b, 'wpal');
     W.hover('When your main weapon changes type, this bar takes the palette given that type (the ticks under the '
@@ -468,14 +468,14 @@ function P.page()
         .. 'Unlock to drag bars.');
     if (imgui.Button('Bind window')) then ui.open_library(nil, nil); end
     W.hover('Actions on the left, the picked slot on the right. Click a slot to pick it, then click an action; or drag '
-        .. 'an action onto any slot. Hover an action for its details. Also /goomui hb lib.');
+        .. 'an action onto any slot. Hover an action for its details. Also /meebui hb lib.');
     imgui.SameLine();
     if (imgui.Button('Keybinds')) then ui.open_keybinds(); end
-    W.hover('Every slot\'s key; press a key to set it. Clashes are marked. Also /goomui hb keys.');
+    W.hover('Every slot\'s key; press a key to set it. Clashes are marked. Also /meebui hb keys.');
     if (H.undo_count() > 0) then
         imgui.SameLine();
         if (imgui.Button(('Undo (%d)'):fmt(H.undo_count()))) then H.undo(); end
-        W.hover('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /goomui hb undo.');
+        W.hover('Puts back the slots and macros from before the last change (bind, clear, move, macro edit). Also /meebui hb undo.');
     end
     if (not W.lock_all_box('Lock position##hb_lock')) then check('Lock position##hb_lock', S, 'locked'); end
     local ist = icon_status();
@@ -488,7 +488,7 @@ function P.page()
     W.hover('Set where an action goes with Save to in the Bind window. Sub job (WAR/SAM) slots cover the main job\'s '
         .. '(WAR) on that subjob only; palettes belong to the main job and cover both.');
     check('A new macro stops running ones##hb_int', S, 'interrupt');
-    W.hover('As the game\'s own macros. Off: macros run side by side. /goomui hb stop stops them all either way.');
+    W.hover('As the game\'s own macros. Off: macros run side by side. /meebui hb stop stops them all either way.');
     check('Replace the game\'s macros##hb_native', S, 'replace_native', function () nomacro.set(S.replace_native); rebind(); end);
     W.hover('Hides the game\'s Ctrl / Alt (and controller trigger) macro bars, and Ctrl / Alt + 1-0 no longer run game '
         .. 'macros (keys no slot uses do nothing).');

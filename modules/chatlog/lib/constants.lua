@@ -264,7 +264,7 @@ female_races = T{2,4,6,7}
 male_races = T{1,3,5,8}
 
 -- Static settings
-static_colors = require('colors') -- (goomui: the built-in colours are colors.lua's, the same file that is copied in as the
+static_colors = require('colors') -- (MeebUI: the built-in colours are colors.lua's, the same file that is copied in as the
 -- character's own; one copy of the defaults)
 
 static_settings = T{
@@ -310,7 +310,7 @@ static_settings = T{
 	},
 }
 
-static_filters = require('filters') -- (goomui: the built-in filters are filters.lua's, the same file that is copied in as the
+static_filters = require('filters') -- (MeebUI: the built-in filters are filters.lua's, the same file that is copied in as the
 -- character's own; one copy of the defaults)
 
 get_weapon_skill = nil

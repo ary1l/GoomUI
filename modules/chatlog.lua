@@ -1,17 +1,17 @@
 --[[
-* goomui battle log: SimpleLog (Battlemod by Byrth, ported to Ashita by Spike2D, MIT: modules/chatlog/LICENSE), sped up,
-* inside goomui. Off until turned on (Settings > Battle log); /bmod opens that page.
+* MeebUI battle log: SimpleLog (Battlemod by Byrth, ported to Ashita by Spike2D, MIT: modules/chatlog/LICENSE), sped up,
+* inside MeebUI. Off until turned on (Settings > Battle log); /bmod opens that page.
 *
 *   files ........ modules/chatlog/ (SimpleLog's lib/, configuration / filters / colors defaults), loaded on first use
-*   settings UI .. goomui's own page (modules/chatpage.lua); SimpleLog's window (lib/ui.lua) is not used
+*   settings UI .. MeebUI's own page (modules/chatpage.lua); SimpleLog's window (lib/ui.lua) is not used
 *   globals ...... SimpleLog's code runs in its own environment table (E, falling back to _G): its many globals
 *                  (gStatus, gProfileFilter, get_spell ...) stay out of _G
-*   settings ..... config/addons/goomui/<Name>_<id>/chatlog/ (goomui's Copy settings carries them); the first time,
+*   settings ..... config/addons/meebui/<Name>_<id>/chatlog/ (MeebUI's Copy settings carries them); the first time,
 *                  the character's old config/addons/simplelog/<Name>_<id>/ files are copied in
 *   events ....... registered on start, unregistered on stop; each call guarded by report.wrap (printed once, a crash
-*                  file saved, the rest of goomui goes on)
+*                  file saved, the rest of MeebUI goes on)
 *
-* Not done here (SimpleLog does it on Ashita 4.3+): addon_feature.use_packet_chunks, as it would change how goomui's
+* Not done here (SimpleLog does it on Ashita 4.3+): addon_feature.use_packet_chunks, as it would change how MeebUI's
 * own packet events arrive.
 ]]--
 
@@ -76,7 +76,7 @@ local function boot(env)
     env.gTextHandlers = req('lib\\texthandlers');
     env.gPacketHandlers = req('lib\\packethandlers');
     env.gActionHandlers = req('lib\\actionhandlers');
-    -- goomChat: action lines go to it straight, tagged with a glyph kind, while it takes the game's lines
+    -- meebChat: action lines go to it straight, tagged with a glyph kind, while it takes the game's lines
     env.gGlyph = function (cat, id, unknown)
         local r = env.res_actmsg[id];
         if (r == nil) then return nil; end
@@ -105,7 +105,7 @@ local function boot(env)
         end
         AshitaCore:GetChatManager():AddChatMessage(color, false, message);
     end
-    -- /bmod: goomui's Battle log page (M.on_open, set by goomui.lua) in place of SimpleLog's window
+    -- /bmod: MeebUI's Battle log page (M.on_open, set by meebui.lua) in place of SimpleLog's window
     env.gConfig = { toggle_menu = function (t) if (t == 1 and M.on_open ~= nil) then M.on_open(); end end };
     env.gProfileSettings = nil;
     env.gProfileFilter = nil;
@@ -127,14 +127,14 @@ function M.start()
         local env = make_env();
         local ok, err = pcall(boot, env);
         if (not ok) then
-            print(chat.header('goomLog'):append(chat.error('Did not load: ' .. tostring(err))));
+            print(chat.header('meebLog'):append(chat.error('Did not load: ' .. tostring(err))));
             return false;
         end
         E = env;
     end
     for _, ev in ipairs(EVENTS) do ashita.events.register(ev[1], ev[2], guarded(ev[1], ev[3])); end
     on = true;
-    guarded('load', function () E.gStatus.Init(); end)();   -- (goomui is loaded already: its 'load' has passed)
+    guarded('load', function () E.gStatus.Init(); end)();   -- (MeebUI is loaded already: its 'load' has passed)
     return true;
 end
 
@@ -146,13 +146,13 @@ end
 
 function M.running() return on; end
 
--- after goomui's Copy settings put new files in this character's chatlog folder
+-- after MeebUI's Copy settings put new files in this character's chatlog folder
 function M.reload()
     if (on and E ~= nil) then guarded('reload', function () E.gStatus.AutoLoadProfile(); end)(); end
 end
 
 ----------------------------------------------------------------------------------------------------
--- Settings for goomui's Battle log page (modules/chatpage.lua). Each change is saved at once.
+-- Settings for MeebUI's Battle log page (modules/chatpage.lua). Each change is saved at once.
 ----------------------------------------------------------------------------------------------------
 -- settings (mode / lang), filters, colours, SimpleLog's status (folder, job, filter file); nil when not running
 function M.data()
@@ -183,7 +183,7 @@ local function ser(v, ind, out)
 end
 
 local function write(path, tbl)
-    local out = { '-- goomui battle log (SimpleLog format)\nreturn ' };
+    local out = { '-- MeebUI battle log (SimpleLog format)\nreturn ' };
     ser(tbl, '', out);
     out[#out + 1] = ';\n';
     local f = io.open(path, 'w');
@@ -276,7 +276,7 @@ function M.colour_test()
 end
 
 -- Colour schemes: two built in (SimpleLog's defaults, the game's own) and the player's own, saved for every character
--- in config/addons/goomui/battlelog_colours.lua (name -> { key = number })
+-- in config/addons/meebui/battlelog_colours.lua (name -> { key = number })
 local SCHEMES = ('%sconfig\\addons\\%s\\battlelog_colours.lua'):fmt(AshitaCore:GetInstallPath(), GOOM);
 local function load_lua(path)
     local fn = loadfile(path);
@@ -319,7 +319,7 @@ function M.use_scheme(co, from, groups)
     M.save('colors');
     M.show_colours(co, groups);
 end
--- this character's colours as other characters' battle log colours (root: '...\goomui\', dirs: folder -> true).
+-- this character's colours as other characters' battle log colours (root: '...\meebui\', dirs: folder -> true).
 -- Returns how many were written.
 function M.copy_colours(co, root, dirs)
     local t, n = T{ }, 0;

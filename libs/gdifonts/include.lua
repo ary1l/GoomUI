@@ -163,7 +163,7 @@ function exports:set_auto_render(enabled)
         end
     end
 end
--- goomui: auto-render starts OFF. goomui loads this lib inside its d3d_present callback and draws the textures
+-- MeebUI: auto-render starts OFF. MeebUI loads this lib inside its d3d_present callback and draws the textures
 -- itself; registering (then unregistering) a d3d_present callback while Ashita runs d3d_present callbacks is the
 -- suspected cause of Ashita calling a nil callback ('attempt to call a nil value', empty traceback). Upstream: true.
 -- exports:set_auto_render(true);

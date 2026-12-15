@@ -1,5 +1,5 @@
 --[[
-* goomui: runs a data file (hotbar.lua, an import, an index.lua) as Lua text only, in an empty sandbox.
+* MeebUI: runs a data file (hotbar.lua, an import, an index.lua) as Lua text only, in an empty sandbox.
 * LuaJIT's loadstring / loadfile also take compiled bytecode, which can reach past setfenv: a file with byte 27
 * (bytecode's first byte, never in these text files) is turned down before it is loaded.
 --]]

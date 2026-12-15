@@ -1,5 +1,5 @@
 --[[
-* goomui: Odyssey's Sheol A / B / C floors on gooMinimap: sheolhelper's floor pictures (Marian Arlt, BSD 3-Clause:
+* MeebUI: Odyssey's Sheol A / B / C floors on meebMinimap: sheolhelper's floor pictures (Marian Arlt, BSD 3-Clause:
 * assets/sheol/NOTICES.txt) in zones 298 / 279 (Walk of Echoes [P1] / [P2]), where the client has no map.
 *
 * assets/sheol/index.lua (scripts/build_sheol_maps.py) places each picture on the zone: the floor it draws was matched
@@ -14,7 +14,7 @@ local M = {};
 
 local ZONES = { [298] = true, [279] = true }; -- Walk of Echoes [P1], [P2] (modules/sheol.lua)
 local floors = nil; -- index rows; nil: not read yet, false: none
-local recs = {};    -- zone -> row -> map record (gooMinimap compares records by identity)
+local recs = {};    -- zone -> row -> map record (meebMinimap compares records by identity)
 
 local function dir() return string.format('%s\\assets\\sheol\\', addon.path); end
 
@@ -49,7 +49,7 @@ function M.find(zone, x, y)
     return nil;
 end
 
--- /goomui map reload: the index read again.
+-- /meebui map reload: the index read again.
 function M.reset() floors, recs = nil, {}; end
 
 return M;

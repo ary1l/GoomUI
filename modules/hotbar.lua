@@ -1,9 +1,9 @@
 --[[
-* goomui: hotbars and the controller crossbar. Any number of named bars, any rows x columns, horizontal or vertical.
+* MeebUI: hotbars and the controller crossbar. Any number of named bars, any rows x columns, horizontal or vertical.
 * What a slot holds is looked up in layers: the pet that is out (pet-aware slots), the current palette, the sub job
 * (main/sub: only its own slots), the main job (all of its palettes and subjobs), then all jobs. Palettes and pet
 * layers belong to the main job. A slot holds an action, a command, or a shared macro (edit the macro
-* once and every slot using it follows). Icons from config/addons/goomui/icons (tHotBar-style pack), else the shipped assets/icons, or the item's own
+* once and every slot using it follows). Icons from config/addons/meebui/icons (tHotBar-style pack), else the shipped assets/icons, or the item's own
 * picture; recast drain, cost, key, press flash; greyed (never crossed out) while not usable. Any action can be
 * bound, known or not: the game decides when it is sent (Imperator without the sword on).
 * The action library, slot editor, icon picker and keybinds window are in modules/hbui.lua.
@@ -33,7 +33,7 @@
 *   Bind: req_input_closed (4.3); before 4.3 'hb k' checks IChatManager:IsInputOpen (ChatInputOpenStatus, 0 = closed)
 *   ............................................................ Ashita SDK annotations IInputManager / IChatManager
 *   events / hidden interface: modules/ui.lua (Tirem's statushelpers signatures, as XIUI)
-*   GoomSwap mode slots: commands / mode names ........ GoomSwap common/gcdisplay.lua BAR_CMD, BAR_TCMD, gcinclude AliasList
+*   MeebSwap mode slots: commands / mode names ........ MeebSwap common/gcdisplay.lua BAR_CMD, BAR_TCMD, gcinclude AliasList
 --]]
 
 require('common');
@@ -60,13 +60,13 @@ local H = {};   -- internals shared with modules/hbui.lua
 local mm = AshitaCore:GetMemoryManager();
 local rm = AshitaCore:GetResourceManager();
 
-local bar = nil;   -- modules/bar.lua (recast helpers), set by goomui.lua
+local bar = nil;   -- modules/bar.lua (recast helpers), set by meebui.lua
 local ui  = nil;   -- modules/hbui.lua, loaded after H is filled
-local goomswap = require('modules/goomswap');   -- GoomSwap's modes (mode slots), when it runs here
+local goomswap = require('modules/goomswap');   -- MeebSwap's modes (mode slots), when it runs here
 local cui = require('modules/ui');   -- client state: event (cutscene / NPC talk), hidden interface
 
 ------------------------------------------------------------
--- STORE: config/addons/goomui/<Name>_<id>/hotbar.lua, written here (the settings lib merges defaults back in,
+-- STORE: config/addons/meebui/<Name>_<id>/hotbar.lua, written here (the settings lib merges defaults back in,
 -- so a deleted bar or slot would come back).
 ------------------------------------------------------------
 local PREFIX = { '', '^', '!', '+', '@' };                  -- default key rows (tHotBar 10x5)
@@ -87,7 +87,7 @@ end
 local function defaults()
     return {
         locked = true, show_keys = true, show_cost = true, show_recast = true, recast_look = 'drain', recast_flash = true, show_empty = false, sc_hints = true, mb_hints = true,
-        labels = 'goomui',   -- goomui: art + text strip; hover: art, name over the slot under the mouse; none: art only; pack: the icon's own label strip
+        labels = 'goomui',   -- MeebUI: art + text strip; hover: art, name over the slot under the mouse; none: art only; pack: the icon's own label strip
         interrupt = false,   -- a new macro stops the ones still running
         replace_native = false,
         sub_badges = true,   -- STR / SLP / element dot on actions that share a picture
@@ -104,7 +104,7 @@ end
 local S = defaults();
 local function locked() return (S.locked or snap.held()) and not snap.all; end   -- Move windows (snap.lua) unlocks the bars too; Lock all locks them
 local loaded_path = nil;
--- the file's text as goomui last read or wrote it: GoomSwap's app (its Hotbars view) writes this file too, and a
+-- the file's text as MeebUI last read or wrote it: MeebSwap's app (its Hotbars view) writes this file too, and a
 -- different text on disk is reloaded (M.render checks every 2 s)
 local disk = { text = nil, t = 0 };
 local function read_text(p)
@@ -152,9 +152,9 @@ local function content_text()
     return table.concat(out);
 end
 
--- Three-way merge of a change made outside goomui (GoomSwap's app) into S, field by field: base = the file as goomui
+-- Three-way merge of a change made outside MeebUI (MeebSwap's app) into S, field by field: base = the file as meebui
 -- last read or wrote it, ours = S, theirs = the file now. A field only one side changed takes that side's value;
--- one both changed keeps goomui's. Tables both sides hold are merged in place (bars and stores keep their identity).
+-- one both changed keeps MeebUI's. Tables both sides hold are merged in place (bars and stores keep their identity).
 local function ser_text(v) local out = {}; ser(v, '', out); return table.concat(out); end
 H.read_text, H.ser, H.ser_text = read_text, ser, ser_text;
 local function merge3(base, ours, theirs)
@@ -189,13 +189,13 @@ local function save()
             if (not disk.warned) then
                 disk.warned = true;
                 print(chat.header(addon.name):append(chat.error('Hotbars: hotbar.lua does not read, so changes are not '
-                    .. 'saved. Fix or delete it, then /addon reload goomui.')));
+                    .. 'saved. Fix or delete it, then /addon reload meebui.')));
             end
             return;
         end
         disk.broken = false;   -- the file is gone: saving makes a new one
     end
-    -- changed outside goomui since goomui read it (the app wrote it, not yet seen by the 2 s check): merged, so
+    -- changed outside MeebUI since MeebUI read it (the app wrote it, not yet seen by the 2 s check): merged, so
     -- neither side's change is lost (a file that does not read whole is left to the check)
     local txt = read_text(file_path());
     if (txt ~= nil and disk.text ~= nil and txt ~= disk.text) then
@@ -211,7 +211,7 @@ local function save()
         if (#undo.list > 30) then table.remove(undo.list, 1); end
     end
     undo.last = now;
-    local out = { '-- goomui hotbars (written by goomui; edit in game: /goomui > Hotbars)\nreturn ' };
+    local out = { '-- MeebUI hotbars (written by MeebUI; edit in game: /meebui > Hotbars)\nreturn ' };
     ser(S, '', out);
     out[#out + 1] = ';\n';
     local f = io.open(file_path(), 'w');
@@ -251,7 +251,7 @@ local function migrate_subjobs(t)
     table.sort(keys);
     local back = {};
     for _, k in ipairs(keys) do back[k] = copy(t.binds[k]); end
-    local out = { '-- goomui: per-subjob layouts as they were before the sub job layer (not read by goomui)\nreturn ' };
+    local out = { '-- MeebUI: per-subjob layouts as they were before the sub job layer (not read by MeebUI)\nreturn ' };
     ser(back, '', out);
     out[#out + 1] = ';\n';
     local f = io.open(settings.settings_path() .. 'hotbar_subjob_backup.lua', 'a');
@@ -358,7 +358,7 @@ function H.undo() return undo_last(); end
 function H.undo_count() return #undo.list; end
 
 ------------------------------------------------------------
--- KEY BINDS (Ashita keyboard binds, silent; each runs /goomui hb <bar id> <slot>)
+-- KEY BINDS (Ashita keyboard binds, silent; each runs /meebui hb <bar id> <slot>)
 ------------------------------------------------------------
 local MODS = { ['!'] = 'alt', ['^'] = 'ctrl', ['@'] = 'win', ['#'] = 'apps', ['+'] = 'shift' };
 local bound = {};   -- key string -> true
@@ -386,7 +386,7 @@ local function kb_call(on, key, cmd)
     return true;
 end
 
--- Is this key bound in Ashita by something other than goomui? (keybinds window)
+-- Is this key bound in Ashita by something other than MeebUI? (keybinds window)
 function H.bound_elsewhere(key)
     if (key == nil or key == '' or bound[key]) then return false; end
     local kb = AshitaCore:GetInputManager():GetKeyboard();
@@ -435,20 +435,20 @@ local function rebind()
                 local k = slot_key(b, n);
                 if (k ~= '' and not bound[k]) then
                     -- before Ashita 4.3 a bind has no 'input closed' requirement: 'hb k' skips while chat is open
-                    local cmd = ((ashita.interface_version or 0) < 4.3) and '/goomui hb k %d %d' or '/goomui hb %d %d';
+                    local cmd = ((ashita.interface_version or 0) < 4.3) and '/meebui hb k %d %d' or '/meebui hb %d %d';
                     local ok, r = pcall(kb_call, true, k, cmd:fmt(b.id, n));
                     if (ok and r) then bound[k] = true; end
                 end
             end
         end
     end
-    -- game macros replaced: the Ctrl / Alt 1-0 keys goomui does not use do nothing (no native macro runs)
+    -- game macros replaced: the Ctrl / Alt 1-0 keys MeebUI does not use do nothing (no native macro runs)
     if (S.replace_native) then
         for _, p in ipairs({ '^', '!' }) do
             for c = 1, 10 do
                 local k = p .. COLKEY[c];
                 if (not bound[k]) then
-                    local ok, r = pcall(kb_call, true, k, '/goomui hb nop');
+                    local ok, r = pcall(kb_call, true, k, '/meebui hb nop');
                     if (ok and r) then bound[k] = true; end
                 end
             end
@@ -457,7 +457,7 @@ local function rebind()
     kb:SetSilentBinds(silent);
 end
 H.rebind = rebind;
-H.unbind_all = unbind_all;   -- key capture: goomui keys do not fire while a key is picked
+H.unbind_all = unbind_all;   -- key capture: MeebUI keys do not fire while a key is picked
 
 -- Set slot n's key ('' = none; the default row key is stored as no override).
 function H.set_key(b, n, k)
@@ -676,11 +676,11 @@ end
 ------------------------------------------------------------
 local tex = {};
 
--- Two places: the player's own set (config\addons\goomui\icons, where GoomSwap's app or a hand-extracted
--- goomui_icons.zip puts it) and the set shipped with goomui (assets\icons). The own set is used when it has any
+-- Two places: the player's own set (config\addons\meebui\icons, where MeebSwap's app or a hand-extracted
+-- goomui_icons.zip puts it) and the set shipped with MeebUI (assets\icons). The own set is used when it has any
 -- icons; a file it lacks is read from the shipped set.
 local function user_icon_dir()
-    return ('%sconfig\\addons\\goomui\\icons\\'):fmt(AshitaCore:GetInstallPath());
+    return ('%sconfig\\addons\\meebui\\icons\\'):fmt(AshitaCore:GetInstallPath());
 end
 local function shipped_icon_dir() return ('%s\\assets\\icons\\'):fmt(addon.path); end
 local dir_pick = { t = -10, dir = nil };
@@ -752,8 +752,8 @@ local VERB = { ['/ja'] = 'ja', ['/jobability'] = 'ja', ['/pet'] = 'ja', ['/ma'] 
     ['/song'] = 'ma', ['/ws'] = 'ws', ['/weaponskill'] = 'ws', ['/item'] = 'item' };
 local RANGED = { ['/ra'] = true, ['/range'] = true, ['/shoot'] = true };   -- ranged attack: the pack's misc/ra.png
 
--- GoomSwap modes (optional): a slot whose line is one of GoomSwap's mode commands shows that mode's value, read from
--- GoomSwap's HUD file (modules/goomswap.lua). Commands and mode names: GoomSwap common/gcdisplay.lua BAR_CMD /
+-- MeebSwap modes (optional): a slot whose line is one of MeebSwap's mode commands shows that mode's value, read from
+-- MeebSwap's HUD file (modules/meebswap.lua). Commands and mode names: MeebSwap common/gcdisplay.lua BAR_CMD /
 -- BAR_TCMD (the bar's pills) and common/gcinclude.lua AliasList (/mset = /lac fwd mset); /def cycles DT > MDT >
 -- Aminon > off (docs/commands.md). No word: the next value (cycles) or flip (toggles).
 local GS = {   -- command word, mode name in the HUD file, name, short name (the slot), toggle
@@ -775,7 +775,7 @@ for _, g in ipairs(GS) do GS_BY[g[1]] = { word = g[1], key = g[2], name = g[3], 
 H.GS = GS;
 function H.gs_mode(word) return GS_BY[word]; end
 -- one line: '/mset' or '/mset acc' -> the mode; anything else nil
-function H.gs_has(g)   -- this character's GoomSwap has that mode now (false without GoomSwap)
+function H.gs_has(g)   -- this character's MeebSwap has that mode now (false without MeebSwap)
     local pt = mm:GetParty();
     local v = pt and goomswap.read(pt:GetMemberName(0)) or nil;
     if (v == nil) then return false; end
@@ -843,7 +843,7 @@ local function icon_path(p)
 end
 H.icon_path = icon_path;
 
--- Tier badge from the action's name, drawn by goomui (readable at any size): 'Haste II' -> 'II' (label 'Haste'),
+-- Tier badge from the action's name, drawn by MeebUI (readable at any size): 'Haste II' -> 'II' (label 'Haste'),
 -- 'Indi-Haste' -> 'I', 'Geo-Haste' -> 'G' (label 'Haste'). The refined icon set has no baked-in chips.
 local function tier_of(name)
     if (name == nil) then return nil, name; end
@@ -1001,7 +1001,7 @@ local function item_count(id) item_scan(os.clock()); return IC.all[id] or 0; end
 ------------------------------------------------------------
 local PS = { t = -1, buffs = {}, main = 0, mainlv = 0, sub = 0, sublv = 0, no_all = false, no_ma = false, no_ja = false };
 -- Player / party objects, fetched once per frame (render's now: one os.clock a frame): each Get is a new 31 B object
--- (goomui's old perf bench, in game), and refresh ran them for every slot it updated. Not kept past the frame.
+-- (MeebUI's old perf bench, in game), and refresh ran them for every slot it updated. Not kept past the frame.
 local FM = { at = -1, pl = nil, pt = nil };
 local function frame_mgrs(now)
     if (FM.at ~= now) then FM.at, FM.pl, FM.pt = now, mm:GetPlayer(), mm:GetParty(); end
@@ -1208,10 +1208,10 @@ local function refresh(bd, i, now)
         i.usable = n > 0 and not ps.no_all;
         i.why = (n == 0) and 'None carried' or ps.no_all and 'Status effect blocks actions' or nil;
     elseif (i.kind == 'gs' and res ~= nil) then
-        -- this character's GoomSwap modes (its HUD file, rewritten at least every 3 s; none without GoomSwap)
+        -- this character's MeebSwap modes (its HUD file, rewritten at least every 3 s; none without MeebSwap)
         local v = pt and goomswap.read(pt:GetMemberName(0)) or nil;
         i.usable = v ~= nil;
-        i.why = (v == nil) and 'GoomSwap is not running here' or nil;
+        i.why = (v == nil) and 'MeebSwap is not running here' or nil;
         i.gs_on, i.gs_val = false, '';
         if (v ~= nil) then
             if (res.key == 'def') then
@@ -1237,7 +1237,7 @@ end
 
 ------------------------------------------------------------
 -- MACROS (tHotBar macro.lua: lines in order, /wait n and trailing <wait n>, wait out an <st> pick).
--- Each run carries the stop count it started under; /goomui hb stop (or a new macro, interrupt mode) moves it on.
+-- Each run carries the stop count it started under; /meebui hb stop (or a new macro, interrupt mode) moves it on.
 ------------------------------------------------------------
 local ST = { ['<st>'] = 799, ['<stpc>'] = 525, ['<stnpc>'] = 18 };  -- GetSubTargetFlags while picking
 local run_gen = 0;
@@ -1413,7 +1413,7 @@ local function key_label(k)
     return out;
 end
 H.key_label = key_label;
-function M.burst_hints() return S.mb_hints ~= false; end   -- goomui.lua: keep skillchains for the burst hints
+function M.burst_hints() return S.mb_hints ~= false; end   -- meebui.lua: keep skillchains for the burst hints
 
 -- text cut to fit w px (cached per text, width and font size)
 local fit_cache, fit_n = {}, 0;
@@ -1554,7 +1554,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
         if (ic ~= nil) then
             V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
             if (ic.pack and goom) then
-                -- goomui labels: the square centre of the pack's art (above its own label strip) fills the slot
+                -- MeebUI labels: the square centre of the pack's art (above its own label strip) fills the slot
                 local a = ic.art;
                 UV0[1], UV0[2], UV1[1], UV1[2] = (1 - a) / 2, 0, (1 + a) / 2, a;
                 DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, tint);
@@ -1591,7 +1591,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
             theme.text_outlined(dl, tx, ty, tc, s);
             theme.font_pop(fpr);
         end
-        -- small text: label strip over the bottom of the art (goomui text), or the name centred when there is no icon
+        -- small text: label strip over the bottom of the art (MeebUI text), or the name centred when there is no icon
         local fp = theme.font_push(SMALL);
         local fs = imgui.GetFontSize();
         local hover_mode = (S.labels == 'hover');
@@ -1613,7 +1613,7 @@ local function draw_slot(dl, b, n, x, y, sz, now)
                 theme.text_outlined(fl, tx, ty, i.usable and C.txt or C.key, i.label);
             end
         elseif (i.kind == 'gs' and ic == nil) then
-            -- GoomSwap mode: its name small on top, its value in the middle (lit while on / not at its load value)
+            -- MeebSwap mode: its name small on top, its value in the middle (lit while on / not at its load value)
             local s = fit(i.label, inner - 2);
             local tw = imgui.CalcTextSize(s) or 0;
             theme.text_outlined(dl, x + (sz - tw) / 2, y + (S.show_keys and fs + 1 or 2), C.key, s);
@@ -1795,7 +1795,7 @@ local function slot_input(dl, b, n, x, y, sz)
             local bd = slot_binding(b, n);
             if (bd ~= nil and os.clock() - tip.t >= 0.4) then ui.slot_tooltip(b, n, bd, get_info(bd)); end
         end
-        -- drag a bound slot: move / swap it (any bar). Shift + drag any time; a plain drag while goomui's settings
+        -- drag a bound slot: move / swap it (any bar). Shift + drag any time; a plain drag while MeebUI's settings
         -- or the library are open (in play a plain click-and-slide is a press, not a move)
         if (drag == nil and imgui.IsItemActive() and imgui.IsMouseDragging(0)
             and (imgui.GetIO().KeyShift or editing or ui.library_open())) then
@@ -1827,7 +1827,7 @@ local function slot_menu()
         if (#undo.list > 0 and imgui.MenuItem(('Undo last change (%d)'):fmt(#undo.list))) then undo_last(); end
         imgui.Separator();
         imgui.TextDisabled('Move: Shift + drag onto another slot');
-        imgui.TextDisabled('(a plain drag while /goomui is open)');
+        imgui.TextDisabled('(a plain drag while /meebui is open)');
         imgui.EndPopup();
     end
     W.style_pop(nc, nv);
@@ -1848,7 +1848,7 @@ local function bar_begin(b)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, WPAD);
     p_open[1] = true;
     local wid = BWIN[b.id];
-    if (wid == nil) then wid = '##goomui_hb_' .. b.id; BWIN[b.id] = wid; end
+    if (wid == nil) then wid = '##meebui_hb_' .. b.id; BWIN[b.id] = wid; end
     local open = imgui.Begin(wid, p_open, flags);
     if (open and hilite.want('hotbar')) then hilite.add_window(); end
     local fp = false;
@@ -1911,7 +1911,7 @@ local function draw_bar(b, now)
         F.hint_until = F.hint_until or (now + 20);
         if (F.none and now < F.hint_until and b == first_bar()) then
             local fl = imgui.GetForegroundDrawList();
-            local t = 'goomui hotbar: right-click a slot to bind it (or /goomui hb lib). Unlock in /goomui > Hotbars to move it.';
+            local t = 'MeebUI hotbar: right-click a slot to bind it (or /meebui hb lib). Unlock in /meebui > Hotbars to move it.';
             local fs = imgui.GetFontSize();
             local tw = imgui.CalcTextSize(t) or 0;
             rect(fl, x0 - 2, y0 - fs - 8, x0 + tw + 6, y0 - 3, C.band, 3);
@@ -2129,7 +2129,7 @@ function M.render(settings_open)
         local okp, tp = false, nil;
         if (fn ~= nil) then okp, tp = pcall(fn); end
         if (okp and type(tp) == 'table') then   -- (a file being written, or broken, waits: never defaults over it)
-            -- changed outside goomui (GoomSwap's app): read again; the slots as they were stay one undo away
+            -- changed outside MeebUI (MeebSwap's app): read again; the slots as they were stay one undo away
             local prev, list = undo.last, undo.list;
             M.reload();
             if (prev ~= nil and prev ~= undo.last) then
@@ -2240,7 +2240,7 @@ end
 
 -- Copy hotbar layout to all characters, saved job layouts: modules/hblayout.lua
 
--- /goomui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
+-- /meebui hb <bar id> <slot> | stop | lib | keys | nop | pal <bar id|name> next|prev|last|<name>
 function M.command(args)
     local a = args[3] and args[3]:lower() or nil;
     if (a == 'nop') then return nil; end
@@ -2305,7 +2305,7 @@ M.page = page.page;
 M.import_thorny = require('modules/hbimport').init(H);
 require('modules/hblayout').init(H, M);
 
--- for the goom Commands menu (modules/cmdmenu.lua): the same known-spell and trust checks as the action library
+-- for the meeb Commands menu (modules/cmdmenu.lua): the same known-spell and trust checks as the action library
 M.spell_on_job = function (res) return H.spell_on_job(res); end
 M.is_trust = function (res) return H.is_trust(res); end
 

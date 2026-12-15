@@ -1,4 +1,4 @@
-addon.name    = 'goomui';
+addon.name    = 'meebui';
 addon.author  = 'aryl';
 addon.version = '0.99.1';
 -- true only in dev / alpha builds (.github/workflows/dev.yml sets it): the diagnostic commands (DIAG) work there only
@@ -6,9 +6,45 @@ local TEST_BUILD = false;
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
 addon.link    = 'https://github.com/ary1l/goomui';
 
+-- MeebUI was goomui (to 0.99.1): its settings carry over once. config\addons\goomui\ is copied into
+-- config\addons\meebui\ (files already there kept: the app may have put icons or a backup in first), then
+-- carried_over.txt there says it's done; the old folder stays, for going back to goomui. The pictures the app put in
+-- addons\goomui\assets\ (about 370 MB) are moved, not copied. Before anything reads either folder.
+do
+    local inst = AshitaCore:GetInstallPath():gsub('[\\/]+$', '') .. '\\';
+    local function copy_tree(from, to, depth)
+        if (depth > 12) then return 0; end
+        ashita.fs.create_directory(to);
+        local n = 0;
+        for _, name in ipairs(ashita.fs.get_directory(from) or { }) do
+            if (name ~= '.' and name ~= '..') then
+                local f = io.open(from .. name, 'rb');
+                if (f ~= nil) then -- a file (a folder doesn't open)
+                    local data = f:read('*a'); f:close();
+                    local o = (data ~= nil) and not ashita.fs.exists(to .. name) and io.open(to .. name, 'wb') or nil;
+                    if (o ~= nil) then o:write(data); o:close(); n = n + 1; end
+                else
+                    n = n + copy_tree(from .. name .. '\\', to .. name .. '\\', depth + 1);
+                end
+            end
+        end
+        return n;
+    end
+    local old, new = inst .. 'config\\addons\\goomui\\', inst .. 'config\\addons\\meebui\\';
+    if (ashita.fs.exists(old) and not ashita.fs.exists(new .. 'carried_over.txt')) then
+        local ok, n = pcall(copy_tree, old, new, 0);
+        local m = io.open(new .. 'carried_over.txt', 'w');
+        if (m ~= nil) then m:write('goomui settings copied here from config\\addons\\goomui\\ ', os.date('%Y-%m-%d %H:%M'), '\n'); m:close(); end
+        print(string.format('[MeebUI] goomui settings carried over: %s file(s) from config\\addons\\goomui\\ (the old folder is kept).',
+            ok and tostring(n) or ('error: ' .. tostring(n))));
+    end
+    local oldA, newA = inst .. 'addons\\goomui\\assets', inst .. 'addons\\meebui\\assets';
+    if (ashita.fs.exists(oldA) and not ashita.fs.exists(newA)) then os.rename(oldA, newA); end
+end
+
 require('common');
 -- Ashita v4 runs an addon's LuaJIT with the compiler off; its own addons that loop over data turn it on (chatfix and
--- gateway, atom0s & Thorny: "Enable jitting.."). Compiled, goomui's map work (decode, clean and copies of a map
+-- gateway, atom0s & Thorny: "Enable jitting.."). Compiled, MeebUI's map work (decode, clean and copies of a map
 -- image, drawn maps) runs about 35 times faster: interpreted, Lower Jeuno's 2048 map took about a minute to show
 -- (in game, 2026-12; 1421 frames of 4 ms in tests against 48 compiled). Calls into the game's own code stay
 -- interpreted (jit.off on the functions making them: minimap floor_at, bar menu_selected_raw, rings head_offset).
@@ -18,7 +54,7 @@ jit.on();
 -- LuaJIT keeps at most maxtrace compiled traces (default 1000) in maxmcode KB of machine code; when a new trace finds
 -- no free slot it throws every trace away (lj_trace.c trace_start: no free trace -> lj_trace_flushall) and all hot
 -- code compiles again, which allocates. In game a perf run (since removed) showed 5 flushes in 20 s and ~1 KB per target ring
--- draw that its Lua doesn't make (0 B in a loop). Room for goomui's traces: this addon's own Lua state only.
+-- draw that its Lua doesn't make (0 B in a loop). Room for MeebUI's traces: this addon's own Lua state only.
 -- 4000 still flushed (owner's combat perf 20, build .121: 'highest trace number 4000'); moonjit caps it at 65535
 -- (lj_trace.c trace_findfree). Machine code doubled with it (no mcode flush seen at 8192).
 pcall(jit.opt.start, 'maxtrace=16000', 'maxmcode=16384');
@@ -37,32 +73,32 @@ local absorb   = require('modules/absorb');   -- Absorb-TP row on the target bar
 local pool     = require('modules/pool');
 local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer Ra'Kaznar)
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
-local report   = require('modules/report');   -- /goomui bug: the bug report window (to GoomSuite's report relay)
+local report   = require('modules/report');   -- /meebui bug: the bug report window (to MeebSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
-local vclock   = require('modules/vclock');   -- goom clock: Vana'diel time, day, weather (Party list > Game UI)
-local cmdmenu = require('modules/cmdmenu'); -- goom Commands menu in place of the game's (Home > Game UI)
-local equipwin = require('modules/equipwin'); -- goom equipment window in place of the game's (Party list > Game UI)
-local listwin = require('modules/listwin'); -- goom Magic / Abilities list in place of the game's (Home > Game UI)
-local mainwin = require('modules/mainwin'); -- goom main menu in place of the game's (Home > Game UI)
-local bagwin = require('modules/bagwin');   -- goom Bags: what is in each bag, read only (/goomui bag)
-local statwin = require('modules/statwin');   -- goom Status: your character's page, read only (/goomui status)
-local kiwin = require('modules/kiwin');     -- goom Key items in place of the game's (Home > Game UI)
+local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day, weather (Party list > Game UI)
+local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Home > Game UI)
+local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Party list > Game UI)
+local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Home > Game UI)
+local mainwin = require('modules/mainwin'); -- meeb main menu in place of the game's (Home > Game UI)
+local bagwin = require('modules/bagwin');   -- meeb Bags: what is in each bag, read only (/meebui bag)
+local statwin = require('modules/statwin');   -- meeb Status: your character's page, read only (/meebui status)
+local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Home > Game UI)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
-local snap     = require('modules/snap');    -- /goomui move: every goomui window unlocked, snapping together
-local goomswap = require('modules/goomswap'); -- GoomSwap's gear grid snaps with them (its rect through a file)
-local timers   = require('modules/timers');  -- goomTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
+local snap     = require('modules/snap');    -- /meebui move: every MeebUI window unlocked, snapping together
+local goomswap = require('modules/goomswap'); -- MeebSwap's gear grid snaps with them (its rect through a file)
+local timers   = require('modules/timers');  -- meebTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
 local ja0      = require('modules/ja0');
-local chatlog  = require('modules/chatlog');  -- battle log: SimpleLog inside goomui (off until turned on)
-local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside goomui (off until turned on)
+local chatlog  = require('modules/chatlog');  -- battle log: SimpleLog inside MeebUI (off until turned on)
+local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside MeebUI (off until turned on)
 local vanish   = require('modules/vanish');   -- Vanish: hides other players (Broguypal's addon; off until turned on)
 local autojoin = require('modules/autojoin'); -- Autojoin: answers party invites (off until turned on)
 local tourist  = require('modules/tourist');  -- Tourist: the next zone's picture (Bryenne's addon; off until turned on)
 local zonelines = require('modules/zonelines'); -- ZoneLines: zone exits, warps and ship times (SQLCommit's addon; off until turned on)
 local jobchange = require('modules/jobchange'); -- Job Change: /jc at a moogle (Sammeh and Akaden's JobChange)
 local shorthand = require('modules/shorthand'); -- Shorthand page: edits Thorny's Shorthand plugin's settings file
-local goomchat = require('modules/goomchat'); -- goomChat: goomui's own chat window in place of the game's log (alpha; off until turned on)
+local goomchat = require('modules/goomchat'); -- meebChat: MeebUI's own chat window in place of the game's log (alpha; off until turned on)
 local hivemind = require('modules/hivemind'); -- Hivemind: tells and linkshell lines between your characters (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
 gui.DEF = { bar = bar.defaults, ring = ring.defaults, aaev = aaev.defaults, minimap = minimap.defaults }; -- sliders' Default -- starter settings: new characters start from them (party: in party.lua)
@@ -70,9 +106,9 @@ minimap.jit_at_load = jit_at_load;
 
 --[[
 * Settings: Ashita's settings lib is per-character by design.
-*   config/addons/goomui/<Name>_<id>/bar.lua, ring.lua, aaev.lua   (logged in)
-*   config/addons/goomui/<Name>_<id>/settings.lua                  (party list, same file goomUI 1.6 used)
-*   config/addons/goomui/defaults/...                              (logged out)
+*   config/addons/meebui/<Name>_<id>/bar.lua, ring.lua, aaev.lua   (logged in)
+*   config/addons/meebui/<Name>_<id>/settings.lua                  (party list, same file meebUI 1.6 used)
+*   config/addons/meebui/defaults/...                              (logged out)
 * On a character switch the lib saves, then loads a NEW table per alias and raises
 * settings.register callbacks. Modules must adopt that table (the lib saves by
 * reference), which is what set_cfg does.
@@ -189,15 +225,15 @@ local function adopt_bar(s)
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
-    vclock.set_cfg(s);     -- and the goom clock's
-    cmdmenu.set_cfg(s);    -- the goom Commands menu's
-    equipwin.set_cfg(s);   -- and the goom equipment window's
-    listwin.set_cfg(s);    -- and the goom Magic / Abilities list's
-    kiwin.set_cfg(s);      -- and goom Key items'
-    mainwin.set_cfg(s);    -- and the goom main menu's
-    bagwin.set_cfg(s);     -- and goom Bags'
-    statwin.set_cfg(s);    -- and goom Status'
-    timers.set_cfg(s);     -- and goomTimers'
+    vclock.set_cfg(s);     -- and the meeb clock's
+    cmdmenu.set_cfg(s);    -- the meeb Commands menu's
+    equipwin.set_cfg(s);   -- and the meeb equipment window's
+    listwin.set_cfg(s);    -- and the meeb Magic / Abilities list's
+    kiwin.set_cfg(s);      -- and meeb Key items'
+    mainwin.set_cfg(s);    -- and the meeb main menu's
+    bagwin.set_cfg(s);     -- and meeb Bags'
+    statwin.set_cfg(s);    -- and meeb Status'
+    timers.set_cfg(s);     -- and meebTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's
     if (type(s.theme) == 'string' and theme.RENAMED[s.theme] ~= nil) then s.theme = theme.RENAMED[s.theme]; end -- (a replaced preset: saved under its new name next save)
@@ -217,7 +253,7 @@ local function adopt_bar(s)
     zonelines.set_bar(s);
     bar.update_rcache();
     aaev.retheme();
-    -- goomui 2.0 single-style names (segmented / striped / outline) -> new keys
+    -- MeebUI 2.0 single-style names (segmented / striped / outline) -> new keys
     if (s.bar_style ~= theme.shape or s.bar_texture ~= theme.texture or s.bar_frame ~= theme.frame) then
         s.bar_style, s.bar_texture, s.bar_frame = theme.shape, theme.texture, theme.frame;
         settings.save('bar');
@@ -250,7 +286,7 @@ end
 -- Every settings file this addon writes per character (settings = party list).
 local ALIASES = { 'bar', 'ring', 'aaev', 'settings', 'minimap', 'roe', 'vanish', 'autojoin', 'tourist', 'hivemind', 'zonelines', 'goomchat' };
 
--- The battle log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: goomui's config).
+-- The battle log's files (<Name>_<id>/chatlog/*.lua) from one character folder to another (root: MeebUI's config).
 local function copy_chatlog(root, from, to)
     local src, dst = ('%s%s\\chatlog\\'):fmt(root, from), ('%s%s\\chatlog\\'):fmt(root, to);
     local n = 0;
@@ -313,11 +349,11 @@ local function apply_all(targets, parts)
             n = n + 1;
         end
     end
-    AshitaCore:GetChatManager():QueueCommand(-1, '/mss /goomui reloadcfg');
+    AshitaCore:GetChatManager():QueueCommand(-1, '/mss /meebui reloadcfg');
     say(('Copied %s settings to %d character(s). Logged-in boxes reload via /mss.'):fmt(src, n));
 end
 
--- The other character folders (<Name>_<id>) under config/addons/goomui/, sorted.
+-- The other character folders (<Name>_<id>) under config/addons/meebui/, sorted.
 local function other_chars()
     local src = char_folder();
     local root = ('%s\\config\\addons\\%s\\'):fmt(AshitaCore:GetInstallPath(), addon.name);
@@ -360,14 +396,14 @@ local function reload_all()
     chatlog.reload();
 end
 
--- /goomui starter [save|apply]: the settings new characters start with (modules/starter.lua).
+-- /meebui starter [save|apply]: the settings new characters start with (modules/starter.lua).
 local function starter_command(a)
     if (a == 'save') then
         if (char_folder() == 'defaults') then say('Log in first: the starter is saved from a character.'); return; end
         local path, n = starter.save(settings.get);
         if (path == nil) then say('Starter not saved: ' .. tostring(n)); return; end
         say(('Saved %d settings of %s as the starter: %s'):fmt(n, char_folder(), path));
-        say('New characters on this PC start with it. To give it to others, put that file in their addons\\goomui folder.');
+        say('New characters on this PC start with it. To give it to others, put that file in their addons\\meebui folder.');
     elseif (a == 'apply') then
         for _, x in ipairs(ALIASES) do settings.save(x); end
         local bak, err = starter.put(settings.get, settings.settings_path());
@@ -384,8 +420,8 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     local crashed = crumb.report();
     if (crashed ~= nil) then
         print(chat.header(addon.name):append(chat.error(
-            ('Last time goomui was unloaded by a crash during: %s. Please report this line.'):fmt(crashed))));
-        report.error('Crash (goomui unloaded)', 'during: ' .. crashed);
+            ('Last time MeebUI was unloaded by a crash during: %s. Please report this line.'):fmt(crashed))));
+        report.error('Crash (MeebUI unloaded)', 'during: ' .. crashed);
     end
     bar.init();
     starter.apply('bar', bar.defaults);
@@ -396,7 +432,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
         aaev = function () return cfg.aaev; end, minimap = function () return cfg.map; end },
         { bar = adopt_bar, ring = adopt_ring, aaev = adopt_aaev, minimap = adopt_map });
     zonelines.set_cfg(settings.load(zonelines.defaults, 'zonelines'));   -- (before the bar: it starts ZoneLines)
-    goomchat.set_cfg(settings.load(goomchat.defaults, 'goomchat'));   -- (before the bar: it starts goomChat)
+    goomchat.set_cfg(settings.load(goomchat.defaults, 'goomchat'));   -- (before the bar: it starts meebChat)
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
@@ -558,7 +594,7 @@ local PACKET_IN = {
     end },
     { 'Absorb-TP',     function (e) absorb.packet_in(e, cfg.bar == nil or cfg.bar.show_absorb ~= false); end },
     { 'Treasure pool', function (e) pool.packet_in(e); end },
-    { 'goom clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
+    { 'meeb clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
 };
 local PACKET_OUT = {
@@ -586,7 +622,7 @@ local function packet_handler(list, kind)
                 if (not ok) then
                     off[i] = true;
                     report.error(list[i][1] .. ' ' .. kind .. ' handler', err);
-                    print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (/goomui bug to report it):')
+                    print(chat.header(addon.name):append(chat.error(('%s %s handler off until reload (/meebui bug to report it):')
                         :fmt(list[i][1], kind))));
                     local n = 0;
                     for line in tostring(err):gmatch('[^\n]+') do
@@ -602,7 +638,7 @@ end
 ashita.events.register('packet_in',  'thud_packet_in',  packet_handler(PACKET_IN, 'packet'));
 ashita.events.register('packet_out', 'thud_packet_out', packet_handler(PACKET_OUT, 'outgoing packet'));
 -- Draw callbacks run guarded: an error turns that one piece off until reload and prints where it happened
--- (message + Lua stack), instead of Ashita unloading all of goomui on the first bad frame.
+-- (message + Lua stack), instead of Ashita unloading all of MeebUI on the first bad frame.
 local function guard(label, fn, noscale)
     local failed = false;
     local function trace(err) return debug.traceback(tostring(err), 1); end
@@ -616,7 +652,7 @@ local function guard(label, fn, noscale)
         if (ok) then return; end
         failed = true;
         report.error(label, err);
-        print(chat.header(addon.name):append(chat.error(label .. ' off until reload (/goomui bug to report it):')));
+        print(chat.header(addon.name):append(chat.error(label .. ' off until reload (/meebui bug to report it):')));
         local n = 0;
         for line in tostring(err):gmatch('[^\n]+') do
             n = n + 1;
@@ -637,29 +673,29 @@ ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool win
     pool.render(gui.open[1] and gui.page == 'content');
     theme.font_pop(fp);
 end));
-ashita.events.register('d3d_present', 'thud_vclock_draw', guard('goom clock', function () vclock.render(gui.open[1] and gui.page == 'party'); end));
-ashita.events.register('d3d_present', 'thud_cmd_draw', guard('goom Commands', function () cmdmenu.render(); end));
-ashita.events.register('d3d_present', 'thud_equip_draw', guard('goom equipment', function () equipwin.render(); end));
-ashita.events.register('d3d_present', 'thud_list_draw', guard('goom list', function () listwin.render(); end));
-ashita.events.register('d3d_present', 'thud_ki_draw', guard('goom Key items', function () kiwin.render(); end));
-ashita.events.register('d3d_present', 'thud_main_draw', guard('goom main menu', function () mainwin.render(); end));
-ashita.events.register('d3d_present', 'thud_bag_draw', guard('goom Bags', function () bagwin.render(); end));
-ashita.events.register('d3d_present', 'thud_stat_draw', guard('goom Status', function () statwin.render(); end));
+ashita.events.register('d3d_present', 'thud_vclock_draw', guard('meeb clock', function () vclock.render(gui.open[1] and gui.page == 'party'); end));
+ashita.events.register('d3d_present', 'thud_cmd_draw', guard('meeb Commands', function () cmdmenu.render(); end));
+ashita.events.register('d3d_present', 'thud_equip_draw', guard('meeb equipment', function () equipwin.render(); end));
+ashita.events.register('d3d_present', 'thud_list_draw', guard('meeb list', function () listwin.render(); end));
+ashita.events.register('d3d_present', 'thud_ki_draw', guard('meeb Key items', function () kiwin.render(); end));
+ashita.events.register('d3d_present', 'thud_main_draw', guard('meeb main menu', function () mainwin.render(); end));
+ashita.events.register('d3d_present', 'thud_bag_draw', guard('meeb Bags', function () bagwin.render(); end));
+ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
     timers.render(function () settings.save('bar'); end, gui.open[1] and gui.page == 'timers');
 end));
 ashita.events.register('d3d_present', 'thud_hotbar_draw', guard('Hotbars', function () hotbar.render(gui.open[1]); end));
-ashita.events.register('d3d_present', 'thud_goomchat_draw', guard('goomChat', function () goomchat.render(); end));
+ashita.events.register('d3d_present', 'thud_goomchat_draw', guard('meebChat', function () goomchat.render(); end));
 ashita.events.register('d3d_present', 'thud_aaev_draw', guard('AAEV', function () aaev.render(); end));
 ashita.events.register('d3d_present', 'thud_gui_draw',  guard('Settings window', function () gui.render(cfg, bar, ring, aaev, party); end));
 ashita.events.register('d3d_present', 'thud_report_draw', guard('Bug report window', function () report.render(); end));
 ashita.events.register('d3d_present', 'thud_move_draw', guard('Move windows bar', function () goomswap.grid(snap); snap.move_bar(); end));
 ashita.events.register('d3d_present', 'thud_hidegame',  guard('Game UI hiding', function () hidegame.apply(cfg.bar); end, true));
 
--- The version this game runs, for GoomSwap's app (Home > Updates: each box's goomui; a reload when it lags the
--- files): config\addons\goomui\running\<Name>.txt, written once per character logged in (checked every 2 s).
+-- The version this game runs, for MeebSwap's app (Home > Updates: each box's MeebUI; a reload when it lags the
+-- files): config\addons\meebui\running\<Name>.txt, written once per character logged in (checked every 2 s).
 local running = { t = 0, name = nil, loaded = os.time() };
 ashita.events.register('d3d_present', 'thud_running', report.wrap('Version file', function ()
     local now = os.clock();
@@ -670,7 +706,7 @@ ashita.events.register('d3d_present', 'thud_running', report.wrap('Version file'
     if (pl == nil or pt == nil or pl:GetLoginStatus() ~= 2) then return; end
     local name = pt:GetMemberName(0);
     if (name == nil or name == '' or name == running.name or not name:match('^%w+$')) then return; end
-    local dir = AshitaCore:GetInstallPath() .. 'config\\addons\\goomui\\running\\';
+    local dir = AshitaCore:GetInstallPath() .. 'config\\addons\\meebui\\running\\';
     local mk = ashita.fs.create_dir or ashita.fs.create_directory;
     if (mk ~= nil and not ashita.fs.exists(dir)) then pcall(mk, dir); end
     local f = io.open(dir .. name .. '.txt', 'w');
@@ -680,7 +716,7 @@ ashita.events.register('d3d_present', 'thud_running', report.wrap('Version file'
     running.name = name;
 end));
 
--- /goomui look ...: preset by name or next / prev; shape / texture / frame.
+-- /meebui look ...: preset by name or next / prev; shape / texture / frame.
 local function look_command(a, b, args)
     if (cfg.bar == nil) then return; end
     local order = theme.PRESET_ORDER;
@@ -703,7 +739,7 @@ local function look_command(a, b, args)
         local on = (b == 'on') or (b == nil and not theme.frame);
         gui.on_look(theme.shape, theme.texture, on);
     elseif (a == 'set' and args ~= nil and #args >= 9) then
-        -- /goomui look set <preset> <shape> <texture> <frame on|off> <panel> <opacity>: all at once (Apply to all)
+        -- /meebui look set <preset> <shape> <texture> <frame on|off> <panel> <opacity>: all at once (Apply to all)
         local v = function (i) return args[i]:lower(); end
         if (theme.known(v(4)) == nil or tonumber(args[9]) == nil) then
             say('look set <preset> <shape> <texture> <frame on|off> <panel> <opacity>');
@@ -723,59 +759,59 @@ local function look_command(a, b, args)
 end
 
 local HELP = {
-    '/goomui  (or /gui)              toggle settings window',
-    '/goomui bug                     send a bug report to the dev (data collected on the press; no GitHub account or email)',
-    '/goomui setup                   party list setup: drag lists, list options (again = save)',
-    '/goomui move                    move windows: unlock every goomui window, dragged ones snap together (again = done)',
-    '/goomui lowfi | crew            party: low-fi toggle / crew link status',
-    '/goomui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
-    '/goomui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
-    '/goomui clock [lines]           goom clock on/off (Vana\'diel time, day, weather) / one line or three',
-    '/goomui cmd                     goom Commands menu on/off (in place of the game\'s command menu)',
-    '/goomui cmd open                goom Commands menu without the game\'s (again: close it)',
-    '/goomui cmd reset               goom Commands menu back where the game\'s menu opens',
-    '/goomui equip                   goom equipment window on/off (in place of the game\'s Equipment menu)',
-    '/goomui equip reset             goom equipment window back where the game\'s menu opens',
-    '/goomui list                    goom Magic / Abilities list on/off (in place of the game\'s lists)',
-    '/goomui list reset              goom Magic / Abilities list back where the game\'s list opens',
-    '/goomui ki                      goom Key items on/off (in place of the game\'s key item window)',
-    '/goomui ki open                 goom Key items without the game\'s window (again: close it)',
-    '/goomui ki reset                goom Key items back where the game\'s window opens',
-    '/goomui main                    goom main menu on/off (in place of the game\'s main menu)',
-    '/goomui main reset              goom main menu back beside the game\'s',
-    '/goomui main trace              goom main menu: the game menu\'s raw cursor fields in chat (testing)',
-    '/goomui bag                     goom Bags: what is in each bag (open / close)',
-    '/goomui bag reset               goom Bags back to its first place',
-    '/goomui status                  goom Status: your character page (open / close)',
-    '/goomui main move               goom main menu: move the game\'s menu off screen (testing, not saved)',
-    '/goomui look [next|prev|<preset>] colour preset (no word = show current)',
-    '/goomui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
-    '/goomui look panel tinted|dark|clear|framed | opacity <0.25-2>',
-    '/goomui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
-    '/goomui sortie where  your position and the nearest warp spot (to report a missed sector)',
-    '/goomui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
-    '/goomui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
-    '/goomui map zoom <1-8> | size <120-600> | edges map|off | floors|drawn|art|sheol on|off | lock',
-    '/goomui applyall                copy this character\'s settings (not hotbars) to every character folder',
-    '/goomui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
-    '/goomui scale <0.5-3>           UI scale: text + sizes of every goomui window (small / high-DPI screens)',
-    '/goomui ring                    ring status',
-    '/goomui ring on|off|arrow|runes|fade|flip',
-    '/goomui ring scale <n> | slices <n>',
-    '/goomui ring range on|off|geo|hitbox | base <n> | fill <n>',
-    '/goomui cursor [on|off] | style|color|sub <x> | size <n> | float|spin [on|off] | lift <px>',
-    '/goomui geo [on|off|buffs|cure|bubble|clear | radius|cap|scan|slices <n>]',
-    '/goomui aaev on|off             enable / disable auto-attack chart',
-    '/goomui aaev [show|hide|demo|lock|unlock|zone|help ...]',
+    '/meebui  (or /mui)              toggle settings window',
+    '/meebui bug                     send a bug report to the dev (data collected on the press; no GitHub account or email)',
+    '/meebui setup                   party list setup: drag lists, list options (again = save)',
+    '/meebui move                    move windows: unlock every MeebUI window, dragged ones snap together (again = done)',
+    '/meebui lowfi | crew            party: low-fi toggle / crew link status',
+    '/meebui pool [demo|open|dock]   treasure pool on/off / sample items / full window / summary by the party',
+    '/meebui pool mine [item|on|off] lot here, your other characters pass (MultiSend); on = every lot here',
+    '/meebui clock [lines]           meeb clock on/off (Vana\'diel time, day, weather) / one line or three',
+    '/meebui cmd                     meeb Commands menu on/off (in place of the game\'s command menu)',
+    '/meebui cmd open                meeb Commands menu without the game\'s (again: close it)',
+    '/meebui cmd reset               meeb Commands menu back where the game\'s menu opens',
+    '/meebui equip                   meeb equipment window on/off (in place of the game\'s Equipment menu)',
+    '/meebui equip reset             meeb equipment window back where the game\'s menu opens',
+    '/meebui list                    meeb Magic / Abilities list on/off (in place of the game\'s lists)',
+    '/meebui list reset              meeb Magic / Abilities list back where the game\'s list opens',
+    '/meebui ki                      meeb Key items on/off (in place of the game\'s key item window)',
+    '/meebui ki open                 meeb Key items without the game\'s window (again: close it)',
+    '/meebui ki reset                meeb Key items back where the game\'s window opens',
+    '/meebui main                    meeb main menu on/off (in place of the game\'s main menu)',
+    '/meebui main reset              meeb main menu back beside the game\'s',
+    '/meebui main trace              meeb main menu: the game menu\'s raw cursor fields in chat (testing)',
+    '/meebui bag                     meeb Bags: what is in each bag (open / close)',
+    '/meebui bag reset               meeb Bags back to its first place',
+    '/meebui status                  meeb Status: your character page (open / close)',
+    '/meebui main move               meeb main menu: move the game\'s menu off screen (testing, not saved)',
+    '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
+    '/meebui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
+    '/meebui look panel tinted|dark|clear|framed | opacity <0.25-2>',
+    '/meebui sortie [on|off|<A-H|boss>] Sortie radar on/off / set sector by hand',
+    '/meebui sortie where  your position and the nearest warp spot (to report a missed sector)',
+    '/meebui sortie index <A-H> <nm|bitzer> <n|reset>  fix a wrong NM / Bitzer index',
+    '/meebui map [on|off|info|reload] minimap on/off / what it found for this zone / reload its images',
+    '/meebui map zoom <1-8> | size <120-600> | edges map|off | floors|drawn|art|sheol on|off | lock',
+    '/meebui applyall                copy this character\'s settings (not hotbars) to every character folder',
+    '/meebui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
+    '/meebui scale <0.5-3>           UI scale: text + sizes of every MeebUI window (small / high-DPI screens)',
+    '/meebui ring                    ring status',
+    '/meebui ring on|off|arrow|runes|fade|flip',
+    '/meebui ring scale <n> | slices <n>',
+    '/meebui ring range on|off|geo|hitbox | base <n> | fill <n>',
+    '/meebui cursor [on|off] | style|color|sub <x> | size <n> | float|spin [on|off] | lift <px>',
+    '/meebui geo [on|off|buffs|cure|bubble|clear | radius|cap|scan|slices <n>]',
+    '/meebui aaev on|off             enable / disable auto-attack chart',
+    '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- diagnostics: dev / alpha builds only (TEST_BUILD)
 local DIAG = { bt = true, tdebug = true, tinfo = true, menudbg = true };
 if (TEST_BUILD) then
     for _, l in ipairs({
-        '/goomui bt                      (test builds) party: buff timer diagnostics (learned lengths, tracked gains)',
-        '/goomui tdebug                  (test builds) party: target-marker diagnostics',
-        '/goomui tinfo                   (test builds) target bar: what it reads for your current target',
-        '/goomui menudbg                 (test builds) menu panel: a chat line each time it changes',
+        '/meebui bt                      (test builds) party: buff timer diagnostics (learned lengths, tracked gains)',
+        '/meebui tdebug                  (test builds) party: target-marker diagnostics',
+        '/meebui tinfo                   (test builds) target bar: what it reads for your current target',
+        '/meebui menudbg                 (test builds) menu panel: a chat line each time it changes',
     }) do HELP[#HELP + 1] = l; end
 end
 
@@ -783,7 +819,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     local args = e.command:args();
     if (#args == 0) then return; end
     local c = args[1]:lower();
-    if (c ~= '/goomui' and c ~= '/gui') then return; end
+    if (c ~= '/meebui' and c ~= '/mui') then return; end
     e.blocked = true;
 
     local sub = args[2] and args[2]:lower() or nil;
@@ -797,7 +833,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     elseif (sub == 'ja0') then
         ja0.command(args[3]);
     elseif (sub == 'move' or sub == 'layout') then
-        say(snap.toggle() and 'Move windows on: drag any goomui window, it snaps to the others and the screen edges (Shift: no snap). Done on the bar at the top, or /goomui move again.'
+        say(snap.toggle() and 'Move windows on: drag any MeebUI window, it snaps to the others and the screen edges (Shift: no snap). Done on the bar at the top, or /meebui move again.'
             or 'Move windows off: each window is back to its own lock.');
     elseif (sub == 'bug' or sub == 'report') then
         report.open();
@@ -843,12 +879,12 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         local m = hotbar.command(args);
         if (m ~= nil) then say(m); end
     elseif (sub == 'menudbg') then
-        say(bar.menu_debug() and 'Menu panel debug on: a chat line each time it changes. /goomui menudbg: off.' or 'Menu panel debug off.');
+        say(bar.menu_debug() and 'Menu panel debug on: a chat line each time it changes. /meebui menudbg: off.' or 'Menu panel debug off.');
     elseif (sub == 'tinfo') then
         for _, line in ipairs(bar.target_info()) do say(line); end
     elseif (sub == 'scale') then
         if (args[3] ~= nil and tonumber(args[3]) ~= nil) then gui.on_scale(tonumber(args[3])); end
-        say(('UI scale x%.2f (0.5 - 3). /goomui scale <n>'):fmt(theme.ui_scale));
+        say(('UI scale x%.2f (0.5 - 3). /meebui scale <n>'):fmt(theme.ui_scale));
     elseif (sub == 'look') then
         look_command(args[3] and args[3]:lower() or nil, args[4] and args[4]:lower() or nil, args);
     elseif (sub == 'ring') then
@@ -866,7 +902,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
             aaev.set_enabled(opt == 'on');
             say('AAEV ' .. opt .. '.');
         elseif (not aaev.enabled() and opt ~= 'config') then
-            say('AAEV is off: /goomui aaev on');
+            say('AAEV is off: /meebui aaev on');
         else
             local a = { args[1] };
             for i = 3, #args do a[#a + 1] = args[i]; end

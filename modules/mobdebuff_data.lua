@@ -1,4 +1,4 @@
--- goomui: debuff durations for modules/mobdebuff.lua.
+-- MeebUI: debuff durations for modules/mobdebuff.lua.
 -- Source: XIUI handlers/database/debuff_retail.lua (commit 136d08a), GPL-3.0 (https://github.com/tirem/XIUI), unchanged.
 
 -- Retail debuff durations (shared base). Horizon loads this table, then

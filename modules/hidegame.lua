@@ -1,5 +1,5 @@
 --[[
-* goomui: hide the game's own party list, alliance lists and target frame (Party list page > Game UI), for goomui's party
+* MeebUI: hide the game's own party list, alliance lists and target frame (Party list page > Game UI), for MeebUI's party
 * list and target cursor in their place.
 *
 * Method of Ashita's bundled hideparty addon (atom0s): two signatures give the frames' objects; each frame, a hidden
@@ -7,7 +7,7 @@
 * frame object). Hiding the target frame also hides the game's target arrow (checked in game), the stock target cursor
 * atom0s notes losing when hideparty hides the frames.
 *
-* Only frames switched on here are written. One switched back off (or goomui unloaded) is shown once and then left
+* Only frames switched on here are written. One switched back off (or MeebUI unloaded) is shown once and then left
 * alone, so the game and other addons keep control of it. Do not run hideparty as well: while loaded it writes
 * every frame.
 *
@@ -19,9 +19,9 @@
 *
 * Status icons: your own buffs and debuffs the game draws. Method of statustimers' block_native.lua (Heals,
 * statustimers 4.3.0202; signatures found by atom0s): three 2-byte code patches in FFXiMain.dll, made once when the
-* option is switched on. Switched off (or goomui unloaded), each patch is undone only while it still reads as goomui
+* option is switched on. Switched off (or MeebUI unloaded), each patch is undone only while it still reads as MeebUI
 * wrote it. statustimers makes the same patches while loaded: the signatures are then not found and the option says so.
-* The bytes goomui replaced are kept in config\addons\goomui\icons_patch.txt until undone, so when goomui stopped
+* The bytes MeebUI replaced are kept in config\addons\meebui\icons_patch.txt until undone, so when MeebUI stopped
 * without undoing them (Ashita unloads an addon after an error), the next load finds its own patches and takes them
 * back over instead of reporting the signatures missing. The file is only trusted where the patched bytes still read.
 --]]
@@ -47,12 +47,12 @@ local ptrs = nil   -- { party, ally1, ally2, target, castinfo }; false: a signat
 -- Compass: hudbegone hud.lua (SlowCircuit, atom0s; 'derived from hideparty and the hidecompass extraction') and
 -- UIBegone native_ui.lua (credits Arielfy's FancyCompass): the routine that answers whether the compass shows;
 -- the byte 0x24 past this signature is its 'yes' (mov al,1). It reads 1; 0 hides the compass. Put back to 1 when
--- switched off or goomui unloads, only while it still reads 0.
+-- switched off or MeebUI unloads, only while it still reads 0.
 local COMPASS_SIG = '33C0668B81????????483DE3000000';
 local compass = { at = nil, on = false, bad = false }; -- at: nil not looked, 0 not found; bad: found but not 1
 -- Clock: the game's own /clock off | on (UIBegone memory_io.lua). Sent when the option changes, once logged in.
 local clock_sent = false;
-local hidden = {}  -- frame name -> true while goomui keeps it hidden
+local hidden = {}  -- frame name -> true while MeebUI keeps it hidden
 local cast = { prim = 0, obj = 0, f69 = 1, f6a = 1, seen = nil }; -- seen: another menu name read at its slot
 
 local function resolve()
@@ -117,14 +117,14 @@ local function show_cast()
     cast.prim, cast.obj = 0, 0;
 end
 
-local function patch_file() return AshitaCore:GetInstallPath() .. 'config\\addons\\goomui\\icons_patch.txt'; end
+local function patch_file() return AshitaCore:GetInstallPath() .. 'config\\addons\\meebui\\icons_patch.txt'; end
 
 -- the signature as it reads once patched (its first 2 bytes are the ones written)
 local function patched_sig(p)
     return ('%02X%02X'):format(bit.band(p[2], 0xFF), bit.rshift(p[2], 8)) .. p[1]:sub(5);
 end
 
--- goomui's own patches from an earlier load, still in place: { at, old } from icons_patch.txt, or nil
+-- MeebUI's own patches from an earlier load, still in place: { at, old } from icons_patch.txt, or nil
 local function own_patches()
     local f = io.open(patch_file(), 'r');
     if (f == nil) then return nil; end
@@ -142,7 +142,7 @@ local function own_patches()
     return { at = at, old = old };
 end
 
--- Patch all three sites, or none when one is not found. True when patched (or goomui's patches were still there).
+-- Patch all three sites, or none when one is not found. True when patched (or MeebUI's patches were still there).
 local function icons_hide()
     local at = {};
     for i, p in ipairs(ICON_PATCH) do
@@ -150,7 +150,7 @@ local function icons_hide()
         if (at[i] == 0) then
             local own = own_patches();
             if (own ~= nil) then icons.at, icons.old = own.at, own.old; return true; end
-            -- All three already read as patched (an earlier goomui before the record above, or statustimers, left
+            -- All three already read as patched (an earlier MeebUI before the record above, or statustimers, left
             -- them): the icons are hidden, which is what was asked. Their old bytes are not known, so they stay
             -- hidden until the game restarts even if this is switched off.
             for _, q in ipairs(ICON_PATCH) do
@@ -188,7 +188,7 @@ end
 -- name -> the frames it covers
 local FRAMES = { party = { 'party' }, alliance = { 'ally1', 'ally2' }, target = { 'target' } };
 
--- A chat line, once per load, when an option that is on cannot work (goomui.lua sets M.warn = its chat say).
+-- A chat line, once per load, when an option that is on cannot work (meebui.lua sets M.warn = its chat say).
 local warned = {};
 local function warn(key, text)
     if (warned[key] or M.warn == nil) then return; end
@@ -247,7 +247,7 @@ function M.apply(cfg)
     if (not ptrs) then
         if (ptrs == false) then
             warn('frames', "Hiding the game's party list / alliance / target / cost box does nothing in this client "
-                .. '(not found). /gui > Party list > Game UI: turn them off.');
+                .. '(not found). /mui > Party list > Game UI: turn them off.');
         end
         return;
     end
@@ -284,10 +284,10 @@ function M.castinfo_mismatch() return cast.seen; end
 
 -- False when the status icon signatures were not found (this client build).
 function M.icons_found() return icons.on ~= false; end
--- True when the icons were already hidden by an earlier patch goomui cannot undo (back after a game restart).
+-- True when the icons were already hidden by an earlier patch MeebUI cannot undo (back after a game restart).
 function M.icons_kept() return icons.kept == true; end
 
--- /goomui menudbg: the spell cost box as read now ('none', 'other <name>', or its two flags).
+-- /meebui menudbg: the spell cost box as read now ('none', 'other <name>', or its two flags).
 function M.cast_debug()
     if (ptrs == nil) then ptrs = resolve(); end
     if (not ptrs) then return 'no signature'; end
@@ -296,7 +296,7 @@ function M.cast_debug()
     return ('box %d/%d'):format(ashita.memory.read_uint8(prim + 0x69), ashita.memory.read_uint8(prim + 0x6A));
 end
 
--- Unload: show what goomui hid.
+-- Unload: show what MeebUI hid.
 function M.restore()
     if (icons.on) then icons_show(); end
     icons.on = nil;

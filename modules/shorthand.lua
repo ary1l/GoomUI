@@ -1,6 +1,6 @@
 --[[
-* goomui Shorthand page: view and edit the settings file of Thorny's Shorthand plugin (shortcuts and its settings).
-* Shorthand itself is not part of goomui; this only edits its file, then runs /shh reload.
+* MeebUI Shorthand page: view and edit the settings file of Thorny's Shorthand plugin (shortcuts and its settings).
+* Shorthand itself is not part of MeebUI; this only edits its file, then runs /shh reload.
 *
 *   file ......... config/Shorthand/<Character>.xml when it exists, else config/Shorthand/default.xml: the file
 *                  Shorthand loads (ThornyFFXI/shorthand common/Settings.h GetCharacterSettingsPath). Never made here.
@@ -8,7 +8,7 @@
 *                  doesn't read stay as they are.
 *   ids .......... checked as Shorthand checks them (fileio.cpp): ability id + 512 and weaponskill id in the ability
 *                  resources, spells by id, items by id and only usable or enchanted ones (flags 0x0200 / 0x0400).
-*   save ......... the file on disk first goes to config/addons/goomui/shorthand_backups/ (newest 20 kept), then
+*   save ......... the file on disk first goes to config/addons/meebui/shorthand_backups/ (newest 20 kept), then
 *                  the new text is written and read back, then /shh reload. A file changed on disk since it was
 *                  read is not overwritten without asking.
 --]]
@@ -52,7 +52,7 @@ local st = {
 
 local function root() return AshitaCore:GetInstallPath(); end
 local function dir() return root() .. 'config\\Shorthand\\'; end
-local function backup_dir() return root() .. 'config\\addons\\goomui\\shorthand_backups\\'; end
+local function backup_dir() return root() .. 'config\\addons\\meebui\\shorthand_backups\\'; end
 
 local function read(path)
     local f = io.open(path, 'rb');
@@ -177,7 +177,7 @@ local function save(force)
     local b = nil;
     if (disk ~= nil) then
         b = backup(disk);
-        if (b == nil) then say('Not saved: the backup could not be written to config/addons/goomui/shorthand_backups/.', true); return; end
+        if (b == nil) then say('Not saved: the backup could not be written to config/addons/meebui/shorthand_backups/.', true); return; end
     end
     local f = io.open(st.path, 'wb');
     if (f == nil) then say('Not saved: ' .. st.file .. ' could not be opened for writing.', true); return; end
@@ -470,7 +470,7 @@ function S.page()
     W.hover('The file Shorthand loads for this character: <Character>.xml when there is one, else default.xml.');
     if (dirty()) then
         if (imgui.Button('Save##sh_save')) then save(false); end
-        W.hover('Backs up the file to config/addons/goomui/shorthand_backups/ (newest 20 kept), saves, then sends '
+        W.hover('Backs up the file to config/addons/meebui/shorthand_backups/ (newest 20 kept), saves, then sends '
             .. '/shh reload.');
         imgui.SameLine();
         if (W.confirm('Undo all changes', 'sh_revert')) then apply(st.orig); st.conflict = false; say(nil); end

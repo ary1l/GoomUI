@@ -1,5 +1,5 @@
 --[[
-* goomui: ring module.
+* MeebUI: ring module.
 * From targetring 2.10.0 (Broguypal Windower original; Ashita v4 port).
 --]]
 
@@ -192,7 +192,7 @@ local default_settings = T{
     geo_indi_jp = -1,       -- Indicolure duration JP rank from 0x08D; -1 = not seen yet
     -- Target cursor over the target's head (see Target cursor below)
     cursor       = true,
-    cursor_color = 'mp',     -- 'white' or a goomui palette colour (M.CURSOR_COLORS), following the colour preset
+    cursor_color = 'mp',     -- 'white' or a MeebUI palette colour (M.CURSOR_COLORS), following the colour preset
     cursor_sub   = 'tp_rdy', -- the target you are picking (<st>), and item / <stnpc> / <stpc> picks
     cursor_size  = 1.0,
     cursor_style = 'gem',    -- M.CURSOR_STYLES
@@ -233,7 +233,7 @@ local tr = {
     p33     = 0.0,      -- _33 / _34
     p43     = 0.0,      -- _43
     pk      = 1.0,      -- |_34|: clip w per yalm of view depth
-    p34     = 0.0,      -- raw _34 / _44 (shown by /goomui ring cuts)
+    p34     = 0.0,      -- raw _34 / _44 (shown by /meebui ring cuts)
     p44     = 0.0,
 };
 
@@ -321,7 +321,7 @@ end
 local scale_alpha = theme.scale_alpha;
 
 -- No branch: whether this ring fades is picked once in set_hub (tr.fk 0: 1.0 exactly, as before). The 'fade off'
--- test here got a side trace that aborted (JIT error 34, ~255 per 20 s in goomui's old perf timer).
+-- test here got a side trace that aborted (JIT error 34, ~255 per 20 s in MeebUI's old perf timer).
 local function fade(dist)
     local t = math.min(math.max((dist - tr.hub) / tr.fspan, 0.0), 1.0);
     return 1.0 - tr.fk * math.sqrt(t);
@@ -485,7 +485,7 @@ end
 
 -- Two passes: project every slice into a scratch strip, then emit the quads. Carrying the previous
 -- slice's 10 values in locals (and project_flat's nil exits) made side traces LuaJIT x86 could not
--- assemble: "NYI: register coalescing too complex" (abort error 34), ~1,000 per 20 s in goomui's old perf timer.
+-- assemble: "NYI: register coalescing too complex" (abort error 34), ~1,000 per 20 s in MeebUI's old perf timer.
 -- Pass 1 has no branches; pass 2 skips a quad when a corner fails project_flat's tests.
 local ground_ring;   -- in a do block: ring.lua's main chunk is at Lua's 200-local limit
 do
@@ -2066,7 +2066,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Target cursor: a rounded, down-pointing gem over the target's head (light border, dark ring, lit facets, soft edges),
--- in a goomui palette colour (or white) that follows the colour preset. While you sub-target, the first target keeps
+-- in a MeebUI palette colour (or white) that follows the colour preset. While you sub-target, the first target keeps
 -- one in the sub colour, raised 10 px; item / <stnpc> / <stpc> picks (sub-target flags 512, 18, 525) take the sub
 -- colour too. Drawn in this pass after the rings, without the depth test, from shapes built once. Placement as in the
 -- customtarget addon (Jyouya): the head is skeleton bone 2 (where the game puts the name); doors and other objects
@@ -2150,7 +2150,7 @@ end
 -- The palette colour (or white) lifted toward white (t > 0) or darkened toward black (t < 0), as argb.
 local function cursor_tint(c, t, alpha)
     -- lift and darken without branches (each is 0 on the other side, which leaves r, g, b exactly as they are):
-    -- the if / elseif got side traces that aborted (JIT error 34: goomui's old perf timer)
+    -- the if / elseif got side traces that aborted (JIT error 34: MeebUI's old perf timer)
     local lift, dark = math.max(t, 0), 1 + math.min(t, 0);
     local r, g, b = c[1], c[2], c[3];
     r, g, b = (r + (255 - r) * lift) * dark, (g + (255 - g) * lift) * dark, (b + (255 - b) * lift) * dark;
@@ -2394,7 +2394,7 @@ local function draw_crystal(bx, by, s, c, ang)
         local up = (half == 0) and 0.08 or 0;
         -- The equator points go round the axis in order (an affine turn and tilt keep that), so every face of a
         -- half winds the same way: its outward flip is picked once from face 1. Picked per face, the branch got a
-        -- side trace that aborted (JIT error 34, NYI: register coalescing too complex: goomui's old perf timer).
+        -- side trace that aborted (JIT error 34, NYI: register coalescing too complex: MeebUI's old perf timer).
         local sg = 1;
         do
             local p, q = P[2], P[3];
@@ -2447,7 +2447,7 @@ local function draw_crystal(bx, by, s, c, ang)
     end
 end
 -- Runs once a frame (12 faces): interpreted. Its per-face 'facing you' test got a side trace that aborted (JIT
--- error 34, ~240 per 20 s in goomui's old perf timer); jit.off: no trace starts in it (as head_offset, cursor_anchor).
+-- error 34, ~240 per 20 s in MeebUI's old perf timer); jit.off: no trace starts in it (as head_offset, cursor_anchor).
 if (jit ~= nil and jit.off ~= nil) then jit.off(draw_crystal); end
 
 local function draw_cursor(index, key, raise)
@@ -2535,9 +2535,9 @@ end
 -- before Rings, so ground rings drawn there cover them. FFXI draws the world into its own surface and copies it
 -- onto the back buffer with a DrawPrimitiveUP before its UI; ZoneLines draws its world effects just before that
 -- copy (modules/zl/late.lua, BeginScene 2 = the world pass, modules/zonelines.lua). The target and GEO ground
--- rings go there too, so the game's UI and every goomui / GoomSwap window draw over them. The cursor stays on top.
+-- rings go there too, so the game's UI and every MeebUI / MeebSwap window draw over them. The cursor stays on top.
 -- Any frame the late draw does not happen (world on the back buffer, no copy seen, an error), present draws the
--- rings as before, so they never vanish. /goomui ring under: on / off.
+-- rings as before, so they never vanish. /meebui ring under: on / off.
 local LATE = { ZPULL = 0.3, live = false, snap = require('modules/snap'), cut = { }, ncut = 0, cut_ids = { }, drawn_cuts = 0, mask_state = 'none yet', show = false, wvp = { 0, 0, 0, 0 }, pass = 0, armed = false, busy = false, fired = false, broken = false, hooked = false,
     rt = nil, ds = nil, bb = nil, geo = false, target = false, index = 0, index_sub = nil,
     out = ffi.new('IDirect3DSurface8*[1]'), dw = ffi.new('DWORD[1]'), save_vp = ffi.new('D3DVIEWPORT8[1]') };
@@ -2630,7 +2630,7 @@ function LATE.draw(vt)
     if (not ok) then error(err, 0); end
 end
 
--- goomui windows (snap.cuts): nearest depth written there first, so the depth-tested rings skip those pixels.
+-- MeebUI windows (snap.cuts): nearest depth written there first, so the depth-tested rings skip those pixels.
 -- Colour untouched (blend ZERO, ONE). The world's depth is not used again after the copy.
 function LATE.mask()
     local c, w, h = LATE.cut, tr.vw, tr.vh;
@@ -2641,7 +2641,7 @@ function LATE.mask()
     -- alpha 1/255 black: no visible change, drawn like the red ones.
     DV.SetRS(dev, C.D3DRS_SRCBLEND, C.D3DBLEND_SRCALPHA);
     DV.SetRS(dev, C.D3DRS_DESTBLEND, C.D3DBLEND_INVSRCALPHA);
-    local col = LATE.show and 0x66FF2020 or 0x01000000; -- /goomui ring cuts: tinted red to see where they land
+    local col = LATE.show and 0x66FF2020 or 0x01000000; -- /meebui ring cuts: tinted red to see where they land
     tr.count = 0;
     for k = 0, LATE.ncut - 1 do
         local i = k * 4;
@@ -2714,8 +2714,8 @@ end
 -- entity manager object that GetStatus had just used in the same frame. Cause unknown, so the first skipped
 -- frame prints the error and whether that object and a freshly fetched one still answer.
 local frame = { fails = 0, noted = false };
--- Hide boxes (/goomui ring hide): boxes the player lays over the game's own windows (chat log etc), which goomui
--- can't see. Added to the cuts like goomui windows. cfg.hide = x, y, w, h per box as fractions of the screen.
+-- Hide boxes (/meebui ring hide): boxes the player lays over the game's own windows (chat log etc), which meebui
+-- can't see. Added to the cuts like MeebUI windows. cfg.hide = x, y, w, h per box as fractions of the screen.
 function LATE.add_hide(out, n, ids)
     local h = cfg.hide;
     if (type(h) ~= 'table') then return n; end
@@ -2873,7 +2873,7 @@ function M.render()
     LATE.plan(has_geo, has_target, index, index_sub);
     LATE.ncut = 0;
     if ((has_geo or has_target) and cfg.under ~= false) then
-        local cok, n = pcall(LATE.snap.cuts, LATE.cut); -- goomui windows now: the next late draw keeps out of them
+        local cok, n = pcall(LATE.snap.cuts, LATE.cut); -- MeebUI windows now: the next late draw keeps out of them
         if (cok) then LATE.ncut = n; end
         LATE.ncut = LATE.add_game(LATE.cut, LATE.add_hide(LATE.cut, LATE.ncut, nil), nil);
     end
@@ -2901,7 +2901,7 @@ function M.render()
 end
 
 local function status_line()
-    return ('goomui ring: %s | under %s | scale %.2f | slices %d | arrow %s | runes %s | fade %s | flip %s | geo %s | range %s'):fmt(
+    return ('MeebUI ring: %s | under %s | scale %.2f | slices %d | arrow %s | runes %s | fade %s | flip %s | geo %s | range %s'):fmt(
         cfg.enabled and 'on' or 'off',
         (cfg.under == false) and 'off' or (LATE.broken and 'failed' or (LATE.live == nil and 'starting'
             or (LATE.live and ('working, cuts ' .. LATE.drawn_cuts .. ' ' .. LATE.mask_state) or 'not seen'))),
@@ -2917,7 +2917,7 @@ end
 
 -- args[1] is ignored (was /tring); args[2..] are the old sub-commands.
 local function cursor_status()
-    return ('goomui cursor: %s | %s | colour %s | sub %s | size %.2f | float %s | spin %s | lift %d'):fmt(
+    return ('MeebUI cursor: %s | %s | colour %s | sub %s | size %.2f | float %s | spin %s | lift %d'):fmt(
         cfg.cursor ~= false and 'on' or 'off', tostring(cfg.cursor_style), tostring(cfg.cursor_color),
         tostring(cfg.cursor_sub), cfg.cursor_size or 1.0, cfg.cursor_float and 'on' or 'off',
         cfg.cursor_spin and 'on' or 'off', cfg.cursor_lift or 0);
@@ -2928,7 +2928,7 @@ local function one_of(list, v)
     return false;
 end
 
--- /goomui cursor [on|off | style <s> | color|sub <c> | size <n> | float|spin [on|off] | lift <px>
+-- /meebui cursor [on|off | style <s> | color|sub <c> | size <n> | float|spin [on|off] | lift <px>
 --   | set <on|off> <style> <colour> <sub> <size> <float on|off> <spin on|off> [lift]]   (set: all at once, Apply to all)
 function M.cursor_command(args)
     local opt = (#args >= 3) and args[3]:lower() or nil;
@@ -2943,13 +2943,13 @@ function M.cursor_command(args)
         cfg.cursor = (opt == 'on');
     elseif (opt == 'style') then
         if (not one_of(M.CURSOR_STYLES, val)) then
-            print('goomui cursor styles: ' .. table.concat(M.CURSOR_STYLES, ' '));
+            print('MeebUI cursor styles: ' .. table.concat(M.CURSOR_STYLES, ' '));
             return;
         end
         cfg.cursor_style = val;
     elseif (opt == 'color' or opt == 'colour' or opt == 'sub') then
         if (not one_of(M.CURSOR_COLORS, val)) then
-            print('goomui cursor colours: ' .. table.concat(M.CURSOR_COLORS, ' '));
+            print('MeebUI cursor colours: ' .. table.concat(M.CURSOR_COLORS, ' '));
             return;
         end
         cfg[(opt == 'sub') and 'cursor_sub' or 'cursor_color'] = val;
@@ -2966,7 +2966,7 @@ function M.cursor_command(args)
         for i = 4, 10 do v[i] = args[i]:lower(); end
         if (not one_of(M.CURSOR_STYLES, v[5]) or not one_of(M.CURSOR_COLORS, v[6]) or not one_of(M.CURSOR_COLORS, v[7])
             or tonumber(v[8]) == nil) then
-            print('goomui cursor set <on|off> <style> <colour> <sub> <size> <float on|off> <spin on|off> [lift]');
+            print('MeebUI cursor set <on|off> <style> <colour> <sub> <size> <float on|off> <spin on|off> [lift]');
             return;
         end
         cfg.cursor, cfg.cursor_style, cfg.cursor_color, cfg.cursor_sub = (v[4] == 'on'), v[5], v[6], v[7];
@@ -2976,7 +2976,7 @@ function M.cursor_command(args)
             cfg.cursor_lift = math.max(0, math.min(40, math.floor(tonumber(args[11]) + 0.5)));
         end
     else
-        print('/goomui cursor [on|off] | style|color|sub <x> | size <n> | float|spin [on|off] | lift <px>');
+        print('/meebui cursor [on|off] | style|color|sub <x> | size <n> | float|spin [on|off] | lift <px>');
         return;
     end
     settings.save('ring');
@@ -2985,7 +2985,7 @@ end
 
 -- Apply to all: these settings on every character (MultiSend /mss, this one included). Returns the command sent.
 function M.cursor_apply_all()
-    local cmd = ('/mss /goomui cursor set %s %s %s %s %.2f %s %s %d'):fmt(cfg.cursor ~= false and 'on' or 'off',
+    local cmd = ('/mss /meebui cursor set %s %s %s %s %.2f %s %s %d'):fmt(cfg.cursor ~= false and 'on' or 'off',
         cfg.cursor_style, cfg.cursor_color, cfg.cursor_sub, cfg.cursor_size or 1.0, cfg.cursor_float and 'on' or 'off',
         cfg.cursor_spin and 'on' or 'off', cfg.cursor_lift or 0);
     AshitaCore:GetChatManager():QueueCommand(-1, cmd);
@@ -3015,7 +3015,7 @@ function M.command(args)
         end
 
         settings.save('ring');
-        print(('goomui range: %s | base %.1f | fill %.2f | hitbox %s | geo %s'):fmt(
+        print(('MeebUI range: %s | base %.1f | fill %.2f | hitbox %s | geo %s'):fmt(
             cfg.range and 'fill' or 'off',
             cfg.range_base, cfg.range_fill,
             cfg.range_hitbox and 'on' or 'off',
@@ -3028,7 +3028,7 @@ function M.command(args)
         if (opt == 'log') then
             cfg.hide_log = (cfg.hide_log == false);
             settings.save('ring');
-            print(('goomui ring hide log: %s (rings stay out of the game\'s chat logs at their current size)'):fmt(
+            print(('MeebUI ring hide log: %s (rings stay out of the game\'s chat logs at their current size)'):fmt(
                 cfg.hide_log and 'on' or 'off'));
             return;
         end
@@ -3036,16 +3036,16 @@ function M.command(args)
             cfg.hide = T{ };
             LATE.gen = LATE.gen + 1;
             settings.save('ring');
-            print('goomui ring hide: all boxes removed');
+            print('MeebUI ring hide: all boxes removed');
             return;
         end
         LATE.editing = not LATE.editing;
         if (LATE.editing) then
             if (type(cfg.hide) ~= 'table' or #cfg.hide < 4) then cfg.hide = T{ 0.02, 0.55, 0.30, 0.40 }; end
-            print('goomui ring hide: drag the red boxes over the game\'s chat log (or other game windows), then Done');
+            print('MeebUI ring hide: drag the red boxes over the game\'s chat log (or other game windows), then Done');
         else
             settings.save('ring');
-            print(('goomui ring hide: %d box(es) saved'):fmt(math.floor(#cfg.hide / 4)));
+            print(('MeebUI ring hide: %d box(es) saved'):fmt(math.floor(#cfg.hide / 4)));
         end
         return;
     end
@@ -3056,7 +3056,7 @@ function M.command(args)
         local ids, out = { }, { };
         local n = LATE.add_game(out, LATE.add_hide(out, LATE.snap.cuts(out, ids), ids), ids, true);
         local w = LATE.wvp;
-        print(('goomui ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d | proj _33 %.4g _34 %.4g _43 %.4g _44 %.4g'):fmt(
+        print(('MeebUI ring cuts: red boxes %s | windows now %d | last late draw %d, %s | screen %dx%d | world %d,%d %dx%d | proj _33 %.4g _34 %.4g _43 %.4g _44 %.4g'):fmt(
             LATE.show and 'on' or 'off', n, LATE.drawn_cuts, LATE.mask_state, d.x or 0, d.y or 0, w[1], w[2], w[3], w[4],
             tr.p33 * tr.p34, tr.p34, tr.p43, tr.p44));
         for k = 0, n - 1 do
@@ -3101,7 +3101,7 @@ function M.command(args)
         geo.next_tick = 0.0;
         settings.save('ring');
 
-        print('goomui ' .. M.geo_status());
+        print('MeebUI ' .. M.geo_status());
         return;
     end
 

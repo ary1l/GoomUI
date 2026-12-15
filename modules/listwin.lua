@@ -1,6 +1,6 @@
 --[[
-* goomui: goom Magic and Abilities lists, in place of the game's own spell and ability lists (Home > Game UI,
-* /goomui list).
+* MeebUI: meeb Magic and Abilities lists, in place of the game's own spell and ability lists (Home > Game UI,
+* /meebui list).
 *
 * While the game's Magic or Abilities list is open (opened from the game's command menu as always), it is hidden and
 * this list is drawn where it was: the same rows in the game's own order, the game's selected row lit. Keys and pad
@@ -9,14 +9,14 @@
 * Sambas, Blood Pact: Rage...) do nothing on a click: Enter in the list opens them, as before.
 *
 * Sources:
-*   window ids .... 'magic   ' (the command menu's spell list, read in game with /goomui menudbg, modules/bar.lua
+*   window ids .... 'magic   ' (the command menu's spell list, read in game with /meebui menudbg, modules/bar.lua
 *                   LIST_MENU); 'ability ' from onimitch/ffxi-ashita-minimapcontrol defines.lua (command_ability =
-*                   'ability'), not read in game yet: /goomui cmd probe with the list open shows its id.
+*                   'ability'), not read in game yet: /meebui cmd probe with the list open shows its id.
 *   rows .......... modules/bar.lua M.menu_list: the list object the target bar already reads for the selected row
 *                   (+0x30), its row count (+0x44, the bound the game's own item function checks) and each row's id
 *                   through that function. Spell ids: GetSpellById; ability ids: GetAbilityById, 1-0x1FF weapon skills
 *                   (as modules/cmdmenu.lua).
-*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as goom Commands.
+*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands.
 *   commands ...... as modules/cmdmenu.lua: <t> when the action can target others (Targets & 0xFC), else <me>.
 *   groups ........ modules/hbui.lua menu_group (Windower resources job_abilities.lua).
 --]]
@@ -102,7 +102,7 @@ local function draw()
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('list', true);
     local fp = theme.font_push((tonumber(cfg.list_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_list', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##meebui_list', P_OPEN, FLAGS)) then
         snap.post('list', snap.all);
         snap.grab('list');
         local wx, wy = imgui.GetWindowPos();
@@ -113,7 +113,7 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- the goom Commands menu's look
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- the meeb Commands menu's look
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, (kind == 'ma') and 'Magic' or 'Abilities');
         imgui.BeginChild('##glist_rows', { w, h }, BORDER);
         local h2 = need('modules/hotbar');
@@ -201,11 +201,11 @@ function M.command(arg)
         cfg.list_x, cfg.list_y = nil, nil;
         pcall(snap.detach, 'list');
         pcall(settings.save, 'bar');
-        return 'goom Magic / Abilities list: back where the game\'s list opens.';
+        return 'meeb Magic / Abilities list: back where the game\'s list opens.';
     end
     cfg.list_replace = (cfg.list_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'goom Magic / Abilities list ' .. (cfg.list_replace and 'on: it takes the place of the game\'s spell and ability lists.' or 'off.');
+    return 'meeb Magic / Abilities list ' .. (cfg.list_replace and 'on: it takes the place of the game\'s spell and ability lists.' or 'off.');
 end
 
 return M;

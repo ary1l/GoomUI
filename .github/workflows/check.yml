@@ -21,13 +21,13 @@ jobs:
           done < <(git ls-files -z '*.lua')
           exit $fail
   version:
-    # goomui and GoomSwap share one version (goomui.lua's addon.version = GoomSwap's gcinclude.Version): warns when
+    # goomui and GoomSwap share one version (meebui.lua's addon.version = GoomSwap's gcinclude.Version): warns when
     # this one is not GoomSwap's on its main (bump both together).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Same version as GoomSwap
         run: |
-          v=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
+          v=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" meebui.lua)
           o=$(curl -fsSL https://raw.githubusercontent.com/ary1l/goomswap/main/common/gcinclude.lua | sed -n "s/^gcinclude\.Version = '\([^']*\)'.*/\1/p")
-          if [ "$v" != "$o" ]; then echo "::warning file=goomui.lua::goomui $v, GoomSwap ${o:-?} on its main: bump both to one version"; else echo "goomui = GoomSwap = $v"; fi
+          if [ "$v" != "$o" ]; then echo "::warning file=meebui.lua::goomui $v, GoomSwap ${o:-?} on its main: bump both to one version"; else echo "goomui = GoomSwap = $v"; fi

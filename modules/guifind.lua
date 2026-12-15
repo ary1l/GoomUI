@@ -1,6 +1,6 @@
 --[[
-* Settings search (the box above every page in /goomui): every option's label, where it is (page, section).
-* Read once, on the first search, from goomui's own source files: no list to keep in step by hand.
+* Settings search (the box above every page in /meebui): every option's label, where it is (page, section).
+* Read once, on the first search, from MeebUI's own source files: no list to keep in step by hand.
 * A label is the first text of a known widget call (check, slider, Button, W.section ...), '##id' cut off; in
 * gui.lua's check(c, 'alias', 'Label' ...) / slider(...) forms, the text after the alias. A function's labels
 * belong to the page SRC maps it to; other functions' labels are left out.

@@ -5,21 +5,21 @@
 ## Target rings
 
 Rings on the ground under your target and sub-target: facing arrow, runes, rear fade (Rings page or
-`/goomui ring ...`).
+`/meebui ring ...`).
 
 - **Range fill:** the ring fills when the target is within *Base range* (center to center). *Add both hitboxes*
   adds your hitbox and the target's.
 - Rings draw over terrain, but under the game's menus, chat log and party list and under every
-  goomui and GoomSwap window: they go into the game's world picture before its UI is drawn. `/goomui ring under`
+  MeebUI and MeebSwap window: they go into the game's world picture before its UI is drawn. `/meebui ring under`
   turns that off (back to drawing on top). GEO bubbles and rings follow the same rule. People and mobs hide the
-  part of a ring behind them, and rings are not drawn inside any goomui window (GoomSwap's own windows can't be
-  seen from goomui). `/goomui ring` shows `under working, cuts N drawn` when this is in use (N = goomui windows kept clear). `/goomui ring cuts` tints those boxes red and lists them, to check where they land.
-- The game's own chat log is see-through, so a ring under it still shows faintly. Rings stay out of the game's chat logs (both log windows and the expanded log) at their size each moment, read from the game's window list as XIUI+ reads it; `/goomui ring hide log` turns that off and on, and `/goomui ring cuts` prints what it read. For other game windows, `/goomui ring hide` opens red boxes to drag and resize over them; rings stay out of them. Done saves them; `/goomui ring hide clear` removes them all.
+  part of a ring behind them, and rings are not drawn inside any MeebUI window (MeebSwap's own windows can't be
+  seen from MeebUI). `/meebui ring` shows `under working, cuts N drawn` when this is in use (N = MeebUI windows kept clear). `/meebui ring cuts` tints those boxes red and lists them, to check where they land.
+- The game's own chat log is see-through, so a ring under it still shows faintly. Rings stay out of the game's chat logs (both log windows and the expanded log) at their size each moment, read from the game's window list as XIUI+ reads it; `/meebui ring hide log` turns that off and on, and `/meebui ring cuts` prints what it read. For other game windows, `/meebui ring hide` opens red boxes to drag and resize over them; rings stay out of them. Done saves them; `/meebui ring hide clear` removes them all.
 - Hidden when the game interface is hidden, in cutscenes, and while the map or expanded log menus are open.
 
 ## Target cursor
 
-A marker over your target's head, drawn over everything (Cursor page or `/goomui cursor ...`). Unload customtarget: this does
+A marker over your target's head, drawn over everything (Cursor page or `/meebui cursor ...`). Unload customtarget: this does
 its job. To hide the game's own target arrow: Party list page > *Game UI* > *Hide the game's target frame*.
 
 - **Styles:** *Gem* (light border, dark ring, lit facets; default), *Flat* (smooth centre), *Hollow* (outline only)

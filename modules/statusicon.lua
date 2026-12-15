@@ -1,6 +1,6 @@
 --[[
-* goomui: status icons from the client's resources (GetStatusIconByIndex), as imgui texture ids, made once per id and
-* shared (goomTimers and the target bar's debuff icons used to each make their own copy).
+* MeebUI: status icons from the client's resources (GetStatusIconByIndex), as imgui texture ids, made once per id and
+* shared (meebTimers and the target bar's debuff icons used to each make their own copy).
 * Returns { tex, ptr } (ptr: the imgui texture id), or nil when the icon can't be made. A miss is not tried again.
 --]]
 

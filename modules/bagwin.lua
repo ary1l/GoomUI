@@ -1,5 +1,5 @@
 --[[
-* goomui: goom Bags, a read-only list of what is in each bag (/goomui bag). Its own window, opened and closed by
+* MeebUI: meeb Bags, a read-only list of what is in each bag (/meebui bag). Its own window, opened and closed by
 * command; the game's item window is left alone (its id isn't read in game yet). Pick a bag, or All to find which bag
 * holds something; a click on an item shows its description. Nothing is sent.
 *
@@ -9,7 +9,7 @@
 *                   them (slots from 1; slot 0 is hidden and holds gil: XiPackets 0x001C, so the space shown is
 *                   max - 1, inferred from that page, to check against the game's own 78/80); names and descriptions from
 *                   IResourceManager:GetItemById (Name[1], Description[1]); icons: modules/hotbar.lua action_icon
-*                   'item' (the item's own bitmap from the resource, as the hotbar and goom equipment draw it).
+*                   'item' (the item's own bitmap from the resource, as the hotbar and meeb equipment draw it).
 --]]
 
 require('common');
@@ -130,7 +130,7 @@ local function draw()
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('bag', true);
     local fp = theme.font_push((tonumber(cfg.bag_fs) or 100) / 100);
-    if (imgui.Begin('##goomui_bag', P_OPEN, FLAGS)) then
+    if (imgui.Begin('##meebui_bag', P_OPEN, FLAGS)) then
         snap.post('bag', snap.all);
         snap.grab('bag');
         local wx, wy = imgui.GetWindowPos();
@@ -141,7 +141,7 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- goom Commands' look
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Bags');
         imgui.SetNextItemWidth(w);
         if (imgui.BeginCombo('##gbag_pick', bag_label(bag))) then
@@ -185,7 +185,7 @@ function M.command(arg)
         cfg.bag_x, cfg.bag_y = nil, nil;
         pcall(snap.detach, 'bag');
         pcall(settings.save, 'bar');
-        return 'goom Bags: back to its first place.';
+        return 'meeb Bags: back to its first place.';
     end
     M.open = not M.open;
     data.t = -10;

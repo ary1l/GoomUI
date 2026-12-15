@@ -1,5 +1,5 @@
 --[[
-* goomui: AAEV module (Auto Attacks Easily Visualized).
+* MeebUI: AAEV module (Auto Attacks Easily Visualized).
 * Original Windower addon by darkewaffle; Ashita v4 port (aaev 2.0.2). Settings: alias 'aaev', per character.
 --]]
 
@@ -30,7 +30,7 @@ local M = { };
 
 local default_settings = T{
     enabled = false,      -- module toggle (off = no packet parsing, no draw)
-    migrated = false,     -- old addons/goomui aaev files imported
+    migrated = false,     -- old addons/meebui aaev files imported
     DisplayMode = 'full',
     DisplayContinuous = false,
     AdditionalEffectSingleBar = false,
@@ -77,7 +77,7 @@ local default_settings = T{
     DisplayWeaponskills = true, ReverseWeaponskills = false, WeaponskillCount = 5,
     PetChart = true, PetChartBars = 20, PetChartStartX = 500, PetChartStartY = 650,
     PetChartWidth = 100, PetChartHeight = 43, PetWeaponskillCount = 5,
-    -- goomui look
+    -- MeebUI look
     -- Player chart position: 'barstrip' = one-line strip flush under the target bar (default),
     -- 'barstrip_up' = the strip over the target bar, 'stripfree' = the strip on its own (StripFreeX/Y/W, drag),
     -- 'chat' = the strip under the chat log, 'bar' = full chart docked under the target bar,
@@ -88,7 +88,7 @@ local default_settings = T{
     StripX = -1, StripW = -1,   -- -1 = auto: 0.75% / 30.2% of screen width (default chat log, 2560x1080)
     StripH = 15, StripBottom = 1,     -- min height (grows to fit the font), gap to screen bottom
     StripRounds = 25, StripBarPx = 5, -- last N rounds in the strip, px per bar
-    ThemeColors = true,   -- shared goomui palette (false = the Color* values above)
+    ThemeColors = true,   -- shared MeebUI palette (false = the Color* values above)
     StatGrid = true,      -- labeled stat cells (two rows) instead of the label lines
     DisplayMulti = true,  -- DA / TA / QA share of rounds (main-hand swings per round)
 };
@@ -149,13 +149,13 @@ local state = {
     last_job = nil,
     unlocked = false,
     applied_pos = { [TYPE_PLAYER] = false, [TYPE_PET] = false },
-    forced_hidden = false,        -- /goomui aaev hide beats AlwaysShow until /goomui aaev show
+    forced_hidden = false,        -- /meebui aaev hide beats AlwaysShow until /meebui aaev show
     show_config = false,
     last_target = nil,
 };
 
 -- Zone-lifetime melee accuracy for the player. Survives target death and log
--- purges; only a zone change (0x00B) or /goomui aaev zonereset clears it.
+-- purges; only a zone change (0x00B) or /meebui aaev zonereset clears it.
 local zone_stats = { count = 0, miss = 0, crit = 0, v = 0 };
 
 local function zone_reset()
@@ -1710,10 +1710,10 @@ function M.render()
         local px = math.max(2, math.min(20, math.floor(tonumber(settings.StripBarPx) or 5)));
         strip.x, strip.w, strip.h = x, w, h;
         strip.y = sh - (tonumber(settings.StripBottom) or 1) - h;
-        -- goomChat on: sit flush under its main window instead (same x / width unless set).
+        -- meebChat on: sit flush under its main window instead (same x / width unless set).
         local okg, gc = false, nil;
         if (settings.Position == 'chat') then okg, gc = pcall(require, 'modules/goomchat'); end
-        -- docked (goomChat's "Dock AAEV at the bottom of the chat log"): inside its lowest window's bottom, which keeps
+        -- docked (meebChat's "Dock AAEV at the bottom of the chat log"): inside its lowest window's bottom, which keeps
         -- the room for it; the box comes a frame late, so the first frame uses the spot under the window
         local dx, dy, dw = nil, nil, nil;
         if (okg and type(gc) == 'table' and gc.strip ~= nil) then dx, dy, dw = gc.strip(h); end
@@ -1961,7 +1961,7 @@ local POS_ITEMS = { { 'barstrip', 'Strip under target bar' }, { 'barstrip_up', '
     { 'bar', 'Chart under target bar' }, { 'free', 'Chart on its own (drag)' } };
 local STRIP_POS = { barstrip = true, barstrip_up = true, stripfree = true, chat = true };
 local POS_TIPS = {
-    chat = 'One line in the gap under the chat log, or flush under goomChat when goomChat is on. -1 = auto (fits the log). ACC/CRIT here are zone-wide. '
+    chat = 'One line in the gap under the chat log, or flush under meebChat when meebChat is on. -1 = auto (fits the log). ACC/CRIT here are zone-wide. '
         .. 'Cells that do not fit are dropped: MAX, rounds, TH, AVG, WS. Weaponskills show as one WS cell (last one). '
         .. 'Pet chart is unchanged.',
     barstrip = 'One line under the target bar, same x and width, under the mob\'s and your debuff rows when they sit '
@@ -1995,7 +1995,7 @@ local function tab_layout()
         cfg_int('Rounds shown##strip', 'StripRounds', 5, 100);
         cfg_int('Px per round##strip', 'StripBarPx', 2, 20);
     end
-    cfg_check('goomui colours', 'ThemeColors');
+    cfg_check('MeebUI colours', 'ThemeColors');
     W.hover('Shared palette with the target bar and party list. Off: the Color* values in aaev.lua.');
     cfg_check('Stat grid (labeled cells under the bars)', 'StatGrid');
     if (settings.StatGrid) then
@@ -2136,7 +2136,7 @@ local function msg(s)
 end
 
 local function show_help()
-    msg('/goomui aaev <cmd>  (settings: /goomui, AAEV page). Commands:');
+    msg('/meebui aaev <cmd>  (settings: /meebui, AAEV page). Commands:');
     msg('  (bare)  - toggle charts');
     msg('  on|off  - enable / disable AAEV');
     msg('  config  - open the settings window');
@@ -2156,13 +2156,13 @@ local function show_help()
     msg('  reload  - re-read this character\'s aaev.lua');
 end
 
--- args[1] ignored; args[2..] = the old /goomui aaev sub-commands.
+-- args[1] ignored; args[2..] = the old /meebui aaev sub-commands.
 function M.command(args)
 
     local cmd = '';
     if (args[2] ~= nil) then cmd = args[2]:lower(); end
 
-    -- bare /goomui aaev toggles visibility
+    -- bare /meebui aaev toggles visibility
     if (cmd == '') then
         if (state.forced_hidden) then
             cmd = 'show';
@@ -2178,7 +2178,7 @@ function M.command(args)
         state.visible[TYPE_PLAYER] = settings.AlwaysShow or state.display_target[TYPE_PLAYER] ~= nil;
         state.visible[TYPE_PET] = state.display_target[TYPE_PET] ~= nil;
         if (not state.visible[TYPE_PLAYER] and not state.visible[TYPE_PET]) then
-            msg('No attack data recorded yet; nothing to show. Try /goomui aaev demo.');
+            msg('No attack data recorded yet; nothing to show. Try /meebui aaev demo.');
         end
     elseif (cmd == 'hide') then
         state.forced_hidden = true;
@@ -2196,7 +2196,7 @@ function M.command(args)
         demo();
     elseif (cmd == 'unlock') then
         state.unlocked = true;
-        msg((settings.Position ~= 'free' and settings.Position ~= 'stripfree') and 'Player chart follows its position (AAEV > Layout). Pet chart unlocked; /goomui aaev lock when done.' or 'Charts unlocked; drag to position, then /goomui aaev lock.');
+        msg((settings.Position ~= 'free' and settings.Position ~= 'stripfree') and 'Player chart follows its position (AAEV > Layout). Pet chart unlocked; /meebui aaev lock when done.' or 'Charts unlocked; drag to position, then /meebui aaev lock.');
     elseif (cmd == 'lock') then
         state.unlocked = false;
         local p = state['pos_' .. TYPE_PLAYER];
@@ -2221,14 +2221,14 @@ function M.command(args)
             settings.HideDelay = n;
             msg(('HideDelay: %.1fs.'):format(n));
         else
-            msg('Usage: /goomui aaev delay <0-20> (seconds; 0 = instant hide)');
+            msg('Usage: /meebui aaev delay <0-20> (seconds; 0 = instant hide)');
         end
     elseif (cmd == 'autohide') then
         settings.AutoHide = not settings.AutoHide;
         if (settings.AutoHide) then
             msg('AutoHide: on.');
         else
-            msg('AutoHide: off (charts stay until zone or /goomui aaev hide).');
+            msg('AutoHide: off (charts stay until zone or /meebui aaev hide).');
             state.hide_at[TYPE_PLAYER] = nil;
             state.hide_at[TYPE_PET] = nil;
         end
@@ -2264,7 +2264,7 @@ function M.command(args)
             settings.PetChartBars = n;
             msg(('Chart bars: %d (both charts).'):format(n));
         else
-            msg('Usage: /goomui aaev bars <1-100>');
+            msg('Usage: /meebui aaev bars <1-100>');
         end
     elseif (cmd == 'reload') then
         slib.reload('aaev');      -- raises the switch event -> M.set_cfg

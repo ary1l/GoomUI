@@ -1,5 +1,5 @@
 --[[
-* goomui ja0: /goomui ja0 [on|off] lets you move during job ability animations and while engaging, by patching two
+* MeebUI ja0: /meebui ja0 [on|off] lets you move during job ability animations and while engaging, by patching two
 * spots in FFXiMain.dll's code in memory. Off on every load, never saved; restored when turned off or on unload.
 * From ButterFeet (banggugyangu), whose idea and patches are zechs6437's. Both under the MIT License:
 *
@@ -33,7 +33,7 @@ local PATCHES = {
 };
 local on = nil; -- while on: { { at, the 7 bytes that were there } } per patch
 
-local function say(text) print(chat.header('goomSwap'):append(chat.message(text))); end
+local function say(text) print(chat.header('meebSwap'):append(chat.message(text))); end
 
 function J.on()
     if (on ~= nil) then say('ja0 ON'); return; end
@@ -59,7 +59,7 @@ function J.off(quiet)
     if (not quiet) then say('ja0 OFF'); end
 end
 
--- /goomui ja0 [on|off]: no word toggles
+-- /meebui ja0 [on|off]: no word toggles
 function J.command(arg)
     arg = arg and arg:lower() or nil;
     if (arg == 'on') then J.on();

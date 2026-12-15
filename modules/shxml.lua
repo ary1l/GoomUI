@@ -1,5 +1,5 @@
 --[[
-* goomui Shorthand page, its file part: reads and edits Shorthand's settings XML (Thorny's Shorthand plugin) as text,
+* MeebUI Shorthand page, its file part: reads and edits Shorthand's settings XML (Thorny's Shorthand plugin) as text,
 * so comments, spacing and tags Shorthand doesn't read stay as they are. No Ashita calls here (tested outside the game).
 *
 * What Shorthand reads (ThornyFFXI/shorthand fileio.cpp LoadSettingsXml, and its docs 'Xml Layout.htm'):

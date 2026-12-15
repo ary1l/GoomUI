@@ -1,5 +1,5 @@
 --[[
-* goomui: hide the game's own macro bars (Ctrl / Alt palettes, and the controller trigger palettes).
+* MeebUI: hide the game's own macro bars (Ctrl / Alt palettes, and the controller trigger palettes).
 *
 * Code patches in FFXiMain.dll, as XIUI ships them (libs/ffxi/macros.lua 'hide' mode; from atom0s' nomacrobars /
 * macrofix):
@@ -9,19 +9,19 @@
 *                           '83C41084C0????8BCEE8????????84C0????8A460C84C0????8B461485C0' +7, 1st and 2nd match:
 *                           E9 9B 00 00 00 CC CC / E9 CD 00 00 00 CC CC (bytes there saved first)
 * Every address is found before anything is written (a written patch would change the next match). A patch is
-* written only over the bytes it expects, and put back only while it still reads as goomui wrote it, so another
+* written only over the bytes it expects, and put back only while it still reads as MeebUI wrote it, so another
 * addon doing the same is left alone (status says so); code already patched (alt patterns) is found, left as it is
-* and never put back by goomui. Turn one of goomui / XIUI's hiding off: an addon that patches after the other and
+* and never put back by MeebUI. Turn one of MeebUI / XIUI's hiding off: an addon that patches after the other and
 * unloads first can put back bytes the other still wants changed.
 *
-* Hiding the bars does not stop a native macro from running: modules/hotbar.lua binds the Ctrl / Alt 1-0 keys goomui
+* Hiding the bars does not stop a native macro from running: modules/hotbar.lua binds the Ctrl / Alt 1-0 keys MeebUI
 * does not use to nothing while this is on.
 --]]
 
 local M = {};
 
 local KB_ORIG, KB_PATCH = { 0x3B, 0xC3 }, { 0xF9, 0x90 };
--- alt: the same code with the patch already in it (another addon's, or a goomui that did not unload): found that
+-- alt: the same code with the patch already in it (another addon's, or a MeebUI that did not unload): found that
 -- way it is left alone (XIUI libs/ffxi/macros.lua altPattern; the controller ones made the same way).
 local J5 = '83C41084C0????E99B000000CCCC84C0????8A460C84C0????8B461485C0';
 local J6 = '83C41084C0????E9CD000000CCCC84C0????8A460C84C0????8B461485C0';

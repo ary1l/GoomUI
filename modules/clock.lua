@@ -1,5 +1,5 @@
 --[[
-    goomui: a precise clock. C.now(): seconds from the Windows high resolution counter (QueryPerformanceCounter,
+    MeebUI: a precise clock. C.now(): seconds from the Windows high resolution counter (QueryPerformanceCounter,
     kernel32, through LuaJIT's ffi.C); os.clock() where that is missing (tests). os.clock() in the game counts whole
     milliseconds, too coarse for load budgets of a fraction of one (minimap, mapdat, zonemesh).
 --]]
