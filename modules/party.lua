@@ -747,7 +747,7 @@ local function jobF4(id) return (S.jobColors and theme.JOB_F4[jobName(id)]) or C
 -- Range / Ammo pick changed), then each mode changed since the job loaded and each toggle turned on, in MeebSwap's bar
 -- words (gcdisplay.lua BAR_LABEL / TOGGLE_LABEL / DEF_PARTS).
 local GS = {
-    cyc = { { 'MeleeSet', 'melee' }, { 'WsSet', 'ws' }, { 'IdleSet', 'idle' }, { 'NukeSet', 'nuke' }, { 'Weapon', 'wpn' },
+    cyc = { { 'MeleeSet', 'melee' }, { 'WsSet', 'ws' }, { 'IdleSet', 'idle' }, { 'MagicSet', 'mag' }, { 'Weapon', 'wpn' },
             { 'TankSet', 'tank' }, { 'PupMode', 'pup' }, { 'Hoxne', 'hox' } },
     tog = { { 'DTset', 'dt' }, { 'MDTset', 'mdt' }, { 'Aminon', 'amin' }, { 'SIR', 'sir' }, { 'TH', 'th' },
             { 'Kite', 'kite' }, { 'PROC', 'proc' }, { 'Burst', 'mb' }, { 'Death', 'death' }, { 'String', 'harp' },

@@ -761,7 +761,7 @@ local GS = {   -- command word, mode name in the HUD file, name, short name (the
     { 'wsset', 'WsSet', 'WS mode', 'WS' }, { 'idleset', 'IdleSet', 'Idle mode', 'Idle' },
     { 'def', 'def', 'Defense (DT > MDT > Aminon > off)', 'Def' },
     { 'dt', 'DTset', 'DT', 'DT', true }, { 'mdt', 'MDTset', 'MDT', 'MDT', true }, { 'aminon', 'Aminon', 'Aminon', 'Aminon', true },
-    { 'nukeset', 'NukeSet', 'Nuke mode', 'Nuke' }, { 'burst', 'Burst', 'Burst every nuke', 'Burst', true },
+    { 'magset', 'MagicSet', 'Magic mode', 'Magic' }, { 'burst', 'Burst', 'Burst every nuke', 'Burst', true },
     { 'mw', 'Main', 'Main pick', 'Main' }, { 'subw', 'Sub', 'Sub pick', 'Sub' }, { 'rw', 'Range', 'Range pick', 'Range' },
     { 'ammoset', 'Ammo', 'Ammo pick', 'Ammo' }, { 'sir', 'SIR', 'SIR', 'SIR', true }, { 'th', 'TH', 'TH', 'TH', true },
     { 'kite', 'Kite', 'Kite', 'Kite', true }, { 'proc', 'PROC', 'Proc', 'Proc', true },
@@ -772,6 +772,7 @@ local GS = {   -- command word, mode name in the HUD file, name, short name (the
 };
 local GS_BY = {};
 for _, g in ipairs(GS) do GS_BY[g[1]] = { word = g[1], key = g[2], name = g[3], short = g[4], toggle = g[5] == true }; end
+GS_BY.nukeset = GS_BY.magset;   -- /nukeset is MeebSwap's old name for /magset: a slot saved with it still shows it
 H.GS = GS;
 function H.gs_mode(word) return GS_BY[word]; end
 -- one line: '/mset' or '/mset acc' -> the mode; anything else nil
