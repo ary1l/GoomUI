@@ -371,6 +371,16 @@ function M.add(ch, text, via)
 end
 function M.running() return on; end
 
+-- The last tell's sender: XiPackets GP_SERV_COMMAND_CHAT_STD (0x0017): Kind u8 at 0x04 (0x03 = Tell), sName char[15]
+-- at 0x08 (zero-padded). The line itself comes a moment later through text_in.
+local tell_from = nil;
+local function chat_in(e)
+    if (e.id ~= 0x0017 or e.size < 0x17) then return; end
+    if (e.data:byte(0x04 + 1) ~= 0x03) then return; end
+    local nm = e.data:sub(0x08 + 1, 0x08 + 15):match('^[^%z]*') or '';
+    if (nm:match('^%a+$')) then tell_from = { name = nm, at = os.clock() }; end
+end
+
 local function text_in(e)
     if (e.blocked) then return; end
     local mode = bit.band(e.mode or 0, 0xFF);
@@ -387,9 +397,19 @@ local function text_in(e)
     if (e.injected and ch == 'say') then ch = 'system'; end
     if (ch == 'say' and (msg:find('earns a merit point', 1, true) or msg:find('earns a job point', 1, true))) then ch = 'system'; end
     local base = u32(CH[ch].text);
+    local was = last;
     for part in (msg .. '\n'):gmatch('([^\r\n]*)\r?\n') do
         local p, plain = pieces(part, base);
         if (plain:find('%S')) then push(ch, p, plain); end
+    end
+    -- a tell from someone: the sender the server named in its chat packet just before (tell_from), kept on the line
+    -- for the right-click menu's Reply. Only when the line names them, so a tell you sent is never tagged.
+    if (ch == 'tell' and tell_from ~= nil and os.clock() - tell_from.at < 2) then
+        for i = was + 1, last do
+            local l = lines[i];
+            if (l ~= nil and (l.plain or ''):find(tell_from.name, 1, true)) then l.from = tell_from.name; end
+        end
+        if (last > was) then tell_from = nil; end
     end
     if (cfg.hide_game and not NEVER_BLOCK[mode]) then e.blocked = true; end
 end
@@ -453,6 +473,7 @@ function M.start()
         if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
     end);
     ashita.events.register('packet_out', 'goomui_goomchat_pout', chat_out);
+    ashita.events.register('packet_in', 'goomui_goomchat_pin', chat_in);
 end
 local LOG_WINS = { ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- fulllog: numpad + then Enter
 local log_hidden = false;
@@ -484,6 +505,7 @@ function M.stop()
     ashita.events.unregister('key_state', 'goomui_goomchat_keys');
     ashita.events.unregister('key_data', 'goomui_goomchat_keydata');
     ashita.events.unregister('packet_out', 'goomui_goomchat_pout');
+    ashita.events.unregister('packet_in', 'goomui_goomchat_pin');
 end
 -- after another module adds its own text_in handler (battle log), meebChat's goes after it again
 function M.restack() if (on) then hook(); end end
@@ -886,7 +908,7 @@ end
 
 -- The right-click menu on a meebChat window (aryl 12-15; FancyChat has click-to-copy a line, a big history mode and
 -- saving tabs to disk: github.com/ariel-logos/FancyChat README). Expand / back, Copy line, Copy what's shown, Jump to
--- newest, Save this tab's log, meebChat settings.
+-- newest, Reply to <sender> (tells), Open <link> (http/https/www. in the line), Save this tab's log, meebChat settings.
 -- Saving a tab's log (aryl 12-15: big history as a way to keep logs, tidy lines and tidy files). One folder,
 -- config\\addons\\meebui\\<Name>_<id>\\logs\\ (beside, not in, the battle log's chatlog\\ settings), one file per tab per
 -- day, "<YYYY-MM-DD> <Tab>.txt". A save adds only the lines not saved yet this session, each "[HH:MM:SS] [Channel] text"
@@ -950,6 +972,55 @@ local function save_tab(wn)
     pcall(prune, dir);
     tell(('%d line(s) of %s saved: %s'):fmt(n, tname, where));
 end
+-- Reply: puts "/tell <name> " in the game's input line. Ashita has no call that opens the line, so: open now
+-- (IsInputOpen 0x11, ChatInputOpenStatus.OpenedChat in Ashita.h) -> filled at once; else the sendkey plugin, when
+-- loaded, presses Space (the trick FancyChat uses: /sendkey space down/up); either way the next time the line opens
+-- within 10 s it is filled (SetInputText, as FancyChat and frenslist do), and "/tell <name> " is on the clipboard.
+local reply_to = nil;   -- { name, til }
+local function reply_tick()
+    if (reply_to == nil) then return; end
+    local cm = AshitaCore:GetChatManager();
+    local ok, inp = pcall(cm.IsInputOpen, cm);
+    if (ok and inp == 0x11) then
+        pcall(cm.SetInputText, cm, '/tell ' .. reply_to.name .. ' ');
+        reply_to = nil;
+    elseif (os.clock() > reply_to.til) then
+        reply_to = nil;
+    end
+end
+local function reply(name)
+    local cm = AshitaCore:GetChatManager();
+    pcall(imgui.SetClipboardText, '/tell ' .. name .. ' ');
+    reply_to = { name = name, til = os.clock() + 10 };
+    local ok, inp = pcall(cm.IsInputOpen, cm);
+    if (ok and inp == 0x11) then reply_tick(); return; end
+    local okp, has = pcall(function () return AshitaCore:GetPluginManager():IsLoaded('sendkey'); end);
+    if (okp and has) then
+        cm:QueueCommand(-1, '/sendkey space down');
+        cm:QueueCommand(-1, '/sendkey space up');
+    else
+        print(chat.header('meebChat'):append(chat.message(('Open the chat line: /tell %s goes in (also copied).'):fmt(name))));
+    end
+end
+M.reply_tick = reply_tick;
+-- Links in a line: http:// or https:// (www. gets https://), trailing punctuation left off. Opened only from the
+-- menu, with Ashita's ashita.misc.open_url (ShellExecute 'open': the default browser; Ashita annotations misc.lua).
+local function links_in(text)
+    local out, seen = { }, { };
+    text = tostring(text or '');
+    local function add(u)
+        u = u:gsub('[%.,;:!%?%)%]\'"]+$', '');
+        if (not u:lower():match('^https?://')) then u = 'https://' .. u; end
+        if (#u > 10 and not seen[u] and #out < 3) then seen[u] = true; out[#out + 1] = u; end
+    end
+    for u in text:gmatch('[Hh][Tt][Tt][Pp][Ss]?://[%w%-%._~:/%?#@!%$&\'%(%)%*%+,;=%%]+') do add(u); end
+    for pre, u in text:gmatch('(%S?)([Ww][Ww][Ww]%.[%w%-]+%.[%w%-%._~:/%?#@!%$&\'%(%)%*%+,;=%%]+)') do
+        if (pre ~= '/') then add(u); end
+    end
+    return out;
+end
+M.links_in = links_in;
+
 local function chat_menu(wn, big)
     local ws = WIN[wn];
     local pid = '##gc_menu' .. wn;
@@ -960,6 +1031,17 @@ local function chat_menu(wn, big)
     if (not imgui.BeginPopup(pid)) then return; end
     if (imgui.MenuItem(big and 'Back to its size' or 'Expand log')) then ws.big = not big; end
     if (ws.menu_line ~= nil and imgui.MenuItem('Copy line')) then pcall(imgui.SetClipboardText, ws.menu_line.plain or ''); end
+    if (ws.menu_line ~= nil and ws.menu_line.from ~= nil and imgui.MenuItem('Reply to ' .. ws.menu_line.from)) then
+        reply(ws.menu_line.from);
+    end
+    if (ws.menu_line ~= nil) then
+        ws.menu_links = ws.menu_links or { };
+        if (ws.menu_links.l ~= ws.menu_line) then ws.menu_links = { l = ws.menu_line, u = links_in(ws.menu_line.plain) }; end
+        for _, u in ipairs(ws.menu_links.u) do
+            local shown = (#u > 48) and (u:sub(1, 45) .. '...') or u;
+            if (imgui.MenuItem('Open ' .. shown .. '##' .. u)) then pcall(ashita.misc.open_url, u); end
+        end
+    end
     if (imgui.MenuItem('Copy what\'s shown')) then
         local t, v = { }, ws.menu_vis or { };
         for k = #v, 1, -1 do t[#t + 1] = v[k].plain or ''; end   -- oldest first, as on screen
@@ -1243,6 +1325,7 @@ function M.render()
     probe_tick();
     test_hide_tick();
     if (not on or cfg == nil) then return; end
+    reply_tick();
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     inline_window(cfg.input_bar ~= false and not hidden);
     if (hidden) then return; end
