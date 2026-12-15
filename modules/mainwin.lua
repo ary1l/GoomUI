@@ -186,6 +186,7 @@ function M.render()
     end
     pcall(U.game_windows_vis, ALL, 0);
     pcall(U.game_windows_cursor, ALL, 0);
+    pcall(U.help_bar, 'main', true);   -- the top help bar too, as meeb Commands
     if (move_on) then
         M.move_one(out[1], out[2], out[3]);
         if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); end
@@ -239,6 +240,7 @@ end
 function M.restore()
     unmove();
     if (was_open) then pcall(U.game_windows_vis, ALL, 1); pcall(U.game_windows_cursor, ALL, 1); was_open = false; end
+    pcall(U.help_bar, 'main', false);
 end
 
 function M.set_cfg(t) cfg = t; end
