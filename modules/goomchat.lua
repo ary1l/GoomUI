@@ -111,6 +111,7 @@ M.defaults = T{
     idle      = 20,        -- seconds without a new line (mouse off the window) before it counts as idle
     min_lines = 3,         -- lines shown while shrunk
     max_lines = 0,         -- window height in lines (0 = as dragged)
+    log_keep = 30,         -- Save this tab's log: days of log files kept (0: all)
     expand_lines = 40,     -- expanded (the button at the tabs' right, /mchat expand): this many lines, bottom edge kept
     chips     = true,      -- a coloured channel mark at the start of each line
     marks_off = T{ combat = true },   -- channels that get no mark
@@ -885,28 +886,69 @@ end
 
 -- The right-click menu on a meebChat window (aryl 12-15; FancyChat has click-to-copy a line, a big history mode and
 -- saving tabs to disk: github.com/ariel-logos/FancyChat README). Expand / back, Copy line, Copy what's shown, Jump to
--- newest, Save this tab to a file, meebChat settings.
+-- newest, Save this tab's log, meebChat settings.
+-- Saving a tab's log (aryl 12-15: big history as a way to keep logs, tidy lines and tidy files). One folder,
+-- config\\addons\\meebui\\<Name>_<id>\\logs\\ (beside, not in, the battle log's chatlog\\ settings), one file per tab per
+-- day, "<YYYY-MM-DD> <Tab>.txt". A save adds only the lines not saved yet this session, each "[HH:MM:SS] [Channel] text"
+-- (plain text, no colour codes, meebChat's own stamp taken off). Files older than Keep logs (days, Settings >
+-- meebChat, default 30; 0 keeps all) are removed from that folder on each save; only files named that way.
+local saved_upto = { };   -- tab index -> the last line index saved this session
+local function log_dir()
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    local nm = party and party:GetMemberName(0) or '';
+    local id = party and party:GetMemberServerId(0) or 0;
+    if (nm == '') then return nil; end
+    return ('%sconfig\\addons\\%s\\%s_%u\\logs\\'):fmt(AshitaCore:GetInstallPath(), addon.name, nm, id);
+end
+local function prune(dir)
+    local keep = math.floor(tonumber(cfg.log_keep) or 30);
+    if (keep <= 0) then return; end
+    local cut = os.date('%Y-%m-%d', os.time() - keep * 86400);
+    local ok, files = pcall(ashita.fs.get_directory, dir, '.*\\.txt');
+    if (not ok or type(files) ~= 'table') then return; end
+    for _, f in ipairs(files) do
+        local d = f:match('^(%d%d%d%d%-%d%d%-%d%d) .+%.txt$');
+        if (d ~= nil and d < cut) then os.remove(dir .. f); end
+    end
+end
 local function save_tab(wn)
+    local function tell(m) print(chat.header('meebChat'):append(chat.message(m))); end
     local ti = cur_tab(wn);
     if (ti == nil) then return; end
     local tab = cfg.tabs[ti];
-    local party = AshitaCore:GetMemoryManager():GetParty();
-    local nm = party and party:GetMemberName(0) or 'char';
-    local id = party and party:GetMemberServerId(0) or 0;
-    local dir = ('%sconfig\\addons\\%s\\%s_%u\\chatlog\\'):fmt(AshitaCore:GetInstallPath(), addon.name, nm, id);
+    local dir = log_dir();
+    if (dir == nil) then tell('Not logged in: nothing saved.'); return; end
     pcall(ashita.fs.create_directory, dir);
-    local name = (tostring(tab.name or ('tab' .. ti)):gsub('[^%w]+', '_'));
-    local path = ('%smeebchat_%s_%s.txt'):fmt(dir, name, os.date('%Y%m%d-%H%M%S'));
-    local f = io.open(path, 'w');
-    local function tell(m) print(chat.header('meebChat'):append(chat.message(m))); end
-    if (f == nil) then tell('Could not write ' .. path); return; end
-    local n = 0;
-    for i = first, last do
+    local tname = (tostring(tab.name or ('Tab ' .. ti)):gsub('[^%w%- ]+', ''):gsub('^%s+', ''):gsub('%s+$', ''));
+    if (tname == '') then tname = 'Tab ' .. ti; end
+    local from = math.max(first, (saved_upto[ti] or 0) + 1);
+    local out, day = { }, nil;
+    local files, n = { }, 0;
+    for i = from, last do
         local l = lines[i];
-        if (l ~= nil and in_tab(tab, l.ch)) then f:write(os.date('%H:%M:%S', l.t or 0), ' ', l.plain or '', '\n'); n = n + 1; end
+        if (l ~= nil and in_tab(tab, l.ch)) then
+            local d = os.date('%Y-%m-%d', l.t or os.time());
+            if (files[d] == nil) then files[d] = { }; end
+            local txt = tostring(l.plain or ''):gsub('^%s*%[%d%d?:%d%d:?%d?%d?%]%s*', ''):gsub('[%c]', ' ');
+            local chn = CH[l.ch] and CH[l.ch].name or l.ch or '';
+            local f = files[d];
+            f[#f + 1] = ('[%s] [%s] %s'):fmt(os.date('%H:%M:%S', l.t or os.time()), chn, txt);
+            n = n + 1;
+        end
     end
-    f:close();
-    tell(('%d line(s) of %s saved: %s'):fmt(n, tab.name or ('Tab ' .. ti), path));
+    saved_upto[ti] = last;
+    if (n == 0) then tell(('Nothing new in %s since the last save.'):fmt(tname)); return; end
+    local where = nil;
+    for d, f in pairs(files) do
+        local path = ('%s%s %s.txt'):fmt(dir, d, tname);
+        local h = io.open(path, 'a');
+        if (h == nil) then tell('Could not write ' .. path); return; end
+        h:write(table.concat(f, '\n'), '\n');
+        h:close();
+        where = path;
+    end
+    pcall(prune, dir);
+    tell(('%d line(s) of %s saved: %s'):fmt(n, tname, where));
 end
 local function chat_menu(wn, big)
     local ws = WIN[wn];
@@ -924,7 +966,7 @@ local function chat_menu(wn, big)
         pcall(imgui.SetClipboardText, table.concat(t, '\n'));
     end
     if (ws.scroll > 0 and imgui.MenuItem('Jump to newest')) then ws.scroll = 0; end
-    if (imgui.MenuItem('Save this tab to a file')) then save_tab(wn); end
+    if (imgui.MenuItem('Save this tab\'s log')) then save_tab(wn); end
     imgui.Separator();
     if (imgui.MenuItem('meebChat settings') and M.on_open) then M.on_open(); end
     imgui.EndPopup();
@@ -1445,6 +1487,7 @@ function M.page(pg)
     num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of MeebUI\'s text size.');
     num('Max lines##gc_maxl', 'max_lines', 0, 60, 0, 'Window height in lines. 0: the height you drag it to.');
     num('Expanded lines##gc_expl', 'expand_lines', 5, 120, 40, 'Lines shown while expanded (the arrow at the tabs\' right, or /mchat expand). Its bottom edge stays put.');
+    num('Keep logs (days)##gc_logk', 'log_keep', 0, 365, 30, 'Right-click > Save this tab\'s log writes config\\addons\\meebui\\<Name>_<id>\\logs\\<date> <tab>.txt. Older files there are removed when you save. 0: keep them all.');
     local modes = { { 'stay', 'Stay' }, { 'shrink', 'Shrink' }, { 'hide', 'Hide' } };
     local pick = W.choice_row('When idle', modes, cfg.idle_mode or 'stay', 'gc_idle', imgui.GetFontSize() * 7);
     W.hover('No new line for a while and the mouse off it. Shrink: down to Min lines, bottom edge kept, like the '
