@@ -1622,6 +1622,9 @@ end
 -- Home: pages with no tile (Battle log is in goomChat; Job Change has no settings worth a tile; Shorthand is the
 -- button at the top right), and tiles that hold two pages side by side
 local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true };
+-- Home tiles for another addon's settings (not goomui pages): a click runs its command, which opens them there.
+-- GoomSwap's /gcgrid: its Gear grid page in GoomSwap settings (needs GoomSwap loaded; without it the game says so).
+local OUTSIDE = { { 'gcgrid', 'Gear grid', 'GoomSwap worn-gear window', '/gcgrid settings' } };
 local SHARE = { zonelines = { { 'zonelines', 'ZoneLines' }, { 'tourist', 'Tourist' } } };
 local SHORT = { zonelines = 'Zone exits', tourist = 'Zone pictures' };
 local function page_home(cfg, party)
@@ -1718,6 +1721,22 @@ local function page_home(cfg, party)
                 if (hit) then G.page, G.q[1] = q[1], ''; end
             end
         end
+    end
+    for _, o in ipairs(OUTSIDE) do -- after goomui's own: same tile, a click runs the other addon's command
+        if (i % cols ~= 0) then imgui.SameLine(0, sp); end
+        i = i + 1;
+        local x, y = imgui.GetCursorScreenPos();
+        local hit = imgui.InvisibleButton('##gui_tile_' .. o[1], { tw, th });
+        local hov = imgui.IsItemHovered();
+        DL.AddRectFilled(dl, { x, y }, { x + tw, y + th }, hov and imgui.GetColorU32(ImGuiCol_FrameBgHovered) or col_box, fs * 0.3);
+        local pad = fs * 0.5;
+        if (DL.PushClipRect) then DL.PushClipRect(dl, { x, y }, { x + tw, y + th }, true); end
+        DL.AddText(dl, { x + pad, y + fs * 0.35 }, col_name, o[2]);
+        DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, o[3]);
+        DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, o[4]);
+        if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
+        if (hov) then imgui.SetTooltip('Opens GoomSwap settings on this page (' .. o[4] .. ').'); end
+        if (hit) then AshitaCore:GetChatManager():QueueCommand(-1, o[4]); end
     end
     imgui.Dummy({ 0, fs * 0.2 });
     page_gameui(cfg.bar);
