@@ -34,11 +34,6 @@
 | `/meebui crew` | crew link: receive port, boxes seen |
 | `/meebui clock` | meeb clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |
 | `/meebui clock lines` | meeb clock on one line or three |
-| `/meebui cmd` | meeb Commands menu on / off: opens in place of the game's command menu (also *Home > Game UI*) |
-| `/meebui cmd open` | meeb Commands menu without the game's menu (again closes it) |
-| `/meebui cmd reset` | meeb Commands menu back where the game's command menu opens (moved with *Move windows*, /mui move) |
-| `/meebui equip` | meeb equipment window on / off: opens in place of the game's Equipment menu (also *Home > Game UI*) |
-| `/meebui equip reset` | meeb equipment window back where the game's Equipment menu opens (it is moved with *Move windows*, /mui move) |
 | `/meebui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
 | `/meebui tdebug` | (dev / alpha builds only) target / sub-target values per party row (for a missing `>` / highlight) |
 | `/meebui tinfo` | (dev / alpha builds only) what the target bar reads for your current target and sub-target (for a target it does not show) |
@@ -228,7 +223,26 @@ nothing (`/addon unload hivemind`); characters on the addon and on MeebUI still 
 | `/hm status` | who is online |
 | `/hm diag` / `/hm diag on\|off` | counters / a trace of every chat line in and out |
 
-## meebChat (alpha)
+## Game windows (alpha builds only)
+
+The meeb versions of the game's own windows, set on Home > Game UI. The game keeps its keys.
+
+| Command | Does |
+|---|---|
+| `/meebui cmd` | meeb Commands menu in place of the game's command menu; `open` without it, `reset` back where it opens |
+| `/meebui equip` | meeb equipment window in place of the game's Equipment menu; `reset` back where it opens |
+| `/meebui list` | meeb Magic / Abilities list in place of the game's |
+| `/meebui ki` | meeb Key items; `open` without the game's window, `reset`, `desc <side>` |
+| `/meebui main` | meeb main menu and its submenus |
+| `/meebui bag` | meeb Bags: every bag, read only |
+| `/meebui status` | meeb Status page |
+| `/meebui items` | meeb Items and shop list; `reset` |
+| `/meebui yesno` | meeb Yes/No in place of the game's yes/no questions; `reset` |
+| `/meebui choice` | meeb Choices in place of an NPC's choice list; `reset` |
+| `/meebui lift` | the game's menus above meebChat |
+| `/meebui poolhide` | hide the game's treasure pool window while MeebUI's shows |
+
+## meebChat
 
 On when Settings > meebChat > Use meebChat is ticked, on each character. Its window shows the chat lines in tabs;
 with "Send chat to meebChat only" on, the game's own log gets no new lines (NPC talk still goes there for its dialog
@@ -248,6 +262,7 @@ The same line again within 3 seconds is shown once with [x2]. Battle log > Hide 
 | `/mchat show` / `hide` | show or hide the window (meebChat stays on) |
 | `/mchat on` / `off` | meebChat itself (off: the game's log gets every line again) |
 | `/mchat game` | hide or show the game's chat log |
+| `/mchat expand [window]` | grow the window to its Expanded lines, again to go back (bindable). Right-click a line for Copy, Reply, Open link, Save this tab's log |
 | `/mchat test` / `clear` | sample lines / empty the window |
 | `/mchat probe` | for 30 s, list each game window once as it opens, with where it sits (to find the names of the game's input line, full log and menus) |
 | `/mchat hidewin <name>` | hide that game window while it is open, again to show it (a test, not saved) |

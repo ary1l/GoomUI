@@ -18,6 +18,8 @@
 * does not use to nothing while this is on.
 --]]
 
+local chat = require('chat');
+
 local M = {};
 
 local KB_ORIG, KB_PATCH = { 0x3B, 0xC3 }, { 0xF9, 0x90 };
@@ -101,5 +103,67 @@ function M.set(v)
 end
 
 function M.unload() M.set(false); end
+
+-- The other code patch here: movement during job ability animations and while engaging (/meebui ja0 [on|off], not
+-- listed). Off on every load, never saved; the bytes put back when turned off or on unload. From ButterFeet
+-- (banggugyangu), whose idea and patches are zechs6437's, both under the MIT License:
+--
+-- Copyright (c) 2021 banggugyangu
+-- Copyright (c) 2017 zechs6437 [github.com/zechs6437]
+--
+-- Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+-- documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+-- rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+-- permit persons to whom the Software is furnished to do so, subject to the following conditions:
+--
+-- The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+-- the Software.
+--
+-- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+-- THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+-- TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+-- SOFTWARE.
+
+local MOVE_PATCHES = {   -- { pattern, the 7 bytes written there }
+    { '8B81FC00000040', { 0x8B, 0x81, 0xFC, 0x00, 0x00, 0x00, 0x90 } },                -- job ability lock
+    { '66FF81????????66C781????????0807C3', { 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 } }, -- engage lock
+};
+local moving = nil; -- while on: { { at, the 7 bytes that were there } } per patch
+
+local function move_say(text) print(chat.header('meebSwap'):append(chat.message(text))); end
+
+local function move_on()
+    if (moving ~= nil) then move_say('ja0 ON'); return; end
+    local at = { };
+    for i, p in ipairs(MOVE_PATCHES) do
+        at[i] = find(p[1], 0, 0);
+        if (at[i] == 0) then move_say('ja0 is not available on this client.'); return; end
+    end
+    moving = { };
+    for i, p in ipairs(MOVE_PATCHES) do
+        moving[i] = { at[i], ashita.memory.read_array(at[i], 7) };
+        ashita.memory.write_array(at[i], p[2]);
+    end
+    move_say('ja0 ON');
+end
+
+-- quiet: on unload, no chat line
+function M.move_off(quiet)
+    if (moving ~= nil) then
+        for _, b in ipairs(moving) do ashita.memory.write_array(b[1], b[2]); end
+        moving = nil;
+    end
+    if (not quiet) then move_say('ja0 OFF'); end
+end
+
+-- /meebui ja0 [on|off]: no word toggles
+function M.move_command(arg)
+    arg = arg and arg:lower() or nil;
+    if (arg == 'on') then move_on();
+    elseif (arg == 'off') then M.move_off();
+    elseif (moving ~= nil) then M.move_off();
+    else move_on(); end
+end
 
 return M;

@@ -1620,7 +1620,7 @@ local CMD_SECT = {
     look = { 'General' }, party = { 'Party list' }, content = { 'Sortie radar', 'Treasure pool', 'Einherjar' },
     map = { 'Minimap' }, ring = { 'Rings and GEO' }, geo = { 'Rings and GEO' }, cursor = { 'Target cursor' },
     aaev = { 'AAEV' }, hotbar = { 'Hotbars' }, roe = { 'RoE' }, vanish = { 'Vanish' }, autojoin = { 'Autojoin' },
-    tourist = { 'Tourist' }, hivemind = { 'Hivemind' }, goomchat = { 'meebChat (alpha)', 'Battle log' },
+    tourist = { 'Tourist' }, hivemind = { 'Hivemind' }, goomchat = { 'meebChat', 'Battle log' },
     zonelines = { 'ZoneLines' }, jobchange = { 'Job Change' },
 };
 local CMD_MAIN = {

@@ -146,7 +146,7 @@ local snap     = require('modules/snap');    -- /meebui move: every MeebUI windo
 local goomswap = require('modules/goomswap'); -- MeebSwap's gear grid snaps with them (its rect through a file)
 local timers   = require('modules/timers');  -- meebTimers: own buffs / debuffs (Timers page)  -- hotbars: bars, palettes, key binds (Hotbars page)
 local starter  = require('modules/starter');
-local ja0      = require('modules/ja0');
+local nomacro  = require('modules/nomacro');   -- the game's macro bars and other code patches
 local chatlog  = require('modules/chatlog');  -- battle log: SimpleLog inside MeebUI (off until turned on)
 local roe      = require('modules/roe');      -- RoE profiles: the roe addon inside MeebUI (off until turned on)
 local vanish   = require('modules/vanish');   -- Vanish: hides other players (Broguypal's addon; off until turned on)
@@ -625,7 +625,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(mainwin.restore);  -- and its main menu
     pcall(menulift.restore); -- the game's menus back where it had them
     pcall(poolhide.restore); -- the game's treasure pool window shows again
-    pcall(ja0.off, true);  -- the game's code back as it was
+    pcall(nomacro.move_off, true);  -- the game's code back as it was
     pcall(vanish.unload);  -- shows everyone it hid
     pcall(tourist.unload); -- its picture
     pcall(hivemind.unload); -- tells the other characters this one left
@@ -937,7 +937,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     elseif (party.command(sub)) then
         return;
     elseif (sub == 'ja0') then
-        ja0.command(args[3]);
+        nomacro.move_command(args[3]);
     elseif (sub == 'move' or sub == 'layout') then
         say(snap.toggle() and 'Move windows on: drag any MeebUI window, it snaps to the others and the screen edges (Shift: no snap). Done on the bar at the top, or /meebui move again.'
             or 'Move windows off: each window is back to its own lock.');
