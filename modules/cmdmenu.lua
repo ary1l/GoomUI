@@ -297,8 +297,10 @@ local function keys(ents)
         local list = (cat ~= nil) and build(cat) or nil;
         if (list == nil) then kb.col = 'left'; end
         if (kb.find and list ~= nil) then   -- out of the Find box, to the list's first row (Escape also empties it)
-            if (c == 'back') then filter[1] = ''; end
-            kb.from_find, kb.find, kb.col, kb.lrow, kb.scroll = true, false, 'right', 1, true;
+            if (c == 'down' or c == 'ok' or c == 'back') then   -- (only these: an Up still queued stays in the box)
+                if (c == 'back') then filter[1] = ''; end
+                kb.from_find, kb.find, kb.col, kb.lrow, kb.scroll = true, false, 'right', 1, true;
+            end
         elseif (c == 'up' and kb.col == 'right' and kb.lrow == 1 and list ~= nil and not (qp and qp[i])) then
             kb.to_find = true;   -- keyboard Up on the list's first row: into Find
         elseif (c == 'up' or c == 'down') then

@@ -93,6 +93,9 @@ end
 -- The commands queued for this meeb menu since its last call (up / down / left / right / ok / back), oldest first,
 -- and which of them came from the pad (second return, [i] = true).
 function M.pop(o)
+    -- (no repeats while a Find box is typed in: a held Up that went into the box repeated there and came straight back
+    -- out, aryl 12-15 "cursor fights")
+    if (next(rep) ~= nil and typing()) then for k in pairs(rep) do rep[k] = nil; end end
     if (next(rep) ~= nil) then
         if (owner() ~= o) then
             if (owner() == nil) then for k in pairs(rep) do rep[k] = nil; end end

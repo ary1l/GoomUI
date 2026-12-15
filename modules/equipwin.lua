@@ -62,7 +62,9 @@ local was_open = false;
 local P_OPEN = { true };
 local moved = false;
 -- keys / pad (modules/menukeys.lua): on once one was used; col 'grid' (k: 1-16, GRID order) or 'list' (lrow)
-local kb = { on = false, col = 'grid', k = 1, lrow = 1, scroll = false };
+-- find / to_find / from_find / wait: the Filter box by keyboard, as meeb Commands' Find (Up on the list's first row in;
+-- Down / Enter / Escape out)
+local kb = { on = false, col = 'grid', k = 1, lrow = 1, scroll = false, find = false, to_find = false, from_find = false, wait = false };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -226,8 +228,20 @@ local function draw_list(inv, job, lvl, w, h)
     imgui.Text(NAMES[sel + 1]);
     imgui.SameLine();
     if (imgui.SmallButton('Remove##geq_off')) then send(sel, 0, 0); end
-    imgui.SetNextItemWidth(w);
-    imgui.InputTextWithHint('##geq_filter', 'Filter', filter, 64);
+    if (kb.from_find) then   -- (left out one frame, so ImGui lets go of it)
+        kb.from_find, kb.find, kb.wait = false, false, false;
+        imgui.Dummy({ w, imgui.GetFrameHeight() });
+    else
+        if (kb.to_find) then
+            pcall(imgui.SetWindowFocus);
+            imgui.SetKeyboardFocusHere();
+            kb.to_find, kb.find, kb.wait = false, true, true;
+        end
+        imgui.SetNextItemWidth(w);
+        imgui.InputTextWithHint('##geq_filter', 'Filter', filter, 64);
+        if (imgui.IsItemActive() == true) then kb.find, kb.wait = true, false;
+        elseif (not kb.wait) then kb.find = false; end
+    end
     if (imgui.BeginChild('##geq_list', { w, h }, BORDER)) then
         local list = choices(inv, sel, job, lvl);
         if (#list == 0) then imgui.TextDisabled('Nothing for this slot.'); end
@@ -256,14 +270,22 @@ end
 
 -- keys and pad, while a game menu is open under this window (modules/menukeys.lua)
 local function keys(inv, job, lvl)
-    MK.claim('equip', sel ~= nil);
-    local q = MK.pop('equip');
+    if (sel == nil) then kb.find, kb.wait, kb.to_find = false, false, false; end   -- no list: no Filter box
+    MK.claim('equip', sel ~= nil, sel ~= nil and kb.find);
+    local q, qp = MK.pop('equip');
     if (q == nil) then return; end
     kb.on = true;
-    for _, c in ipairs(q) do
+    for i, c in ipairs(q) do
         local list = (sel ~= nil) and choices(inv, sel, job, lvl) or nil;
         if (list == nil) then kb.col = 'grid'; end
-        if (kb.col == 'grid') then
+        if (kb.find and list ~= nil) then   -- out of the Filter box, to the list's first row (Escape also empties it)
+            if (c == 'down' or c == 'ok' or c == 'back') then
+                if (c == 'back') then filter[1] = ''; end
+                kb.from_find, kb.find, kb.col, kb.lrow, kb.scroll = true, false, 'list', 1, true;
+            end
+        elseif (c == 'up' and kb.col == 'list' and kb.lrow == 1 and list ~= nil and not (qp and qp[i])) then
+            kb.to_find = true;   -- keyboard Up on the list's first row: into Filter
+        elseif (kb.col == 'grid') then
             local col, row = (kb.k - 1) % 4, math.floor((kb.k - 1) / 4);
             if (c == 'up') then row = math.max(0, row - 1);
             elseif (c == 'down') then row = math.min(3, row + 1);
@@ -307,7 +329,7 @@ function M.render()
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.help_bar, 'equip', false); end   -- (open ones the game keeps: shown again)
         was_open, sel = false, nil;
-        kb.on, kb.col, kb.k, kb.lrow = false, 'grid', 1, 1;
+        kb.on, kb.col, kb.k, kb.lrow, kb.find, kb.to_find, kb.from_find, kb.wait = false, 'grid', 1, 1, false, false, false, false;
         for k in pairs(base) do base[k] = nil; end
         for k in pairs(ids) do base[k] = true; end
         return;
