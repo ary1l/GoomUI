@@ -395,9 +395,10 @@ ashita.events.register('mouse', 'goomui_ui_mouse', require('modules/report').wra
     if (e.message == 512) then U.mouse_x, U.mouse_y = e.x, e.y; end
 end));
 
--- Your title, as text. Id: IPlayer:GetTitle() (Ashita v4 SDK Ashita.h). The name table isn't confirmed: Ashita's
--- resource strings 'titles.names' or 'titles' are tried (the two NaturalGhast/xihq tries); with neither, 'Title #id'.
--- nil with no title (0) or no player.
+-- Your title, as text. Id: IPlayer:GetTitle() (Ashita v4 SDK Ashita.h). Name: Ashita's resource strings 'titles.names'
+-- or 'titles' if it has them (unconfirmed; NaturalGhast/xihq tries both), else modules/titles_data.lua, Windower
+-- Resources' generated titles.lua as is (BSD licence in the file; elijahbartolome/XIchecklistAshita ships the same
+-- file for Ashita). With none, 'Title #id'. nil with no title (0) or no player.
 function U.title_name(pl)
     if (pl == nil) then return nil; end
     local ok, id = pcall(pl.GetTitle, pl);
@@ -407,6 +408,12 @@ function U.title_name(pl)
         local okn, n = pcall(rm.GetString, rm, t, id);
         if (okn and type(n) == 'string' and n ~= '') then return n; end
     end
+    if (U.titles == nil) then
+        local okt, t = pcall(require, 'modules/titles_data');
+        U.titles = (okt and type(t) == 'table') and t or false;
+    end
+    local e = U.titles and U.titles[id];
+    if (e ~= nil and type(e.en) == 'string' and e.en ~= '') then return e.en; end
     return ('Title #%d'):format(id);
 end
 
