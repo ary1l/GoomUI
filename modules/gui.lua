@@ -932,6 +932,8 @@ local function page_gameui(c)
     W.hover('A game menu or prompt in the lower half of the screen that meebChat covers (NPC choices, shop prompts, '
         .. 'spell lists...) moves up to just above meebChat, and goes back when it closes. Keys and clicks stay the '
         .. 'game\'s. /meebui lift');
+    check(c, 'bar', 'Hide the game\'s treasure pool window##gui_poolhide', 'pool_hide_native');
+    W.hover('MeebUI\'s treasure pool shows in its place. /meebui poolhide');
 end
 
 ----------------------------------------------------------------------------------------------------
