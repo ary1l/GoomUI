@@ -925,7 +925,8 @@ local function page_gameui(c)
     W.section('meeb main menu', 'Opens beside the game\'s main menu, which it hides.');
     check(c, 'bar', 'meeb main menu##gui_main', 'main_replace');
     W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '
-        .. 'this one follows it; Enter opens the row as usual. A click does nothing yet. /meebui main');
+        .. 'this one follows it; Enter opens the row as usual. The Status, Magic, Synthesis, Abilities, Search and Region '
+        .. 'Info lists show beside it the same way. A click does nothing yet. /meebui main');
     slider(c, 'bar', 'Text size##main_fs', 'main_fs', 50, 300, '%.0f%%', true);
     W.section('Game menus above meebChat', 'The game puts its menus just above its own chat log.');
     check(c, 'bar', 'Lift game menus above meebChat##gui_lift', 'lift_menus');

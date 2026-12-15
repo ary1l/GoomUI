@@ -3,8 +3,9 @@
 *
 * While the game's main menu is open (opened as always), it is hidden and this list is drawn beside where it was, with
 * the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's
-* highlight follows it; Enter / confirm open the row in the game (its submenus and windows show as usual, meeb ones
-* where MeebUI has them, like meeb equipment). A click on a row does nothing yet.
+* highlight follows it; Enter / confirm open the row in the game. Its list submenus (Status, Magic, Synthesis,
+* Abilities, Search, Region Info) are hidden too and drawn left of this list the same way; other windows show as
+* usual, meeb ones where MeebUI has them, like meeb equipment. A click on a row does nothing yet.
 *
 * Sources:
 *   window id ..... 'menuwind' (onimitch/ffxi-ashita-minimapcontrol defines.lua main menu = 'menuwind'), seen in game
@@ -13,6 +14,12 @@
 *   cursor ........ CTkMenuCtrlData +0x4C (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT): aryl's probe,
 *                   cursor on Magic = 3, so 1 = the first row. Count +0x58 reads 15 with 12 rows shown (unknown why).
 *   rows .......... aryl's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
+*   submenus ...... window ids from XIUI+'s native window table (Team-XIUI/XIUIplus src/shared/native_menu_windows.hpp:
+*                   statcom 'Status Menu', mgcmenu 'Magic Menu', tskill1 'Synthesis Menu', abimenu 'Ability Menu',
+*                   searchma 'Search Menu', cnqframe 'Region Info Menu'); mgcmenu also seen in aryl's probe 12-14
+*                   (cursor 8 on Trust, so 1 = the first row as the main menu). Rows from aryl's screenshots 12-14.
+*                   Party (prty1) is left to the game: its rows change with party state. Map and Linkshell open
+*                   windows, not lists. Their rows are drawn left of the meeb main menu, lit by the game's cursor.
 *   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands. The game draws this one
 *                   anyway (aryl 12-14), so /meebui main move (test) moves it off screen with the game's own move
 *                   function (ui.lua game_window_move, XIUI+'s way), else by its frame.
@@ -36,8 +43,25 @@ local PAGES = {
     socialme = { 'Missions', 'Quests', 'Key Items', 'View House', 'Bazaar', 'Macros', 'Config', 'Help Desk',
         'Current Time', 'Communication', 'Shut Down', 'Log Out' },
 };
+-- the main menu's submenus (keys are the game's 8-character ids)
+local SUBS = {
+    ['statcom '] = { 'Status', { 'Profile', 'Job Levels', 'Master Levels', 'Combat Skl.', 'Magic Skl.', 'Craft Skl.',
+        'Currencies', 'Currencies 2', 'Unity', 'Play Time', 'Merit Points', 'Job Points', 'Trust Ascension' } },
+    ['mgcmenu '] = { 'Magic Spells', { 'White Magic', 'Black Magic', 'Songs', 'Ninjutsu', 'Summoning', 'Blue Magic',
+        'Geomancy', 'Trust' } },
+    ['tskill1 '] = { 'Synthesis', { 'Crystal Synthesis', 'History' } },
+    ['abimenu '] = { 'Abilities', { 'Job Traits', 'Job Abil.', 'Weapon Skl.', 'Ranged Atk.', 'Mount', 'Pet Command' } },
+    ['searchma'] = { 'Search', { 'Area', 'Name', 'Job', 'Country', 'Race', 'Level', 'Master Level', 'Rank', 'Request',
+        'Unity', 'Friend', 'Linkshell', 'Linkshell 2', 'Ballista', 'Monstrosity', 'Comment', 'Edit Comment' } },
+    ['cnqframe'] = { 'Region Info', { 'Conquest', 'Besieged', 'Campaign', 'Colonization' } },
+};
 local WANT = { menuwind = true, socialme = true };
-local out = {};
+local SUBW = {};
+for k in pairs(SUBS) do SUBW[k] = true; end
+local ALL = { menuwind = true, socialme = true };
+for k in pairs(SUBS) do ALL[k] = true; end
+local out, sout = {}, {};
+local main_rect = { 0, 0, 0 };   -- the meeb main menu's x, y, width this frame (the submenu sits left of it)
 local cfg = nil;
 local was_open = false;
 local moved = false;
@@ -61,7 +85,9 @@ local function draw()
     if (ex == nil or ey == nil) then
         -- left of the game's menu: its submenus open in its own place and stay in view
         local nx, ny = out[2], out[3];
-        for _, m in pairs(moved_w) do nx, ny = m[5], m[6]; break; end   -- moved: where the game had it
+        for _, m in pairs(moved_w) do
+            if (WANT[m.id]) then nx, ny = m[5], m[6]; break; end   -- moved: where the game had it
+        end
         ex, ey = math.floor(nx * d.x) - w - theme.px(20), math.floor(ny * d.y);
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
@@ -78,6 +104,7 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
+        main_rect[1], main_rect[2], main_rect[3] = wx, wy, ww;
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Menu');
         local id = out[1];
@@ -98,6 +125,36 @@ local function draw()
     theme.font_pop(fp);
 end
 
+-- The open submenu (sid: its id) left of the meeb main menu, its rows lit by the game's cursor as the main menu's.
+local function draw_sub(sid)
+    local sub = SUBS[sid];
+    if (sub == nil) then return; end
+    local w = theme.px(150);
+    local gap = theme.px(6);
+    imgui.SetNextWindowPos({ main_rect[1] - gap - (main_rect.sub_w or (w + theme.px(16))), main_rect[2] }, ImGuiCond_Always);
+    local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_main_sub', P_OPEN, FLAGS)) then
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        main_rect.sub_w = ww;   -- (last frame's width places it next frame)
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
+        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
+        local okc, cur = pcall(U.game_window_cursor, sid);
+        cur = okc and cur or nil;
+        local okf, f = pcall(U.focus_id);
+        local here = okf and f == sid;   -- a window opened from it has the keys: its row shows dim
+        for i, name in ipairs(sub[2]) do
+            local on = (cur == i);
+            local dim = on and not here;
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 });
+            if (dim) then imgui.PopStyleColor(1); end
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
 function M.render()
     if (cfg == nil) then return; end
     if (cfg.main_replace ~= true) then
@@ -110,23 +167,35 @@ function M.render()
         return;
     end
     was_open = true;
+    local oks, ns = pcall(U.game_windows, SUBW, sout, false, true);
+    local sid = (oks and ns > 0) and sout[1] or nil;
     if (trace) then
-        local okw, win = pcall(U.game_window_addr, out[1]);
+        local okw, win = pcall(U.game_window_addr, sid or out[1]);
         if (okw and win ~= nil) then
             local r16, r8 = ashita.memory.read_uint16, ashita.memory.read_uint8;
             local t = {};
             for o = 0x44, 0x5E, 2 do t[#t + 1] = ('%X=%d'):fmt(o, r16(win + o)); end
             local okf, f = pcall(U.focus_id);
-            local line = ('%s %s | vis %d %d | status %d | focus %s'):fmt(out[1], table.concat(t, ' '),
+            local line = ('%s %s | vis %d %d | status %d | focus %s'):fmt(sid or out[1], table.concat(t, ' '),
                 r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10), okf and f or '?');
             if (line ~= last) then last = line; print('meeb main: ' .. line); end
         end
     end
-    pcall(U.game_windows_vis, WANT, 0);
-    pcall(U.game_windows_cursor, WANT, 0);
+    pcall(U.game_windows_vis, ALL, 0);
+    pcall(U.game_windows_cursor, ALL, 0);
     if (move_on) then
+        M.move_one(out[1], out[2], out[3]);
+        if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); end
+    end
+    draw();
+    if (sid ~= nil) then draw_sub(sid); end
+end
+
+-- /meebui main move: one open game window (id, its left / top as a share of the screen) off screen to the right.
+function M.move_one(id, fx, fy)
+    do
         local okr, rw = pcall(U.game_ref);
-        local okw, win = pcall(U.game_window_addr, out[1]);
+        local okw, win = pcall(U.game_window_addr, id);
         if (okr and rw ~= nil and okw and win ~= nil) then
             local m = moved_w[win];
             if (m == nil) then
@@ -137,9 +206,9 @@ function M.render()
                     local okm, did = false, false;
                     if (okp and x ~= nil) then okm, did = pcall(U.game_window_move, win, x + rw, y); end
                     if (okm and did) then
-                        moved_w[win] = { l, t, r, b, out[2], out[3], x = x, y = y, ax = x + rw };
+                        moved_w[win] = { l, t, r, b, fx, fy, x = x, y = y, ax = x + rw, id = id };
                     else
-                        moved_w[win] = { l, t, r, b, out[2], out[3] };
+                        moved_w[win] = { l, t, r, b, fx, fy, id = id };
                         pcall(U.game_window_frame, win, l + rw, t, r + rw, b);
                     end
                 end
@@ -153,7 +222,6 @@ function M.render()
             end
         end
     end
-    draw();
 end
 
 -- Unload, switched off or the menu closed: give the game its window back.
@@ -167,7 +235,7 @@ end
 
 function M.restore()
     unmove();
-    if (was_open) then pcall(U.game_windows_vis, WANT, 1); pcall(U.game_windows_cursor, WANT, 1); was_open = false; end
+    if (was_open) then pcall(U.game_windows_vis, ALL, 1); pcall(U.game_windows_cursor, ALL, 1); was_open = false; end
 end
 
 function M.set_cfg(t) cfg = t; end
