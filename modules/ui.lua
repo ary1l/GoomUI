@@ -353,7 +353,7 @@ pcall(ffi.cdef, 'typedef int32_t (__thiscall* meebui_keydown_f)(uint32_t, int32_
 local CURSOL_SIG = '83EC0856578B7C24148BF16685FF7F05BF01000000668B4658';
 local KEYDOWN_SIG = '568BF1E8????????84C0753A8BCEE8????????84C07420';
 local pick_fns = nil;
-function U.game_pick(id, item)
+function U.game_pick(id, item, raw)   -- raw: not a list window (its cursor is the row as is)
     if (pick_fns == nil) then
         local c, k = find_unique(CURSOL_SIG), find_unique(KEYDOWN_SIG);
         pick_fns = (c ~= 0 and k ~= 0) and { ffi.cast('meebui_setcursol_f', c), ffi.cast('meebui_keydown_f', k) } or false;
@@ -364,7 +364,8 @@ function U.game_pick(id, item)
     local mng = rd32(p + 3);
     local win = U.game_window_addr(id);
     if (mng == 0 or win == nil or rd32(mng + 0x54) ~= win or rd32(win + 0x10) == 0xE) then return false; end
-    local okl, page, top = pcall(U.game_window_list, id);
+    local okl, page, top = false, nil, 0;
+    if (not raw) then okl, page, top = pcall(U.game_window_list, id); end
     local button = item - ((okl and page ~= nil) and top or 0);
     if (button < 1 or button > rd16(win + 0x58)) then return false; end
     if (not pcall(pick_fns[1], win, button, 0)) then return false; end

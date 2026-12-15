@@ -1,0 +1,148 @@
+--[[
+* MeebUI: meeb Yes/No, in place of the game's yes/no questions (Home > Game UI, /meebui yesno).
+*
+* While one of the game's yes/no windows asks (shop buy / sell, merits, raise, and the game's common one), it is hidden
+* and this box is drawn where it was: the question and Yes / No, lit by the game's own cursor. The game keeps the keys
+* and the pad. A click on Yes or No picks it in the game as Enter on it would (modules/ui.lua game_pick); on the shop's
+* buy / sell questions only the keys do, so no click buys or sells. Nothing is sent by MeebUI itself.
+*
+* Sources: genoxd/ffxi_hide_ui (ISC licence) engine/core.h kPrompts (the yes/no windows: comyn, merityn, resyn,
+* resynus, resynde, resynfr, shopbuy, shopsell) and engine/game.h, the yes/no class's controller: +0x08 its window
+* (kCtlMenu), +0x14 the callback, set while a question is pending, +0x1C the question (the game's text, NUL-ended),
+* +0x20 the window's 16-byte key, +0x39 cancellable; rows 1 Yes, 2 No on the window's cursor +0x4C. The controller is
+* the window's class instance (+0x0C, sruon/Ashita4-MenuManager m_pMP, whose +8 points back at the window). It is only
+* used when its +0x08 is the window, its key is the window's and a question is pending; else the game's box stays.
+--]]
+
+require('common');
+local imgui = require('imgui');
+local bit   = require('bit');
+local settings = require('settings');
+local theme = require('modules/theme');
+local U     = require('modules/ui');
+local snap  = require('modules/snap');
+
+local M = {};
+
+local SHOP = { ['shopbuy '] = true, ['shopsell'] = true };   -- shop questions: keys only (no click buys or sells)
+local IDS = { 'comyn   ', 'merityn ', 'resyn   ', 'resynus ', 'resynde ', 'resynfr ', 'shopbuy ', 'shopsell' };
+local rd32, rd16, rd8 = ashita.memory.read_uint32, ashita.memory.read_int16, ashita.memory.read_uint8;
+local cfg = nil;
+local hidden = {};
+local out = {};
+local moved = false;
+local P_OPEN = { true };
+local texts = {};   -- [raw] = decoded
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+local PANEL_BG = theme.u32(14, 12, 6, 200);
+local GOLD = { 0.85, 0.75, 0.45, 1 };
+
+-- The pending question of yes/no window id: its text, or nil when not this class's or none is pending.
+local function question(id)
+    local win = U.game_window_addr(id);
+    if (win == nil) then return nil; end
+    local ctl = rd32(win + 0x0C);
+    if (ctl == nil or ctl < 0x10000 or rd32(ctl + 0x08) ~= win) then return nil; end
+    if (ashita.memory.read_string(ctl + 0x20, 16) ~= 'menu    ' .. id) then return nil; end
+    if (rd32(ctl + 0x14) == 0) then return nil; end
+    local p = rd32(ctl + 0x1C);
+    if (p == nil or p < 0x10000) then return nil; end
+    local raw = ashita.memory.read_string(p, 512) or '';
+    raw = raw:match('^([^%z]*)') or '';
+    local t = texts[raw];
+    if (t == nil) then
+        local okd, ew = pcall(require, 'modules/equipwin');
+        t = (okd and type(ew.decode) == 'function') and ew.decode(raw) or raw;
+        texts[raw] = t;
+    end
+    return t, win;
+end
+
+local function give_back(id)
+    if (hidden[id]) then
+        pcall(U.game_windows_vis, { [id] = true }, 1);
+        pcall(U.game_windows_cursor, { [id] = true }, 1);
+        hidden[id] = nil;
+    end
+end
+
+local function draw(id, text, win, rect)
+    local d = imgui.GetIO().DisplaySize;
+    local ex, ey = tonumber(cfg.yesno_x), tonumber(cfg.yesno_y);
+    if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
+    local w = theme.px(320);
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.pre('yesno', true);
+    local fp = theme.font_push((tonumber(cfg.yesno_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_yesno', P_OPEN, FLAGS)) then
+        snap.post('yesno', snap.all);
+        snap.grab('yesno');
+        local wx, wy = imgui.GetWindowPos();
+        if (snap.dragging('yesno')) then
+            if (wx ~= cfg.yesno_x or wy ~= cfg.yesno_y) then cfg.yesno_x, cfg.yesno_y, moved = wx, wy, true; end
+        elseif (moved) then
+            moved = false;
+            pcall(settings.save, 'bar');
+        end
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
+        imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
+        imgui.TextColored(GOLD, (text ~= '') and text or 'Are you sure?');
+        imgui.PopTextWrapPos();
+        local cur = rd16(win + 0x4C);
+        for i, name in ipairs({ 'Yes', 'No' }) do
+            local on = (cur == i);
+            if (imgui.Selectable((on and '> ' or '') .. name .. '##gyesno_' .. i, on, 0, { w, 0 }) and not snap.all
+                and not SHOP[id]) then
+                pcall(U.game_pick, id, i, true);
+            end
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
+function M.render()
+    if (cfg == nil) then return; end
+    if (cfg.yesno_replace ~= true) then
+        for id in pairs(hidden) do give_back(id); end
+        return;
+    end
+    local shown = false;
+    for _, id in ipairs(IDS) do
+        local ok, n = pcall(U.game_windows, { [id] = true }, out, false, true);   -- true: still open while hidden
+        local okq, text, win = false, nil, nil;
+        if (ok and n > 0 and not shown) then okq, text, win = pcall(question, id); end
+        if (okq and text ~= nil and win ~= nil) then
+            pcall(U.game_windows_vis, { [id] = true }, 0);
+            pcall(U.game_windows_cursor, { [id] = true }, 0);
+            hidden[id] = true;
+            shown = true;
+            draw(id, text, win, { out[2], out[3] });
+        else
+            give_back(id);
+        end
+    end
+end
+
+function M.restore() for id in pairs(hidden) do give_back(id); end end
+
+function M.set_cfg(t) cfg = t; end
+
+function M.command(arg)
+    if (cfg == nil) then return nil; end
+    if (arg == 'reset') then
+        cfg.yesno_x, cfg.yesno_y = nil, nil;
+        pcall(snap.detach, 'yesno');
+        pcall(settings.save, 'bar');
+        return 'meeb Yes/No: back where the game\'s box opens.';
+    end
+    cfg.yesno_replace = (cfg.yesno_replace ~= true);
+    pcall(settings.save, 'bar');
+    return 'meeb Yes/No ' .. (cfg.yesno_replace and 'on: it takes the place of the game\'s yes/no questions.' or 'off.');
+end
+
+return M;

@@ -127,11 +127,7 @@ local function fold(u)
         return nil;
     end));
 end
-local function desc(res)
-    local id = res.Id or 0;
-    local d = descs[id];
-    if (d ~= nil) then return d; end
-    local raw = res.Description and res.Description[1] or '';
+local function decode(raw)
     local okg, gc = pcall(require, 'modules/goomchat');
     local lines = {};
     raw = raw:gsub('\r\n', '\n');
@@ -144,7 +140,13 @@ local function desc(res)
         lines[#lines + 1] = fold(t);
     end
     while (#lines > 0 and lines[#lines]:match('^%s*$')) do lines[#lines] = nil; end
-    d = table.concat(lines, '\n');
+    return table.concat(lines, '\n');
+end
+local function desc(res)
+    local id = res.Id or 0;
+    local d = descs[id];
+    if (d ~= nil) then return d; end
+    d = decode(res.Description and res.Description[1] or '');
     descs[id] = d;
     return d;
 end
@@ -467,6 +469,7 @@ function M.restore() if (was_open) then pcall(U.game_windows_vis, HIDE, 1); was_
 
 function M.set_cfg(t) cfg = t; end
 M.desc = desc;   -- an item's description as text (meeb Items / shop use it)
+M.decode = decode;   -- the game's text (Shift-JIS, control bytes) as plain text (meeb Yes/No uses it)
 
 function M.command(arg)
     if (cfg == nil) then return nil; end

@@ -11,9 +11,9 @@
 * When they differ, the game's window stays and the two counts are named once in chat, so the next build can follow.
 *
 * Sources:
-*   window ids .... 'inventor' (Inventory), 'shop    ' (Merchant Items), 'shopbuy ' (Buy Items): Team-XIUI/XIUIplus
-*                   src/shared/native_menu_windows.hpp. Which of the two shop ids is the list isn't known: either one
-*                   that is a list with the shop's count is used.
+*   window ids .... 'inventor' (Inventory), 'shop    ' (Merchant Items): Team-XIUI/XIUIplus
+*                   src/shared/native_menu_windows.hpp. 'shopbuy ' / 'shopsell' are the buy / sell Yes/No prompts
+*                   (genoxd/ffxi_hide_ui engine/core.h kPrompts), drawn by modules/yesnowin.lua.
 *   picked row .... modules/ui.lua game_window_row: the cursor counts from the page's top, plus the list's scroll
 *                   (sruon/Ashita4-MenuManager raw/yk_wnd_list.h, MIT).
 *   bag rows ...... the bag's items in slot order, empty slots left out (IInventory:GetContainerItem, Ashita v4 SDK);
@@ -38,8 +38,8 @@ local BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16 };
 local BAG_NAME = { [0] = 'Inventory', [5] = 'Mog Satchel', [6] = 'Mog Sack', [7] = 'Mog Case', [8] = 'Wardrobe',
     [10] = 'Wardrobe 2', [11] = 'Wardrobe 3', [12] = 'Wardrobe 4', [13] = 'Wardrobe 5', [14] = 'Wardrobe 6',
     [15] = 'Wardrobe 7', [16] = 'Wardrobe 8' };
-local IDS = { 'inventor', 'shop    ', 'shopbuy ' };
-local SHOP = { ['shop    '] = true, ['shopbuy '] = true };
+local IDS = { 'inventor', 'shop    ' };
+local SHOP = { ['shop    '] = true };
 local EQUIP = { ['equip   '] = true };
 local shop = {};          -- [row from 1] = { id, price }, from 0x03C
 local cache = { count = -1, t = -10 };   -- the bag rows last found
