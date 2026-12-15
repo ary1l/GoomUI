@@ -442,6 +442,13 @@ function M.start()
         if (e.data_raw == nil) then return; end
         local k = ffi.cast('uint8_t*', e.data_raw);
         if (k[0x4E] ~= 0 or k[0x4A] ~= 0) then last_add = os.clock(); end
+        if (cfg.hide_window == true) then k[0x4E] = 0; end   -- held numpad + (repeat) kept from the game
+    end);
+    -- numpad + opens the game's log (and its arrow) while meebChat hides it: the press is kept from the game.
+    -- key_data = DirectInput GetDeviceData, the initial press; key_state only covers the held repeat
+    -- (AshitaXI/example, atom0s: e.key, e.down, e.blocked writable).
+    ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
+        if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
     end);
     ashita.events.register('packet_out', 'goomui_goomchat_pout', chat_out);
 end
@@ -473,6 +480,7 @@ function M.stop()
     on = false;
     ashita.events.unregister('text_in', 'goomui_goomchat_text');
     ashita.events.unregister('key_state', 'goomui_goomchat_keys');
+    ashita.events.unregister('key_data', 'goomui_goomchat_keydata');
     ashita.events.unregister('packet_out', 'goomui_goomchat_pout');
 end
 -- after another module adds its own text_in handler (battle log), meebChat's goes after it again
@@ -1293,7 +1301,7 @@ function M.page(pg)
     check('Send chat to meebChat only##gc_hide', 'hide_game', 'New lines go to meebChat and not to the game\'s log. '
         .. 'NPC talk still reaches the game, which needs it for its dialog box.');
     check('Hide the game\'s chat log##gc_hidewin', 'hide_window', 'Hides the game\'s chat log windows themselves, '
-        .. 'old lines included. Off, or meebChat off: they show again.');
+        .. 'old lines included, and keeps numpad + (which opens the full log) from the game. Off, or meebChat off: they show again.');
     local vb = { cfg.input_bar ~= false };
     if (imgui.Checkbox('Typing bar##gc_inbar', vb)) then cfg.input_bar = vb[1]; save(); end
     W.hover('While you type, a bar under meebChat shows the line in meebChat\'s look: the channel it goes to, '
