@@ -3,6 +3,9 @@ addon.author  = 'aryl';
 addon.version = '0.99.1';
 -- true only in dev / alpha builds (.github/workflows/dev.yml sets it): the diagnostic commands (DIAG) work there only
 local TEST_BUILD = false;
+-- true only in alpha builds (dev.yml sets it on the alpha branch): the meeb menus (Commands, equipment, Magic /
+-- Abilities list, Key items, main menu, Bags, Status) are there only. Releases and dev builds go without them.
+local ALPHA_BUILD = false;
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
 addon.link    = 'https://github.com/ary1l/goomui';
 
@@ -464,6 +467,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     end
     gui.panel_cfg = function () return cfg.bar; end
     gui.report = report;
+    gui.alpha = ALPHA_BUILD;    -- Game UI page: the meeb menus' settings in alpha builds only
     report.set_state(function () -- what's on, for a bug report
         local b, on = cfg.bar or { }, { };
         for _, k in ipairs({ 'timers_on', 'chatlog_on', 'roe_on', 'vanish_on', 'autojoin_on', 'tourist_on', 'hivemind_on', 'goomchat_on', 'zonelines_on', 'show_pool', 'show_sortie', 'show_debuffs', 'show_th',
@@ -674,13 +678,15 @@ ashita.events.register('d3d_present', 'thud_pool_draw', guard('Treasure pool win
     theme.font_pop(fp);
 end));
 ashita.events.register('d3d_present', 'thud_vclock_draw', guard('meeb clock', function () vclock.render(gui.open[1] and gui.page == 'party'); end));
-ashita.events.register('d3d_present', 'thud_cmd_draw', guard('meeb Commands', function () cmdmenu.render(); end));
-ashita.events.register('d3d_present', 'thud_equip_draw', guard('meeb equipment', function () equipwin.render(); end));
-ashita.events.register('d3d_present', 'thud_list_draw', guard('meeb list', function () listwin.render(); end));
-ashita.events.register('d3d_present', 'thud_ki_draw', guard('meeb Key items', function () kiwin.render(); end));
-ashita.events.register('d3d_present', 'thud_main_draw', guard('meeb main menu', function () mainwin.render(); end));
-ashita.events.register('d3d_present', 'thud_bag_draw', guard('meeb Bags', function () bagwin.render(); end));
-ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
+if (ALPHA_BUILD) then -- the meeb menus: alpha builds only
+    ashita.events.register('d3d_present', 'thud_cmd_draw', guard('meeb Commands', function () cmdmenu.render(); end));
+    ashita.events.register('d3d_present', 'thud_equip_draw', guard('meeb equipment', function () equipwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_list_draw', guard('meeb list', function () listwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_ki_draw', guard('meeb Key items', function () kiwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_main_draw', guard('meeb main menu', function () mainwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_bag_draw', guard('meeb Bags', function () bagwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
+end
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
 ashita.events.register('d3d_present', 'thud_timers_draw', guard('Timers', function ()
@@ -804,6 +810,14 @@ local HELP = {
     '/meebui aaev on|off             enable / disable auto-attack chart',
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
+-- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true };
+if (not ALPHA_BUILD) then
+    for i = #HELP, 1, -1 do
+        local w = HELP[i]:match('^/meebui (%a+)');
+        if (w ~= nil and MENUS[w]) then table.remove(HELP, i); end
+    end
+end
 -- diagnostics: dev / alpha builds only (TEST_BUILD)
 local DIAG = { bt = true, tdebug = true, tinfo = true, menudbg = true };
 if (TEST_BUILD) then
@@ -843,6 +857,8 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     elseif (sub == 'clock') then
         local m = vclock.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
+    elseif (not ALPHA_BUILD and MENUS[sub]) then
+        say('The meeb menus (/meebui ' .. sub .. ') are in alpha builds only.');
     elseif (sub == 'cmd') then
         local m = cmdmenu.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end

@@ -41,6 +41,12 @@ jobs:
           # test build: the diagnostic commands (bt, tdebug, tinfo, menudbg) on
           grep -q '^local TEST_BUILD = false;' meebui.lua || { echo "No TEST_BUILD line in meebui.lua" >&2; exit 1; }
           sed -i 's/^local TEST_BUILD = false;/local TEST_BUILD = true;/' meebui.lua
+          # alpha build: the meeb menus (Commands, equipment, lists, Key items, main menu, Bags, Status) on; dev builds and
+          # releases (main's source as it is) go without them
+          if [ "$ch" = alpha ]; then
+            grep -q '^local ALPHA_BUILD = false;' meebui.lua || { echo "No ALPHA_BUILD line in meebui.lua" >&2; exit 1; }
+            sed -i 's/^local ALPHA_BUILD = false;/local ALPHA_BUILD = true;/' meebui.lua
+          fi
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git commit -q -am "$ch build $v"

@@ -689,7 +689,9 @@ local function page_look()
         local avail = imgui.GetContentRegionAvail();
         local fs, fh = imgui.GetFontSize(), imgui.GetFrameHeight();
         local cell, col = fs * 9.5, 0;
-        for i, m in ipairs(PANEL_FX) do
+        local fx = { };   -- meeb equipment / Commands: alpha builds only (G.alpha)
+        for _, m in ipairs(PANEL_FX) do if (G.alpha == true or (m[1] ~= 'equip' and m[1] ~= 'cmd')) then fx[#fx + 1] = m; end end
+        for i, m in ipairs(fx) do
             local cells = math.max(1, math.ceil(((imgui.CalcTextSize(m[2]) or 0) + fh + fs * 0.8) / cell));
             if (i > 1) then
                 if ((col + cells) * cell > avail) then col = 0; else imgui.SameLine(); end
@@ -887,6 +889,7 @@ local function page_gameui(c)
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
+    if (G.alpha ~= true) then return; end -- the meeb menus: alpha builds only (meebui.lua ALPHA_BUILD)
     W.section('meeb equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
     check(c, 'bar', 'meeb equipment window##gui_equip', 'equip_replace');
     W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter '
