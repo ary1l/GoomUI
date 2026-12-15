@@ -13,6 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq luajit
+      - name: goomui.lua and meebui.lua have one version (the old app checks goomui.lua's)
+        run: |
+          v=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" meebui.lua)
+          g=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
+          [ "$g" = "$v" ] || { echo "::error file=goomui.lua::addon.version '$g', meebui.lua '$v': set both"; exit 1; }
       - name: Compile every .lua
         run: |
           fail=0

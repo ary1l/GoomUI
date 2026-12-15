@@ -38,6 +38,8 @@ jobs:
           { echo "Changes since $base:"; if [ -n "$from" ]; then git log -n 40 --no-merges --format='- %s' "$from..HEAD" | sed 's/ Co-Authored-By:.*//'; fi; } > /tmp/notes.md
           # the tag points at a commit (on no branch) with this version in meebui.lua: its source zip is the build
           sed -i "s/^addon\.version *= *'[^']*'/addon.version = '$v'/" meebui.lua
+          # goomui.lua (for the app from before MeebUI, which checks that file's version): the same version
+          sed -i "s/^addon\.version *= *'[^']*'/addon.version  = '$v'/" goomui.lua
           # test build: the diagnostic commands (bt, tdebug, tinfo, menudbg) on
           grep -q '^local TEST_BUILD = false;' meebui.lua || { echo "No TEST_BUILD line in meebui.lua" >&2; exit 1; }
           sed -i 's/^local TEST_BUILD = false;/local TEST_BUILD = true;/' meebui.lua

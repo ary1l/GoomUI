@@ -22,6 +22,9 @@ jobs:
           if [ -z "$v" ]; then echo "No addon.version in meebui.lua" >&2; exit 1; fi
           # the meeb menus are alpha only: a release with them on is a mistake
           grep -q '^local ALPHA_BUILD = false;' meebui.lua || { echo "meebui.lua: ALPHA_BUILD must be false on main" >&2; exit 1; }
+          # goomui.lua (the old app checks its version) with meebui.lua's version, or old apps can't update
+          g=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" goomui.lua)
+          [ "$g" = "$v" ] || { echo "goomui.lua has addon.version '$g', meebui.lua '$v': set both" >&2; exit 1; }
           if gh release view "$v" >/dev/null 2>&1; then echo "MeebUI $v is released already"; exit 0; fi
           # .github/release-notes.md when it names this version (its first line), else GitHub's notes
           if head -1 .github/release-notes.md 2>/dev/null | grep -qF " $v"; then notes=(--notes-file .github/release-notes.md); else notes=(--generate-notes); fi
