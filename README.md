@@ -47,6 +47,11 @@ Updates: the MeebSuite app (from [MeebSwap](https://github.com/ary1l/goomswap)) 
 reloads MeebUI when you press Reload in game. Tourist's pictures: tick them on the app's Home. Without the app,
 copy the newest release over `addons/meebui/`.
 
+Coming from goomui (MeebUI's old name): MeebUI copies your goomui settings (`config/addons/goomui/`) over as it first
+loads; the old folders stay. If a startup script or an old app still loads goomui, `goomui.lua` puts MeebUI in
+`addons/meebui/`, changes the script's `/addon load goomui` to `/addon load meebui`, and loads MeebUI in its place.
+`/meebui carryover` copies the goomui settings over again.
+
 Moving things: Party list page > *Move lists* (or `/meebui setup`); Target bar > untick *Lock position*.
 
 ## Commands

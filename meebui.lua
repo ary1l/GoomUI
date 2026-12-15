@@ -22,6 +22,7 @@ addon.link    = 'https://github.com/ary1l/goomui';
 -- folder is listed both ways (no mask, and the mask '.*'), which finds files and folders whichever way the call
 -- works. This third one runs once even after the first two.)
 local CARRY = 'carried_over3.txt';
+local carry_note = nil; -- (said again once a character is logged in: said at the game's start, chat may not show it)
 local function dir_names(path)   -- a folder's files and subfolders (names), each once
     local out, seen = { }, { };
     for _, mask in ipairs({ false, '.*' }) do
@@ -83,10 +84,11 @@ local function carry_over(say_none)
                 .. ', kept in ' .. bak .. ')') or '', '\n', table.concat(copied, '\n'), '\n');
             m:close();
         end
-        print(string.format('[MeebUI] goomui settings carried over: %s file(s) from config\\addons\\goomui\\ (the old folder is kept).%s',
+        carry_note = string.format('[MeebUI] goomui settings carried over: %s file(s) from config\\addons\\goomui\\ (the old folder is kept).%s',
             ok and tostring(n) or ('error: ' .. tostring(n)),
             (kept > 0) and string.format(' The %d MeebUI file(s) they replaced are in config\\addons\\meebui\\backup\\%s.', kept,
-                bak:match('(carryover%-[%d%-]+)\\$') or '') or ''));
+                bak:match('(carryover%-[%d%-]+)\\$') or '') or '');
+        print(carry_note);
     end
     local oldA, newA = inst .. 'addons\\goomui\\assets', inst .. 'addons\\meebui\\assets';
     if (ashita.fs.exists(oldA) and not ashita.fs.exists(newA)) then os.rename(oldA, newA); end
@@ -715,6 +717,14 @@ local function guard(label, fn, noscale)
     end
 end
 
+-- the carry-over's line again once logged in (at the game's start the chat may not be there to show it; loaded while
+-- logged in, it was seen)
+ashita.events.register('load', 'meeb_carry_seen', function ()
+    if (char_folder() ~= 'defaults') then carry_note = nil; end
+end);
+ashita.events.register('d3d_present', 'meeb_carry_note', function ()
+    if (carry_note ~= nil and char_folder() ~= 'defaults') then print(carry_note); carry_note = nil; end
+end);
 ashita.events.register('d3d_present', 'thud_ring_draw', guard('Rings', function () ring.render(); end, true)); -- world-space, no ImGui text
 ashita.events.register('d3d_present', 'thud_bar_draw',  guard('Target bar', function ()
     local fp = bar.text_begin(); -- Target bar > Target > Text: its size and colours
