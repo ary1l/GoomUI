@@ -474,7 +474,7 @@ function R.page()
             imgui.SameLine();
             imgui.Text(name_of(id));
             imgui.SameLine();
-            imgui.TextDisabled(('%d pts'):fmt(active[id]));
+            imgui.TextDisabled(('%d pts'):fmt(active[id] or 0));
         end
         if (imgui.Button('Remove no-progress ones##roe_unset')) then R.unset(nil); end
         W.hover('Every set objective with no points yet (with points too when "Also ones with progress" is on). Kept '
