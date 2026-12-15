@@ -29,7 +29,7 @@
 | Command | Does |
 |---|---|
 | `/meebui setup` | drag boxes + list options; again (or *Done: save positions*, or closing Settings) saves |
-| `/meebui move` | Move windows: unlocks every MeebUI window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. MeebSwap's gear grid (`/gcgrid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in MeebSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
+| `/meebui move` | Move windows: unlocks every MeebUI window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. MeebSwap's gear grid (`/meeb grid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in MeebSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
 | `/meebui lowfi` | text-only mode for this character |
 | `/meebui crew` | crew link: receive port, boxes seen |
 | `/meebui clock` | meeb clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |

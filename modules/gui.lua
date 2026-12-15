@@ -1637,8 +1637,8 @@ end
 -- button at the top right), and tiles that hold two pages side by side
 local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true };
 -- Home tiles for another addon's settings (not MeebUI pages): a click runs its command, which opens them there.
--- MeebSwap's /gcgrid: its Gear grid page in MeebSwap settings (needs MeebSwap loaded; without it the game says so).
-local OUTSIDE = { { 'gcgrid', 'Gear grid', 'MeebSwap worn-gear window', '/gcgrid settings' } };
+-- MeebSwap's /meeb grid: its Gear grid page in MeebSwap settings (needs MeebSwap loaded; without it the game says so).
+local OUTSIDE = { { 'gcgrid', 'Gear grid', 'MeebSwap worn-gear window', '/meeb grid settings' } };
 local SHARE = { zonelines = { { 'zonelines', 'ZoneLines' }, { 'tourist', 'Tourist' } } };
 local SHORT = { zonelines = 'Zone exits', tourist = 'Zone pictures' };
 local function page_home(cfg, party)

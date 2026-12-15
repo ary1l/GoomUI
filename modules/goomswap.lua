@@ -48,12 +48,12 @@ function M.read(name)
 end
 
 --[[
-* MeebSwap's gear grid (/gcgrid) in Move windows. MeebSwap writes the grid window's rect to meebswap\hud\<Name>.grid
+* MeebSwap's gear grid (/meeb grid) in Move windows. MeebSwap writes the grid window's rect to meebswap\hud\<Name>.grid
 * (gcgear.lua gl.rect): "x\ty\tw\th\tstamp\tmoved" (os.time(); moved: when it was last moved in MeebSwap itself) while
 * it is drawn, on a move and every second; older than 3 s: not drawn. Its rect is a snap target here ('gsgrid'). In
 * Move windows an outline over it is dragged like MeebUI's own windows (snaps, attaches); the place it is let go, or the
 * place an attached edge puts it, goes to meebswap\hud\<Name>.gridpos ("x\ty\tstamp"), which MeebSwap reads every
-* 0.25 s and moves the grid to. Moved in MeebSwap itself (a drag, /gcgrid pos or reset): detached.
+* 0.25 s and moves the grid to. Moved in MeebSwap itself (a drag, /meeb grid pos or reset): detached.
 --]]
 local G = { at = 0, ok = false, moved = nil, sx = nil, sy = nil, till = 0, px = nil, py = nil, shown = false,
     V = { 0, 0 }, S = { 0, 0 }, open = { true }, flags = nil };
