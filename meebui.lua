@@ -10,27 +10,61 @@ addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubb
 addon.link    = 'https://github.com/ary1l/goomui';
 
 -- MeebUI was goomui (to 0.99.1): its settings carry over once. config\addons\goomui\ is copied into
--- config\addons\meebui\, over what is there (its crash\ and backup\ left out), then carried_over2.txt there says
--- it's done and lists what was copied; the old folder stays, for going back to goomui. (The first carry-over,
--- carried_over.txt, kept files already there: aryl 12-15, settings did not come over. This second one runs once
--- even after it.) /meebui carryover does it again (goomui's settings over MeebUI's) and reloads. The pictures the
--- app put in addons\goomui\assets\ (about 370 MB) are moved, not copied. Before anything reads either folder.
-local CARRY = 'carried_over2.txt';
+-- config\addons\meebui\, over what is there (its crash\ and backup\ left out; each MeebUI file it replaces kept first
+-- in config\addons\meebui\backup\carryover-<date>\), then carried_over3.txt there says it's done and lists what was
+-- copied; the old folder stays. /meebui carryover does it again (goomui's settings over MeebUI's) and reloads. The
+-- pictures the app put in addons\goomui\assets\ (about 370 MB) are moved, not copied. Before anything reads either
+-- folder.
+-- (carried_over.txt and carried_over2.txt, the first two tries, listed folders with get_directory(path) alone. That
+-- call gives a folder's subfolders, not its files, when it has no mask (XIUI lists its character folders that way;
+-- VanaCore's Addons.dll stand-in, compat/ashita.lua: "Folders always; files unless mask and subfolders are both
+-- nil"), so the files in each character folder never came over (aryl 12-15: settings did not carry over). Now each
+-- folder is listed both ways (no mask, and the mask '.*'), which finds files and folders whichever way the call
+-- works. This third one runs once even after the first two.)
+local CARRY = 'carried_over3.txt';
+local function dir_names(path)   -- a folder's files and subfolders (names), each once
+    local out, seen = { }, { };
+    for _, mask in ipairs({ false, '.*' }) do
+        local ok, list;
+        if (mask) then ok, list = pcall(ashita.fs.get_directory, path, mask);
+        else ok, list = pcall(ashita.fs.get_directory, path); end
+        for _, n in ipairs((ok and type(list) == 'table') and list or { }) do
+            if (n ~= '.' and n ~= '..' and not seen[n]) then seen[n] = true; out[#out + 1] = n; end
+        end
+    end
+    return out;
+end
 local function carry_over(say_none)
     local inst = AshitaCore:GetInstallPath():gsub('[\\/]+$', '') .. '\\';
-    local SKIP = { crash = true, backup = true, ['carried_over.txt'] = true, [CARRY] = true };
-    local copied = { };
+    local SKIP = { crash = true, backup = true, ['carried_over.txt'] = true, ['carried_over2.txt'] = true, [CARRY] = true };
+    local copied, kept = { }, 0;
+    local old, new = inst .. 'config\\addons\\goomui\\', inst .. 'config\\addons\\meebui\\';
+    local bak = new .. 'backup\\carryover-' .. os.date('%Y%m%d-%H%M%S') .. '\\';
     local function copy_tree(from, to, rel, depth)
         if (depth > 12) then return 0; end
         ashita.fs.create_directory(to);
         local n = 0;
-        for _, name in ipairs(ashita.fs.get_directory(from) or { }) do
-            if (name ~= '.' and name ~= '..' and not (depth == 0 and SKIP[name])) then
+        for _, name in ipairs(dir_names(from)) do
+            if (not (depth == 0 and SKIP[name])) then
                 local f = io.open(from .. name, 'rb');
                 if (f ~= nil) then -- a file (a folder doesn't open)
                     local data = f:read('*a'); f:close();
-                    local o = (data ~= nil) and io.open(to .. name, 'wb') or nil;
-                    if (o ~= nil) then o:write(data); o:close(); n = n + 1; copied[#copied + 1] = rel .. name; end
+                    if (data ~= nil) then
+                        local cur = io.open(to .. name, 'rb');   -- MeebUI's own file there: kept first
+                        if (cur ~= nil) then
+                            local body = cur:read('*a'); cur:close();
+                            if (body ~= nil and body ~= data) then
+                                local p = bak;
+                                ashita.fs.create_directory(new .. 'backup\\');
+                                ashita.fs.create_directory(p);
+                                for part in rel:gmatch('[^\\]+') do p = p .. part .. '\\'; ashita.fs.create_directory(p); end
+                                local b = io.open(p .. name, 'wb');
+                                if (b ~= nil) then b:write(body); b:close(); kept = kept + 1; end
+                            end
+                        end
+                        local o = io.open(to .. name, 'wb');
+                        if (o ~= nil) then o:write(data); o:close(); n = n + 1; copied[#copied + 1] = rel .. name; end
+                    end
                 else
                     n = n + copy_tree(from .. name .. '\\', to .. name .. '\\', rel .. name .. '\\', depth + 1);
                 end
@@ -38,7 +72,6 @@ local function carry_over(say_none)
         end
         return n;
     end
-    local old, new = inst .. 'config\\addons\\goomui\\', inst .. 'config\\addons\\meebui\\';
     if (not ashita.fs.exists(old)) then
         if (say_none) then print('[MeebUI] No goomui settings here (config\\addons\\goomui\\): nothing to carry over.'); end
     elseif (not ashita.fs.exists(new .. CARRY)) then
@@ -46,11 +79,14 @@ local function carry_over(say_none)
         local m = io.open(new .. CARRY, 'w');
         if (m ~= nil) then
             m:write('goomui settings copied here from config\\addons\\goomui\\ ', os.date('%Y-%m-%d %H:%M'), ': ',
-                ok and tostring(n) or ('error: ' .. tostring(n)), '\n', table.concat(copied, '\n'), '\n');
+                ok and tostring(n) or ('error: ' .. tostring(n)), (kept > 0) and (' (MeebUI files replaced: ' .. kept
+                .. ', kept in ' .. bak .. ')') or '', '\n', table.concat(copied, '\n'), '\n');
             m:close();
         end
-        print(string.format('[MeebUI] goomui settings carried over: %s file(s) from config\\addons\\goomui\\ (the old folder is kept).',
-            ok and tostring(n) or ('error: ' .. tostring(n))));
+        print(string.format('[MeebUI] goomui settings carried over: %s file(s) from config\\addons\\goomui\\ (the old folder is kept).%s',
+            ok and tostring(n) or ('error: ' .. tostring(n)),
+            (kept > 0) and string.format(' The %d MeebUI file(s) they replaced are in config\\addons\\meebui\\backup\\%s.', kept,
+                bak:match('(carryover%-[%d%-]+)\\$') or '') or ''));
     end
     local oldA, newA = inst .. 'addons\\goomui\\assets', inst .. 'addons\\meebui\\assets';
     if (ashita.fs.exists(oldA) and not ashita.fs.exists(newA)) then os.rename(oldA, newA); end
