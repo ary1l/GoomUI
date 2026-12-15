@@ -910,6 +910,18 @@ local function page_gameui(c)
     W.hover('Every key item you have, by name, with a Find box; a click shows its description. Read only: nothing is '
         .. 'sent. Escape closes it as usual. /meebui ki (/meebui ki open: without the game\'s window)');
     slider(c, 'bar', 'Text size##ki_fs', 'ki_fs', 50, 300, '%.0f%%', true);
+    do   -- where a picked key item's description shows (aryl 12-15)
+        local cur = c.ki_desc or 'below';
+        imgui.SetNextItemWidth(160);
+        if (imgui.BeginCombo('Description##gui_ki_desc', cur)) then
+            for _, v in ipairs({ 'below', 'above', 'left', 'right', 'detached' }) do
+                if (imgui.Selectable(v .. '##gui_kid_' .. v, v == cur)) then c.ki_desc = v; settings.save('bar'); end
+            end
+            imgui.EndCombo();
+        end
+        W.hover('Where a picked key item\'s description shows: under, over or beside the list, or detached in a window '
+            .. 'of its own that you drag where you like. /meebui ki desc <side>');
+    end
     W.section('meeb main menu', 'Opens beside the game\'s main menu, which it hides.');
     check(c, 'bar', 'meeb main menu##gui_main', 'main_replace');
     W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '

@@ -797,6 +797,7 @@ local HELP = {
     '/meebui ki                      meeb Key items on/off (in place of the game\'s key item window)',
     '/meebui ki open                 meeb Key items without the game\'s window (again: close it)',
     '/meebui ki reset                meeb Key items back where the game\'s window opens',
+    '/meebui ki desc <side>          its description: below, above, left, right or detached',
     '/meebui main                    meeb main menu on/off (in place of the game\'s main menu)',
     '/meebui main reset              meeb main menu back beside the game\'s',
     '/meebui main trace              meeb main menu: the game menu\'s raw cursor fields in chat (testing)',
@@ -892,7 +893,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         local m = listwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'ki') then
-        local m = kiwin.command(args[3] and args[3]:lower() or nil);
+        local m = kiwin.command(args[3] and table.concat(args, ' ', 3):lower() or nil);   -- (ki desc <side>: two words)
         if (m ~= nil) then say(m); end
     elseif (sub == 'status') then
         local m = statwin.command(args[3] and args[3]:lower() or nil);

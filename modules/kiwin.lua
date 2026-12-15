@@ -42,6 +42,11 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
+-- the detached description's window: moves by dragging (the list's own window doesn't)
+local DFLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoSavedSettings);
+local detached = nil;   -- this frame: draws the description in its own window
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
@@ -114,6 +119,21 @@ local function draw(native)
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         local list = shown();
+        -- the description: below (the default), above, left or right of the list, or in a window of its own you can
+        -- move (cfg.ki_desc; Game UI > meeb Key items > Description, or /meebui ki desc <side>; aryl 12-15)
+        local side = M.SIDES[cfg.ki_desc] and cfg.ki_desc or 'below';
+        local function desc()
+            if (pick == nil) then return; end
+            local s = rm:GetString('keyitems.descriptions', pick);
+            imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
+            imgui.Text((s ~= nil and s ~= '') and s or '(no description)');
+            imgui.PopTextWrapPos();
+        end
+        if (side == 'above') then desc(); end
+        if (side == 'left' and pick ~= nil) then
+            imgui.BeginGroup(); imgui.Dummy({ w, 0 }); desc(); imgui.EndGroup(); imgui.SameLine();
+        end
+        imgui.BeginGroup();
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, ('Key Items  (%d)'):format(#have.list));
         imgui.SetNextItemWidth(w);
         imgui.InputTextWithHint('##gki_find', 'Find...', filter, 64);
@@ -125,17 +145,35 @@ local function draw(native)
             end
         end
         imgui.EndChild();
-        if (pick ~= nil) then
-            local s = rm:GetString('keyitems.descriptions', pick);
-            imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
-            imgui.Text((s ~= nil and s ~= '') and s or '(no description)');
-            imgui.PopTextWrapPos();
+        imgui.EndGroup();
+        if (side == 'right' and pick ~= nil) then
+            imgui.SameLine(); imgui.BeginGroup(); imgui.Dummy({ w, 0 }); desc(); imgui.EndGroup();
         end
+        if (side == 'below') then desc(); end
+        detached = (side == 'detached') and desc or nil;
         if (not native) then
             if (imgui.SmallButton('Close##gki_close')) then M.free = false; end
         end
     end
     imgui.End();
+    -- detached: its own window, moved by dragging it (cfg.ki_dx / ki_dy; first beside the list)
+    if (detached ~= nil and pick ~= nil) then
+        local dx, dy = tonumber(cfg.ki_dx), tonumber(cfg.ki_dy);
+        if (dx == nil or dy == nil) then dx, dy = ex + w + theme.px(40), ey; end
+        imgui.SetNextWindowPos({ dx, dy }, ImGuiCond_Appearing);
+        if (imgui.Begin('##meebui_ki_desc', nil, DFLAGS)) then
+            local px, py = imgui.GetWindowPos();
+            local pw, ph = imgui.GetWindowSize();
+            theme.plate(imgui.GetWindowDrawList(), px, py, px + pw, py + ph, PANEL_BG, 'cmd');
+            detached();
+            if (not imgui.IsMouseDown(0) and (px ~= tonumber(cfg.ki_dx) or py ~= tonumber(cfg.ki_dy))) then
+                cfg.ki_dx, cfg.ki_dy = px, py;
+                pcall(settings.save, 'bar');
+            end
+        end
+        imgui.End();
+    end
+    detached = nil;
     theme.font_pop(fp);
 end
 
@@ -164,6 +202,7 @@ function M.restore()
     if (was_open) then pcall(U.game_windows_vis, WANT, 1); pcall(U.game_windows_cursor, WANT, 1); was_open = false; end
 end
 
+M.SIDES = { below = true, above = true, left = true, right = true, detached = true };
 function M.set_cfg(t) cfg = t; end
 
 function M.command(arg)
@@ -173,8 +212,15 @@ function M.command(arg)
         have.t = -10;
         return nil;
     end
+    local side = arg and arg:match('^desc%s*(%a*)$');
+    if (side ~= nil) then
+        if (not M.SIDES[side]) then return 'meeb Key items: /meebui ki desc below | above | left | right | detached'; end
+        cfg.ki_desc = side;
+        pcall(settings.save, 'bar');
+        return 'meeb Key items: the description shows ' .. ((side == 'detached') and 'in its own window (drag it).' or side .. ' the list.');
+    end
     if (arg == 'reset') then
-        cfg.ki_x, cfg.ki_y = nil, nil;
+        cfg.ki_x, cfg.ki_y, cfg.ki_dx, cfg.ki_dy = nil, nil, nil, nil;
         pcall(snap.detach, 'ki');
         pcall(settings.save, 'bar');
         return 'meeb Key items: back where the game\'s key item window opens.';
