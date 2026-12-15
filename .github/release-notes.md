@@ -1,16 +1,19 @@
-## MeebUI 0.99.1
+## MeebUI 0.99.8
 
-Target and GEO rings now sit under the game's windows and MeebUI's, people and mobs hide the part of a ring behind them, and many windows get their own text sizes and colours.
+goomui is MeebUI now, with its own chat window, a clock on the minimap and a new treasure pool. Your goomui settings come over by themselves.
 
 **New**
-- Rings under the UI (`/meebui ring under`, on by default): target and GEO ground rings draw before the game's menus, chat log and party list, so those and every MeebUI and MeebSwap window cover them. The cursor stays on top.
-- Rings are depth-tested: people and mobs in front of a ring hide that part of it.
-- The game's chat log keeps rings out at its live size as it grows, shrinks or hides (`/meebui ring hide log`). `/meebui ring hide` adds your own boxes over other game windows; `/meebui ring hide clear` removes them.
-- GEO: Disable in towns (was Hide) turns GEO tracking off there entirely.
-- Timers: Text size per box (Buffs, Debuffs, Recasts), the Time bar under the icon or under the name, and Text, Warning and Flash colours per box. The three tabs share one layout.
-- Target bar: the mob's debuffs next to its name (on by default), your debuffs Below by default with a frame in the debuff colour, and Text size, Text colour and Warning colour.
-- Own text colours (Theme or Own, unset keeps today's look) for Hotbars, Party list, Target bar and Treasure pool.
-- Skillchain panel: the MB countdown keeps its room on a narrow panel; step names, then element names, shorten first.
+- New name: the addon is `meebui` (`/addon load meebui`), commands `/meebui` or `/mui`. goomui's settings carry over on first load (`/meebui carryover` repeats it), and a startup script that still loads goomui is switched to MeebUI.
+- meebChat (`/mchat`): MeebUI's own chat window in place of the game's log. Up to 4 windows with tabs, a typing bar, battle log icons, auto-translate and Japanese text, colours, shrink or fade when idle. Right-click a line to copy it, reply to a tell, open a link, expand the window or save the tab's log to a file.
+- Clock on the minimap (`/meebui clock`): Vana'diel time, day and weather in a strip under or over the map. Home > Game UI can hide the game's compass and clock. The minimap shows N E S W.
+- Treasure pool: item icons, time left as a bar, Lot / Pass / Mine on each item and Lot all / Pass all / Mine all.
+- AAEV strip: over or under the target bar (default under), or on its own.
+- Share settings: copy all of MeebUI's settings, or one module's, as text to paste on another character.
+- Settings Home: each tile shows its main command and lists the rest on hover; Game UI switches sit under the tiles; a Gear grid tile opens MeebSwap's grid settings.
+- Hotbars: a smaller hover card.
 
 **Fixed**
-- Lock all on Settings Home now shows each window's own Lock position box ticked and greyed, and keeps that window's own setting for when Lock all is off.
+- Hiding the game's party list, compass and clock works again.
+- Party list text no longer stays blank after a reload.
+- RoE settings no longer crash when an objective is removed while open.
+- Battle log: one line for a spell that hits many targets for different amounts.
