@@ -610,6 +610,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(hidegame.restore);
     pcall(cmdmenu.restore);  -- the game's command menu shows again
     pcall(equipwin.restore); -- the game's Equipment menu shows again
+    pcall(statwin.restore);  -- and its status page
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(mainwin.restore);  -- and its main menu

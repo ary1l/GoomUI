@@ -328,6 +328,8 @@ local function stats(pl)
     local party = AshitaCore:GetMemoryManager():GetParty();
     local function ab(id) return (id and id ~= 0) and (rm:GetString('jobs.names_abbr', id) or '?') or nil; end
     imgui.TextColored(GOLD, party and party:GetMemberName(0) or '');
+    local title = U.title_name(pl);
+    if (title ~= nil) then imgui.TextDisabled(title); end
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
     imgui.Text(('%s%d'):format(ab(mj) or '?', call(pl, 'GetMainJobLevel') or 0)
         .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or ''));

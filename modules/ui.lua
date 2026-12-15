@@ -395,4 +395,19 @@ ashita.events.register('mouse', 'goomui_ui_mouse', require('modules/report').wra
     if (e.message == 512) then U.mouse_x, U.mouse_y = e.x, e.y; end
 end));
 
+-- Your title, as text. Id: IPlayer:GetTitle() (Ashita v4 SDK Ashita.h). The name table isn't confirmed: Ashita's
+-- resource strings 'titles.names' or 'titles' are tried (the two NaturalGhast/xihq tries); with neither, 'Title #id'.
+-- nil with no title (0) or no player.
+function U.title_name(pl)
+    if (pl == nil) then return nil; end
+    local ok, id = pcall(pl.GetTitle, pl);
+    if (not ok or type(id) ~= 'number' or id == 0) then return nil; end
+    local rm = AshitaCore:GetResourceManager();
+    for _, t in ipairs({ 'titles.names', 'titles' }) do
+        local okn, n = pcall(rm.GetString, rm, t, id);
+        if (okn and type(n) == 'string' and n ~= '') then return n; end
+    end
+    return ('Title #%d'):format(id);
+end
+
 return U;

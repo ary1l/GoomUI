@@ -1,6 +1,11 @@
 --[[
 * MeebUI: meeb Status, a read-only page of your character (/meebui status). Its own window, opened and closed by
-* command; the game's Status window is left alone (its id isn't read in game yet). Nothing is sent.
+* command. With 'meeb Status' on (Game UI page, stat_replace), it also takes the place of the game's own status page
+* while the game's Status menu is open: the page ('persona ', Character Status) is hidden and this is drawn where it
+* was; the menu's list ('statcom ', Status Menu) stays (meeb main menu draws it). Ids: Team-XIUI/XIUIplus
+* src/shared/native_menu_windows.hpp. Hidden with the visibility bytes, with a solid patch under it as meeb
+* equipment (the game kept drawing parts of its equipment window). Escape closes it with the game's menu.
+* Nothing is sent.
 *
 * Sources:
 *   values ........ Ashita v4 IPlayer (plugins/sdk/Ashita.h): GetHPMax, GetMPMax, Get(Main|Sub)Job(Level),
@@ -18,6 +23,7 @@ local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
 local snap  = require('modules/snap');
+local U     = require('modules/ui');
 
 local M = { open = false };
 
@@ -34,6 +40,12 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
+local COVER    = theme.u32(14, 12, 6, 250);
+local SWANT = { ['statcom '] = true };   -- the game's Status menu (its list)
+local PWANT = { ['persona '] = true };   -- its character status page
+local sout, pout = {}, {};
+local hidden = false;
+local V1, V2 = { 0, 0 }, { 0, 0 };
 
 local mm = AshitaCore:GetMemoryManager();
 local rm = AshitaCore:GetResourceManager();
@@ -51,6 +63,8 @@ local function body(pl)
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
     local ml, sl = call(pl, 'GetMainJobLevel') or 0, call(pl, 'GetSubJobLevel') or 0;
     imgui.TextColored(GOLD, name);
+    local title = U.title_name(pl);
+    if (title ~= nil) then imgui.TextDisabled(title); end
     local job = ('%s%d'):format(abbr(mj), ml) .. ((sj ~= 0) and ('/%s%d'):format(abbr(sj), sl) or '');
     local master = call(pl, 'GetJobMasterLevel', mj) or 0;
     local il = call(pl, 'GetItemLevel') or 0;
@@ -95,10 +109,18 @@ local function body(pl)
     end
 end
 
-local function draw()
+local function draw(native)
     local d = imgui.GetIO().DisplaySize;
+    if (native) then   -- a solid patch over the game's page, under every ImGui window
+        V1[1], V1[2] = math.floor(pout[2] * d.x), math.floor(pout[3] * d.y);
+        V2[1], V2[2] = math.ceil(pout[4] * d.x), math.ceil(pout[5] * d.y);
+        theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4));
+    end
     local ex, ey = tonumber(cfg.stat_x), tonumber(cfg.stat_y);
-    if (ex == nil or ey == nil) then ex, ey = math.floor(d.x * 0.30), math.floor(d.y * 0.20); end
+    if (ex == nil or ey == nil) then
+        if (native) then ex, ey = math.floor(pout[2] * d.x), math.floor(pout[3] * d.y);
+        else ex, ey = math.floor(d.x * 0.30), math.floor(d.y * 0.20); end
+    end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('stat', true);
     local fp = theme.font_push((tonumber(cfg.stat_fs) or 100) / 100);
@@ -117,16 +139,27 @@ local function draw()
         imgui.TextColored(GOLD, 'Status');
         local pl = mm:GetPlayer();
         if (pl == nil) then imgui.TextDisabled('Not loaded yet.'); else body(pl); end
-        if (imgui.SmallButton('Close##gstat_close')) then M.open = false; end
+        if (not native and imgui.SmallButton('Close##gstat_close')) then M.open = false; end
     end
     imgui.End();
     theme.font_pop(fp);
 end
 
 function M.render()
-    if (cfg == nil or not M.open) then return; end
-    draw();
+    if (cfg == nil) then return; end
+    local native = false;
+    if (cfg.stat_replace == true) then
+        local okS, nS = pcall(U.game_windows, SWANT, sout, false, true);   -- true: still open while hidden
+        local okP, nP = pcall(U.game_windows, PWANT, pout, false, true);
+        native = okS and okP and nS > 0 and nP > 0;
+    end
+    if (native) then pcall(U.game_windows_vis, PWANT, 0); hidden = true;
+    elseif (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end
+    if (native or M.open) then draw(native); end
 end
+
+-- Unload or switched off: the game's page shows again.
+function M.restore() if (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end end
 
 function M.set_cfg(t) cfg = t; end
 

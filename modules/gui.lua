@@ -895,6 +895,11 @@ local function page_gameui(c)
     W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter '
         .. 'move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui equip');
     slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
+    W.section('meeb Status', 'Opens in place of the game\'s status page (main menu > Status).');
+    check(c, 'bar', 'meeb Status page##gui_stat', 'stat_replace');
+    W.hover('Your character page drawn where the game\'s is, while the game\'s Status menu is open. Escape closes it as '
+        .. 'usual. /meebui status opens it by itself.');
+    slider(c, 'bar', 'Text size##stat_fs', 'stat_fs', 50, 300, '%.0f%%', true);
     W.section('meeb Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
     check(c, 'bar', 'meeb Commands menu##gui_cmd', 'cmd_replace');
     W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
