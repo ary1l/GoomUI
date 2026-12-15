@@ -29,8 +29,8 @@ jobs:
           base=$(sed -n "s/^addon\.version *= *'\([^']*\)'.*/\1/p" meebui.lua)
           if [ -z "$base" ]; then echo "No addon.version in meebui.lua" >&2; exit 1; fi
           n=$GITHUB_RUN_NUMBER
-          # (GoomSuite's private dev repos count from 1000: their builds stay newer than the public repos' old ones)
-          case "$GITHUB_REPOSITORY" in GoomSuite/*) n=$((n + 1000)) ;; esac
+          # (the private dev repos (GoomSuite, MeebSuite once renamed) count from 1000: their builds stay newer than the public repos' old ones)
+          case "$GITHUB_REPOSITORY" in GoomSuite/*|MeebSuite/*) n=$((n + 1000)) ;; esac
           v="$base.$n"
           # notes: every change since that release, newest first: from its tag, or (no tags in the private repos) from
           # the commit that set this version
@@ -59,7 +59,7 @@ jobs:
           git archive --format=zip --prefix=goomui/ -o "/tmp/$zip" HEAD
           url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$out/$zip"
           # GoomSuite's private dev repos: the app reads them through the API with the tester key
-          case "$GITHUB_REPOSITORY" in GoomSuite/*) url="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/$zip?ref=$out" ;; esac
+          case "$GITHUB_REPOSITORY" in GoomSuite/*|MeebSuite/*) url="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/$zip?ref=$out" ;; esac
           mkdir /tmp/db && cp "/tmp/$zip" /tmp/db/
           jq -n --arg v "$v" --rawfile body /tmp/notes.md --arg url "$url" \
             '{tag_name: "dev-build", name: $v, body: $body, assets: [{browser_download_url: $url}]}' > /tmp/db/release.json
