@@ -7,8 +7,9 @@
 * the game's window (again: close it).
 *
 * Sources:
-*   window id ..... 'evitem  ' from onimitch/ffxi-ashita-minimapcontrol defines.lua (key_items = 'evitem'), not read
-*                   in game yet: /meebui cmd probe with the game's key item window open shows its id.
+*   window id ..... 'evitem  ' (onimitch/ffxi-ashita-minimapcontrol defines.lua; the client's own menu table as XIUI+
+*                   lists it: Team-XIUI/XIUIplus src/shared/native_menu_windows.hpp). Status > Currencies and
+*                   Currencies 2 are the same id on pages 1 / 2: those stay the game's (ui.lua currency_page).
 *   owned ......... Ashita IPlayer:HasKeyItem(id) (Ashita v4 SDK); ids 0 - 3583: the server fills the client's key
 *                   items in tables 0 - 6 of 512 bits (atom0s XiPackets 0x0055 GP_SERV_COMMAND_SCENARIOITEM,
 *                   GetItemFlag[16] x 32 bits, TableIndex 0 - 6).
@@ -185,6 +186,13 @@ function M.render()
         return;
     end
     local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
+    if (ok and n > 0) then
+        -- Status > Currencies / Currencies 2 use this id too: leave those to the game (ui.lua currency_page)
+        local okw, win = pcall(U.game_window_addr, 'evitem  ');
+        local okp, page = false, 0;
+        if (okw and win ~= nil) then okp, page = pcall(U.currency_page, win); end
+        if (okp and page ~= nil and page > 0) then n = 0; end
+    end
     if (not ok or n == 0) then
         if (was_open) then M.restore(); end
         if (M.free) then draw(false); end

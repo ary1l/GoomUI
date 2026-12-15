@@ -927,6 +927,11 @@ local function page_gameui(c)
     W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '
         .. 'this one follows it; Enter opens the row as usual. A click does nothing yet. /meebui main');
     slider(c, 'bar', 'Text size##main_fs', 'main_fs', 50, 300, '%.0f%%', true);
+    W.section('Game menus above meebChat', 'The game puts its menus just above its own chat log.');
+    check(c, 'bar', 'Lift game menus above meebChat##gui_lift', 'lift_menus');
+    W.hover('A game menu or prompt in the lower half of the screen that meebChat covers (NPC choices, shop prompts, '
+        .. 'spell lists...) moves up to just above meebChat, and goes back when it closes. Keys and clicks stay the '
+        .. 'game\'s. /meebui lift');
 end
 
 ----------------------------------------------------------------------------------------------------

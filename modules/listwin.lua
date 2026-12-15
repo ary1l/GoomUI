@@ -11,7 +11,9 @@
 * Sources:
 *   window ids .... 'magic   ' (the command menu's spell list, read in game with /meebui menudbg, modules/bar.lua
 *                   LIST_MENU); 'ability ' from onimitch/ffxi-ashita-minimapcontrol defines.lua (command_ability =
-*                   'ability'), not read in game yet: /meebui cmd probe with the list open shows its id.
+*                   'ability'), also in the client's own menu table as XIUI+ lists it (Team-XIUI/XIUIplus
+*                   src/shared/native_menu_windows.hpp: 'ability ' Ability List, 'mount   ' Mount List); not read in
+*                   game yet.
 *   rows .......... modules/bar.lua M.menu_list: the list object the target bar already reads for the selected row
 *                   (+0x30), its row count (+0x44, the bound the game's own item function checks) and each row's id
 *                   through that function. Spell ids: GetSpellById; ability ids: GetAbilityById, 1-0x1FF weapon skills

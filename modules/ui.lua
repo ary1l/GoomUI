@@ -253,6 +253,46 @@ local function find_move()
     return move_fn;
 end
 
+-- The game's key item window and its two Currencies pages share the id 'evitem  '. XIUI+ tells them apart
+-- (Team-XIUI/XIUIplus native_menu_controller.cpp WindowIndex + 'currency_draw_' signature, GPL-3.0): the owner's
+-- draw function (owner +0 table, +0x10) is the currency one and the owner's +0x88 reads 1 or 2. Returns that page
+-- (1 / 2), 0 for any other window, nil when the signature isn't found. Owner = window +0xC (Ashita SDK target.h:
+-- CTkMenuPrimitive +8 m_pParentMCD points back at the window, checked here as XIUI+ does). Untested in game.
+local CUR_SIG = '83EC18568BF18A86880000003C0175??E8????????5E83C418C33C0275';
+local cur_fn = nil;
+function U.currency_page(win)
+    if (cur_fn == nil) then cur_fn = find_unique(CUR_SIG); end
+    if (cur_fn == 0) then return nil; end
+    if (win == nil or win == 0) then return 0; end
+    local owner = rd32(win + 0xC);
+    if (owner == 0 or rd32(owner + 8) ~= win) then return 0; end
+    local tbl = rd32(owner);
+    if (tbl == 0 or rd32(tbl + 0x10) ~= cur_fn) then return 0; end
+    local page = rd8(owner + 0x88);
+    return (page == 1 or page == 2) and page or 0;
+end
+
+-- Calls fn(win, id, closed) for each window node of the game's open-window list (not removed): id is the 8
+-- characters after 'menu    ', closed the +0x70 flag. Read on the game's thread (render events) only.
+function U.each_window(fn)
+    local p = find('list');
+    if (p == 0) then return; end
+    local list = rd32(p + 3);
+    if (list == 0) then return; end
+    local node, seen = rd32(list), 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        if (win ~= 0 and rd8(node + 0x14) == 0) then
+            local res = rd32(win + 4);
+            local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            if (name ~= nil and name:sub(1, 8) == 'menu    ') then fn(win, name:sub(9, 16), rd8(win + 0x70) ~= 0); end
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+end
+
 -- A game window's position (+0x52, +0x54 int16), or nil.
 function U.game_window_pos(win)
     if (win == nil or win == 0) then return nil; end

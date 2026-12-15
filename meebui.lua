@@ -152,6 +152,7 @@ local tourist  = require('modules/tourist');  -- Tourist: the next zone's pictur
 local zonelines = require('modules/zonelines'); -- ZoneLines: zone exits, warps and ship times (SQLCommit's addon; off until turned on)
 local jobchange = require('modules/jobchange'); -- Job Change: /jc at a moogle (Sammeh and Akaden's JobChange)
 local shorthand = require('modules/shorthand'); -- Shorthand page: edits Thorny's Shorthand plugin's settings file
+local menulift = require('modules/menulift'); -- game menus above meebChat (alpha builds only, /meebui lift)
 local goomchat = require('modules/goomchat'); -- meebChat: MeebUI's own chat window in place of the game's log (alpha; off until turned on)
 local hivemind = require('modules/hivemind'); -- Hivemind: tells and linkshell lines between your characters (off until turned on)
 require('modules/einherjar');                  -- Einherjar Entry Gate: /ejenter /ejlamps /ejexit, lamp trades
@@ -285,6 +286,7 @@ local function adopt_bar(s)
     listwin.set_cfg(s);    -- and the meeb Magic / Abilities list's
     kiwin.set_cfg(s);      -- and meeb Key items'
     mainwin.set_cfg(s);    -- and the meeb main menu's
+    menulift.set_cfg(s);   -- game menus above meebChat (alpha)
     bagwin.set_cfg(s);     -- and meeb Bags'
     statwin.set_cfg(s);    -- and meeb Status'
     timers.set_cfg(s);     -- and meebTimers'
@@ -609,6 +611,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(mainwin.restore);  -- and its main menu
+    pcall(menulift.restore); -- the game's menus back where it had them
     pcall(ja0.off, true);  -- the game's code back as it was
     pcall(vanish.unload);  -- shows everyone it hid
     pcall(tourist.unload); -- its picture
@@ -743,6 +746,8 @@ if (ALPHA_BUILD) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_list_draw', guard('meeb list', function () listwin.render(); end));
     ashita.events.register('d3d_present', 'thud_ki_draw', guard('meeb Key items', function () kiwin.render(); end));
     ashita.events.register('d3d_present', 'thud_main_draw', guard('meeb main menu', function () mainwin.render(); end));
+    menulift.set_chat(goomchat);
+    ashita.events.register('d3d_present', 'thud_lift_draw', guard('meeb menu lift', function () menulift.render(); end));
     ashita.events.register('d3d_present', 'thud_bag_draw', guard('meeb Bags', function () bagwin.render(); end));
     ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
 end
@@ -851,6 +856,7 @@ local HELP = {
     '/meebui bag reset               meeb Bags back to its first place',
     '/meebui status                  meeb Status: your character page (open / close)',
     '/meebui main move               meeb main menu: move the game\'s menu off screen (testing, not saved)',
+    '/meebui lift                    the game\'s menus that meebChat covers move up above it (on/off)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
     '/meebui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/meebui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -872,7 +878,7 @@ local HELP = {
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
-local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true };
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, lift = true };
 if (not ALPHA_BUILD) then
     for i = #HELP, 1, -1 do
         local w = HELP[i]:match('^/meebui (%a+)');
@@ -949,6 +955,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'main') then
         local m = mainwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'lift') then
+        local m = menulift.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);
