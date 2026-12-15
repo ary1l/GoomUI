@@ -928,6 +928,7 @@ local function render_win(wn)
         ws.placed = true;
     end
     imgui.SetNextWindowSizeConstraints({ theme.px(220), theme.px(40) }, { 4000, 3000 });
+    snap.RANGE[ws.id] = 28;   -- chat panels snap to each other from twice as far as other windows (aryl 12-15)
     snap.pre(ws.id, true);
     local flags = FLAGS;
     if (snap.held() or small) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
@@ -937,6 +938,14 @@ local function render_win(wn)
         snap.post(ws.id, true);
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
+        -- Move windows on: a drag from anywhere in it (tabs and lines too) moves it with snapping, but not from its
+        -- edges, which still resize it (aryl 12-15: hard to snap chat panels together)
+        if (imgui.IsMouseClicked(0)) then ws.press_w, ws.press_h = cfg[Wd], cfg[Ht]; end   -- (resized: size changed since)
+        if (snap.all) then
+            local mx, my = imgui.GetMousePos();
+            local e = theme.px(10);
+            if (mx > wx + e and mx < wx + ww - e and my > wy + e and my < wy + wh - e) then snap.grab(ws.id); end
+        end
         local dl = imgui.GetWindowDrawList();
         if (cfg.look_own) then plate(dl, wx, wy, wx + ww, wy + wh, alpha);
         else theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
@@ -968,7 +977,16 @@ local function render_win(wn)
             cfg[X], cfg[Y], cfg[Wd], cfg[Ht] = nx, ny, nw, nh;
             M.dirty = true;
         end
-        if (M.dirty and imgui.IsMouseReleased(0)) then M.dirty = false; pcall(settings.save, 'goomchat'); end
+        if (M.dirty and imgui.IsMouseReleased(0)) then
+            M.dirty = false;
+            -- let go after a resize: right / bottom edge onto a nearby edge, flush (not while dragged: snap does that)
+            if (not snap.dragging(ws.id) and not small and (ws.press_w ~= cfg[Wd] or ws.press_h ~= cfg[Ht])) then
+                local sw, sh = snap.snap_size(ws.id, cfg[X], cfg[Y], cfg[Wd], cfg[Ht]);
+                sw, sh = math.floor(sw + 0.5), (maxl > 0) and cfg[Ht] or math.floor(sh + 0.5);
+                if (sw ~= cfg[Wd] or sh ~= cfg[Ht]) then cfg[Wd], cfg[Ht], ws.placed = sw, sh, false; end
+            end
+            pcall(settings.save, 'goomchat');
+        end
     end
     imgui.End();
     theme.font_pop(pushed);

@@ -166,8 +166,9 @@ end
 local CX, CY, KX, KY, EX, EY, GX, GY, OVX, OVY = { }, { }, { }, { }, { }, { }, { }, { }, { }, { };
 -- the part's rect (x, y, w, h) moved to the nearest edges; returns x, y, the guide lines' positions (or nil) and the
 -- edge it would attach to if let go now (key, side; nil: none)
+S.RANGE = { };   -- id -> snap range in px (before scaling) for that window being dragged; default 14
 local function solve(x, y, w, h)
-    local lim = theme.px(14);
+    local lim = theme.px(S.RANGE[drag.id] or 14);
     local lim_s = theme.px(24); -- the screen's edges: easier to reach
     local near = theme.px(64);  -- another rect counts for an axis when it is this close on the other axis
     local now = os.clock();
@@ -393,6 +394,23 @@ function S.grab(id)
     if (mx < r.x or my < r.y or mx > r.x + r.w or my > r.y + r.h) then return false; end
     drag = { id = id, g = r.g, ox = mx - r.x, oy = my - r.y, dx = r.dx or 0, dy = r.dy or 0, w = r.w, h = r.h };
     return true;
+end
+
+-- A window let go after a resize: its right and bottom edges moved onto another window's edge (or the screen's)
+-- within the range, so resized panels line up flush (meebChat, aryl 12-15). Returns the new w, h.
+function S.snap_size(id, x, y, w, h)
+    local lim = theme.px(S.RANGE[id] or 14);
+    local now = os.clock();
+    local bx, by, ex, ey = nil, nil, x + w, y + h;
+    local function try(c, e, b) if (abs(c - e) <= lim and (b == nil or abs(c - e) < abs(b - e))) then return c; end return b; end
+    local d = imgui.GetIO().DisplaySize;
+    if (d ~= nil and d.x ~= nil) then bx, by = try(d.x, ex, bx), try(d.y, ey, by); end
+    for i = 1, targets(id, nil, now) do
+        local r = TR[i];
+        bx = try(r.x, ex, bx); bx = try(r.x + r.w, ex, bx);
+        by = try(r.y, ey, by); by = try(r.y + r.h, ey, by);
+    end
+    return bx and (bx - x) or w, by and (by - y) or h;
 end
 
 -- a part drawn by another addon (MeebSwap's gear grid, meebswap.lua): where the edge it is attached to puts it (nil:
