@@ -111,6 +111,7 @@ M.defaults = T{
     idle      = 20,        -- seconds without a new line (mouse off the window) before it counts as idle
     min_lines = 3,         -- lines shown while shrunk
     max_lines = 0,         -- window height in lines (0 = as dragged)
+    expand_lines = 40,     -- expanded (the button at the tabs' right, /gchat expand): this many lines, bottom edge kept
     chips     = true,      -- a coloured channel mark at the start of each line
     marks_off = T{ combat = true },   -- channels that get no mark
     colors    = T{ },      -- channel -> { r, g, b } text colour (0-255), in place of the built-in one
@@ -894,7 +895,7 @@ local function render_win(wn)
     local idle_s = tonumber(cfg.idle) or 20;
     local spent = os.clock() - last_add;
     -- (not while /meebui move is on: every window shows full size to place it, aryl 12-14)
-    if (mode ~= 'stay' and not snap.all and ws.scroll == 0 and spent > idle_s) then
+    if (mode ~= 'stay' and not snap.all and not ws.big and ws.scroll == 0 and spent > idle_s) then
         local mx, my = imgui.GetMousePos();
         idle = not (mx >= cfg[X] and mx < cfg[X] + cfg[Wd] and my >= cfg[Y] and my < cfg[Y] + cfg[Ht]);
     end
@@ -915,8 +916,16 @@ local function render_win(wn)
     end
     local small = idle and mode == 'shrink';
     if (small ~= (ws.small == true)) then ws.small = small; ws.placed = false; end
+    -- expanded (as the game's log can be, aryl 12-15): expand_lines tall, its bottom edge where it is; not saved
+    local big = ws.big == true;
+    if (big ~= (ws.was_big == true)) then ws.was_big = big; ws.placed = false; end
     if (not ws.placed) then
-        if (small) then
+        if (big) then
+            local bottom = cfg[Y] + cfg[Ht];
+            local top = math.max(0, bottom - math.floor(chrome + row * math.max(5, math.floor(tonumber(cfg.expand_lines) or 40)) + 0.5));
+            imgui.SetNextWindowPos({ cfg[X], top }, ImGuiCond_Always);
+            imgui.SetNextWindowSize({ cfg[Wd], bottom - top }, ImGuiCond_Always);
+        elseif (small) then
             -- bottom edge stays put, as the game's log does
             local hs = math.min(cfg[Ht], math.floor(chrome + row * math.max(1, math.floor(tonumber(cfg.min_lines) or 3)) + 0.5));
             imgui.SetNextWindowPos({ cfg[X], cfg[Y] + cfg[Ht] - hs }, ImGuiCond_Always);
@@ -931,7 +940,7 @@ local function render_win(wn)
     snap.RANGE[ws.id] = 28;   -- chat panels snap to each other from twice as far as other windows (aryl 12-15)
     snap.pre(ws.id, true);
     local flags = FLAGS;
-    if (snap.held() or small) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
+    if (snap.held() or small or big) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
     GA = alpha;
     if (imgui.Begin(ws.name, { true }, flags)) then
         if (hilite.want('goomchat')) then hilite.add_window(); end
@@ -952,6 +961,20 @@ local function render_win(wn)
         if (cfg.mascot and wn == 1) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
+        do   -- expand / back: a button at the tabs' right (an arrow up to expand, down to go back)
+            local bs = fs + theme.px(8);
+            local bx, by = wx + ww - pad - bs, wy + pad;
+            imgui.SetCursorScreenPos({ bx, by });
+            if (imgui.InvisibleButton('##gc_big' .. wn, { bs, bs }) and not snap.all) then ws.big = not ws.big; end
+            local hot = imgui.IsItemHovered();
+            if (hot) then imgui.SetTooltip(big and 'Back to its size (/gchat expand)' or 'Expand: see more of the log (/gchat expand)'); end
+            V1[1], V1[2], V2[1], V2[2] = bx, by, bx + bs, by + bs;
+            DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 40) or TAB_BG), 4);
+            local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.28;
+            local col = A(theme.u32(201, 209, 216));
+            if (big) then DL.AddTriangleFilled(dl, { cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.6 }, col);
+            else DL.AddTriangleFilled(dl, { cx, cy - r * 0.6 }, { cx + r, cy + r * 0.5 }, { cx - r, cy + r * 0.5 }, col); end
+        end
         -- typing: the bar sits inside this window's bottom (as the game's input line sits in its log), the lines above it
         local bar_h = 0;
         if (wn == rect_wn and cfg.dock_aaev ~= false and strip_req.h > 0 and os.clock() - strip_req.at < 0.25) then
@@ -970,10 +993,10 @@ local function render_win(wn)
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
         if (maxl > 0) then   -- height comes from the line count: a dragged height snaps back
-            if (not small and math.abs(nh - cfg[Ht]) > 1) then ws.placed = false; end
+            if (not small and not big and math.abs(nh - cfg[Ht]) > 1) then ws.placed = false; end
             nh = cfg[Ht];
         end
-        if (not small and (nx ~= cfg[X] or ny ~= cfg[Y] or nw ~= cfg[Wd] or nh ~= cfg[Ht])) then
+        if (not small and not big and (nx ~= cfg[X] or ny ~= cfg[Y] or nw ~= cfg[Wd] or nh ~= cfg[Ht])) then
             cfg[X], cfg[Y], cfg[Wd], cfg[Ht] = nx, ny, nw, nh;
             M.dirty = true;
         end
@@ -1171,6 +1194,7 @@ local function command(e)
         if (M.on_open) then M.on_open(); end
     elseif (a == 'help') then
         say('/gchat: its settings page.  on | off: meebChat itself.  show | hide: its window.  game: hide or show the game\'s log.');
+        say('expand [window]: see more of the log, again: back (bind a key: /bind <key> /gchat expand).');
         say('test: sample lines.  clear: empty the window.  probe: list game windows as they open.  hidewin <name>: hide one to test.');
     elseif (a == 'indebug') then
         in_dbg, in_last = not in_dbg, nil;
@@ -1212,6 +1236,10 @@ local function command(e)
     elseif (a == 'clear') then
         lines, first, last, seen = { }, 1, 0, { };
         for _, w in ipairs(WIN) do w.scroll = 0; end
+    elseif (a == 'expand') then   -- (bindable: /bind <key> /gchat expand)
+        local n = tonumber(args[3]) or ((type(input_wn) == 'function') and input_wn()) or 1;
+        local ws = WIN[n] or WIN[1];
+        ws.big = not ws.big;
     elseif (a == 'show' or a == 'hide') then
         hidden = (a == 'hide');
         say(hidden and 'Window hidden (/gchat show brings it back).' or 'Window shown.');
@@ -1368,6 +1396,7 @@ function M.page(pg)
     imgui.NewLine();
     num('Text size %##gc_fs', 'fs', 60, 200, 100, 'Of MeebUI\'s text size.');
     num('Max lines##gc_maxl', 'max_lines', 0, 60, 0, 'Window height in lines. 0: the height you drag it to.');
+    num('Expanded lines##gc_expl', 'expand_lines', 5, 120, 40, 'Lines shown while expanded (the arrow at the tabs\' right, or /gchat expand). Its bottom edge stays put.');
     local modes = { { 'stay', 'Stay' }, { 'shrink', 'Shrink' }, { 'hide', 'Hide' } };
     local pick = W.choice_row('When idle', modes, cfg.idle_mode or 'stay', 'gc_idle', imgui.GetFontSize() * 7);
     W.hover('No new line for a while and the mouse off it. Shrink: down to Min lines, bottom edge kept, like the '
