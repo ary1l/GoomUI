@@ -910,6 +910,12 @@ local function page_gameui(c)
     W.hover('The game\'s question with Yes and No, lit by the game\'s cursor. The game keeps the keys. A click picks '
         .. 'Yes or No, except on shop questions, where only the keys do. /meebui yesno');
     slider(c, 'bar', 'Text size##yesno_fs', 'yesno_fs', 50, 300, '%.0f%%', true);
+    W.section('meeb Choices', 'Opens in place of the list an NPC shows when it asks you to choose.');
+    check(c, 'bar', 'meeb Choices##gui_choice', 'choice_replace');
+    W.hover('The question and every option, lit by the game\'s cursor. The game keeps the keys. A click on a row moves '
+        .. 'the game\'s cursor there; a click on the lit row picks it. If the list can\'t be read whole, the game\'s stays. '
+        .. '/meebui choice');
+    slider(c, 'bar', 'Text size##choice_fs', 'choice_fs', 50, 300, '%.0f%%', true);
     W.section('meeb Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
     check(c, 'bar', 'meeb Commands menu##gui_cmd', 'cmd_replace');
     W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
