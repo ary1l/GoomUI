@@ -149,10 +149,12 @@ local function desc(res)
     return d;
 end
 
-local function tip(res)
+-- the item the info box under the grid shows (as the game's Equipment window does: aryl 12-15): the one hovered,
+-- else the keys' cursor's, else the picked slot's; set while drawing, shown at the end of the frame
+local focus, focus_hov = nil, false;
+local function tip(res, hovered)
     if (res == nil) then return; end
-    local d = desc(res);
-    imgui.SetTooltip(name_of(res) .. ((d ~= '') and ('\n' .. d) or ''));
+    if (hovered or not focus_hov) then focus, focus_hov = res, hovered == true; end
 end
 
 -- Items that fit the slot, for this job and level, in the bags. Rebuilt each frame the list shows (bags change).
@@ -213,9 +215,8 @@ local function draw_grid(inv, sz, gap)
             V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
             DL.AddRect(dl, V1, V2, (sel == slot) and SLOT_SEL or SLOT_HOV, 3, 0, 2);
         end
-        if (hov) then
-            if (res ~= nil) then tip(res); else imgui.SetTooltip(NAMES[slot + 1] .. ': empty'); end
-        end
+        if (hov and res ~= nil) then tip(res, true); end
+        if ((key or (sel == slot)) and res ~= nil) then tip(res, false); end
         if (click) then sel = (sel == slot) and nil or slot; filter[1] = ''; end
         if (hov and imgui.IsMouseClicked(1) and id ~= nil) then send(slot, 0, 0); end   -- right click: take it off
     end
@@ -262,7 +263,7 @@ local function draw_list(inv, job, lvl, w, h)
                 .. '##geq_it' .. n;
             if (imgui.Selectable(label, on or key)) then send(sel, e.c, e.i); end
             if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
-            if (imgui.IsItemHovered()) then tip(e.res); end
+            if (imgui.IsItemHovered()) then tip(e.res, true); elseif (key) then tip(e.res, false); end
         end
     end
     imgui.EndChild();
@@ -310,6 +311,50 @@ local function keys(inv, job, lvl)
             end
         end
     end
+end
+
+-- the game's Equipment window's left column: name, jobs, HP / MP / TP, the stats with gear's part, Attack / Defense,
+-- resists (Ashita v4 IPlayer, as modules/statwin.lua reads them; HP / MP / TP now from the party, member 0)
+local STATS = { 'STR', 'DEX', 'VIT', 'AGI', 'INT', 'MND', 'CHR' };
+local RESIST = { 'Fire', 'Ice', 'Wind', 'Earth', 'Ltng', 'Water', 'Light', 'Dark' };
+local GOLD = { 0.85, 0.75, 0.45, 1 };
+local GREEN = { 0.45, 0.85, 0.45, 1 };
+local function call(o, f, ...)
+    local ok, v = pcall(o[f], o, ...);
+    return ok and v or nil;
+end
+local function stats(pl)
+    local rm = AshitaCore:GetResourceManager();
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    local function ab(id) return (id and id ~= 0) and (rm:GetString('jobs.names_abbr', id) or '?') or nil; end
+    imgui.TextColored(GOLD, party and party:GetMemberName(0) or '');
+    local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
+    imgui.Text(('%s%d'):format(ab(mj) or '?', call(pl, 'GetMainJobLevel') or 0)
+        .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or ''));
+    if (party ~= nil) then
+        imgui.Text(('HP %d/%d'):format(call(party, 'GetMemberHP', 0) or 0, call(pl, 'GetHPMax') or 0));
+        imgui.Text(('MP %d/%d'):format(call(party, 'GetMemberMP', 0) or 0, call(pl, 'GetMPMax') or 0));
+        imgui.Text(('TP %d'):format(call(party, 'GetMemberTP', 0) or 0));
+    end
+    for i, st in ipairs(STATS) do
+        local b, m = call(pl, 'GetStat', i - 1) or 0, call(pl, 'GetStatModifier', i - 1) or 0;
+        imgui.Text(('%s %d'):format(st, b));
+        if (m ~= 0) then imgui.SameLine(0, theme.px(6)); imgui.TextColored(GREEN, ((m > 0) and '+' or '') .. m); end
+    end
+    imgui.Text(('Attack %d'):format(call(pl, 'GetAttack') or 0));
+    imgui.Text(('Defense %d'):format(call(pl, 'GetDefense') or 0));
+    for i, r in ipairs(RESIST) do
+        imgui.TextDisabled(('%s %d'):format(r, call(pl, 'GetResist', i - 1) or 0));
+        if (i % 2 == 1) then imgui.SameLine(theme.px(70)); end
+    end
+end
+local function info(w)
+    if (focus == nil) then imgui.TextDisabled('(point at an item)'); return; end
+    imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
+    imgui.TextColored(GOLD, name_of(focus));
+    local d = desc(focus);
+    if (d ~= '') then imgui.Text(d); end
+    imgui.PopTextWrapPos();
 end
 
 local draw;   -- (below) the window itself; native: the game's menu is open (hidden) under it
@@ -393,6 +438,11 @@ draw = function (native)
             imgui.SameLine();
             if (imgui.SmallButton('Close##geq_close')) then M.free = false; end
         end
+        focus, focus_hov = nil, false;
+        local sw = theme.px(140);
+        imgui.BeginGroup();   -- the game's layout: stats | grid (item info under it) | the slot's list
+        imgui.BeginGroup(); imgui.Dummy({ sw, 0 }); stats(pl); imgui.EndGroup();
+        imgui.SameLine(0, theme.px(10));
         imgui.BeginGroup();
         draw_grid(inv, sz, gap);
         imgui.EndGroup();
@@ -402,6 +452,9 @@ draw = function (native)
             draw_list(inv, job, lvl, theme.px(260), 4 * (sz + gap) - imgui.GetFrameHeightWithSpacing() * 2);
             imgui.EndGroup();
         end
+        imgui.EndGroup();
+        imgui.Separator();
+        info(sw + theme.px(10) + 4 * (sz + gap) - gap + ((sel ~= nil) and theme.px(260) or 0));
     end
     imgui.End();
     theme.font_pop(fp);
