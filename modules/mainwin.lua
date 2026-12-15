@@ -13,7 +13,9 @@
 *   cursor ........ CTkMenuCtrlData +0x4C (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT): aryl's probe,
 *                   cursor on Magic = 3, so 1 = the first row. Count +0x58 reads 15 with 12 rows shown (unknown why).
 *   rows .......... aryl's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
-*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands.
+*   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands. The game draws this one
+*                   anyway (aryl 12-14), so /meebui main move (test) moves it off screen with the game's own move
+*                   function (ui.lua game_window_move, XIUI+'s way), else by its frame.
 --]]
 
 require('common');
@@ -125,11 +127,29 @@ function M.render()
     if (move_on) then
         local okr, rw = pcall(U.game_ref);
         local okw, win = pcall(U.game_window_addr, out[1]);
-        if (okr and rw ~= nil and okw and win ~= nil and moved_w[win] == nil) then
-            local okf, ok2, l, t, r, b = pcall(U.game_window_frame, win);
-            if (okf and ok2 and r > l) then
-                moved_w[win] = { l, t, r, b, out[2], out[3] };
-                pcall(U.game_window_frame, win, l + rw, t, r + rw, b);
+        if (okr and rw ~= nil and okw and win ~= nil) then
+            local m = moved_w[win];
+            if (m == nil) then
+                local okf, ok2, l, t, r, b = pcall(U.game_window_frame, win);
+                if (okf and ok2 and r > l) then
+                    -- first the game's own move (XIUI+'s way, its position +0x52); the frame write if that isn't found
+                    local okp, x, y = pcall(U.game_window_pos, win);
+                    local okm, did = false, false;
+                    if (okp and x ~= nil) then okm, did = pcall(U.game_window_move, win, x + rw, y); end
+                    if (okm and did) then
+                        moved_w[win] = { l, t, r, b, out[2], out[3], x = x, y = y, ax = x + rw };
+                    else
+                        moved_w[win] = { l, t, r, b, out[2], out[3] };
+                        pcall(U.game_window_frame, win, l + rw, t, r + rw, b);
+                    end
+                end
+            elseif (m.x ~= nil) then
+                -- the game put it back (as XIUI+ watches for): keep its new place as the one to restore, move again
+                local okp, x, y = pcall(U.game_window_pos, win);
+                if (okp and x ~= nil and x ~= m.ax) then
+                    m.x, m.y, m.ax = x, y, x + rw;
+                    pcall(U.game_window_move, win, x + rw, y);
+                end
             end
         end
     end
@@ -138,7 +158,10 @@ end
 
 -- Unload, switched off or the menu closed: give the game its window back.
 local function unmove()
-    for win, m in pairs(moved_w) do pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
+    for win, m in pairs(moved_w) do
+        if (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
+        else pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
+    end
     moved_w = {};
 end
 
@@ -158,7 +181,7 @@ function M.command(arg)
     if (arg == 'move') then
         move_on = not move_on;
         if (not move_on) then unmove(); end
-        return 'meeb main menu move test ' .. (move_on and 'on: the game\'s main menu frame goes off screen while meeb\'s shows.' or 'off.');
+        return 'meeb main menu move test ' .. (move_on and 'on: the game\'s main menu goes off screen while meeb\'s shows.' or 'off.');
     end
     if (arg == 'reset') then
         cfg.main_x, cfg.main_y = nil, nil;

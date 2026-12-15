@@ -226,6 +226,51 @@ function U.game_window_frame(win, l, t, r, b)
     return false;
 end
 
+-- The game's own window move, as XIUI+ calls it (Team-XIUI/XIUIplus src/host/native_menu_controller.cpp, GPL-3.0:
+-- 'reposition_' signature, __thiscall(window, x, y)). It sets the window's position (+0x52 x, +0x54 y, int16: the
+-- function's own 'mov [esi+52h]' / 'mov [esi+54h]') and the game moves its parts with it; a write to the frame
+-- (+0x3A) alone may be reset or leave the art behind. Another plugin (HeadsUp, per XIUI+) can put a jump over the
+-- first 8 bytes: then the rest must match and the entry must start with that jump (0xE9), and calls go through it.
+-- Calling it from Lua: LuaJIT's ffi takes __thiscall on x86 (LuaJIT doc/ext_ffi_semantics.html); XIUI's macros.lua
+-- and castcost call game __thiscall functions this way. From MeebUI it is new: untested in game.
+local ffi = require('ffi');
+pcall(ffi.cdef, 'typedef void (__thiscall* meebui_win_move_f)(uint32_t, int32_t, int32_t);');
+local MOVE_SIG = '83EC0C668B44241453558B6C2418568BF15733FF8D5E1466896E528BCB66894654897C2414897C2418E8';
+local move_fn = nil;   -- nil: not looked up yet; false: not found
+local function find_unique(sig)
+    local a = ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0) or 0;
+    if (a == 0 or (ashita.memory.find('FFXiMain.dll', 0, sig, 0, 1) or 0) ~= 0) then return 0; end
+    return a;
+end
+local function find_move()
+    if (move_fn ~= nil) then return move_fn; end
+    local a = find_unique(MOVE_SIG);
+    if (a == 0) then
+        a = find_unique(('??'):rep(8) .. MOVE_SIG:sub(17));
+        if (a ~= 0 and rd8(a) ~= 0xE9) then a = 0; end
+    end
+    move_fn = (a ~= 0) and ffi.cast('meebui_win_move_f', a) or false;
+    return move_fn;
+end
+
+-- A game window's position (+0x52, +0x54 int16), or nil.
+function U.game_window_pos(win)
+    if (win == nil or win == 0) then return nil; end
+    return rd16(win + 0x52), rd16(win + 0x54);
+end
+
+-- Move a game window with the game's own move function, only while win is still a node of the open-window list
+-- (closed or not, as XIUI+ also puts closed windows back), so a freed window is never touched. Returns true when
+-- called; false when the function wasn't found (then the caller can fall back to game_window_frame).
+function U.game_window_move(win, x, y)
+    local fn = find_move();
+    if (fn == false or win == nil) then return false; end
+    if (U.game_window_frame(win) ~= true) then return false; end   -- not a list node any more
+    x = math.max(-16000, math.min(16000, math.floor(x)));
+    y = math.max(-16000, math.min(16000, math.floor(y)));
+    return (pcall(fn, win, x, y));
+end
+
 -- The frame coordinates' reference size (list +0x80 / +0x82), or nil.
 function U.game_ref()
     local p = find('list');
