@@ -178,6 +178,8 @@ local default_cfg = T{
     trade_frame        = true,  -- meeb frame and title round the game's trade window (modules/tradewin.lua, alpha)
     net_bar            = false, -- meeb Network bar (modules/netbar.lua, alpha)
     net_x = -1, net_y = -1,     -- its spot (-1: top right)
+    points_on          = false, -- meeb Points tracker (modules/points.lua), opt in
+    points_x = -1, points_y = -1, -- its spot (-1: top right)
     net_hide_native    = false, -- the game's Network box (top right) hidden (modules/poolhide.lua, alpha)
     lift_menus         = false, -- the game's menus that meebChat covers move up above it (modules/menulift.lua, alpha)
     bag_fs = 100,               -- meeb Bags text size, % of MeebUI's (modules/bagwin.lua)

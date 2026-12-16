@@ -1123,8 +1123,11 @@ local function gu_menus(c)
     W.hover('A frame and title (mascot, Trade, who you trade with) round the game\'s trade window and its gil box. '
         .. 'The trade itself stays the game\'s. /mui tradeframe');
     check(c, 'bar', 'meeb Network bar##gui_netbar', 'net_bar');
-    W.hover('A small box with R from the game (red when it stays 0) and the packet bytes in / out per second that '
-        .. 'MeebUI counts. Drag it where you like. /mui netbar');
+    W.hover('A small box with the game\'s connection value (0 = R0: the Meeble shows) and the packet bytes in / out '
+        .. 'per second that MeebUI counts. Drag it where you like. /mui netbar');
+    check(c, 'bar', 'meeb Points tracker##gui_points', 'points_on');
+    W.hover('EXP, capacity, limit and exemplar points per hour (last 10 minutes) and totals, plus job points and '
+        .. 'merits earned. Capped gains still count. Drag it where you like. /mui points, /mui points reset');
 end
 local function page_gameui(c)
     local i = G.gu_page;
