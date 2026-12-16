@@ -113,7 +113,9 @@ local default_cfg = T{
     self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
     selfbar_meeble = true,
-    selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
+    self_rows     = 2,        -- most lines in your box (more icons: smaller)
+    selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
+    focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
                               -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
@@ -1023,7 +1025,7 @@ end
 -- snapped to each other), a detached panel with its own (the sub-target's debuff row goes with it).
 local SPLIT_OF = { ['##thud_pet'] = 'pet', ['##thud_sub'] = 'sub', ['##thud_debuff_sub'] = 'sub', ['##thud_cast'] = 'cast',
     ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu', ['##thud_selfbar'] = 'selfbar', ['##thud_selfj'] = 'selfbar',
-    ['##thud_focus'] = 'focus', ['##thud_focus_db'] = 'focus' }
+    ['##thud_focus'] = 'focus', ['##thud_focus_db'] = 'focus', ['##thud_focus_b'] = 'focus' }
 local SNAP_ID = setmetatable({}, { __index = function (t, k) local v = 'bar' .. k; rawset(t, k, v); return v end })
 local function snap_group(k)
     if k ~= nil and cfg['split_' .. k] == true and (k == 'selfbar' or k == 'focus' or not cfg.single_bar) then return 'bar_' .. k end
@@ -2900,6 +2902,62 @@ function C.draw_focus(fx, fy)
     if F.db then
         draw_debuff_row(data, fx, fy + (rcache.h_focus or 0), rcache.bw, '##thud_focus_db', 'h_debuff_focus', false)
     end
+    F.pb = (not F.db) and C.focus_pbuffs(fx, fy + (rcache.h_focus or 0)) or false
+end
+-- A party member in focus: their buffs and debuffs under the panel, as the party list has them (0x0076, your own
+-- party only; times where the party list knows them). Debuffs first, then buffs, one line, smaller to fit.
+C.PB = { d = {}, b = {} }
+function C.pb_fill(out, ids, keys, sid, P, now)
+    local n = 0
+    for i = 1, #ids do
+        n = n + 1
+        local r = out[n] or {}
+        out[n] = r
+        r.id = ids[i]
+        local left = P.buff_left(sid, ids[i], keys and keys[i] or 1)
+        r.endt = left and (now + left) or nil
+        r.full = nil
+    end
+    for i = #out, n + 1, -1 do out[i] = nil end
+    return n
+end
+function C.focus_pbuffs(fx, fy)
+    if cfg.focus_buffs == false then return false end
+    local P = package.loaded['modules/party']
+    if type(P) ~= 'table' or not P.member_buffs then return false end
+    local sb = P.member_buffs(C.F.sid)
+    if not sb then return false end
+    timers_mod = timers_mod or require('modules/timers')
+    local now = os.clock()
+    local nd = C.pb_fill(C.PB.d, sb.d or {}, sb.dk, C.F.sid, P, now)
+    local nb = C.pb_fill(C.PB.b, sb.b or {}, sb.bk, C.F.sid, P, now)
+    if nd + nb == 0 then return false end
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
+    local opened, dl, win_h = begin_panel('##thud_focus_b', fx, fy, C.PANEL_BG, nil)
+    if opened then
+        crumb.sub('target bar: focus buffs')
+        local size, w = rcache.icon or 18, rcache.bw
+        local times = cfg.debuff_times ~= false
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
+        local x0, y0 = imgui.GetCursorScreenPos()
+        v_size[1], v_size[2] = w, timers_mod.self_row_h(nd + nb, w, size, times)
+        imgui.Dummy(v_size)
+        if dl then
+            local g = theme.px(10)
+            local dw = (nd > 0) and math.min(w, timers_mod.self_w(nd, size, times)) or 0
+            if nb > 0 and nd > 0 then dw = math.min(dw, math.floor(w * 0.4)) end
+            if nd > 0 then timers_mod.draw_self_row(dl, C.PB.d, x0, y0, dw, size, times, 'd') end
+            if nb > 0 then
+                local bx = x0 + ((nd > 0) and (dw + g) or 0)
+                timers_mod.draw_self_row(dl, C.PB.b, bx, y0, w - (bx - x0), size, times, 'b')
+            end
+        end
+        crumb.back()
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+    if win_h and win_h > 0 then rcache.h_focus_b = win_h end
+    return true
 end
 -- Click the focus panel: target it ('/target <server id>', as the party list's click to target and XIUI's). An
 -- invisible button over the panel while the mouse is on it takes the click from the game; none in Move windows.
@@ -2945,7 +3003,7 @@ function C.own_h(k)
     if k == 'selfbar' then
         return (rcache.h_selfbar or 40) + ((SELF_L.b or SELF_L.d or SELF_L.r) and rcache.h_selfj or 0)
     end
-    return (rcache.h_focus or 32) + (C.F.db and (rcache.h_debuff_focus or 0) or 0)
+    return (rcache.h_focus or 32) + (C.F.db and (rcache.h_debuff_focus or 0) or 0) + (C.F.pb and (rcache.h_focus_b or 0) or 0)
 end
 C.OWN = { 'selfbar', 'focus' }
 -- the self bar in the stack: under the target panel (render), not in the extra panels' stack

@@ -2506,6 +2506,19 @@ function M.crew_bag(name)
     return e.free, e.rare;
 end
 function M.in_setup() return setup; end
+-- A party member's shown buffs and debuffs (0x0076: your own party only; the game sends none for the alliance), as the
+-- list draws them: { b = { ids }, d = { ids }, bk, dk }. nil when none are known. (The target bar's focus panel.)
+function M.member_buffs(sid)
+    if (sid == nil or sid == 0) then return nil; end
+    if (sid == mm:GetParty():GetMemberServerId(0)) then return selfShown; end
+    return shownBuffs[sid];
+end
+-- seconds left on copy k of status id on sid (exact or learned), or nil (the party list's hover tip's source)
+function M.buff_left(sid, id, k)
+    local s = BT.info(sid, id, k or 1, ashita.time.get_tick64() / 1000);
+    if (type(s) == 'number' and s >= 0) then return s; end
+    return nil;
+end
 
 -- The settings window's Party list page.
 function M.draw_options()

@@ -133,7 +133,7 @@ local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-tar
         .. '/mui focus clear. Dropped when you change zones. Out of range: party / alliance HP still updates, a mob shows its last HP.' } };
 
 -- Target bar page: its tabs (the strip under the page's search box, like Timers)
-local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Mob info', 'Position' };
+local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Mob info', 'Position', 'You & focus' };
 
 -- Panels: a row per panel, Show and Detach; detached, its X / Y / Width boxes on that row (the next line if it is
 -- too narrow)
@@ -274,7 +274,37 @@ local function tab_tb_debuffs(c, bar)
         W.hover('The mob\'s row and its target panel drawn as one box: one background, stripe and frame.');
     end
 
-    W.section('Your debuffs');
+    imgui.TextDisabled('Your own buffs, debuffs and recasts, the self bar and the focus target: You & focus tab.');
+end
+
+-- You & focus: the self bar, your own buffs / debuffs / recasts, and the focus target, in one place
+local function you_detach(c, bar, k)
+    imgui.SameLine();
+    check(c, 'bar', 'Detach##thud_ysplit_' .. k, 'split_' .. k, function ()
+        if (c['split_' .. k] and c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 60; end
+        bar.force_handle();
+    end);
+    W.hover('Its own place, out of the stack: unlock the position (Position tab) and drag its handle. Panels tab: X / Y / Width.');
+end
+local function tab_tb_you(c, bar)
+    local tv = { bar.test == true };
+    if (imgui.Checkbox('Test mode##thud_ytest', tv)) then bar.test = tv[1]; end
+    W.hover('Sample rows on your box, to see the layout. Turns off when you leave this page.');
+    W.section('Self bar', 'You like a party list row: name, job, HP / MP / TP, your box under it.');
+    check(c, 'bar', 'Self bar##thud_yshow_selfbar', 'selfbar_on');
+    W.hover('On top of the target panel in the stack, your buffs / debuffs / recasts box under it (turn those on below). '
+        .. 'Pairs with Party list > Hide your own row.');
+    if (c.selfbar_on == true) then
+        you_detach(c, bar, 'selfbar');
+        check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
+        W.hover('The theme\'s mascot at the start of your box. Off: no label there.');
+        check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');
+        W.hover('HP, MP and TP numbers drawn inside their bars: one row shorter. Off: numbers over the bars.');
+        slider(c, 'bar', 'Box rows##thud_selfrows', 'self_rows', 1, 4, '%.0f', true);
+        W.hover('Most lines your box takes. More icons than fit: smaller icons, and the frame shows the time left.');
+    end
+    W.section('Your buffs, debuffs and recasts');
+    local x = label_col('Labels', 'Your rows', 'Colour');
     local v = { c.timers_dmode == 'tbar' };
     if (imgui.Checkbox('Show your debuffs on the target bar##thud_self', v)) then
         c.timers_dmode = v[1] and 'tbar' or 'bar';
@@ -298,10 +328,6 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
         .. 'box (Timers > Recasts).');
-    check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
-    W.hover('The theme\'s mascot at the start of your box on the self bar (Panels > Self bar). Off: no label there.');
-    check(c, 'bar', 'Self bar numbers inside the bars##thud_sbcompact', 'selfbar_compact');
-    W.hover('HP, MP and TP numbers drawn inside their bars, so the self bar is one row shorter. Off: numbers over the bars.');
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
     W.hover('Your buffs, debuffs and recasts in one box: buffs, '
         .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');
@@ -324,6 +350,18 @@ local function tab_tb_debuffs(c, bar)
         .. 'debuffs on you. The icons have their own frames either way.');
     if (v[1] and c.timers_on == false) then
         imgui.TextDisabled('meebTimers is off (Timers page): this row needs it on.');
+    end
+
+    W.section('Focus target', 'One player or mob you pick, like the target panel.');
+    check(c, 'bar', 'Focus target##thud_yshow_focus', 'focus_on');
+    W.hover('/mui focus: your current target (again: drop it). /mui focus <name>: the nearest one called that. '
+        .. '/mui focus clear. Click the panel to target it. Dropped when you change zones.');
+    if (c.focus_on == true) then
+        you_detach(c, bar, 'focus');
+        check(c, 'bar', 'Party member\'s buffs and debuffs##thud_fbuffs', 'focus_buffs');
+        W.hover('Focus on someone in your party: their buffs and debuffs under the panel, as the party list has them. '
+            .. 'The game sends these for your own party only, not the alliance.');
+        imgui.TextDisabled('Pick: target it, then /mui focus (or bind it: /bind ^f /mui focus).');
     end
 end
 
@@ -375,7 +413,7 @@ end
 local function page_bar(c, bar)
     local i = G.bar_page;
     if (i == 2) then tab_tb_target(c, bar); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_mobinfo(c);
-    elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
+    elseif (i == 5) then tab_tb_position(c, bar); elseif (i == 6) then tab_tb_you(c, bar); else tab_tb_panels(c, bar); end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1375,7 +1413,7 @@ local function tab_tm_buffs(c)
     if (c.timers_bmode == 'tbar') then
         imgui.TextWrapped('Your buffs get their own row on the target bar, with your debuffs: buffs nearest the panel, '
             .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
-        if (imgui.Button('Target bar > Debuffs##tm_go_tbtimers_bmode')) then G.page, G.bar_page = 'bar', 3; end
+        if (imgui.Button('Target bar > You & focus##tm_go_tbtimers_bmode')) then G.page, G.bar_page = 'bar', 6; end
         return;
     end
     if (row) then
@@ -1426,7 +1464,7 @@ local function tab_tm_debuffs(c)
         imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, by the target '
             .. 'panel. It stays when nothing is targeted. Icon size, which side each row goes, and both rows\' '
             .. 'colours:');
-        if (imgui.Button('Target bar > Debuffs##tm_go_tbdeb')) then G.page, G.bar_page = 'bar', 3; end
+        if (imgui.Button('Target bar > You & focus##tm_go_tbdeb')) then G.page, G.bar_page = 'bar', 6; end
         return;
     end
     if (row) then
@@ -1455,7 +1493,7 @@ local function tab_tm_recasts(c)
     if (c.timers_rcmode == 'tbar') then
         imgui.TextWrapped('Your recasts get their own row on the target bar, with your debuffs: buffs nearest the panel, '
             .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
-        if (imgui.Button('Target bar > Debuffs##tm_go_tbtimers_rcmode')) then G.page, G.bar_page = 'bar', 3; end
+        if (imgui.Button('Target bar > You & focus##tm_go_tbtimers_rcmode')) then G.page, G.bar_page = 'bar', 6; end
         return;
     end
     if (row) then
