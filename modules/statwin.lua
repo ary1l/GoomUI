@@ -50,6 +50,11 @@ local PANEL_BG = theme.u32(14, 12, 6, 200);
 local COVER    = theme.u32(14, 12, 6, 250);
 local SWANT = { ['statcom '] = true, ['statcom2'] = true };   -- the game's Status menu (its list; 'statcom2' in the dev's probe 12-15)
 local PWANT = { ['persona '] = true };   -- its character status page
+-- Status list pages not drawn meeb yet (the dev's probes 12-15): while one is open, meeb Status stands aside and the
+-- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
+local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
+    ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true };
+local oout = {};
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }
 local PAGES = { joblevel = 'Job Levels', masterle = 'Master Levels', btlskill = 'Combat Skills', mgcskill = 'Magic Skills',
@@ -268,6 +273,10 @@ function M.render()
         local okS, nS = pcall(U.game_windows, SWANT, sout, false, true);   -- true: still open while hidden
         local okP, nP = pcall(U.game_windows, PWANT, pout, false, true);
         native = okS and okP and nS > 0 and nP > 0;
+        if (native) then
+            local okO, nO = pcall(U.game_windows, OTHER, oout, false, false);   -- false: only while shown
+            if (okO and nO > 0) then native = false; end
+        end
     end
     if (native) then pcall(U.game_windows_vis, PWANT, 0); hidden = true;
     elseif (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end
