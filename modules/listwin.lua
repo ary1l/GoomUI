@@ -28,6 +28,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 local DL = theme.DL;
@@ -116,8 +117,8 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- the meeb Commands menu's look
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, (kind == 'ma') and 'Magic' or 'Abilities');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- the meeb Commands menu's look
+        ML.title((kind == 'ma') and 'Magic' or 'Abilities');
         imgui.BeginChild('##glist_rows', { w, h }, BORDER);
         local h2 = need('modules/hotbar');
         local sz = imgui.GetTextLineHeight();

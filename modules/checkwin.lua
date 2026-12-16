@@ -14,6 +14,7 @@ require('common');
 local imgui = require('imgui');
 local bit   = require('bit');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 local EW    = require('modules/equipwin');
@@ -81,9 +82,9 @@ local function draw(x, y)
     if (imgui.Begin('##meebui_check', P_OPEN, FLAGS)) then
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
         local ok, nm = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetName(chk.idx or 0); end);
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Check' .. ((ok and nm and nm ~= '') and (': ' .. nm) or ''));
+        ML.title('Check' .. ((ok and nm and nm ~= '') and (': ' .. nm) or ''));
         if ((chk.job[1] or 0) > 0) then
             imgui.TextDisabled(('%s%d / %s%d'):format(JOBS[chk.job[1]] or '?', chk.lvl[1] or 0,
                 JOBS[chk.job[2]] or '-', chk.lvl[2] or 0));

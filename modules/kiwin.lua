@@ -24,6 +24,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 local equipwin = require('modules/equipwin');
@@ -138,7 +139,7 @@ local function draw(native)
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
         local list = shown();
         -- the description: below (the default), above, left or right of the list, or in a window of its own you can
         -- move (cfg.ki_desc; Game UI > meeb Key items > Description, or /meebui ki desc <side>; aryl 12-15)
@@ -154,7 +155,7 @@ local function draw(native)
             imgui.BeginGroup(); imgui.Dummy({ w, 0 }); desc(); imgui.EndGroup(); imgui.SameLine();
         end
         imgui.BeginGroup();
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, ('Key Items  (%d)'):format(#have.list));
+        ML.title(('Key Items  (%d)'):format(#have.list));
         imgui.SetNextItemWidth(w);
         imgui.InputTextWithHint('##gki_find', 'Find...', filter, 64);
         imgui.BeginChild('##gki_list', { w, theme.px(260) }, BORDER);
@@ -184,7 +185,7 @@ local function draw(native)
         if (imgui.Begin('##meebui_ki_desc', nil, DFLAGS)) then
             local px, py = imgui.GetWindowPos();
             local pw, ph = imgui.GetWindowSize();
-            theme.plate(imgui.GetWindowDrawList(), px, py, px + pw, py + ph, PANEL_BG, 'cmd');
+            theme.plate(imgui.GetWindowDrawList(), px, py, px + pw, py + ph, ML.bg(), 'cmd');
             detached();
             if (not imgui.IsMouseDown(0) and (px ~= tonumber(cfg.ki_dx) or py ~= tonumber(cfg.ki_dy))) then
                 cfg.ki_dx, cfg.ki_dy = px, py;

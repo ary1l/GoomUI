@@ -32,6 +32,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 
@@ -126,8 +127,8 @@ local function draw()
         end
         local ww, wh = imgui.GetWindowSize();
         main_rect[1], main_rect[2], main_rect[3] = wx, wy, ww;
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Menu');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
+        ML.title('Menu');
         local id = out[1];
         local rows = PAGES[id] or PAGES.menuwind;
         local okc, cur = pcall(U.game_window_row, id);
@@ -140,7 +141,8 @@ local function draw()
             local on = (cur == i);
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
-            if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w, 0 })
+            local iw = ML.icon(name);
+            if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w - iw, 0 })
                     and here and not snap.all) then
                 -- as meeb Choices: a click moves the game's cursor to the row; a click on the lit row picks it (Enter)
                 pcall(U.game_pick, id, i, false, on and 'ok' or 'move');
@@ -164,8 +166,8 @@ local function draw_sub(sid)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         main_rect.sub_w = ww;   -- (last frame's width places it next frame)
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
+        ML.title(sub[1]);
         local okc, cur = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
         local off = sub.off or 0;
         cur = (okc and cur ~= nil) and (cur - off) or nil;
@@ -240,8 +242,8 @@ local function solo_draw(id, sub, x, y)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         solo_rect[id] = { wx, wy, ww, wh };
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
+        ML.title(sub[1]);
         local okc, cur = pcall(U.game_window_row, id);
         cur = okc and cur or nil;
         local okf, f = pcall(U.focus_id);

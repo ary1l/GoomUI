@@ -1,0 +1,112 @@
+--[[
+* MeebUI: the meeb menus' shared look (alpha, Game UI page > meeb menus > Look; dev 12-16: "icons on row and see thru
+* panel plus maybe meeble/daifuku").
+*
+*   panel .... every meeb menu's plate: the same dark plate as before, its opacity from menu_op (% , default 60; the
+*              menus were 78%, meeb equipment 67%, which the dev liked as see-through). theme.plate still applies the
+*              Look page's Panels options (own colour, border, rounding) through the 'cmd' / 'equip' keys.
+*   title .... the theme's mascot (Meeble, Daifuku: modules/gui.lua mascot_tex, the self bar's picture) a little taller
+*              than the text, then the title in the theme's TP-ready colour (theme.P.tp_rdy). menu_mascot off: text only.
+*   icons .... a row's picture before its name, one text line tall: the shipped custom icons (assets/icons/custom, by
+*              @hulnivar) by the row's name where one fits, an item's own icon for item rows (hotbar action_icon), else a
+*              small dot in the theme's MP colour so names stay lined up. menu_icons off: none.
+--]]
+
+require('common');
+local imgui = require('imgui');
+local theme = require('modules/theme');
+
+local M = {};
+local cfg = nil;
+function M.set_cfg(t) cfg = t; end
+
+local function on(key) return cfg == nil or cfg[key] ~= false; end
+function M.icons_on() return on('menu_icons'); end
+
+-- the panel colour (r, g, b as the menus had it) at the menus' opacity
+local bg_cache = {};
+function M.bg(r, g, b)
+    r, g, b = r or 14, g or 12, b or 6;
+    local op = tonumber(cfg and cfg.menu_op) or 60;
+    op = (op < 10) and 10 or ((op > 100) and 100 or op);
+    local k = ('%d:%d:%d:%d'):format(r, g, b, op);
+    local c = bg_cache[k];
+    if (c == nil) then c = theme.u32(r, g, b, math.floor(op * 2.55 + 0.5)); bg_cache[k] = c; end
+    return c;
+end
+
+local function f4(p, a) return { p[1] / 255, p[2] / 255, p[3] / 255, a or 1 }; end
+function M.accent() return f4(theme.P.tp_rdy); end
+
+-- the title line: mascot, then text (col: its own colour, else the theme's)
+function M.title(text, col)
+    if (on('menu_mascot')) then
+        local G = package.loaded['modules/gui'];
+        local id, pw, ph = nil, 0, 0;
+        if (G ~= nil and G.mascot_tex ~= nil) then
+            local ok, a, b, c = pcall(G.mascot_tex);
+            if (ok) then id, pw, ph = a, b, c; end
+        end
+        if (id ~= nil and ph ~= nil and ph > 0) then
+            local h = math.floor(imgui.GetFontSize() * 1.35 + 0.5);
+            local w = math.floor(h * pw / ph + 0.5);
+            local y = imgui.GetCursorPosY();
+            imgui.Image(id, { w, h });
+            imgui.SameLine(0, theme.px(4));
+            imgui.SetCursorPosY(y + math.floor((h - imgui.GetFontSize()) / 2));
+        end
+    end
+    imgui.TextColored(col or M.accent(), text);
+end
+
+-- row icons by the row's name (custom pack, shipped); nil: the dot
+local BY_NAME = {
+    ['Status'] = 'master_level', ['Equipment'] = 'gear_swap', ['Magic'] = 'magic_burst', ['Items'] = 'clean_bags',
+    ['Abilities'] = 'skillchain', ['Party'] = 'invite_6', ['Trade'] = 'auto_trade', ['Linkshell'] = 'send_all',
+    ['Missions'] = 'omen_mission', ['Bazaar'] = 'bazaar_shop', ['Macros'] = 'macro_mirror',
+    ['Help Desk'] = 'survival_guide', ['Communication'] = 'accept_invite', ['Shut Down'] = 'stop_pause',
+    ['Attack'] = 'engage_all', ['Disengage'] = 'disengage', ['Trust'] = 'trust_squad', ['Check'] = 'check_target',
+    ['Switch Target'] = 'cycle_target', ['Mount'] = 'mount_all', ['Mog House'] = 'reload_ui',
+};
+local DL = theme.DL;
+local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+local function hotbar() return package.loaded['modules/hotbar']; end
+-- (drawn on the window's draw list, as the menus' other icons: theme.DL)
+local function draw_tex(e, sz)
+    if (e == nil or e.ptr == nil) then return false; end
+    local x, y = imgui.GetCursorScreenPos();
+    V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+    UV1[2] = (e.pack and e.art ~= nil and e.art < 1) and e.art or 1;   -- 96 px pack icon: the art without its label strip
+    DL.AddImage(imgui.GetWindowDrawList(), e.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+    imgui.Dummy({ sz, sz });
+    return true;
+end
+local function dot(sz)
+    local x, y = imgui.GetCursorScreenPos();
+    V1[1], V1[2] = x + sz / 2, y + sz / 2;
+    DL.AddCircleFilled(imgui.GetWindowDrawList(), V1, math.max(2, sz * 0.18), theme.U.MP, 12);
+    imgui.Dummy({ sz, sz });
+end
+-- before a row: its icon (name: the row's label; item: an item resource), then SameLine. Returns the width used
+-- (0 with icons off) so the row can take that much less.
+function M.icon(name, item)
+    if (not M.icons_on()) then return 0; end
+    local sz = math.floor(imgui.GetFontSize() + 0.5);
+    local gap = theme.px(4);
+    local H = hotbar();
+    local done = false;
+    if (H ~= nil) then
+        if (item ~= nil and H.action_icon ~= nil) then
+            local ok, e = pcall(H.action_icon, 'item', item);
+            if (ok) then done = draw_tex(e, sz); end
+        elseif (name ~= nil and BY_NAME[name] ~= nil and H.tex_from_file ~= nil) then
+            local ok, e = pcall(H.tex_from_file, 'custom/' .. BY_NAME[name] .. '.png');
+            if (ok) then done = draw_tex(e, sz); end
+        end
+    end
+    if (not done) then dot(sz); end
+    imgui.SameLine(0, gap);
+    return sz + gap;
+end
+
+return M;

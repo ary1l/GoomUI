@@ -144,6 +144,7 @@ local itemwin = require('modules/itemwin');   -- meeb Items / shop list in place
 local yesnowin = require('modules/yesnowin'); -- meeb Yes/No in place of the game's yes/no questions (alpha, /meebui yesno)
 local choicewin = require('modules/choicewin'); -- meeb Choices in place of the game's NPC choice list (alpha, /meebui choice)
 local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Game UI page)
+local menulook = require('modules/menulook'); -- the meeb menus' shared look (panel opacity, mascot title, row icons)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
 local snap     = require('modules/snap');    -- /meebui move: every MeebUI window unlocked, snapping together
@@ -302,6 +303,7 @@ local function adopt_bar(s)
     itemwin.set_cfg(s);    -- and meeb Items'
     yesnowin.set_cfg(s);   -- and meeb Yes/No's
     choicewin.set_cfg(s);  -- and meeb Choices'
+    menulook.set_cfg(s);   -- and the meeb menus' look
     timers.set_cfg(s);     -- and meebTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
     sortie.set_cfg(s);     -- and the Sortie radar's

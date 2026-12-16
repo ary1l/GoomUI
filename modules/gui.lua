@@ -1084,6 +1084,13 @@ local function gu_menus(c)
         end
         imgui.EndTable();
     end
+    W.section('Look', 'Every meeb menu at once.');
+    slider(c, 'bar', 'Panel opacity##gui_menu_op', 'menu_op', 10, 100, '%.0f%%', true);
+    W.hover('How see-through the meeb menus are. The Look page\'s Panels options (colour, border, corners) apply too.');
+    check(c, 'bar', 'Icons on rows##gui_menu_icons', 'menu_icons');
+    W.hover('A small picture before each row of the main menu and Commands, and each item\'s own icon in Items.');
+    check(c, 'bar', 'Mascot on titles##gui_menu_mascot', 'menu_mascot');
+    W.hover('The theme\'s mascot (Meeble, or Daifuku with the Daifuku theme) before each menu\'s title.');
     if (c.ki_replace == true) then   -- where a picked key item's description shows (aryl 12-15)
         local cur = c.ki_desc or 'below';
         imgui.AlignTextToFramePadding();

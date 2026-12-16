@@ -24,6 +24,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local snap  = require('modules/snap');
 
 local M = { open = false };
@@ -223,8 +224,8 @@ local function draw()
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Bags');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
+        ML.title('Bags');
         imgui.SetNextItemWidth(w);
         if (imgui.BeginCombo('##gbag_pick', bag_label(bag))) then
             if (imgui.Selectable('All bags##gbag_all', bag == -1)) then bag = -1; end

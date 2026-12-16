@@ -29,6 +29,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local snap  = require('modules/snap');
 local U     = require('modules/ui');
 
@@ -212,8 +213,8 @@ local function draw_page(id, sx, sy)
     if (imgui.Begin('##meebui_stat_page', P_OPEN, FLAGS)) then
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
-        imgui.TextColored(GOLD, PAGES[id]);
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
+        ML.title(PAGES[id]);
         local pl = mm:GetPlayer();
         if (pl ~= nil) then page_body(pl, id); end
     end
@@ -250,8 +251,8 @@ local function draw(native)
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
-        imgui.TextColored(GOLD, 'Status');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
+        ML.title('Status');
         local pl = mm:GetPlayer();
         if (pl == nil) then imgui.TextDisabled('Not loaded yet.'); else body(pl); end
         if (not native and imgui.SmallButton('Close##gstat_close')) then M.open = false; end

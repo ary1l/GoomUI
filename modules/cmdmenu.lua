@@ -39,6 +39,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 local MK    = require('modules/menukeys');
@@ -621,9 +622,9 @@ local function draw(native)
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
         imgui.BeginGroup();
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Commands');
+        ML.title('Commands');
         -- the content's time left (Odyssey ...): the game shows it with its menu, which this one hides (aryl 12-16)
         local okT, ct = pcall(require, 'modules/ctimer');
         local tt, warn = nil, false;
@@ -645,8 +646,9 @@ local function draw(native)
             local open = type(act) == 'string' and (cat == act or (act == 'ma' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
             local dim = kb.on and not key and open;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
+            local iw = ML.icon(e[1]);
             if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
-                open or key, 0, { bw, 0 })) then
+                open or key, 0, { bw - iw, 0 })) then
                 if (not snap.all) then pick(act); end
             end
             if (dim) then imgui.PopStyleColor(1); end

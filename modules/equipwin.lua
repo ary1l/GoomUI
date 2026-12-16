@@ -26,6 +26,7 @@ local ffi   = require('ffi');
 local d3d8  = require('d3d8');
 local bit   = require('bit');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 local MK    = require('modules/menukeys');
@@ -579,11 +580,11 @@ draw = function (native)
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'equip');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'equip');
         local sz, gap = theme.px(40), theme.px(4);
         -- one header line: Equipment, your name and title; the how-to on hover
         local party = mm:GetParty();
-        imgui.TextColored(GOLD, 'Equipment');
+        ML.title('Equipment');
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Click a slot to pick its gear; right click takes it off.'); end
         imgui.SameLine(0, theme.px(10));
         imgui.TextColored(GOLD, party and party:GetMemberName(0) or '');

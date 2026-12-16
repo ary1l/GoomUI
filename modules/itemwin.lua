@@ -29,6 +29,7 @@ local imgui = require('imgui');
 local bit   = require('bit');
 local settings = require('settings');
 local theme = require('modules/theme');
+local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 
@@ -139,8 +140,8 @@ local function draw(id, rows, title, row, rect)
             pcall(settings.save, 'bar');
         end
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
-        imgui.TextColored(GOLD, ('%s  (%d)'):format(title, #rows));
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
+        ML.title(('%s  (%d)'):format(title, #rows));
         imgui.BeginChild('##gitems_list_' .. key, { w, theme.px(260) }, BORDER);
         local lit = nil;
         for n, e in ipairs(rows) do
@@ -150,7 +151,8 @@ local function draw(id, rows, title, row, rect)
             if (on) then lit = res; end
             -- a click picks the row in the game's Items window, as Enter on it (ui.lua game_pick: rows on the page
             -- showing only); a shop's rows don't: buying stays on the game's own keys
-            if (imgui.Selectable(((on) and '> ' or '') .. nm .. '##gitem_' .. n, on, 0, { w - theme.px(60), 0 })
+            local iw = ML.icon(nil, res);
+            if (imgui.Selectable(((on) and '> ' or '') .. nm .. '##gitem_' .. n, on, 0, { w - theme.px(60) - iw, 0 })
                 and not snap.all and not SHOP[id]) then
                 pcall(U.game_pick, id, n);
             end
