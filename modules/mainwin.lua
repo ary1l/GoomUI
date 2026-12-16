@@ -196,6 +196,9 @@ local SOLO = {
         'Dark Knight', 'Beastmaster', 'Bard', 'Ranger', 'Samurai', 'Ninja', 'Dragoon', 'Summoner', 'Blue Mage',
         'Corsair', 'Puppetmaster', 'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer' }, parent = 'jobchang', cols = 2,
         lv = true },
+    -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
+    ['fe_main '] = { 'Trust Ascension', { 'Alter Ego Points', 'Tank', 'Melee Fighter', 'Ranged Fighter',
+        'Offensive Caster', 'Healer', 'Support' }, alt = 8 },
 };
 local SOLOW = {};
 for k in pairs(SOLO) do SOLOW[k] = true; end
@@ -262,7 +265,8 @@ local function solo_render()
         local id = solo_out[k * 5 + 1];
         local sub = SOLO[id];
         local okw, win = pcall(U.game_window_addr, id);
-        if (sub ~= nil and okw and win ~= nil and ashita.memory.read_uint16(win + 0x58) == #sub[2]) then
+        if (sub ~= nil and okw and win ~= nil and (ashita.memory.read_uint16(win + 0x58) == #sub[2]
+                or ashita.memory.read_uint16(win + 0x58) == sub.alt)) then   -- alt: a count that reads one more
             found[id] = { solo_out[k * 5 + 2], solo_out[k * 5 + 3] };
             order[#order + 1] = id;
         end
@@ -332,6 +336,12 @@ function M.render()
     if (move_on) then
         M.move_one(out[1], out[2], out[3]);
         if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); end
+    elseif (sid ~= nil) then
+        -- a list opened from this one (Status > Trust Ascension, dev 12-15) has the keys: the game then draws this
+        -- list though it is hidden (vis 0 in the trace), under the new one: moved off screen as /mui main move does
+        local okf, f = pcall(U.focus_id);
+        if (okf and f ~= nil and f ~= sid and f ~= out[1]) then M.move_one(sid, sout[2], sout[3]);
+        elseif (okf and f == sid) then M.unmove_id(sid); end   -- back on it (window still open): put it back now
     end
     draw();
     if (sid ~= nil) then draw_sub(sid); end
