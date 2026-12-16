@@ -50,6 +50,9 @@ local PANEL_BG = theme.u32(14, 12, 6, 200);
 local COVER    = theme.u32(14, 12, 6, 250);
 local SWANT = { ['statcom '] = true, ['statcom2'] = true };   -- the game's Status menu (its list; 'statcom2' in the dev's probe 12-15)
 local PWANT = { ['persona '] = true };   -- its character status page
+-- the small Master Level / Exemplar Points box the game shows at the top left with the Status list ('level', the dev's
+-- probe 12-15; seen drawing beside meeb Status 12-16): hidden with persona
+local PEEK = { ['level   '] = true };
 -- Status list pages not drawn meeb yet (the dev's probes 12-15): while one is open, meeb Status stands aside and the
 -- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
 local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
@@ -257,8 +260,8 @@ function M.render()
             if (okO and nO > 0) then native = false; end
         end
     end
-    if (native) then pcall(U.game_windows_vis, PWANT, 0); hidden = true;
-    elseif (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end
+    if (native) then pcall(U.game_windows_vis, PWANT, 0); pcall(U.game_windows_vis, PEEK, 0); hidden = true;
+    elseif (hidden) then pcall(U.game_windows_vis, PWANT, 1); pcall(U.game_windows_vis, PEEK, 1); hidden = false; end
     if (native or M.open) then draw(native); end
     -- a page picked from the Status list: hidden, drawn right of meeb Status
     local np = 0;
@@ -280,7 +283,7 @@ end
 
 -- Unload or switched off: the game's page shows again.
 function M.restore()
-    if (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end
+    if (hidden) then pcall(U.game_windows_vis, PWANT, 1); pcall(U.game_windows_vis, PEEK, 1); hidden = false; end
     if (page_hidden) then pcall(U.game_windows_vis, PAGEW, 1); page_hidden = false; end
 end
 
