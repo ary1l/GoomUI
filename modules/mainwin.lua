@@ -132,7 +132,11 @@ local function draw()
             local on = (cur == i);
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
-            imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w, 0 });
+            if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w, 0 })
+                    and here and not snap.all) then
+                -- as meeb Choices: a click moves the game's cursor to the row; a click on the lit row picks it (Enter)
+                pcall(U.game_pick, id, i, false, on and 'ok' or 'move');
+            end
             if (dim) then imgui.PopStyleColor(1); end
         end
     end
