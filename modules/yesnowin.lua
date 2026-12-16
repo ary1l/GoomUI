@@ -39,7 +39,6 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
-local GOLD = { 0.85, 0.75, 0.45, 1 };
 
 -- The pending question of yes/no window id: its text, or nil when not this class's or none is pending.
 local function question(id)
@@ -91,9 +90,7 @@ local function draw(id, text, win, rect)
         end
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
-        imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
-        imgui.TextColored(GOLD, (text ~= '') and text or 'Are you sure?');
-        imgui.PopTextWrapPos();
+        ML.prompt(ML.npc() or 'Confirm', (text ~= '') and text or 'Are you sure?', w);   -- meeb look
         local cur = rd16(win + 0x4C);
         for i, name in ipairs({ 'Yes', 'No' }) do
             local on = (cur == i);

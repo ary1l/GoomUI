@@ -43,7 +43,6 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
 -- Ashita 4.3's BeginChild takes child flags (a number), not the old bool
 local NOBORDER = ((ashita.interface_version or 0) >= 4.3) and 0 or false;
 local PANEL_BG = theme.u32(14, 12, 6, 200);
-local GOLD = { 0.85, 0.75, 0.45, 1 };
 
 -- n int16 glyphs at p as text: 0..0x5F printable ASCII, colours dropped, two-byte characters '?'.
 local function glyphs(p, n)
@@ -108,11 +107,7 @@ local function draw(title, opts, cur, top, win, rect)
         end
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
-        if (title ~= '') then
-            imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
-            imgui.TextColored(GOLD, title);
-            imgui.PopTextWrapPos();
-        end
+        ML.prompt(ML.npc() or 'Choose', title, w);   -- mascot, who asks, the question, a line (meeb look)
         local shown = rd16(win + 0x58);
         imgui.BeginChild('##gchoice_rows', { w, math.min(#opts, 8) * imgui.GetTextLineHeightWithSpacing() + 4 }, NOBORDER);
         for i, text in ipairs(opts) do

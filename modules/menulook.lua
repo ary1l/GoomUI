@@ -113,4 +113,33 @@ function M.icon(name, item)
     return sz + gap;
 end
 
+-- who the game's prompt comes from: the current target's name (NPC prompts come from the NPC you talk to), else nil
+function M.npc()
+    local ok, nm = pcall(function ()
+        local mm = AshitaCore:GetMemoryManager();
+        local tg = mm:GetTarget();
+        local idx = tg:GetTargetIndex(tg:GetIsSubTargetActive());
+        if ((idx or 0) == 0) then return nil; end
+        return mm:GetEntity():GetName(idx);
+    end);
+    return (ok and nm ~= nil and nm ~= '') and nm or nil;
+end
+
+-- a pop-up's header (dev 12-16: the Choices window "was base imgui looking"): the title line (mascot + name), the
+-- prompt's text wrapped at w in the theme's text colour, then a thin accent line above the rows
+local SOFT = { 0.92, 0.90, 0.84, 1 };
+function M.prompt(head, text, w)
+    M.title(head);
+    if (text ~= nil and text ~= '') then
+        imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
+        imgui.TextColored(SOFT, text);
+        imgui.PopTextWrapPos();
+    end
+    local x, y = imgui.GetCursorScreenPos();
+    local a = theme.P.tp_rdy;
+    V1[1], V1[2], V2[1], V2[2] = x, y + theme.px(2), x + w, y + theme.px(2);
+    DL.AddLine(imgui.GetWindowDrawList(), V1, V2, theme.u32(a[1], a[2], a[3], 110), 1);
+    imgui.Dummy({ w, theme.px(5) });
+end
+
 return M;
