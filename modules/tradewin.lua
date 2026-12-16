@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Trade frame (alpha builds only, on by default, /meebui tradeframe). A meeb frame and title round the
+* MeebUI: meeb Trade frame (off by default (dev 12-16), /meebui tradeframe). A meeb frame and title round the
 * game's own trade windows while they are open; keys, clicks and every trade step stay the game's (draw only: no packet,
 * nothing written to the game).
 *
@@ -36,8 +36,8 @@ local V1, V2, V3, V4 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 local UV0, UV1 = { 0, 0 }, { 1, 1 };
 local TITLE = { ['handover'] = 'Trade', ['trade   '] = 'Trade' };
 
-local function on() return cfg ~= nil and cfg.trade_frame ~= false; end
-local function on_native() return cfg ~= nil and cfg.native_frame ~= false; end
+local function on() return cfg ~= nil and cfg.trade_frame == true; end
+local function on_native() return cfg ~= nil and cfg.native_frame == true; end
 
 local function partner()
     local ok, nm = pcall(function ()

@@ -175,8 +175,8 @@ local default_cfg = T{
     main_replace       = false, -- meeb main menu in place of the game's main menu (modules/mainwin.lua)
     main_fs = 100,              -- its text size, % of MeebUI's
     pool_hide_native   = false, -- the game's treasure pool window hidden (modules/poolhide.lua, alpha)
-    native_frame       = true,  -- the same frame round the game lists meeb leaves to the game (Trust Ascension...)
-    trade_frame        = true,  -- meeb frame and title round the game's trade window (modules/tradewin.lua, alpha)
+    native_frame       = false, -- the same frame round the game lists meeb leaves to the game (Trust Ascension...)
+    trade_frame        = false, -- meeb frame and title round the game's trade window (modules/tradewin.lua, alpha)
     net_bar            = false, -- meeb Network bar (modules/netbar.lua, alpha)
     net_x = -1, net_y = -1,     -- its spot (-1: top right)
     points_on          = false, -- meeb Points tracker (modules/points.lua), opt in
