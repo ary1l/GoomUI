@@ -1050,6 +1050,28 @@ local function chat_menu(wn, big)
     imgui.EndPopup();
 end
 
+-- The game's auto-translate list ('fep     ', the dev's probe 12-15: opens over the chat's bottom left while typing).
+-- ImGui draws over the game, so while it is open the window's panel and lines stop above it (the newest lines move
+-- up) and the list shows clear. fep_r = { l, t, r, b } in screen pixels, or nil.
+local FEP = { ['fep     '] = true };
+local fep_box, fep_r = {}, nil;
+local function read_fep()
+    fep_r = nil;
+    if (not typing) then return; end
+    local ok, U = pcall(require, 'modules/ui');
+    if (not ok or U.game_windows == nil) then return; end
+    local okn, n = pcall(U.game_windows, FEP, fep_box);
+    if (not okn or n == nil or n < 1) then return; end
+    local d = imgui.GetIO().DisplaySize;
+    fep_r = { fep_box[2] * d.x, fep_box[3] * d.y, fep_box[4] * d.x, fep_box[5] * d.y };
+end
+-- where this window's panel and lines end while the list covers part of it (nil: not covered)
+local function fep_cut(wx, wy, ww, wh)
+    local f = fep_r;
+    if (f == nil or f[3] <= wx or f[1] >= wx + ww or f[4] <= wy or f[2] >= wy + wh) then return nil; end
+    return math.max(wy, f[2] - theme.px(4));
+end
+
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
@@ -1123,8 +1145,12 @@ local function render_win(wn)
             if (mx > wx + e and mx < wx + ww - e and my > wy + e and my < wy + wh - e) then snap.grab(ws.id); end
         end
         local dl = imgui.GetWindowDrawList();
-        if (cfg.look_own) then plate(dl, wx, wy, wx + ww, wy + wh, alpha);
-        else theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
+        local cut = fep_cut(wx, wy, ww, wh);   -- the auto-translate list open over it: stop above the list
+        local pb = cut or (wy + wh);
+        if (pb - wy > theme.px(12)) then
+            if (cfg.look_own) then plate(dl, wx, wy, wx + ww, pb, alpha);
+            else theme.plate(dl, wx, wy, wx + ww, pb, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
+        end
         if (cfg.mascot and wn == 1) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
@@ -1136,9 +1162,11 @@ local function render_win(wn)
             local hot = imgui.IsItemHovered();
             if (hot) then imgui.SetTooltip(big and 'Back to its size (/mchat expand)' or 'Expand: see more of the log (/mchat expand)'); end
             V1[1], V1[2], V2[1], V2[2] = bx, by, bx + bs, by + bs;
-            DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 40) or TAB_BG), 4);
-            local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.28;
-            local col = A(theme.u32(201, 209, 216));
+            -- (a light button with a dark arrow: easy to find on any background, dev 12-15)
+            DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 255) or theme.u32(201, 209, 216, 230)), 4);
+            DL.AddRect(dl, V1, V2, A(theme.u32(16, 20, 24, 200)), 4, 0, theme.px(1));
+            local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.34;
+            local col = A(theme.u32(16, 20, 24));
             if (big) then DL.AddTriangleFilled(dl, { cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.6 }, col);
             else DL.AddTriangleFilled(dl, { cx, cy - r * 0.6 }, { cx + r, cy + r * 0.5 }, { cx - r, cy + r * 0.5 }, col); end
         end
@@ -1156,7 +1184,11 @@ local function render_win(wn)
             bar_box.at = os.clock();
             bar_h = bar_h + bh + theme.px(4);
         end
-        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6) - bar_h, fs, wn);
+        local body_y = wy + pad + th + theme.px(6);
+        local body_h = wh - pad * 2 - th - theme.px(6) - bar_h;
+        if (cut ~= nil) then body_h = math.min(body_h, cut - theme.px(4) - body_y); end
+        local ok, err = true, nil;
+        if (body_h > 0) then ok, err = pcall(draw_body, dl, wx + pad, body_y, ww - pad * 2, body_h, fs, wn); end
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
         pcall(chat_menu, wn, big);
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
@@ -1331,6 +1363,7 @@ function M.render()
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
     typing = cfg.input_bar ~= false and ok and inp ~= nil and inp ~= 0;
     if (rect_wn == nil or not imgui.IsMouseDown(0)) then pick_anchor(); end   -- kept while a window is dragged
+    read_fep();
     for wn = 1, #WIN do render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
