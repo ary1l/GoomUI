@@ -62,6 +62,7 @@ local defaults = T{
     targetRange  = 50,    -- FFXIclopedia: max draw/target 50'
     showDist     = true,
     showBuffs    = true,
+    hideSelf     = false, -- your own row left out of the party list (the target bar's Self box shows your timers)
     ownBuffs     = true,  -- buffs on your own row (false: only its debuffs; meebTimers shows your buffs)
     debuffLine   = true,  -- debuffs on their own icon line (closest to the list), XIUI-style
     buffRight    = false,
@@ -1803,7 +1804,7 @@ local function fullTick(party, c)
         local ty = S.titles and P.th * s or 0; -- rows start under the title strip
         for k = 0, 5 do
             local idx = li * 6 + k;
-            if (enabled and (setup or party:GetMemberIsActive(idx) ~= 0)) then
+            if (enabled and (setup or party:GetMemberIsActive(idx) ~= 0) and not (idx == 0 and S.hideSelf and not setup)) then
                 local d;
                 if (setup) then
                     d = fakes[idx];
@@ -2571,6 +2572,10 @@ function M.draw_options()
     sliderF('Cast range##pl_range', S, 'castRange', 5, 30, nil, '%.1f');
     W.hover(("Distance is green up to this, yellow to %d', grey beyond. With Distance on, members past it dim. "
         .. "Most spells: 21.8' (varies with target size)."):fmt(S.targetRange));
+
+    check('Hide your own row##pl_hs', 'hideSelf');
+    W.hover('Leave yourself out of the party list (shown again while setting it up). Your buffs, debuffs and recasts '
+        .. 'can sit on the target bar instead: Target bar > Debuffs.');
 
     W.section('Buffs');
     W.row_label('Buffs', RB.row());
