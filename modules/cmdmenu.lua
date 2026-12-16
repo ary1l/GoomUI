@@ -413,8 +413,10 @@ local function warm_icons()
     end
 end
 
+local probe_at = nil;   -- /meebui cmd probe <seconds>: when to list the game windows
 function M.render()
     if (cfg == nil) then return; end
+    if (probe_at ~= nil and os.clock() >= probe_at) then probe_at = nil; pcall(M.command, 'probe'); end
     if (warmed < #WARM and not was_open and not M.free) then
         warmed = warmed + 1;
         pcall(all_of, WARM[warmed]);
@@ -470,13 +472,18 @@ end
 
 function M.set_cfg(t) cfg = t; end
 
-function M.command(arg)
+function M.command(arg, arg2)
     if (cfg == nil) then return nil; end
     if (arg == 'open') then
         M.free = not M.free;
         return nil;
     end
     if (arg == 'probe') then   -- every open game window with its frame and visibility (which one holds a leftover)
+        local secs = tonumber(arg2);
+        if (secs ~= nil and secs > 0) then   -- later: time to open a menu that typing closes (auto-translate, dev 12-15)
+            probe_at = os.clock() + math.min(secs, 60);
+            return ('meeb Commands: game windows listed in %d s. Open the menu now.'):format(math.min(secs, 60));
+        end
         local all, tmp = {}, {};
         pcall(U.game_window_ids, all);
         print('meeb Commands: open game windows (hidden by this menu: ' .. table.concat((function ()

@@ -966,7 +966,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
     elseif (not ALPHA_BUILD and MENUS[sub]) then
         say('The meeb menus (/meebui ' .. sub .. ') are in alpha builds only.');
     elseif (sub == 'cmd') then
-        local m = cmdmenu.command(args[3] and args[3]:lower() or nil);
+        local m = cmdmenu.command(args[3] and args[3]:lower() or nil, args[4]);
         if (m ~= nil) then say(m); end
     elseif (sub == 'equip') then
         local m = equipwin.command(args[3] and args[3]:lower() or nil);
