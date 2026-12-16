@@ -84,9 +84,16 @@ local function tip(e)
     local r, s = e.res, e.name;
     if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP cost %d'):format(r.ManaCost); end
     if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
+    local grp = false;
     if (e.kind == 'ja') then
         local hb = need('modules/hbui');
-        if (hb ~= nil and hb.menu_group ~= nil and hb.menu_group[e.name]) then s = s .. '\nEnter opens it in the list'; end
+        grp = (hb ~= nil and hb.menu_group ~= nil and hb.menu_group[e.name]) and true or false;
+        if (grp) then s = s .. '\nEnter opens it in the list'; end
+    end
+    -- what a click does (as meeb Commands, dev 12-16)
+    if (not grp) then
+        local who = (bit.band(r.Targets or 0, 0xFC) ~= 0) and 'your target' or 'you';
+        s = s .. ('\n\nClick: %s on %s'):format((e.kind == 'ma') and 'cast' or 'use', who);
     end
     imgui.SetTooltip(s);
 end
