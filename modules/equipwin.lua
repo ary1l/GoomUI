@@ -414,6 +414,30 @@ local SHORT = { ['Accuracy'] = 'Acc', ['Attack'] = 'Atk', ['Ranged accuracy'] = 
     ['Quad Attack'] = 'QA', ['Damage taken II'] = 'DT II', ['Physical damage taken II'] = 'PDT II',
     ['Magic damage taken II'] = 'MDT II', ['Subtle Blow II'] = 'SB II', ['Weapon skill accuracy'] = 'WS acc',
     ['WS damage'] = 'WSD', ['Defense'] = 'Def', ['Enmity'] = 'Enmity', ['Regain'] = 'Regain', ['Refresh'] = 'Refresh', ['Regen'] = 'Regen' };
+-- Long names cut down so the totals stay a narrow table (dev 12-16): "Main: Dagger skill" -> "Main Dagger",
+-- "Pet: Magic accuracy" -> "Pet M.Acc", quotes dropped, the damage-chance lines as players write them; anything still
+-- long is cut at 16 characters.
+local CHANCE = { ['Absorbs magic damage taken chance'] = 'MDT absorb', ['Annuls magic damage chance'] = 'Annul MDT',
+    ['Annuls physical damage chance'] = 'Annul PDT', ['Sic and Ready ability delay'] = 'Ready delay',
+    ['Weapon damage'] = 'DMG', ['Weapon delay'] = 'Delay', ['Magic accuracy skill'] = 'M.Acc skill' };
+local function short_name(n)
+    if (SHORT[n] ~= nil) then return SHORT[n]; end
+    n = n:gsub('"', '');
+    if (CHANCE[n] ~= nil) then return CHANCE[n]; end
+    local who, rest = n:match('^(%a+): (.+)$');
+    if (who ~= nil) then
+        if (CHANCE[rest] ~= nil) then rest = CHANCE[rest];
+        elseif (SHORT[rest] ~= nil) then rest = SHORT[rest];
+        else
+            local up = rest:sub(1, 1):upper() .. rest:sub(2);
+            rest = SHORT[up] or (rest:gsub(' skill$', ''));
+        end
+        n = who .. ' ' .. rest;
+    end
+    n = n:gsub('^Augments (%a+) chance$', '%1 aug.');
+    if (#n > 16) then n = n:sub(1, 15) .. '.'; end
+    return n;
+end
 local SKIP = { ['Fire resistance'] = true, ['Ice resistance'] = true, ['Wind resistance'] = true,
     ['Earth resistance'] = true, ['Lightning resistance'] = true, ['Water resistance'] = true,
     ['Light resistance'] = true, ['Dark resistance'] = true };
@@ -437,7 +461,7 @@ local function gear_totals()
         for _, g in ipairs(gear.groups) do
             if (g.name ~= 'Attributes') then
                 for _, r in ipairs(g.rows) do
-                    if (not SKIP[r[1]]) then rows[#rows + 1] = { SHORT[r[1]] or r[1], r[2] }; end
+                    if (not SKIP[r[1]]) then rows[#rows + 1] = { short_name(r[1]), r[2] }; end
                 end
             end
         end
