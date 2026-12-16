@@ -364,7 +364,7 @@ end
 -- The worn gear's totals, as the set editor's Stats tab (MeebSwap common/gcwornstats.lua, by its stats.Build): asked
 -- for with hud\<Name>.want (os.time()) about every second while this window is drawn; read from hud\<Name>.gear
 -- ("group\tname\ttext" lines) twice a second. No MeebSwap folder: a line saying so.
-local gear = { ask = 0, read = 0, groups = nil, none = false };
+local gear = { ask = 0, read = 0, groups = nil, none = false, augs = {} };   -- augs: worn piece id -> lines
 local function gear_dir() return AshitaCore:GetInstallPath() .. 'config\\addons\\luashitacast\\meebswap\\hud\\'; end
 local function gear_poll()
     local party = AshitaCore:GetMemoryManager():GetParty();
@@ -382,11 +382,14 @@ local function gear_poll()
         local f = io.open(gear_dir() .. name .. '.gear', 'r');
         if (f == nil) then gear.groups = nil; return; end
         local groups, by = {}, {};
-        gear.items, gear.err = nil, nil;
+        gear.items, gear.err, gear.augs = nil, nil, {};
         for line in (f:read('*a') or ''):gmatch('[^\n]+') do
             local g, n, t = line:match('^([^\t]*)\t([^\t]*)\t([^\t\r]*)');
             local mk, mv = line:match('^#(%a+)\t([^\r]*)');
-            if (mk == 'items') then gear.items = tonumber(mv);
+            if (mk == 'aug') then
+                local id, list = mv:match('^(%d+)\t(.*)$');
+                if (id ~= nil) then gear.augs[tonumber(id)] = list:gsub('|', '\n'); end
+            elseif (mk == 'items') then gear.items = tonumber(mv);
             elseif (mk == 'err') then gear.err = mv;
             elseif (g ~= nil) then
                 if (by[g] == nil) then by[g] = { name = g, rows = {} }; groups[#groups + 1] = by[g]; end
@@ -418,6 +421,8 @@ local function info(w)
     imgui.TextColored(GOLD, name_of(focus));
     local d = desc(focus);
     if (d ~= '') then imgui.Text(d); end
+    local a = gear.augs[focus.Id or 0];   -- a worn piece's augments (MeebSwap, as Gear totals)
+    if (a ~= nil) then imgui.TextColored({ 0.55, 0.75, 1, 1 }, a); end
     imgui.PopTextWrapPos();
 end
 
