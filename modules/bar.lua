@@ -1948,7 +1948,24 @@ SELF_LN.tag_col = theme.u32(170, 178, 186)
 SELF_LN.kind_txt = { b = 'Buffs', d = 'Debuffs', r = 'Recasts' }
 SELF_LN.order = { 'b', 'd', 'r' }
 -- one group of your box: its name first when 'kinds' (in its accent colour), then the icons
-SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds)
+-- draw_self_box's layout helpers (made once: no closures each frame), reading this frame's sizes from st
+SELF_LN.st = { lh = {} }
+SELF_LN.kw_of = function(k) local st = SELF_LN.st; return st.kinds and (text_w(SELF_LN.kind_txt[k]) + theme.px(5)) or 0 end
+SELF_LN.tile_w = function(k, cnt, t)
+    local st = SELF_LN.st
+    return timers_mod.self_w(cnt, st.size, t) + SELF_LN.kw_of(k) + st.strip + st.pp * 2
+end
+SELF_LN.row_h = function(t) return timers_mod.self_row_h(0, 0, SELF_LN.st.size, t) end
+SELF_LN.add = function(k, ln, x, cw, t, rows, per)
+    local st = SELF_LN.st
+    st.n = st.n + 1
+    local sgm = SELF_LN[st.n] or {}; SELF_LN[st.n] = sgm
+    rows = rows or 1
+    sgm.k, sgm.line, sgm.x, sgm.w, sgm.t, sgm.rows, sgm.per = k, ln, x, cw, t, rows, per
+    local h = rows * SELF_LN.row_h(t) + (rows - 1) * st.rgap + st.pp * 2
+    if h > (st.lh[ln] or 0) then st.lh[ln] = h end
+end
+SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds, list)
     if kinds then
         local t = SELF_LN.kind_txt[k]
         v_p1[1], v_p1[2] = x, y + math.floor((size - imgui.GetFontSize()) / 2)
@@ -1956,7 +1973,7 @@ SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds)
         local kw = text_w(t) + theme.px(5)
         x, w = x + kw, w - kw
     end
-    timers_mod.draw_self_row(dl, SELF_L[k], x, y, w, size, times_on, k)
+    timers_mod.draw_self_row(dl, list or SELF_L[k], x, y, w, size, times_on, k)
 end
 -- joined: drawn on the target panel's own plate (rcache.join_dn / join_up), so no plate of its own
 local function draw_self_box(px, top, joined)
@@ -1979,45 +1996,63 @@ local function draw_self_box(px, top, joined)
         local kinds = (tag == 'kinds')
         local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
         -- Segments: each group (buffs, your debuffs, recasts) on a tinted tile of its own colour with a strip of it
-        -- down its left edge, side by side; a group that does not fit on the line starts the next one. Recasts sit at
-        -- the right end of the line they share.
+        -- down its left edge, side by side on one line, every tile as tall as the line. Too wide: the buffs tile
+        -- wraps its icons onto rows of its own (the others stay beside it), so the box stays one block. Only when even
+        -- that leaves the buffs under 4 icons a row do whole tiles start a new line. Recasts at the right end.
         local pp, strip, sg = theme.px(4), theme.px(3), theme.px(6)
-        local n, line, lx = 0, 0, 0
-        local LH = SELF_LN.lh or {}; SELF_LN.lh = LH
-        for _, k in ipairs(SELF_LN.order) do
-            local list = SELF_L[k]
-            if list then
-                local t = (k == 'r') or tdb
-                local kw = kinds and (text_w(SELF_LN.kind_txt[k]) + theme.px(5)) or 0
-                local iw = timers_mod.self_w(#list, size, t) + kw
-                local cw = math.min(w, iw + strip + pp * 2)
-                if line == 0 or (lx > 0 and lx + sg + cw > w) then line = line + 1; lx = 0; LH[line] = 0
-                elseif lx > 0 then lx = lx + sg end
-                n = n + 1
-                local sgm = SELF_LN[n] or {}; SELF_LN[n] = sgm
-                sgm.k, sgm.line, sgm.x, sgm.w, sgm.t = k, line, lx, cw, t
-                lx = lx + cw
-                local h = timers_mod.self_row_h(0, cw, size, t) + pp * 2
-                if h > LH[line] then LH[line] = h end
+        local gap_i = timers_mod.self_gap(tdb)
+        local rgap = theme.px(2)
+        local st = SELF_LN.st; st.kinds, st.size, st.strip, st.pp, st.rgap = kinds, size, strip, pp, rgap
+        local kw_of, tile_w, row_h, add = SELF_LN.kw_of, SELF_LN.tile_w, SELF_LN.row_h, SELF_LN.add
+        st.n = 0
+        local line = 0
+        local LH = st.lh
+        local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
+        local wd = D and math.min(w, tile_w('d', #D, tdb)) or 0
+        local wr = R and math.min(w, tile_w('r', #R, true)) or 0
+        local others = wd + wr + ((D and R) and sg or 0)
+        local wb = B and tile_w('b', #B, tdb) or 0
+        local one = (not B) or (wb + ((others > 0) and (sg + others) or 0) <= w)
+        local per = nil
+        if B and not one then
+            local avail = w - others - ((others > 0) and sg or 0)
+            per = math.floor((avail - kw_of('b') - strip - pp * 2 + gap_i) / (size + gap_i))
+            if per >= 4 then one = true; wb = tile_w('b', per, tdb) else per = nil end
+        end
+        if one then
+            line = 1; LH[1] = 0
+            local x = 0
+            if B then
+                local rows = per and math.ceil(#B / per) or 1
+                add('b', 1, 0, wb, tdb, rows, per); x = wb + sg
+            end
+            if D then add('d', 1, x, wd, tdb); x = x + wd + sg end
+            if R then add('r', 1, w - wr, wr, true) end
+        else
+            -- (narrow box: a line per tile, the buffs shrinking their icons to the line as before)
+            for _, k in ipairs(SELF_LN.order) do
+                local list = SELF_L[k]
+                if list then
+                    line = line + 1; LH[line] = 0
+                    local t = (k == 'r') or tdb
+                    add(k, line, 0, math.min(w, tile_w(k, #list, t)), t)
+                end
             end
         end
-        -- recasts to the right end of their line when they share it
-        for i = 1, n do
-            local e = SELF_LN[i]
-            if e.k == 'r' and (i > 1 and SELF_LN[i - 1].line == e.line) then e.x = w - e.w end
-        end
+        local n = st.n
         local lgap, th = theme.px(3), 0
         for i = 1, line do th = th + LH[i] + ((i < line) and lgap or 0) end
         v_size[1], v_size[2] = rcache.bw, math.max(size, th)
         imgui.Dummy(v_size)
         if dl then
             if tag_w > 0 then
-                v_p1[1], v_p1[2] = tx, ty + math.floor(((LH[1] or size) - imgui.GetFontSize()) / 2)
+                v_p1[1], v_p1[2] = tx, ty + math.floor((th - imgui.GetFontSize()) / 2)
                 DL.AddText(dl, v_p1, SELF_LN.tag_col, 'Self')
             end
-            local ly = {}
+            local ly = SELF_LN.ly or {}; SELF_LN.ly = ly
             local yy = y0
             for i = 1, line do ly[i] = yy; yy = yy + LH[i] + lgap end
+            local CH = SELF_LN.chunk or {}; SELF_LN.chunk = CH
             for i = 1, n do
                 local e = SELF_LN[i]
                 local acc = timers_mod.accent(e.k) or SELF_LN.tag_col
@@ -2026,7 +2061,22 @@ local function draw_self_box(px, top, joined)
                 DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(acc, 0.14), 4.0)
                 v_p2[1] = sx + strip
                 DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(acc, 0.85), 4.0, ImDrawFlags_RoundCornersLeft or 0) -- (rounded on the left only)
-                SELF_LN.group(dl, e.k, sx + strip + pp, sy + pp, e.w - strip - pp * 2, size, e.t, kinds)
+                local rh = row_h(e.t)
+                local ch = e.rows * rh + (e.rows - 1) * rgap
+                local cy = sy + math.floor((sh - ch) / 2)
+                local cx, cw = sx + strip + pp, e.w - strip - pp * 2
+                if e.per then
+                    local list = SELF_L[e.k]
+                    for r = 0, e.rows - 1 do
+                        for j = #CH, 1, -1 do CH[j] = nil end
+                        for j = 1, e.per do CH[j] = list[r * e.per + j] end
+                        -- (the label only on the first row; later rows start under the first icon)
+                        if r == 0 then SELF_LN.group(dl, e.k, cx, cy, cw, size, e.t, kinds, CH)
+                        else SELF_LN.group(dl, e.k, cx + kw_of(e.k), cy + r * (rh + rgap), cw - kw_of(e.k), size, e.t, false, CH) end
+                    end
+                else
+                    SELF_LN.group(dl, e.k, cx, cy, cw, size, e.t, kinds)
+                end
             end
         end
         crumb.back()
