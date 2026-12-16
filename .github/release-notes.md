@@ -11,7 +11,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 - **Experimental meeb menus:**
   - A see-through look with the theme's mascot and an icon on every main menu row.
   - Status: Profile and Currencies pages drawn meeb, an EXP bar (limit and capacity points at 99), Item level shows 119, Mastery rank.
-  - Magic list and Commands show MP cost; hovering a row says what a click does.
+  - Magic list and Commands show MP cost; hovering a row says what a click does. Optional one-click "Switch to <your target>" in Commands while you fight (off by default).
   - Items: right-click a row for Use (self), Use (target), its description or meeb Bags.
   - NPC choices and Yes / No in the meeb look, with who's asking.
   - A meeb frame round the game's trade window and the lists meeb leaves to the game (Trust Ascension, Merit Points, Job Points, Unity). Off by default: turn each on in Settings > Game UI.
