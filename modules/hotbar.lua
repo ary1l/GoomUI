@@ -72,14 +72,20 @@ local cui = require('modules/ui');   -- client state: event (cutscene / NPC talk
 local PREFIX = { '', '^', '!', '+', '@' };                  -- default key rows (tHotBar 10x5)
 local COLKEY = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=' };
 
+-- A new bar's spot: laid out on a 1920x1080 screen, moved to this one's (modules/starter.lua fit: 1440p, 4K, ultrawide).
+local starter = require('modules/starter');
+local function bar_spot(n) return starter.fit(500, 500 + 60 * (n - 1), 480, 200); end
+local function cross_spot() return starter.fit(600, 700, 560, 240); end
 local function new_bar(id, name, rows, cols, keyrows)
+    local x, y = bar_spot(id);
     return { id = id, name = name, on = true, rows = rows, cols = cols, vertical = false,
-        x = 500, y = 500 + 60 * (id - 1), size = 44, gap = 4, scale = 1.0, keyrows = keyrows, keys = {} };
+        x = x, y = y, size = 44, gap = 4, scale = 1.0, keyrows = keyrows, keys = {} };
 end
 
 -- Crossbar: rows 6 (the trigger combos) x cols 8 (dpad up, right, down, left, face top, right, bottom, left).
 local function new_cross(id)
-    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = 600, y = 700, size = 44, gap = 4,
+    local x, y = cross_spot();
+    return { id = id, name = 'Crossbar', on = true, cross = true, rows = 6, cols = 8, x = x, y = y, size = 44, gap = 4,
         scale = 1.0, device = 'xbox', dbl_tap = true, priority = true, tap = 0.4, inv_pass = true, idle = 'show',
         bind_hold = 1.0, map = {}, keys = {} };
 end
@@ -1323,8 +1329,8 @@ H.save = function () save(); end
 H.reset_spots = function ()
     local nb = 0;
     for _, b in ipairs(S.bars) do
-        if (b.cross) then b.x, b.y = 600, 700;
-        else nb = nb + 1; b.x, b.y = 500, 500 + 60 * (nb - 1); end
+        if (b.cross) then b.x, b.y = cross_spot();
+        else nb = nb + 1; b.x, b.y = bar_spot(nb); end
         b.force = true;
     end
     save();
