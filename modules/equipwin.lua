@@ -398,9 +398,25 @@ local function gear_poll()
             end
         end
         f:close();
-        gear.groups = groups;
+        gear.groups, gear.flat = groups, nil;
     end
 end
+-- the set editor's stat names, shortened the way players write them (bgwiki / ffxiah usage)
+local SHORT = { ['Accuracy'] = 'Acc', ['Attack'] = 'Atk', ['Ranged accuracy'] = 'R.Acc', ['Ranged attack'] = 'R.Atk',
+    ['Double Attack'] = 'DA', ['Triple Attack'] = 'TA', ['Quadruple Attack'] = 'QA', ['Dual Wield'] = 'DW',
+    ['Critical hit rate'] = 'Crit rate', ['Critical hit damage'] = 'Crit dmg', ['Weapon skill damage'] = 'WSD',
+    ['Skillchain bonus'] = 'SC bonus', ['Store TP'] = 'STP', ['Subtle Blow'] = 'SB', ['TP Bonus'] = 'TP bonus',
+    ['Physical damage limit'] = 'PDL', ['Magic accuracy'] = 'M.Acc', ['Magic attack bonus'] = 'MAB',
+    ['Magic burst damage'] = 'MBB', ['Magic burst damage II'] = 'MBB II', ['Magic defense bonus'] = 'MDB',
+    ['Magic evasion'] = 'M.Eva', ['Evasion'] = 'Eva', ['Damage taken'] = 'DT', ['Physical damage taken'] = 'PDT',
+    ['Magic damage taken'] = 'MDT', ['Breath damage taken'] = 'BDT', ['Spell interruption rate down'] = 'SIRD',
+    ['Fast Cast'] = 'FC', ['Cure potency'] = 'Cure pot.', ['Cure potency received'] = 'Cure recv.',
+    ['Quad Attack'] = 'QA', ['Damage taken II'] = 'DT II', ['Physical damage taken II'] = 'PDT II',
+    ['Magic damage taken II'] = 'MDT II', ['Subtle Blow II'] = 'SB II', ['Weapon skill accuracy'] = 'WS acc',
+    ['WS damage'] = 'WSD', ['Defense'] = 'Def', ['Enmity'] = 'Enmity', ['Regain'] = 'Regain', ['Refresh'] = 'Refresh', ['Regen'] = 'Regen' };
+local SKIP = { ['Fire resistance'] = true, ['Ice resistance'] = true, ['Wind resistance'] = true,
+    ['Earth resistance'] = true, ['Lightning resistance'] = true, ['Water resistance'] = true,
+    ['Light resistance'] = true, ['Dark resistance'] = true };
 local function gear_totals()
     pcall(gear_poll);
     imgui.TextColored(GOLD, 'Gear totals');
@@ -413,7 +429,21 @@ local function gear_totals()
         return;
     end
     imgui.SameLine(); imgui.TextDisabled('(as the set editor\'s Stats tab)');
-    for i, g in ipairs(gear.groups) do U.stat_grid('##meq_gear' .. i, g.name, g.rows, 3); end
+    -- condensed (dev 12-16): one table, short names, four to a line; the attributes and element resistances are left
+    -- out (the +mods and Resistances above already show them)
+    local rows = gear.flat;
+    if (rows == nil) then
+        rows = {};
+        for _, g in ipairs(gear.groups) do
+            if (g.name ~= 'Attributes') then
+                for _, r in ipairs(g.rows) do
+                    if (not SKIP[r[1]]) then rows[#rows + 1] = { SHORT[r[1]] or r[1], r[2] }; end
+                end
+            end
+        end
+        gear.flat = rows;
+    end
+    U.stat_grid('##meq_gear', nil, rows, 4);
 end
 local function info(w)
     if (focus == nil) then imgui.TextDisabled('(point at an item)'); return; end
