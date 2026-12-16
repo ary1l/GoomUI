@@ -25,12 +25,19 @@ local cfg = nil;
 function M.set_cfg(t) cfg = t; end
 
 local WANT = { ['handover'] = true, ['trade   '] = true, ['money   '] = true };
+-- the game's own lists meeb leaves to the game (keys stay the game's; statwin OTHER, mainwin Trust Ascension 6362e99):
+-- the same frame and tab so they don't look plain (dev 12-16: "ended up w that blue native game menu").
+-- Labels: XIUI+ native_menu_windows.hpp (docs/native-window-ids.md); fe_main from the dev's 12-15 probe.
+local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Points', ['fp_cat2 '] = 'Alter Ego Points',
+    ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity' };
+for k in pairs(NATIVE) do WANT[k] = true; end
 local out = {};
 local V1, V2, V3, V4 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 local UV0, UV1 = { 0, 0 }, { 1, 1 };
 local TITLE = { ['handover'] = 'Trade', ['trade   '] = 'Trade' };
 
 local function on() return cfg ~= nil and cfg.trade_frame ~= false; end
+local function on_native() return cfg ~= nil and cfg.native_frame ~= false; end
 
 local function partner()
     local ok, nm = pcall(function ()
@@ -49,31 +56,7 @@ local function frame(dl, l, t, r, b, col, w)
     DL.AddRect(dl, V1, V2, col, theme.px(5), 0, w);
 end
 
-function M.render()
-    if (not on()) then return; end
-    local ok, n = pcall(U.game_windows, WANT, out);
-    if (not ok or n == 0) then return; end
-    local main, gil = nil, nil;
-    for i = 0, n - 1 do
-        local id = out[i * 5 + 1];
-        if (TITLE[id]) then main = i * 5; elseif (id == 'money   ') then gil = i * 5; end
-    end
-    if (main == nil) then return; end
-    local d = imgui.GetIO().DisplaySize;
-    local dl = imgui.GetBackgroundDrawList();
-    local acc = theme.u32(theme.P.tp_rdy[1], theme.P.tp_rdy[2], theme.P.tp_rdy[3], 220);
-    local l, t = math.floor(out[main + 2] * d.x), math.floor(out[main + 3] * d.y);
-    local r, b = math.ceil(out[main + 4] * d.x), math.ceil(out[main + 5] * d.y);
-    frame(dl, l, t, r, b, acc, theme.px(2));
-    if (gil ~= nil) then
-        frame(dl, math.floor(out[gil + 2] * d.x), math.floor(out[gil + 3] * d.y),
-            math.ceil(out[gil + 4] * d.x), math.ceil(out[gil + 5] * d.y),
-            theme.u32(theme.P.tp_rdy[1], theme.P.tp_rdy[2], theme.P.tp_rdy[3], 140), theme.px(1));
-    end
-    -- title tab on the frame's top edge: mascot, "Trade", the partner's name
-    local text = TITLE[out[main + 1]];
-    local who = partner();
-    if (who ~= nil) then text = text .. '  ' .. who; end
+local function tab(dl, l, t, b, text, acc)
     local fs = imgui.GetFontSize();
     local tw = imgui.CalcTextSize(text);
     local ih, iw, id = 0, 0, nil;
@@ -88,14 +71,13 @@ function M.render()
     local pad = theme.px(5);
     local h = math.max(fs, ih) + theme.px(4);
     local w = pad * 2 + tw + ((id ~= nil) and (iw + theme.px(4)) or 0);
-    local x0 = l;
     local y0 = t - theme.px(3) - h;
     if (y0 < 0) then y0 = b + theme.px(4); end
-    V3[1], V3[2], V4[1], V4[2] = x0, y0, x0 + w, y0 + h;
+    V3[1], V3[2], V4[1], V4[2] = l, y0, l + w, y0 + h;
     local okb, ML = pcall(require, 'modules/menulook');
     DL.AddRectFilled(dl, V3, V4, (okb and ML.bg) and ML.bg() or theme.u32(14, 12, 6, 160), theme.px(4));
     DL.AddRect(dl, V3, V4, acc, theme.px(4), 0, 1);
-    local x = x0 + pad;
+    local x = l + pad;
     if (id ~= nil) then
         V1[1], V1[2] = x, y0 + math.floor((h - ih) / 2);
         V2[1], V2[2] = x + iw, V1[2] + ih;
@@ -106,8 +88,48 @@ function M.render()
     DL.AddText(dl, V1, acc, text);
 end
 
-function M.command()
+function M.render()
+    if (cfg == nil or (not on() and not on_native())) then return; end
+    local ok, n = pcall(U.game_windows, WANT, out);
+    if (not ok or n == 0) then return; end
+    local d = imgui.GetIO().DisplaySize;
+    local dl = imgui.GetBackgroundDrawList();
+    local P = theme.P.tp_rdy;
+    local acc = theme.u32(P[1], P[2], P[3], 220);
+    local trade = false;
+    for i = 0, n - 1 do
+        local o = i * 5;
+        local id = out[o + 1];
+        local l, t = math.floor(out[o + 2] * d.x), math.floor(out[o + 3] * d.y);
+        local r, b = math.ceil(out[o + 4] * d.x), math.ceil(out[o + 5] * d.y);
+        if (TITLE[id] and on()) then
+            trade = true;
+            frame(dl, l, t, r, b, acc, theme.px(2));
+            local who = partner();
+            tab(dl, l, t, b, TITLE[id] .. ((who ~= nil) and ('  ' .. who) or ''), acc);
+        elseif (NATIVE[id] and on_native()) then
+            frame(dl, l, t, r, b, acc, theme.px(2));
+            tab(dl, l, t, b, NATIVE[id], acc);
+        end
+    end
+    if (trade) then   -- the gil box, while a trade window is open
+        for i = 0, n - 1 do
+            local o = i * 5;
+            if (out[o + 1] == 'money   ') then
+                frame(dl, math.floor(out[o + 2] * d.x), math.floor(out[o + 3] * d.y), math.ceil(out[o + 4] * d.x),
+                    math.ceil(out[o + 5] * d.y), theme.u32(P[1], P[2], P[3], 140), theme.px(1));
+            end
+        end
+    end
+end
+
+function M.command(what)
     if (cfg == nil) then return nil; end
+    if (what == 'native') then
+        cfg.native_frame = not on_native();
+        pcall(settings.save, 'bar');
+        return 'meeb frame on the game\'s own lists ' .. (cfg.native_frame and 'on.' or 'off.');
+    end
     cfg.trade_frame = not on();
     pcall(settings.save, 'bar');
     return 'meeb Trade frame ' .. (cfg.trade_frame and 'on.' or 'off.');

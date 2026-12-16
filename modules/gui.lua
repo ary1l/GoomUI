@@ -1120,6 +1120,9 @@ local function gu_menus(c)
     check(c, 'bar', 'Hide the game\'s Network box##gui_nethide', 'net_hide_native');
     W.hover('The connection box at the top right (arrows, %, S and R). /mui nethide');
     check(c, 'bar', 'meeb frame on the game\'s trade window##gui_tradeframe', 'trade_frame');
+    check(c, 'bar', 'meeb frame on the game\'s own lists##gui_nativeframe', 'native_frame');
+    W.hover('Trust Ascension, Alter Ego Points, Merit Points, Job Points and Unity stay the game\'s lists; this puts the '
+        .. 'meeb frame and title round them. /mui tradeframe native');
     W.hover('A frame and title (mascot, Trade, who you trade with) round the game\'s trade window and its gil box. '
         .. 'The trade itself stays the game\'s. /mui tradeframe');
     check(c, 'bar', 'meeb Network bar##gui_netbar', 'net_bar');

@@ -949,7 +949,7 @@ local HELP = {
     '/meebui nethide                 hide the game\'s Network box at the top right (on/off)',
     '/meebui netbar [probe]          meeb Network bar: R from the game, packet bytes in / out (on/off; probe: values near R)',
     '/meebui points [reset]          meeb Points tracker: EXP, CP, LP and exemplar per hour (on/off; reset: start over)',
-    '/meebui tradeframe              meeb frame and title round the game\'s trade window (on/off)',
+    '/meebui tradeframe [native]     meeb frame and title round the game\'s trade window (native: round Trust Ascension, Merits...)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
     '/meebui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/meebui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -1075,7 +1075,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         local m = poolhide.net_command();
         if (m ~= nil) then say(m); end
     elseif (sub == 'tradeframe') then
-        local m = tradewin.command();
+        local m = tradewin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'netbar') then
         local m = netbar.command(args[3] and args[3]:lower() or nil, say);
