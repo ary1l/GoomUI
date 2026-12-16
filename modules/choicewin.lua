@@ -39,6 +39,8 @@ local lastcur = nil;
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+-- Ashita 4.3's BeginChild takes child flags (a number), not the old bool
+local NOBORDER = ((ashita.interface_version or 0) >= 4.3) and 0 or false;
 local PANEL_BG = theme.u32(14, 12, 6, 200);
 local GOLD = { 0.85, 0.75, 0.45, 1 };
 
@@ -110,7 +112,7 @@ local function draw(title, opts, cur, top, win, rect)
             imgui.PopTextWrapPos();
         end
         local shown = rd16(win + 0x58);
-        imgui.BeginChild('##gchoice_rows', { w, math.min(#opts, 8) * imgui.GetTextLineHeightWithSpacing() + 4 }, false);
+        imgui.BeginChild('##gchoice_rows', { w, math.min(#opts, 8) * imgui.GetTextLineHeightWithSpacing() + 4 }, NOBORDER);
         for i, text in ipairs(opts) do
             local on = (i - 1 == cur);
             if (imgui.Selectable((on and '> ' or '') .. text .. '##gchoice_' .. i, on) and not snap.all) then
