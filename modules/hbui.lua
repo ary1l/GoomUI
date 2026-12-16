@@ -301,7 +301,7 @@ end
 ------------------------------------------------------------
 local FOLDERS = { { 'abilities', 'Abilities' }, { 'spells', 'Spells' }, { 'weaponskills', 'Weapon skills' },
     { 'misc', 'Misc' }, { 'skillchains', 'Skillchains' }, { 'custom', 'Custom' } };
--- custom: MeebUI's own pictures for commands (assets/icons/custom, a player's set sent in 12-16), shipped with the addon
+-- custom: MeebUI's own pictures for commands (assets/icons/custom, by @hulnivar, 12-16), shipped with the addon
 local PAGE = 60;
 local pick = nil;          -- { set = fn(path or nil), folder, page, search = {''}, shown = {} }
 local folder_files = {};   -- folder -> sorted { file, name, low }
