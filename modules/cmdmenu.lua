@@ -350,7 +350,48 @@ local function tip(e)
     if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
     if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
     if (e.kind == 'item' and e.n ~= nil) then s = s .. ('\nCarried: %d'):format(e.n); end
+    -- what a click does (dev 12-16: no sign that a click uses the item)
+    local on = (target_of(r) == '<t>') and 'your target' or 'you';
+    if (e.kind == 'item') then s = s .. ('\n\nClick: use on %s\nRight click: more'):format(on);
+    elseif (e.kind == 'ma') then s = s .. ('\n\nClick: cast on %s'):format(on);
+    elseif (e.kind == 'ja' or e.kind == 'ws' or e.kind == 'pet') then s = s .. ('\n\nClick: use on %s'):format(on);
+    elseif (e.kind == 'mount') then s = s .. '\n\nClick: mount'; end
     imgui.SetTooltip(s);
+end
+
+-- an item row's right-click menu: use on you / on your target, its description, meeb Bags (moving and dropping live
+-- there). Targets: the item resource's flags as target_of reads them (0x01 you, 0xFC anyone else).
+local function target_set()
+    local ok, idx = pcall(function () local tg = mm:GetTarget(); return tg:GetTargetIndex(tg:GetIsSubTargetActive()); end);
+    return ok and (idx or 0) ~= 0;
+end
+local function item_menu(e, n)
+    if (not imgui.BeginPopupContextItem('##gcmd_ctx_' .. n)) then return; end
+    imgui.TextDisabled(e.name .. ((e.n and e.n > 1) and ('  x' .. e.n) or ''));
+    local tg = (e.res and e.res.Targets) or 0;
+    if (bit.band(tg, 0x01) ~= 0 and imgui.Selectable('Use on me##gcmd_ctx_me')) then
+        send(('/item "%s" <me>'):format(e.name));
+    end
+    if (bit.band(tg, 0xFC) ~= 0) then
+        local has = target_set();
+        if (not has) then imgui.BeginDisabled(); end
+        if (imgui.Selectable('Use on target##gcmd_ctx_t')) then send(('/item "%s" <t>'):format(e.name)); end
+        if (not has) then imgui.EndDisabled(); end
+    end
+    local okd, ew = pcall(require, 'modules/equipwin');
+    local d = (okd and type(ew.desc) == 'function' and e.res ~= nil) and ew.desc(e.res) or '';
+    if (d ~= '') then
+        imgui.Separator();
+        imgui.PushTextWrapPos(imgui.GetCursorPosX() + theme.px(240));
+        imgui.TextDisabled(d);
+        imgui.PopTextWrapPos();
+    end
+    imgui.Separator();
+    if (imgui.Selectable('Open meeb Bags (move, drop)##gcmd_ctx_bag')) then
+        local bw = package.loaded['modules/bagwin'];
+        if (bw ~= nil) then bw.open = true; end
+    end
+    imgui.EndPopup();
 end
 
 local function draw_list(c, w, h)
@@ -416,6 +457,7 @@ local function draw_list(c, w, h)
         if (imgui.Selectable(label, key)) then use(e); end
         if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
         if (imgui.IsItemHovered()) then tip(e); end
+        if (e.kind == 'item') then item_menu(e, n); end
     end
     imgui.EndChild();
 end
