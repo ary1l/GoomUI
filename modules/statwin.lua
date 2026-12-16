@@ -64,7 +64,7 @@ local oout = {};
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }
 local PAGES = { joblevel = 'Job Levels', masterle = 'Master Levels', btlskill = 'Combat Skills', mgcskill = 'Magic Skills',
-    trdskill = 'Craft Skills', ['profile '] = 'Profile' };   -- Profile: the dev's probe 12-16 (130,48-382,226)
+    trdskill = 'Craft Skills', ['profile '] = 'Profile', ['evitem  '] = 'Currencies' };   -- Profile: the dev's probe 12-16 (130,48-382,226)
 -- crafts: GetCraftSkill index 0 = Fishing (Ashita sdk ffxi/player.h craftskills_t order; sruon/captain fishmon uses 0),
 -- ranks 0-15 (LandSandBoat scripts/enum/craft_rank.lua)
 local CRAFTS = { 'Fishing', 'Woodworking', 'Smithing', 'Goldsmithing', 'Clothcraft', 'Leathercraft', 'Bonecraft',
@@ -95,6 +95,88 @@ local mon = nil;       -- Monstrosity { rank, prestige } from 0x0063 type 3 (M.p
 --   Rank points: the raw value; how full the game's bar is per rank is not checked, so no bar.
 --   Mentor flag colour: left out (0x001B mastery_rank above 10 picks the flag; not checked which colour is which).
 local RACES = { 'Hume (M)', 'Hume (F)', 'Elvaan (M)', 'Elvaan (F)', 'Tarutaru (M)', 'Tarutaru (F)', 'Mithra', 'Galka' };
+-- Currencies / Currencies 2 ('evitem  ' both, docs/native-window-ids.md): the game asks the server (0x010F / 0x0115) when
+-- the page opens and draws the reply (0x0113 / 0x0118) without keeping it (atom0s XiPackets world/server 0x0113,
+-- 0x0118). Offsets below are from those layouts (packet start, header included); names follow XiPackets' field names,
+-- not the game's own text. Only the ones above 0 are listed. Which page: the last of the two packets to arrive.
+local CUR1 = {
+    { 0x04, 'i4', 'Conquest Points (San d\'Oria)' }, { 0x08, 'i4', 'Conquest Points (Bastok)' },
+    { 0x0C, 'i4', 'Conquest Points (Windurst)' }, { 0x10, 'u2', 'Beastmen\'s Seals' },
+    { 0x12, 'u2', 'Kindred\'s Seals' }, { 0x14, 'u2', 'Kindred\'s Crests' }, { 0x16, 'u2', 'High Kindred\'s Crests' },
+    { 0x18, 'u2', 'Sacred Kindred\'s Crests' }, { 0x1A, 'u2', 'Ancient Beastcoins' }, { 0x1C, 'u2', 'Valor Points' },
+    { 0x1E, 'u2', 'Scylds' }, { 0x20, 'i4', 'Guild Points (Fishing)' }, { 0x24, 'i4', 'Guild Points (Woodworking)' },
+    { 0x28, 'i4', 'Guild Points (Smithing)' }, { 0x2C, 'i4', 'Guild Points (Goldsmithing)' },
+    { 0x30, 'i4', 'Guild Points (Weaving)' }, { 0x34, 'i4', 'Guild Points (Leathercraft)' },
+    { 0x38, 'i4', 'Guild Points (Bonecraft)' }, { 0x3C, 'i4', 'Guild Points (Alchemy)' },
+    { 0x40, 'i4', 'Guild Points (Cooking)' }, { 0x44, 'i4', 'Cinders' }, { 0x48, 'u1', 'Fire Fewell' },
+    { 0x49, 'u1', 'Ice Fewell' }, { 0x4A, 'u1', 'Wind Fewell' }, { 0x4B, 'u1', 'Earth Fewell' },
+    { 0x4C, 'u1', 'Lightning Fewell' }, { 0x4D, 'u1', 'Water Fewell' }, { 0x4E, 'u1', 'Light Fewell' },
+    { 0x4F, 'u1', 'Dark Fewell' }, { 0x50, 'i4', 'Ballista Points' }, { 0x54, 'i4', 'Fellow Points' },
+    { 0x58, 'u2', 'Chocobucks (San d\'Oria)' }, { 0x5A, 'u2', 'Chocobucks (Bastok)' },
+    { 0x5C, 'u2', 'Chocobucks (Windurst)' }, { 0x5E, 'u2', 'Daily Tally' }, { 0x60, 'i4', 'Research Marks' },
+    { 0x64, 'u1', 'Wizened Tunnel Worms' }, { 0x65, 'u1', 'Wizened Morion Worms' },
+    { 0x66, 'u1', 'Wizened Phantom Worms' }, { 0x68, 'i4', 'Moblin Marbles' }, { 0x6C, 'u2', 'Infamy' },
+    { 0x6E, 'u2', 'Prestige' }, { 0x70, 'i4', 'Legion Points' }, { 0x74, 'i4', 'Sparks Of Eminence' },
+    { 0x78, 'i4', 'Shining Stars' }, { 0x7C, 'i4', 'Imperial Standing' }, { 0x80, 'i4', 'Assault Points (Leujaoam)' },
+    { 0x84, 'i4', 'Assault Points (Mamool Ja T.G.)' }, { 0x88, 'i4', 'Assault Points (Lebros)' },
+    { 0x8C, 'i4', 'Assault Points (Periqia)' }, { 0x90, 'i4', 'Assault Points (Ilrusi Atoll)' },
+    { 0x94, 'i4', 'Tokens' }, { 0x98, 'i4', 'Zeni' }, { 0x9C, 'i4', 'Jettons' }, { 0xA0, 'i4', 'Therion Ichor' },
+    { 0xA4, 'i4', 'Allied Notes' }, { 0xA8, 'u2', 'Copper Aman Vouchers' }, { 0xAA, 'u2', 'Login Points' },
+    { 0xAC, 'i4', 'Cruor' }, { 0xB0, 'i4', 'Resistance Credits' }, { 0xB4, 'i4', 'Dominion Notes' },
+    { 0xB8, 'u1', 'Echelon Trophies (5th)' }, { 0xB9, 'u1', 'Echelon Trophies (4th)' },
+    { 0xBA, 'u1', 'Echelon Trophies (3rd)' }, { 0xBB, 'u1', 'Echelon Trophies (2nd)' },
+    { 0xBC, 'u1', 'Echelon Trophies (1st)' }, { 0xBD, 'u1', 'Cave Conservation Points' },
+    { 0xBE, 'u1', 'Imperial Army ID Tags' }, { 0xBF, 'u1', 'OP Credits' }, { 0xC0, 'i4', 'Traverser Stones' },
+    { 0xC4, 'i4', 'Voidstones' }, { 0xC8, 'i4', 'Kupofried\'s Corundums' }, { 0xCC, 'u1', 'Moblin Pheromone Sacks' },
+    { 0xCE, 'u1', 'Rem\'s Tale Ch. 1' }, { 0xCF, 'u1', 'Rem\'s Tale Ch. 2' }, { 0xD0, 'u1', 'Rem\'s Tale Ch. 3' },
+    { 0xD1, 'u1', 'Rem\'s Tale Ch. 4' }, { 0xD2, 'u1', 'Rem\'s Tale Ch. 5' }, { 0xD3, 'u1', 'Rem\'s Tale Ch. 6' },
+    { 0xD4, 'u1', 'Rem\'s Tale Ch. 7' }, { 0xD5, 'u1', 'Rem\'s Tale Ch. 8' }, { 0xD6, 'u1', 'Rem\'s Tale Ch. 9' },
+    { 0xD7, 'u1', 'Rem\'s Tale Ch. 10' }, { 0xD8, 'b0.9', 'Bloodshed Plans' }, { 0xD8, 'b9.9', 'Umbrage Plans' },
+    { 0xD8, 'b18.9', 'Ritualistic Plans' }, { 0xD8, 'b27.9', 'Tutelary Plans' }, { 0xD8, 'b36.9', 'Primacy Plans' },
+    { 0xE0, 'u2', 'Reclamation Marks' }, { 0xE4, 'i4', 'Unity Accolades' }, { 0xE8, 'u2', 'Fire Crystals (stored)' },
+    { 0xEA, 'u2', 'Ice Crystals (stored)' }, { 0xEC, 'u2', 'Wind Crystals (stored)' },
+    { 0xEE, 'u2', 'Earth Crystals (stored)' }, { 0xF0, 'u2', 'Lightning Crystals (stored)' },
+    { 0xF2, 'u2', 'Water Crystals (stored)' }, { 0xF4, 'u2', 'Light Crystals (stored)' },
+    { 0xF6, 'u2', 'Dark Crystals (stored)' }, { 0xF8, 'u2', 'Deeds' },
+};
+local CUR2 = {
+    { 0x04, 'i4', 'Bayld' }, { 0x08, 'u2', 'Kinetic Units' }, { 0x0A, 'u1', 'Coalition Imprimaturs' },
+    { 0x0B, 'u1', 'Mystical Canteens' }, { 0x0C, 'i4', 'Obsidian Fragments' }, { 0x10, 'u2', 'Lebondopt Wings' },
+    { 0x12, 'u2', 'Pulchridopt Wings' }, { 0x14, 'i4', 'Mweya Plasm Corpuscles' }, { 0x18, 'u1', 'Ghastly Stones' },
+    { 0x19, 'u1', 'Ghastly Stones +1' }, { 0x1A, 'u1', 'Ghastly Stones +2' }, { 0x1B, 'u1', 'Verdigris Stones' },
+    { 0x1C, 'u1', 'Verdigris Stones +1' }, { 0x1D, 'u1', 'Verdigris Stones +2' }, { 0x1E, 'u1', 'Wailing Stones' },
+    { 0x1F, 'u1', 'Wailing Stones +1' }, { 0x20, 'u1', 'Wailing Stones +2' }, { 0x21, 'u1', 'Snowslit Stones' },
+    { 0x22, 'u1', 'Snowslit Stones +1' }, { 0x23, 'u1', 'Snowslit Stones +2' }, { 0x24, 'u1', 'Snowtip Stones' },
+    { 0x25, 'u1', 'Snowtip Stones +1' }, { 0x26, 'u1', 'Snowtip Stones +2' }, { 0x27, 'u1', 'Snowdim Stones' },
+    { 0x28, 'u1', 'Snowdim Stones +1' }, { 0x29, 'u1', 'Snowdim Stones +2' }, { 0x2A, 'u1', 'Snoworb Stones' },
+    { 0x2B, 'u1', 'Snoworb Stones +1' }, { 0x2C, 'u1', 'Snoworb Stones +2' }, { 0x2D, 'u1', 'Leafslit Stones' },
+    { 0x2E, 'u1', 'Leafslit Stones +1' }, { 0x2F, 'u1', 'Leafslit Stones +2' }, { 0x30, 'u1', 'Leaftip Stones' },
+    { 0x31, 'u1', 'Leaftip Stones +1' }, { 0x32, 'u1', 'Leaftip Stones +2' }, { 0x33, 'u1', 'Leafdim Stones' },
+    { 0x34, 'u1', 'Leafdim Stones +1' }, { 0x35, 'u1', 'Leafdim Stones +2' }, { 0x36, 'u1', 'Leaforb Stones' },
+    { 0x37, 'u1', 'Leaforb Stones +1' }, { 0x38, 'u1', 'Leaforb Stones +2' }, { 0x39, 'u1', 'Duskslit Stones' },
+    { 0x3A, 'u1', 'Duskslit Stones +1' }, { 0x3B, 'u1', 'Duskslit Stones +2' }, { 0x3C, 'u1', 'Dusktip Stones' },
+    { 0x3D, 'u1', 'Dusktip Stones +1' }, { 0x3E, 'u1', 'Dusktip Stones +2' }, { 0x3F, 'u1', 'Duskdim Stones' },
+    { 0x40, 'u1', 'Duskdim Stones +1' }, { 0x41, 'u1', 'Duskdim Stones +2' }, { 0x42, 'u1', 'Duskorb Stones' },
+    { 0x43, 'u1', 'Duskorb Stones +1' }, { 0x44, 'u1', 'Duskorb Stones +2' }, { 0x45, 'u1', 'Pellucid Stones' },
+    { 0x46, 'u1', 'Fern Stones' }, { 0x47, 'u1', 'Taupe Stones' }, { 0x48, 'u2', 'Mellidopt Wings' },
+    { 0x4A, 'u2', 'Escha Beads' }, { 0x4C, 'i4', 'Escha Silt' }, { 0x50, 'i4', 'Potpourri' },
+    { 0x54, 'i4', 'Hallmarks' }, { 0x58, 'i4', 'Total Hallmarks' }, { 0x5C, 'i4', 'Badges Of Gallantry' },
+    { 0x60, 'i4', 'Crafter Points' }, { 0x64, 'u1', 'Fire Crystals (set)' }, { 0x65, 'u1', 'Ice Crystals (set)' },
+    { 0x66, 'u1', 'Wind Crystals (set)' }, { 0x67, 'u1', 'Earth Crystals (set)' },
+    { 0x68, 'u1', 'Lightning Crystals (set)' }, { 0x69, 'u1', 'Water Crystals (set)' },
+    { 0x6A, 'u1', 'Light Crystals (set)' }, { 0x6B, 'u1', 'Dark Crystals (set)' }, { 0x6C, 'u1', 'MC-I-SR01s (set)' },
+    { 0x6D, 'u1', 'MC-I-SR02s (set)' }, { 0x6E, 'u1', 'MC-I-SR03s (set)' },
+    { 0x6F, 'u1', 'Liquefaction Spheres (set)' }, { 0x70, 'u1', 'Induration Spheres (set)' },
+    { 0x71, 'u1', 'Detonation Spheres (set)' }, { 0x72, 'u1', 'Scission Spheres (set)' },
+    { 0x73, 'u1', 'Impaction Spheres (set)' }, { 0x74, 'u1', 'Reverberation Spheres (set)' },
+    { 0x75, 'u1', 'Transfixion Spheres (set)' }, { 0x76, 'u1', 'Compression Spheres (set)' },
+    { 0x77, 'u1', 'Fusion Spheres (set)' }, { 0x78, 'u1', 'Distortion Spheres (set)' },
+    { 0x79, 'u1', 'Fragmentation Spheres (set)' }, { 0x7A, 'u1', 'Gravitation Spheres (set)' },
+    { 0x7B, 'u1', 'Light Spheres (set)' }, { 0x7C, 'u1', 'Darkness Spheres (set)' },
+    { 0x80, 'i4', 'Silver Aman Vouchers' }, { 0x84, 'i4', 'Domain Points' }, { 0x88, 'i4', 'Domain Points (today)' },
+    { 0x8C, 'i4', 'Mog Segments' }, { 0x90, 'i4', 'Gallimaufry' },
+};
+local cur = nil;   -- { page = 1 or 2, rows = { { name, value }, ... } }
 local MON_RANK = { [0] = 'Gladiator', 'Champion Gladiator', 'High Champion Gladiator' };
 local V1, V2 = { 0, 0 }, { 0, 0 };
 
@@ -203,10 +285,42 @@ local function profile_body(pl)
     if (mastery == nil or mon == nil) then imgui.TextDisabled('? shows after your next zone.'); end
 end
 
+local function rd(d, o, k)
+    local b1, b2, b3, b4 = d:byte(o + 1, o + 4);
+    if (k == 'u1') then return b1; end
+    if (k == 'u2') then return b1 + b2 * 256; end
+    local v = b1 + b2 * 256 + b3 * 65536 + b4 * 16777216;
+    if (k == 'i4' and v >= 2147483648) then v = v - 4294967296; end
+    if (k:sub(1, 1) == 'b') then   -- 'bN.W': W bits from bit N of a uint64 at o
+        local n, w = k:match('^b(%d+)%.(%d+)$');
+        local hi = rd(d, o + 4, 'u4');
+        local all = v + hi * 4294967296;
+        return math.floor(all / 2 ^ tonumber(n)) % 2 ^ tonumber(w);
+    end
+    return v;
+end
+
+local function currency_body()
+    if (cur == nil) then imgui.TextDisabled('Waiting for the server: close and open the page again.'); return; end
+    if (#cur.rows == 0) then imgui.TextDisabled('None yet.'); return; end
+    local fs = imgui.GetFontSize();
+    local function tw(t) local x = imgui.CalcTextSize(t); return (type(x) == 'table') and (x.x or x[1]) or x; end
+    local nw, vw = 0, 0;
+    for _, r in ipairs(cur.rows) do
+        nw = math.max(nw, tw(r[1]));
+        vw = math.max(vw, tw(tostring(r[2])));
+    end
+    local w = 2 * (nw + vw + fs * 1.8 + 16) + fs;
+    local h = math.min(math.ceil(#cur.rows / 2), 18) * (imgui.GetTextLineHeightWithSpacing() + 2) + fs * 0.5;
+    if (imgui.BeginChild('##mst_cur', { w, h }, false)) then U.stat_grid('##mst_cur_g', nil, cur.rows, 2); end
+    imgui.EndChild();
+end
+
 local function page_body(pl, id)
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
     local rows = {};
     if (id == 'profile ') then profile_body(pl); return;
+    elseif (id == 'evitem  ') then currency_body(); return;
     elseif (id == 'joblevel' or id == 'masterle') then
         local flags = call(pl, 'GetJobMasterFlags') or 0;
         for j = 1, 22 do
@@ -255,7 +369,7 @@ local function draw_page(id, sx, sy)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
-        ML.title(PAGES[id]);
+        ML.title((id == 'evitem  ' and cur ~= nil and cur.page == 2) and 'Currencies 2' or PAGES[id]);
         local pl = mm:GetPlayer();
         if (pl ~= nil) then page_body(pl, id); end
     end
@@ -351,6 +465,18 @@ function M.set_cfg(t) cfg = t; end
 -- atom0s XiPackets world/server/0x001B). No Ashita getter, so it shows once the server sends 0x001B (login, zone,
 -- job change).
 function M.packet_in(e)
+    if (e.id == 0x113 or e.id == 0x118) then
+        local d = e.data;
+        local list = (e.id == 0x113) and CUR1 or CUR2;
+        if (d == nil or #d < list[#list][1] + 4) then return; end
+        local rows = {};
+        for _, f in ipairs(list) do
+            local ok, v = pcall(rd, d, f[1], f[2]);
+            if (ok and v ~= nil and v ~= 0) then rows[#rows + 1] = { f[3], v }; end
+        end
+        cur = { page = (e.id == 0x113) and 1 or 2, rows = rows };
+        return;
+    end
     if (e.id == 0x063) then
         local d = e.data;
         if (d ~= nil and #d >= 0x18 and (d:byte(5) + d:byte(6) * 256) == 0x03) then

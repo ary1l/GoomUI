@@ -722,7 +722,7 @@ local PACKET_IN = {
     { 'Content timer', function (e) if (e.id == 0x075 or e.id == 0x00A) then ctimer.packet_in(e); end end },
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
     { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
-    { 'meeb Status',   function (e) if (e.id == 0x01B or e.id == 0x063) then statwin.packet_in(e); end end },
+    { 'meeb Status',   function (e) if (e.id == 0x01B or e.id == 0x063 or e.id == 0x113 or e.id == 0x118) then statwin.packet_in(e); end end },
     { 'meeb Network bar', function (e) netbar.packet_in(e); end },
 };
 local PACKET_OUT = {
