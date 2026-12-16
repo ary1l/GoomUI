@@ -130,6 +130,7 @@ local minimap  = require('modules/minimap'); -- the client's zone map with dots 
 local report   = require('modules/report');   -- /meebui bug: the bug report window (to MeebSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day, weather (Game UI page)
+local ctimer = require('modules/ctimer'); -- content time left (Odyssey ...), shown in meeb Commands
 local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Game UI page)
 local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Game UI page)
 local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Game UI page)
@@ -710,6 +711,7 @@ local PACKET_IN = {
     { 'Treasure pool', function (e) pool.packet_in(e); end },
     { 'meeb clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
+    { 'Content timer', function (e) if (e.id == 0x075 or e.id == 0x00A) then ctimer.packet_in(e); end end },
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
     { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
 };

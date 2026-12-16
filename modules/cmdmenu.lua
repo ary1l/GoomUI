@@ -624,6 +624,15 @@ local function draw(native)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
         imgui.BeginGroup();
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Commands');
+        -- the content's time left (Odyssey ...): the game shows it with its menu, which this one hides (aryl 12-16)
+        local okT, ct = pcall(require, 'modules/ctimer');
+        local tt, warn = nil, false;
+        if (okT) then tt, warn = ct.text(); end
+        if (tt ~= nil) then
+            imgui.SameLine();
+            local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
+            imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.85, 0.85, 0.85, 1 }), tt);
+        end
         local bw = theme.px(110);
         local ents = entries();
         if (native) then keys(ents); end
