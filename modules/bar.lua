@@ -2717,8 +2717,16 @@ function C.draw_selfbar(sx, sy)
         local jw = (job ~= '') and (text_w(job) + SP) or 0
         imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw))
         if job ~= '' then
+            -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim
             imgui.SameLine(base + PANEL_PADDING + bw - text_w(job))
-            imgui.TextColored(theme.TXT_LABEL, job)
+            local ma = C.sb_job(mj) .. ml
+            imgui.TextColored(theme.JOB_F4[C.sb_job(mj)] or theme.TXT_LABEL, ma)
+            if #job > #ma then
+                imgui.SameLine(0, 0)
+                imgui.TextColored(theme.TXT_LABEL, '/')
+                imgui.SameLine(0, 0)
+                imgui.TextColored(theme.JOB_F4[C.sb_job(sj)] or theme.TXT_LABEL, C.sb_job(sj) .. sl)
+            end
         end
         -- the numbers over their bars, side by side: HP, MP (jobs with none: left out), TP
         local hp, hpp = party:GetMemberHP(0) or 0, party:GetMemberHPPercent(0) or 0
