@@ -467,8 +467,58 @@ end);
 -- numpad + opens the game's log (and its arrow) while meebChat hides it: the press is kept from the game.
 -- key_data = DirectInput GetDeviceData, the initial press; key_state only covers the held repeat
 -- (AshitaXI/example, atom0s: e.key, e.down, e.blocked writable).
+-- Ctrl+V while typing (dev 12-16: no paste): the clipboard's text (Win32 CF_TEXT, one line, plain ASCII) put in the
+-- game's input line at its caret with SetInputText (as FancyChat). Not into a line holding an auto-translate phrase
+-- (its raw bytes don't go back through SetInputText). DIK_V 0x2F; Ctrl from GetKeyState (VK_CONTROL 0x11).
+pcall(ffi.cdef, [[
+    short GetKeyState(int vk);
+    int OpenClipboard(void* w);
+    int CloseClipboard(void);
+    void* GetClipboardData(unsigned int fmt);
+    void* GlobalLock(void* h);
+    int GlobalUnlock(void* h);
+]]);
+local function clipboard_text()
+    local u, k = ffi.load('user32'), ffi.load('kernel32');
+    if (u.OpenClipboard(nil) == 0) then return nil; end
+    local out = nil;
+    local ok = pcall(function ()
+        local h = u.GetClipboardData(1);   -- CF_TEXT
+        if (h == nil) then return; end
+        local p = k.GlobalLock(h);
+        if (p ~= nil) then out = ffi.string(ffi.cast('const char*', p)); k.GlobalUnlock(h); end
+    end);
+    u.CloseClipboard();
+    return ok and out or nil;
+end
+local function paste()
+    local cm = AshitaCore:GetChatManager();
+    local ok, open = pcall(cm.IsInputOpen, cm);
+    if (not ok or open == nil or open == 0) then return false; end
+    local text = clipboard_text();
+    if (text == nil or text == '') then return true; end
+    text = text:gsub('[\r\n\t]+', ' '):gsub('[^\32-\126]', '?');
+    local okr, raw = pcall(cm.GetInputTextRaw, cm);
+    raw = (okr and type(raw) == 'string') and raw or '';
+    if (raw:find('[^\32-\126]')) then
+        print(chat.header('meebChat'):append(chat.message('Paste: not into a line with an auto-translate phrase.')));
+        return true;
+    end
+    local okc, caret = pcall(cm.GetInputTextRawCaretPosition, cm);
+    caret = (okc and tonumber(caret)) or #raw;
+    caret = math.max(0, math.min(#raw, caret));
+    pcall(cm.SetInputText, cm, (raw:sub(1, caret) .. text .. raw:sub(caret + 1)):sub(1, 150));
+    return true;
+end
 ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
     if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
+    if (e.key == 0x2F and e.down and on) then
+        local okk, ctl = pcall(function () return bit.band(ffi.load('user32').GetKeyState(0x11), 0x8000) ~= 0; end);
+        if (okk and ctl) then
+            local okp, done = pcall(paste);
+            if (okp and done) then e.blocked = true; end
+        end
+    end
 end);
 ashita.events.register('packet_out', 'goomui_goomchat_pout', function (e) if (on) then chat_out(e); end end);
 ashita.events.register('packet_in', 'goomui_goomchat_pin', function (e) if (on) then chat_in(e); end end);

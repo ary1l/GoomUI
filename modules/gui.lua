@@ -1715,14 +1715,43 @@ local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = tru
 local OUTSIDE = { { 'gcgrid', 'Gear grid', 'MeebSwap worn-gear window', '/meeb grid settings' } };
 local SHARE = { zonelines = { { 'zonelines', 'ZoneLines' }, { 'tourist', 'Tourist' } } };
 local SHORT = { zonelines = 'Zone exits', tourist = 'Zone pictures' };
+-- Home's App button: MeebSuite.exe, where the app last wrote it (MeebSwap companion main.lua note_app_path:
+-- config\addons\luashitacast\meebswap\app.txt), started with ShellExecuteA 'open' (shell32, as the app's exe.lua).
+local function start_app()
+    local function say(t) print(chat.header(addon.name):append(chat.message(t))); end
+    local f = io.open(AshitaCore:GetInstallPath() .. 'config\\addons\\luashitacast\\meebswap\\app.txt', 'rb');
+    local path = f and f:read('*a') or nil;
+    if (f ~= nil) then f:close(); end
+    path = path and path:match('^%s*(.-%.[Ee][Xx][Ee])%s*$') or nil;
+    local e = path and io.open(path, 'rb') or nil;
+    if (e == nil) then
+        say('MeebSuite app not found yet: open MeebSuite.exe once yourself (it tells the game where it is).');
+        return;
+    end
+    e:close();
+    pcall(ffi.cdef, 'void* ShellExecuteA(void* w, const char* op, const char* file, const char* params, const char* dir, int show);');
+    local ok, r = pcall(function () return ffi.load('shell32').ShellExecuteA(nil, 'open', path, nil, path:match('^(.*)\\'), 1); end);
+    if (not ok or tonumber(ffi.cast('intptr_t', r)) <= 32) then say('Could not start ' .. path); end
+end
 local function page_home(cfg, party)
     local fs = imgui.GetFontSize();
     imgui.Dummy({ 0, fs * 0.3 });
     -- Shorthand (config, not a meebsuite module): a button at the header's top right, across from the mascot
     local hx, hy = imgui.GetCursorPosX(), imgui.GetCursorPosY();
     local sw = math.floor((imgui.CalcTextSize('Shorthand') or fs * 5) + fs);
-    imgui.SetCursorPosX(hx + (imgui.GetContentRegionAvail() or 0) - sw);
+    local ew = math.floor((imgui.CalcTextSize('Gear editor') or fs * 6) + fs);
+    local aw = math.floor((imgui.CalcTextSize('App') or fs * 2) + fs);
+    local sp = (imgui.GetStyle().ItemSpacing.x or 8);
+    imgui.SetCursorPosX(hx + (imgui.GetContentRegionAvail() or 0) - sw - ew - aw - sp * 2);
     imgui.SetCursorPosY(hy + fs * 0.8);
+    if (imgui.Button('Gear editor##gui_home_ed', { ew, 0 })) then
+        AshitaCore:GetChatManager():QueueCommand(-1, '/meeb edit');
+    end
+    W.hover('MeebSwap\'s set editor in game: /meeb edit (was /gcedit; /mb edit too).');
+    imgui.SameLine();
+    if (imgui.Button('App##gui_home_app', { aw, 0 })) then start_app(); end
+    W.hover('Opens the MeebSuite app (MeebSuite.exe). It has to have been opened once by hand first.');
+    imgui.SameLine();
     if (imgui.Button('Shorthand##gui_home_sh', { sw, 0 })) then G.page, G.q[1] = 'shorthand', ''; end
     W.hover(BLURB.shorthand .. '.');
     imgui.SetCursorPosX(hx);
