@@ -313,6 +313,24 @@ local first, last = 1, 0;   -- lines[first .. last]
 local npc_wait, npc_wait_at = nil, 0;
 -- (an end, reply or click from the talk before comes just after the new line when NPCs are clicked quickly, dev
 -- 12-15: those are ignored for a moment after the line; 0x052 only of type 0 (Balloon: leave_conversation))
+-- Step the game's NPC text on, as Enter does, without a key: TkEventMsg2::OnKeyDown(this, 5, 0xFFFF). atom0s's
+-- stepdialog, as onimitch/ffxi-balloon-ashitav4 helpers.lua carries it (MIT): both signatures from there. Found once,
+-- on the first click; false when either is missing (the click then only clears the prompt, as before).
+local STEP = { };
+function STEP.run()
+    if (STEP.func == nil) then
+        STEP.func = ashita.memory.find('FFXiMain.dll', 0, '538B5C240856578B7C24148BF15753E8????????8B0D????????3BF174', 0, 0) or 0;
+        STEP.this = ashita.memory.find('FFXiMain.dll', 0, '8B0D????????85C90F??????????8B410885C00F', 2, 0) or 0;
+        pcall(ffi.cdef, 'typedef void (__thiscall* meeb_TkEventMsg2_OnKeyDown_f)(int32_t, int16_t, int16_t);');
+    end
+    if (STEP.func == 0 or STEP.this == 0) then return false; end
+    local p = ashita.memory.read_uint32(STEP.this);
+    if (p == nil or p == 0) then return false; end
+    p = ashita.memory.read_uint32(p);
+    if (p == nil or p == 0) then return false; end
+    ffi.cast('meeb_TkEventMsg2_OnKeyDown_f', STEP.func)(p, 5, 0xFFFF);
+    return true;
+end
 local function npc_go(e)
     if (npc_wait == nil or os.clock() - (npc_wait_at or 0) < 0.35) then return; end
     if (e ~= nil and e.id == 0x0052 and (e.size or 0) > 4 and e.data:byte(0x04 + 1) ~= 0) then return; end
@@ -892,6 +910,8 @@ local function draw_body(dl, x, y, w, h, fs, wn)
         DL.AddRectFilled(dl, V1, V2, theme.scale_alpha(A(ACC), a), fs);
         V1[1], V1[2] = px + fs / 2, py + theme.px(3);
         DL.AddText(dl, V1, A(ACC_TXT), label);
+        -- a click on it steps the NPC's text on, as Enter (dev 12-16: balloon's stepdialog); M.render reads the spot
+        STEP.x0, STEP.y0, STEP.x1, STEP.y1, STEP.at = px, py, px + pw, py + fs + theme.px(6), os.clock();
     end
     if (more_below) then
         local label = 'newer lines below';
@@ -1477,7 +1497,15 @@ function M.render()
     reply_tick();
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     inline_window(cfg.input_bar ~= false and not hidden);
-    if (npc_wait ~= nil and imgui.IsMouseClicked(0)) then npc_go(); end   -- a click goes on too
+    if (npc_wait ~= nil and imgui.IsMouseClicked(0)) then   -- a click goes on too
+        -- on the 'Enter to continue' pill (drawn last frame): the game's text steps on as with Enter
+        local mx, my = imgui.GetMousePos();
+        if (STEP.at ~= nil and os.clock() - STEP.at < 0.2 and mx >= STEP.x0 and mx <= STEP.x1 and my >= STEP.y0
+            and my <= STEP.y1 and os.clock() - (npc_wait_at or 0) >= 0.35) then
+            pcall(STEP.run);
+        end
+        npc_go();
+    end
     if (hidden) then return; end
     -- typing in the game's input line shows meebChat again when it has gone idle
     local cm = AshitaCore:GetChatManager();
