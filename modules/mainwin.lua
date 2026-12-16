@@ -194,6 +194,13 @@ local function solo_restore(keep)
             local one = { [id] = true };
             pcall(U.game_windows_vis, one, 1);
             pcall(U.game_windows_cursor, one, 1);
+            for win, m in pairs(moved_w) do   -- moved off screen (below): back where the game had it
+                if (m.id == id) then
+                    if (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
+                    else pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
+                    moved_w[win] = nil;
+                end
+            end
             solo_open[id] = nil;
         end
     end
@@ -205,7 +212,7 @@ local function solo_draw(id, sub, x, y)
     if (imgui.Begin('##meebui_solo_' .. id, P_OPEN, FLAGS)) then
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
-        solo_rect[id] = { wx, wy, ww };
+        solo_rect[id] = { wx, wy, ww, wh };
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
         local okc, cur = pcall(U.game_window_row, id);
@@ -251,9 +258,21 @@ local function solo_render()
             pcall(U.game_windows_cursor, one, 0);
             solo_open[id] = true;
         end
-        local x, y = math.floor(found[id][1] * d.x), math.floor(found[id][2] * d.y);
+        -- these ignore the visibility bytes (as 'menuwind' does, dev 12-15): moved off screen as /mui main move does
+        local fx, fy = found[id][1], found[id][2];
+        M.move_one(id, fx, fy);
+        for _, m in pairs(moved_w) do
+            if (m.id == id) then fx, fy = m[5], m[6]; break; end   -- moved: where the game had it
+        end
+        local x, y = math.floor(fx * d.x), math.floor(fy * d.y);
         local pr = sub.parent and found[sub.parent] and solo_rect[sub.parent];
-        if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2]; end
+        if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2];
+        else
+            -- the game puts it at the log's top-left: keep it above meebChat, not under it
+            local okc, cx, cy, cw = pcall(function () return require('modules/goomchat').rect(); end);
+            local h = (solo_rect[id] and solo_rect[id][4]) or theme.px(90);
+            if (okc and cx ~= nil and x < cx + cw and y + h > cy) then y = math.max(0, cy - h - theme.px(6)); end
+        end
         solo_draw(id, sub, x, y);
     end
 end
