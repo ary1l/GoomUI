@@ -1113,6 +1113,8 @@ local function gu_menus(c)
         .. 'game\'s. /mui lift');
     check(c, 'bar', 'Hide the game\'s treasure pool window##gui_poolhide', 'pool_hide_native');
     W.hover('MeebUI\'s treasure pool shows in its place. /mui poolhide');
+    check(c, 'bar', 'Hide the game\'s Network box##gui_nethide', 'net_hide_native');
+    W.hover('The connection box at the top right (arrows, %, S and R). /mui nethide');
 end
 local function page_gameui(c)
     local i = G.gu_page;

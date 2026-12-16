@@ -934,6 +934,7 @@ local HELP = {
     '/meebui main move               meeb main menu: move the game\'s menu off screen (testing, not saved)',
     '/meebui lift                    the game\'s menus that meebChat covers move up above it (on/off)',
     '/meebui poolhide                hide the game\'s treasure pool window while MeebUI\'s shows (on/off)',
+    '/meebui nethide                 hide the game\'s Network box at the top right (on/off)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
     '/meebui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/meebui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -957,7 +958,7 @@ local HELP = {
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
-local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true };
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true };
 if (not (ALPHA_BUILD or MEEB_MENUS)) then
     for i = #HELP, 1, -1 do
         local w = HELP[i]:match('^/meebui (%a+)');
@@ -1054,6 +1055,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'poolhide') then
         local m = poolhide.command();
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'nethide') then
+        local m = poolhide.net_command();
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);
