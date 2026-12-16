@@ -14,7 +14,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Magic list and Commands show MP cost; hovering a row says what a click does.
   - Items: right-click a row for Use (self), Use (target), its description or meeb Bags.
   - NPC choices and Yes / No in the meeb look, with who's asking.
-  - A meeb frame round the game's trade window and the lists meeb leaves to the game (Trust Ascension, Merit Points, Job Points, Unity). Game UI > meeb menus turns each off.
+  - A meeb frame round the game's trade window and the lists meeb leaves to the game (Trust Ascension, Merit Points, Job Points, Unity). Settings > Game UI turns each off.
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
