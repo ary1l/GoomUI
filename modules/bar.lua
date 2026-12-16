@@ -112,7 +112,8 @@ local default_cfg = T{
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
-    selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
+    selfbar_meeble = true,
+    selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
                               -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
@@ -2708,9 +2709,15 @@ function C.sb_tp_col(tp)
     if tp >= 3000 then return theme.U.TP_MAX elseif tp >= 1000 then return theme.U.TP_RDY end
     return theme.U.TP
 end
-function C.sb_num(dl, x, y, col, n)
+function C.sb_num(dl, x, y, col, n, shade)
     local s = C.SB.num[n]
     if s == nil then s = tostring(n); C.SB.num[n] = s end
+    if shade then
+        -- inside a bar: a dark copy 1px down-right keeps it readable on any fill
+        v_p1[1], v_p1[2] = x + 1, y + 1
+        DL.AddText(dl, v_p1, 0xE0000000, s)
+        col = 0xFFFFFFFF
+    end
     v_p1[1], v_p1[2] = x, y
     DL.AddText(dl, v_p1, col, s)
 end
@@ -2757,6 +2764,8 @@ function C.draw_selfbar(sx, sy)
         local cx, cy = imgui.GetCursorScreenPos()
         cx = cx + PANEL_PADDING
         imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
+        local inbar = cfg.selfbar_compact ~= false
+        if inbar then bh, gap, fh = math.max(bh, fh + theme.px(2)), 0, 0 end
         v_size[1], v_size[2] = bw, fh + gap + bh
         imgui.Dummy(v_size)
         if dl then
@@ -2765,19 +2774,22 @@ function C.draw_selfbar(sx, sy)
             local n = has_mp and 3 or 2
             local w = math.floor((bw - (n - 1) * g) / n)
             local by = cy + fh + gap
+            -- numbers: over the bar, or (compact) inside it, after the bar is drawn
+            local ny, nx = cy, 0
+            if inbar then ny, nx = by + math.floor((bh - imgui.GetFontSize()) / 2), theme.px(4) end
             local p = math.max(0, math.min(100, hpp))
             local hc = (hp == 0) and C.BAR_DEAD or HP_COLOR_LUT[p]
-            C.sb_num(dl, cx, cy, hc, hp)
             theme.bar(dl, cx, by, w, bh, p / 100, hc)
+            C.sb_num(dl, cx + nx, ny, hc, hp, inbar)
             local x = cx + w + g
             if has_mp then
-                C.sb_num(dl, x, cy, theme.U.MP, mp)
                 theme.bar(dl, x, by, w, bh, math.max(0, math.min(100, mpp)) / 100, theme.U.MP)
+                C.sb_num(dl, x + nx, ny, theme.U.MP, mp, inbar)
                 x = x + w + g
             end
             local tc = C.sb_tp_col(tp)
-            C.sb_num(dl, x, cy, tc, tp)
             theme.bar(dl, x, by, bw - (x - cx), bh, math.min(tp, 3000) / 3000, tc)
+            C.sb_num(dl, x + nx, ny, tc, tp, inbar)
         end
         crumb.back()
     end
