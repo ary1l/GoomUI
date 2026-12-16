@@ -276,7 +276,22 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('Their own row, in their own colour, by the target panel. '
         .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
-    local sp = W.choice_row('Your row', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
+    local vb = { c.timers_bmode == 'tbar' };
+    if (imgui.Checkbox('Show your buffs on the target bar##thud_selfb', vb)) then
+        c.timers_bmode = vb[1] and 'tbar' or 'list';
+        settings.save('bar');
+    end
+    W.hover('A row of your buffs with their times, between the panel and your debuffs. Off: back to their own box '
+        .. '(Timers > Buffs).');
+    local vr = { c.timers_rcmode == 'tbar' };
+    if (imgui.Checkbox('Show your recasts on the target bar##thud_selfr', vr)) then
+        c.timers_rcmode = vr[1] and 'tbar' or 'list';
+        if (vr[1]) then c.timers_rc = true; end
+        settings.save('bar');
+    end
+    W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
+        .. 'box (Timers > Recasts).');
+    local sp = W.choice_row('Your rows', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
     if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
     W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
         .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
@@ -1328,7 +1343,13 @@ end
 
 local function tab_tm_buffs(c)
     W.section('Buff bars');
-    local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
+    local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview', true);
+    if (c.timers_bmode == 'tbar') then
+        imgui.TextWrapped('Your buffs get their own row on the target bar, with your debuffs: buffs nearest the panel, '
+            .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
+        if (imgui.Button('Target bar > Debuffs##tm_go_tbtimers_bmode')) then G.page, G.bar_page = 'bar', 3; end
+        return;
+    end
     if (row) then
         slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
@@ -1402,7 +1423,13 @@ local function tab_tm_recasts(c)
     W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in its Flash colour when one '
         .. 'comes back. Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
-    local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
+    local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview', true);
+    if (c.timers_rcmode == 'tbar') then
+        imgui.TextWrapped('Your recasts get their own row on the target bar, with your debuffs: buffs nearest the panel, '
+            .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
+        if (imgui.Button('Target bar > Debuffs##tm_go_tbtimers_rcmode')) then G.page, G.bar_page = 'bar', 3; end
+        return;
+    end
     if (row) then
         slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
         W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');

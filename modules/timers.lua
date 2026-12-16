@@ -788,6 +788,7 @@ local function draw_buffs(now, save_fn, preview)
     end
     for i = #shown, ns + 1, -1 do shown[i] = nil; end
     if (ns == 0) then return; end   -- empty: no card (Test mode / Move windows fill it with samples)
+    if (cfg.timers_bmode == 'tbar') then return; end   -- the target bar draws them (M.self_buffs below)
     if (cfg.timers_bmode == 'bar') then return draw_buff_strip(now, save_fn, shown); end
     M.b_h = icon_list(now, save_fn, shown, { id = '##meebui_timers', kw = 'timers_w', krows = 'timers_rows', kup = 'timers_up', ksz = 'timers_lsize', pre = 'timers_b', kbar = 'timers_bbarpos',
         kx = 'timers_x', ky = 'timers_y', kby = 'timers_by', plate = C.plate, acc = M.accent('b'), box = 'b' });
@@ -918,6 +919,7 @@ local function draw_recasts(now, save_fn, preview)
             { name = 'Mighty Strikes', endt = now + 3480, full = 3600 } };
     end
     if (#list == 0) then return; end
+    if (cfg.timers_rcmode == 'tbar') then return; end   -- the target bar draws them (M.self_recasts below)
     if (cfg.timers_rcmode == 'bar') then return draw_recast_strip(now, save_fn, list); end
     local fs = imgui.GetFontSize();
     local rh, gap = math.floor(fs + 4), theme.px(3);
@@ -1038,6 +1040,38 @@ function M.self_debuffs(preview, tbtest)
     end
     return (#list > 0) and list or nil;
 end
+-- Buffs and recasts can go on the target bar too (Show as 'On target bar'), each a row of its own under / over the
+-- panel with your debuffs: buffs nearest the panel, then debuffs, then recasts.
+local SELFB, SELFB_SAMPLE = {}, { { id = 33, kind = 'magic', full = 180, dt = 170 }, { id = 40, kind = 'magic', full = 1800, dt = 1500 },
+    { id = 195, kind = 'song', full = 120, dt = 95 }, { id = 310, kind = 'roll', full = 300, dt = 8 } };
+function M.self_buffs(preview, tbtest)
+    if (cfg == nil or cfg.timers_on == false or cfg.timers_bmode ~= 'tbar') then return nil; end
+    local now = os.clock();
+    local list = shown('b', now, rows, tbtest);
+    local n = 0;
+    for _, r in ipairs(list) do
+        if (cfg[KEY[r.kind] or ('timers_' .. r.kind)] ~= false and r.endt ~= nil and (list ~= rows or buff_pick_ok(r.id))) then
+            n = n + 1; SELFB[n] = r;
+        end
+    end
+    for i = #SELFB, n + 1, -1 do SELFB[i] = nil; end
+    if (n == 0 and (preview or M.tb_preview)) then
+        for _, r in ipairs(SELFB_SAMPLE) do r.endt = now + r.dt; end
+        return SELFB_SAMPLE;
+    end
+    return (n > 0) and SELFB or nil;
+end
+local SELFR_SAMPLE = { { name = 'Berserk', full = 300, dt = 192 }, { name = 'Jump', full = 60, dt = 20 }, { name = 'Hasso', full = 60, dt = 45 } };
+function M.self_recasts(preview, tbtest)
+    if (cfg == nil or cfg.timers_on == false or cfg.timers_rc == false or cfg.timers_rcmode ~= 'tbar') then return nil; end
+    local now = os.clock();
+    local list = shown('r', now, rlist, tbtest);
+    if (#list == 0 and (preview or M.tb_preview)) then
+        for _, r in ipairs(SELFR_SAMPLE) do r.endt = now + r.dt; end
+        return SELFR_SAMPLE;
+    end
+    return (#list > 0) and list or nil;
+end
 -- One row of them at x0, y0 inside a target bar panel, laid out like the mob's debuff row (icon, its time beside it;
 -- more rows past width). Hover: name and exact time (the panels take no mouse input: modules/ui's mouse position).
 -- Returns the rows' height, for the panel's Dummy.
@@ -1051,7 +1085,10 @@ function M.self_row_h(n, width, size, times_on)
     theme.font_pop(fp);
     return size + h;
 end
-function M.draw_self_row(dl, list, x0, y0, width, size, times_on)
+-- kind: 'd' your debuffs (default), 'b' buffs, 'r' recasts (the hotbar's picture, dimmed while on recast, a bar along
+-- its bottom that fills back up, a green frame once it is back)
+function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
+    kind = kind or 'd';
     ui = ui or require('modules/ui');
     -- one line at `width`, never taller: icons only, `size` px until they no longer fit, then smaller (centred in
     -- the line); name and exact time on hover
@@ -1065,31 +1102,60 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on)
     for i, r in ipairs(list) do
         local x = x0 + (i - 1) * step;
         if (x + s > x0 + width + 0.5) then break; end -- (past 6 px icons: the rest left off)
-        local ic = icon(r.id);
-        if (ic ~= nil) then
-            V1[1], V1[2], V2[1], V2[2] = x, y, x + s, y + s;
-            DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
-        end
         local left = r.endt and math.max(0, r.endt - now) or nil;
-        -- a frame on each icon in the debuff colour (Timers > Debuffs, red by default), like the party list's;
-        -- its last 10 s it pulses, as on the strip
-        local a = 1;
-        if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
-        local fc = M.accent('d');
-        if (fc ~= nil) then
-            V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
-            DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
+        local t, tcol, tip = nil, nil, nil;
+        if (kind == 'r') then
+            local back = r.back ~= nil;
+            if (not rc_img(dl, r, x, y, s, back and 0xFFFFFFFF or 0xFF8A8A8A)) then
+                rect(dl, x, y, x + s, y + s, C.track, 3);
+                local nm = short(r.name, s - 2);
+                local nw = imgui.CalcTextSize(nm) or 0;
+                theme.text_outlined(dl, x + (s - nw) / 2, y + (s - imgui.GetFontSize()) / 2, back and C.txt or C.dim, nm);
+            end
+            local bh = theme.px(3);
+            if (back) then
+                V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
+                DL.AddRect(dl, V1, V2, theme.scale_alpha(C.ready, math.max(0.5, 1 - (now - r.back) / 0.6)), 3, 0, 2);
+                t, tcol, tip = '', C.ready, 'READY';
+            else
+                local av, mx, nxt = charges(r, left or 0);
+                rect(dl, x, y + s - bh, x + s, y + s, C.track);
+                if (av ~= nil) then
+                    if (av > 0) then rect(dl, x, y + s - bh, x + s * av / mx, y + s, C.ready); end
+                    t, tip = fmts(nxt), ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
+                elseif (left ~= nil) then
+                    local frac = (r.full and r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
+                    if (frac > 0) then rect(dl, x, y + s - bh, x + s * frac, y + s, C.rc); end
+                    t, tip = fmts(left), fmt(left);
+                end
+                tcol = C.txt;
+            end
+        else
+            local ic = icon(r.id);
+            if (ic ~= nil) then
+                V1[1], V1[2], V2[1], V2[2] = x, y, x + s, y + s;
+                DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            end
+            -- a frame on each icon in the box's colour (Timers > Debuffs / Buffs), like the party list's;
+            -- its last 10 s it pulses, as on the strip
+            local a = 1;
+            if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
+            local fc = M.accent(kind);
+            if (fc ~= nil) then
+                V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
+                DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
+            end
+            if (left ~= nil) then t, tcol, tip = fmts(left), (left <= 10) and C.warn or C.txt, fmt(left); end
         end
-        if (times_on and left ~= nil) then
-            local t = fmts(left);
+        if (times_on and t ~= nil and t ~= '') then
             local tw = imgui.CalcTextSize(t) or 0;
             if (tw <= step + gap) then
-                theme.text_outlined(dl, x + (s - tw) / 2, y0 + size + 1, (left <= 10) and C.warn or C.txt, t);
+                theme.text_outlined(dl, x + (s - tw) / 2, y0 + size + 1, tcol, t);
             end
         end
         if (ui.mouse_x ~= nil and ui.mouse_x >= x - gap / 2 and ui.mouse_x < x + s + gap / 2 and ui.mouse_y >= y0 and ui.mouse_y < y0 + size + th) then
-            local t = left and fmt(left) or '';
-            imgui.SetTooltip((((t ~= '') and (name_of(r.id) .. '  ' .. t) or name_of(r.id)):gsub('%%', '%%%%')));
+            local nm = (kind == 'r') and (r.name or '') or name_of(r.id);
+            imgui.SetTooltip(((((tip and tip ~= '') and (nm .. '  ' .. tip) or nm)):gsub('%%', '%%%%')));
         end
     end
     theme.font_pop(fp);

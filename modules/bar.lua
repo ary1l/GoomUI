@@ -446,7 +446,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, h_selfb = 26, h_selfr = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -1910,22 +1910,40 @@ function C.h_main_est()
     return math.floor(2 * st.WindowPadding.y + TOP_PADDING + imgui.GetFontSize() + st.ItemSpacing.y + rcache.bh + 0.5)
 end
 local timers_mod
+-- Your rows on the target bar (Timers > each box > Show as: On target bar), in order out from the panel: buffs, then
+-- debuffs, then recasts. SELF_L: this frame's lists (nil: that row is off or empty).
+local SELF_ROWS = {
+    { k = 'b', id = '##thud_selfb', h = 'h_selfb', what = 'target bar: your buffs' },
+    { k = 'd', id = '##thud_self', h = 'h_self', what = 'target bar: your debuffs' },
+    { k = 'r', id = '##thud_selfr', h = 'h_selfr', what = 'target bar: your recasts' },
+}
+local SELF_L = {}
+-- fills SELF_L; returns the rows' total height, each with a gap after it (0: none)
 local function self_list(preview, test)
     timers_mod = timers_mod or require('modules/timers')
     if not rcache.h_main_ok then rcache.h_main = C.h_main_est() end
-    return timers_mod.self_debuffs(preview, test)
+    SELF_L.b = timers_mod.self_buffs(preview, test)
+    SELF_L.d = timers_mod.self_debuffs(preview, test)
+    SELF_L.r = timers_mod.self_recasts(preview, test)
+    local h = 0
+    for i = 1, #SELF_ROWS do
+        local e = SELF_ROWS[i]
+        if SELF_L[e.k] then h = h + rcache[e.h] + DEBUFF_GAP end
+    end
+    return h
 end
-local function draw_self_row(list, px, top)
+local function draw_self_row(e, list, px, top)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
     local rc = C.row_colors('self')
-    local opened, dl, win_h = begin_panel('##thud_self', px, top, rc.panel, rc.acc)
+    local opened, dl, win_h = begin_panel(e.id, px, top, rc.panel, rc.acc)
+    local times = (e.k == 'r') or (cfg.debuff_times ~= false)   -- (a recast's time is the point of it)
     if opened then
-        crumb.sub('target bar: your debuffs')
+        crumb.sub(e.what)
         local size = rcache.icon or 18
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
         local w = rcache.bw
-        local h = math.max(size, timers_mod.self_row_h(#list, w, size, cfg.debuff_times ~= false))
+        local h = math.max(size, timers_mod.self_row_h(#list, w, size, times))
         v_size[1], v_size[2] = rcache.bw, h
         imgui.Dummy(v_size)
         if dl then
@@ -1934,18 +1952,18 @@ local function draw_self_row(list, px, top)
             local ww, wh = imgui.GetWindowSize()
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
             DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
-            local fc = (cfg.debuff_self_frame ~= false) and timers_mod.accent('d') or nil
+            local fc = (cfg.debuff_self_frame ~= false) and timers_mod.accent(e.k) or nil
             if fc then
                 v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx + 0.5, wy + 0.5, wx + ww - 0.5, wy + wh - 0.5
                 DL.AddRect(dl, v_p1, v_p2, fc, 3.0, 0, 1.5)
             end
-            timers_mod.draw_self_row(dl, list, x0, y0, w, size, cfg.debuff_times ~= false)
+            timers_mod.draw_self_row(dl, list, x0, y0, w, size, times, e.k)
         end
         crumb.back()
     end
     imgui.End()
     imgui.PopStyleVar(1)
-    if win_h and win_h > 0 then rcache.h_self = win_h end
+    if win_h and win_h > 0 then rcache[e.h] = win_h end
 end
 
 -- Absorb-TP row (modules/absorb.lua): the last Absorb-TP that landed on your target, anyone's: TP drained, weapon
@@ -2617,7 +2635,7 @@ function M.render(preview, odyssey)
     -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
-    local selfs = self_list(preview, test) -- your debuffs on the target bar (Timers > Debuffs > Show as), or nil
+    local self_h = self_list(preview, test) -- your rows on the target bar (Timers > Show as), 0: none
     -- a window attached under the bar (the hotbar) stays put: the bar sits on it, bottom edge pinned (snap.pin)
     do -- (its drag handle goes along)
         local pin = snap.pin('bar')
@@ -2632,7 +2650,7 @@ function M.render(preview, odyssey)
             + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)
             + (split_on('menu') and 0 or rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
-            + (sheol_row and rcache.h_sheol or 0) + (selfs and (rcache.h_self + 2 * DEBUFF_GAP) or 0)
+            + (sheol_row and rcache.h_sheol or 0) + ((self_h > 0) and (self_h + DEBUFF_GAP) or 0)
             + ((rcache.strip_side == 'up' and os.clock() - (rcache.strip_at or -1) < 0.25) and (rcache.strip_h + DEBUFF_GAP) or 0)
         down = cfg.pos_y < tallest
     end
@@ -2640,7 +2658,7 @@ function M.render(preview, odyssey)
     -- the panel's was (a bar sitting on the hotbar stays clear of it). top0: the target panel's top this frame.
     -- self_up: your row above the target panel (Debuffs tab > Your row; Auto: the other side from the mob's row)
     local self_up = (cfg.self_side == 'above') or ((cfg.self_side == 'auto') and (below or down))
-    rcache.lift = (selfs and not (self_up or down)) and (rcache.h_self + DEBUFF_GAP) or 0
+    rcache.lift = (self_h > 0 and not (self_up or down)) and self_h or 0
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
     rcache.h_below = 0
@@ -2700,14 +2718,29 @@ function M.render(preview, odyssey)
     -- Your debuffs: above or below the target panel (self_up), past the mob's row when it is on the same side, a
     -- gap from it; with nothing targeted in the same slot. Above while stacking down with no room above (a bar at
     -- the screen's top): under it instead, after the mob's row.
-    if selfs then
-        local sy = ((y >= top0) and (y - DEBUFF_GAP) or y) - rcache.h_self -- (y >= top0: nothing above it yet)
-        if self_up and not (down and sy < 0) then
-            draw_self_row(selfs, px, sy)
-            y = sy - DEBUFF_GAP
+    -- Buffs nearest the panel, then debuffs, then recasts, on the one side.
+    if self_h > 0 then
+        local sy = (y >= top0) and (y - DEBUFF_GAP) or y -- (y >= top0: nothing above it yet)
+        if self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
+            for i = 1, #SELF_ROWS do
+                local e = SELF_ROWS[i]
+                local l = SELF_L[e.k]
+                if l then
+                    sy = sy - rcache[e.h]
+                    draw_self_row(e, l, px, sy)
+                    y = sy - DEBUFF_GAP
+                    sy = y
+                end
+            end
         else
-            draw_self_row(selfs, px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
-            rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_self
+            for i = 1, #SELF_ROWS do
+                local e = SELF_ROWS[i]
+                local l = SELF_L[e.k]
+                if l then
+                    draw_self_row(e, l, px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+                    rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache[e.h]
+                end
+            end
         end
     end
 
