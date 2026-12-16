@@ -28,6 +28,8 @@
 *                   IPlayer:HasAbility(id) (ids 1-0x1FF weapon skills, 0x200-0x600 job abilities, as
 *                   modules/hbui.lua); items: inventory and temporary items whose resource has targets (Targets ~= 0,
 *                   taken as usable: not checked against the game's own Items list yet).
+*   magic kinds ... Magic opens its kinds first (White Magic, Black Magic, Songs, ...), as the game's own list; see
+*                   KINDS below. Ready now: only spells with enough MP and off recast.
 *   target ........ <t> when the action can target others (Targets & 0xFC), else <me> (tHotBar bindinggui.lua).
 *   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
 --]]
@@ -137,6 +139,51 @@ local function blu_set(pl)
     return set;
 end
 
+-- Magic in kinds, as the game's own Magic list (dev's screenshot 12-16: White Magic, Black Magic, Songs, Ninjutsu,
+-- Summoning, Blue Magic, Geomancy). The number is the spell resource's Type (Windower ResourceExtractor
+-- MagicType.cs: 1 White, 2 Black, 3 Summoner pact, 4 Ninjutsu, 5 Bard song, 6 Blue, 7 Geomancy, 8 Trust).
+-- cat 'ma' is the kinds, 'ma1' .. 'ma7' one kind's spells.
+local KINDS = { { 1, 'White Magic' }, { 2, 'Black Magic' }, { 5, 'Songs' }, { 4, 'Ninjutsu' }, { 3, 'Summoning' },
+    { 6, 'Blue Magic' }, { 7, 'Geomancy' } };
+local function kind_of(c) return tonumber((c or ''):match('^ma(%d)$')); end
+local function is_magic(c) return c == 'ma' or kind_of(c) ~= nil; end
+
+-- Spells only an item makes castable (MeebSwap gcinclude.SpellItems: Dispelga, Impact, Honor March, Aria of Passion).
+-- MeebSwap puts the item on as you cast, so they are listed while the item is carried (any equippable bag), not only
+-- while it is worn (dev 12-16).
+local GEAR_SPELLS = { ['Dispelga'] = { 'Daybreak' }, ['Impact'] = { 'Crepuscular Cloak', 'Twilight Cloak' },
+    ['Honor March'] = { 'Marsyas' }, ['Aria of Passion'] = { 'Loughnashade' } };
+local EQUIP_BAGS = { 0, 8, 10, 11, 12, 13, 14, 15, 16 };
+local carried = { t = -10, ids = {} };
+local function carries(names)
+    local now = os.clock();
+    if (now - carried.t > 2) then
+        carried.t = now;
+        local ids, inv = {}, mm:GetInventory();
+        for _, b in ipairs(EQUIP_BAGS) do
+            for sl = 1, (inv and inv:GetContainerCountMax(b) or 0) do
+                local it = inv:GetContainerItem(b, sl);
+                if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then ids[it.Id] = true; end
+            end
+        end
+        carried.ids = ids;
+    end
+    for _, nm in ipairs(names) do
+        local res = rm:GetItemByName(nm, 0);
+        if (res ~= nil and carried.ids[res.Id]) then return true; end
+    end
+    return false;
+end
+
+-- "Ready now" (dev 12-16: only what you can cast at that moment): enough MP and off recast. Saved as cfg.cmd_ready.
+local function ready(res)
+    local mp = 0;
+    pcall(function () mp = mm:GetParty():GetMemberMP(0) or 0; end);
+    if ((res.ManaCost or 0) > mp) then return false; end
+    local okr, t = pcall(function () return mm:GetRecast():GetSpellTimer(res.Index); end);
+    return not (okr and t ~= nil and t > 0);
+end
+
 local view = { key = nil, t = -10, list = {} };
 local function build(c)
     local q = filter[1]:lower();
@@ -165,20 +212,36 @@ local function build(c)
     else
         local src = all_of((c == 'ja' or c == 'ws') and c or 'ma');
         local bs = nil;
-        if (c == 'ma') then local okB, r = pcall(blu_set, pl); bs = okB and r or nil; end
+        local mag, want = is_magic(c), kind_of(c);
+        if (mag) then local okB, r = pcall(blu_set, pl); bs = okB and r or nil; end
+        local rdy = mag and want ~= nil and cfg ~= nil and cfg.cmd_ready == true;
+        local count = {};   -- c == 'ma': spells of each kind
         for _, e in ipairs(src) do
-            if (q == '' or e.low:find(q, 1, true)) then
+            if (c == 'ma' or q == '' or e.low:find(q, 1, true)) then
                 local ok = false;
                 if (e.kind == 'ma') then
                     local trust = h ~= nil and h.is_trust(e.res);
-                    if ((c == 'trust') == trust and pl:HasSpell(e.res.Index)) then
+                    local gear = GEAR_SPELLS[e.name];
+                    if ((c == 'trust') == trust and (want == nil or e.res.Type == want)
+                        and (pl:HasSpell(e.res.Index) or (gear ~= nil and carries(gear)))) then
                         ok = trust or (h == nil) or h.spell_on_job(e.res);
                         if (ok and bs ~= nil and e.res.Skill == 43) then ok = bs[e.res.Index] == true; end
+                        if (ok and rdy) then ok = ready(e.res); end
                     end
                 else
                     ok = pl:HasAbility(e.id);
                 end
-                if (ok) then list[#list + 1] = e; end
+                if (ok) then
+                    if (c == 'ma') then count[e.res.Type] = (count[e.res.Type] or 0) + 1;
+                    else list[#list + 1] = e; end
+                end
+            end
+        end
+        if (c == 'ma') then
+            for _, k in ipairs(KINDS) do
+                if ((count[k[1]] or 0) > 0 and (q == '' or k[2]:lower():find(q, 1, true))) then
+                    list[#list + 1] = { name = k[2], low = k[2]:lower(), kind = 'kind', cat = 'ma' .. k[1], n = count[k[1]] };
+                end
             end
         end
     end
@@ -187,12 +250,18 @@ local function build(c)
 end
 
 local function use(e)
+    if (e.kind == 'kind') then   -- Magic's kinds: open that kind's spells, keys on its first row
+        cat, filter[1], view.key = e.cat, '', nil;
+        kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+        return;
+    end
     local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item' })[e.kind];
     if (cmd == nil) then return; end
     send(('%s "%s" %s'):format(cmd, e.name, target_of(e.res)));
 end
 
 local function tip(e)
+    if (e.kind == 'kind') then imgui.SetTooltip(('%s: %d spell%s'):format(e.name, e.n or 0, e.n == 1 and '' or 's')); return; end
     local r = e.res;
     local s = e.name;
     if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
@@ -218,6 +287,21 @@ local function draw_list(c, w, h)
         if (imgui.IsItemActive() == true) then kb.find, kb.wait = true, false;   -- typing (keys or a click into it)
         elseif (not kb.wait) then kb.find = false; end                         -- clicked out of it
     end
+    local kd = kind_of(c);
+    if (kd ~= nil) then
+        local lab = 'Magic';
+        for _, k in ipairs(KINDS) do if (k[1] == kd) then lab = k[2]; end end
+        if (imgui.SmallButton('< ' .. lab .. '##gcmd_kinds')) then cat, filter[1], view.key = 'ma', '', nil; end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Back to the kinds of magic (Escape / Back)'); end
+        imgui.SameLine();
+        local rb = { cfg.cmd_ready == true };
+        if (imgui.Checkbox('Ready now##gcmd_ready', rb)) then
+            cfg.cmd_ready, view.key = rb[1], nil;
+            pcall(settings.save, 'bar');
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Only spells you can cast now: enough MP and off recast.\n'
+            .. 'Dispelga, Impact, Honor March and Aria of Passion show while their item is carried (MeebSwap puts it on).'); end
+    end
     local list = build(c);
     imgui.BeginChild('##gcmd_list', { w, h }, BORDER);
     local h2 = hotbar();
@@ -237,7 +321,8 @@ local function draw_list(c, w, h)
         end
         imgui.Dummy({ sz, sz });
         imgui.SameLine();
-        local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '') .. '##gcmd_e' .. n;
+        local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '')
+            .. ((e.kind == 'kind') and ('  (' .. (e.n or 0) .. ')  >') or '') .. '##gcmd_e' .. n;
         local key = kb.on and kb.col == 'right' and kb.lrow == n;
         if (imgui.Selectable(label, key)) then use(e); end
         if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
@@ -335,9 +420,17 @@ local function keys(ents)
             if (e ~= nil and type(e[2]) ~= 'function' and not snap.all) then
                 if (cat ~= e[2]) then cat = e[2]; filter[1] = ''; view.key = nil; end
                 kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            elseif (kb.col == 'right' and list ~= nil and list[kb.lrow] ~= nil and list[kb.lrow].kind == 'kind') then
+                use(list[kb.lrow]);   -- Right on one of Magic's kinds opens it, as Enter
             elseif (list ~= nil) then kb.col = 'right'; end
         elseif (c == 'left') then
             kb.col = 'left';
+        elseif (c == 'back' and kind_of(cat) ~= nil) then
+            -- a kind's spells: back to Magic's kinds, on that kind's row
+            local was = cat;
+            cat, filter[1], view.key = 'ma', '', nil;
+            kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            for r, e2 in ipairs(build('ma')) do if (e2.cat == was) then kb.lrow = r; end end
         elseif (c == 'back') then
             cat, kb.col = nil, 'left';
         elseif (c == 'ok' and not snap.all) then
@@ -389,10 +482,11 @@ local function draw(native)
             local key = kb.on and kb.col == 'left' and kb.row == i;
             -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
             -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
-            local dim = kb.on and not key and type(act) == 'string' and cat == act;
+            local open = type(act) == 'string' and (cat == act or (act == 'ma' and is_magic(cat)));
+            local dim = kb.on and not key and open;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
             if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
-                (type(act) == 'string' and cat == act) or key, 0, { bw, 0 })) then
+                open or key, 0, { bw, 0 })) then
                 if (not snap.all) then pick(act); end
             end
             if (dim) then imgui.PopStyleColor(1); end
@@ -419,15 +513,16 @@ local warmed = 0;
 -- then the icons of what you can use now (loaded on a list's first draw otherwise), six a frame; again after a job
 -- change. ic: { kind index, row, list }
 local ic = { k = 1, n = 1, list = nil, job = nil };
+local WARM_IC = { 'ma1', 'ma2', 'ma5', 'ma4', 'ma3', 'ma6', 'ma7', 'ja', 'ws' };   -- Magic by kind ('ma' is the kinds)
 local function warm_icons()
     local h = hotbar();
     if (h == nil or h.action_icon == nil or filter[1] ~= '') then return; end
     local pl = mm:GetPlayer();
     local job = pl and (pl:GetMainJob() * 100 + pl:GetSubJob()) or nil;
     if (job ~= ic.job) then ic.job, ic.k, ic.n, ic.list = job, 1, 1, nil; end
-    if (ic.k > #WARM) then return; end
+    if (ic.k > #WARM_IC) then return; end
     if (ic.list == nil) then
-        local okB, l = pcall(build, WARM[ic.k]);
+        local okB, l = pcall(build, WARM_IC[ic.k]);
         ic.list = (okB and l ~= nil) and { unpack(l) } or {};
         view.key = nil;
     end

@@ -86,7 +86,10 @@ local trace, last = false, nil;
 -- /meebui main move (testing, off by default, not saved): moves the game's main menu frame past the right edge of the
 -- screen, as its visibility bytes don't hide it (aryl 12-14). moved_w[win] = { l, t, r, b, nx, ny } as the game had it
 -- (nx, ny: its left / top as a share of the screen, for meeb's place).
-local move_on, moved_w = false, {};
+local moved_w = {};
+-- the game's main menu off screen while meeb's shows (dev 12-16: it still drew at the right): on unless /meebui main
+-- move turned it off (saved)
+local function move_on() return cfg ~= nil and cfg.main_move ~= false; end
 local sub_moved = nil;   -- the open list moved off screen (M.render)   -- /meebui main trace: the game window's raw fields in chat, on every change
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
@@ -338,7 +341,7 @@ function M.render()
     pcall(U.game_windows_vis, ALL, 0);
     pcall(U.game_windows_cursor, ALL, 0);
     pcall(U.help_bar, 'main', true);   -- the top help bar too, as meeb Commands
-    if (move_on) then
+    if (move_on()) then
         M.move_one(out[1], out[2], out[3]);
         if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); end
     else
@@ -404,9 +407,12 @@ function M.unmove_id(id)
 end
 
 -- Unload, switched off or the menu closed: give the game its window back.
+-- only to a window that is still open (a closed one's memory may be gone: it is just forgotten)
 local function unmove()
     for win, m in pairs(moved_w) do
-        if (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
+        local okw, live = pcall(U.game_window_addr, m.id);
+        if (not okw or live ~= win) then
+        elseif (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
         else pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
     end
     moved_w = {};
@@ -429,9 +435,10 @@ function M.command(arg)
         return 'meeb main menu trace ' .. (trace and 'on: a chat line each time the game\'s main menu changes.' or 'off.');
     end
     if (arg == 'move') then
-        move_on = not move_on;
-        if (not move_on) then unmove(); end
-        return 'meeb main menu move test ' .. (move_on and 'on: the game\'s main menu goes off screen while meeb\'s shows.' or 'off.');
+        cfg.main_move = not move_on();
+        if (not move_on()) then unmove(); end
+        pcall(settings.save, 'bar');
+        return 'meeb main menu: the game\'s menu ' .. (move_on() and 'goes off screen while meeb\'s shows.' or 'stays where it is (off screen is off).');
     end
     if (arg == 'reset') then
         cfg.main_x, cfg.main_y = nil, nil;
