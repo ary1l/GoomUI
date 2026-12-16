@@ -23,33 +23,50 @@ XIUI+ reads none of the numbers. It only hides the box:
   It checks the byte at +0x32 is `75` (jne) and writes `EB` (jmp) to hide the box.
 - `native_menu_controller.cpp:150` keeps `netstat ` out of its menu handling.
 
-## Reading the pattern (my read of the bytes, unverified in a debugger)
+## Reading the pattern (correction 14:30Z: the 4 uint16 are most likely the window's position, not S/R/%)
 `this` = ESI (thiscall).
 
 | Offset | Bytes | Meaning |
 |---|---|---|
-| +0x07 | `8D 44 24 08` | buffer of 4 uint16 on the stack, zeroed at +0x11..+0x25 |
-| +0x0B | `8B 4E 08` | ECX = `[this+0x08]` (an object) |
-| +0x25 | `E8 ????????` | call on `[this+0x08]` with the buffer: fills the 4 uint16 |
+| +0x07 | `8D 44 24 08` | buffer of 4 int16 on the stack, zeroed at +0x11..+0x25 |
+| +0x0B | `8B 4E 08` | ECX = `[this+0x08]` |
+| +0x25 | `E8 ????????` | call on `[this+0x08]` with the buffer: fills the 4 int16 |
 | +0x2A | `8B 46 14` | mode = `[this+0x14]` |
-| +0x2F | `74 1B` | mode 0: jump to +0x4C, pass the buffer to the object at `this+0x1C` |
-| +0x32 | `75 2A` | mode 1 falls through: pass the buffer to the object at `this+0x44`; other modes return |
+| +0x2F | `74 1B` | mode 0: jump to +0x4C, call the object at `this+0x1C` with buffer[0], buffer[1] |
+| +0x32 | `75 2A` | mode 1 falls through: call the object at `this+0x44` with buffer[0], buffer[1]; other modes return |
 
-So XIUI+'s `EB` makes mode 1 skip its draw. The 4 uint16 filled at +0x25 are the best lead for S, R, % and the
-arrow state: they are read fresh from `[this+0x08]` each draw and handed straight to the box. Which uint16 is
-which is not known.
+Why the 4 values are a position, not the network numbers:
+- Ashita SDK `ffxi/target.h` `targetwindow_t` (a game window class, "PS2: CTkMenuPrimitive"): +0x00 vtable,
+  +0x04 `m_BaseObj`, +0x08 `m_pParentMCD` (the window's menu frame).
+- XIUI+ uses the same layout: `owner + 8` = the window's primitive, and `primitive + 0x0C` = owner
+  (`native_hud_controller.cpp` FishingStaminaPercent, `native_menu_controller.cpp:215,263`).
+- So the call asks the window's own frame for 4 int16, and only the first two (x, y) are passed on. Each of the
+  two pushes is a 32-bit load whose low half is buffer[0] and buffer[1]. That is "draw this part at the window's
+  x, y", with two layouts (mode 0 / mode 1).
 
-## Suggested next step for netbar
-1. `ashita.memory.find('FFXiMain.dll', 0, <pattern above>, 0, 0)` to get the draw function.
-2. The call target is at `fn + 0x26` (rel32, target = `fn + 0x2A + rel`). `this` is not stored globally in the
-   pattern, so either find the global that holds the `netstat ` window object, or compare the uint16 values the
-   probe already prints near R (FancyChat object) with the box. If R's offset matches one of the four, the other
-   three are likely next to it.
-3. Keep the hide patch in `poolhide.lua` as is; reading and hiding are separate.
+So the 4 uint16 at +0x25 are not S, R or %. Splitting probe values into uint16 is still fine, but match them
+against the box, not this lead.
 
-No Ashita v4 SDK header or atom0s source found that exposes these numbers (searched Ashita-v4beta plugins/sdk
-and addons for netstat, latency, packet loss). PacketFlow (Byrth, Thorny, atom0s; ffxiah topic 56713) changes
-packet timing and does not read the box.
+## Where S, R, % more likely live
+1. The netstat window object itself. XIUI+ `FindMenu` (`native_hud_controller.cpp:121-135`) finds any window's
+   static slot: search FFXiMain.dll for the 16-byte name `menu    netstat ` followed by 16 zero bytes; the slot is
+   the dword at match + 0x20; the window object = `[slot]` (0 while the box doesn't exist). In Lua:
+
+```lua
+local pat = '6D656E7520202020' .. '6E65747374617420' .. string.rep('00', 16);
+local m = ashita.memory.find('FFXiMain.dll', 0, pat, 0, 0);
+local slot = (m ~= nil and m ~= 0) and ashita.memory.read_uint32(m + 0x20) or 0;
+local win = (slot ~= 0) and ashita.memory.read_uint32(slot) or 0;
+```
+
+   Check it is the right object: one entry of its vtable (`[win]`, dwords from +0x00) should equal the draw
+   function found by the pattern above (the same check XIUI+ does for the party window: vtable + 0x28). Then
+   `[win+0x14]` is the mode. Dump `win+0x18 .. win+0x80` as uint16 / uint8 next to the game box: the % (0-100)
+   and the arrow color step may sit there (a guess: the box draws from its own object).
+2. The connection object netbar already reads (FancyChat's pattern, R at its offset). S is likely next to R
+   there; this is a guess until the probe shows it.
+
+Unverified in game; nothing here was run.
 
 ## Status opening the native Profile (other helper's bug)
 XIUI+ does not show a fix. It treats `menuwind`, `statcom ` and `statcom2` as menus where the game owns input
