@@ -170,9 +170,19 @@ local function tab_tb_panels(c, bar)
             bar.force_handle();
         end);
         W.hover('Its own place and width, out of the stack. Unlock the position (Position tab) to drag it by its own handle.');
+        if (k == 'selfbar') then
+            -- the party list's own Hide your own row, here too (dev 12-15)
+            local P = package.loaded['modules/party'];
+            if (P ~= nil and P.hide_self ~= nil) then
+                imgui.SameLine(0, fs * 1.2);
+                local v = { P.hide_self() };
+                if (imgui.Checkbox('Hide me in party list##thud_hideself', v)) then P.set_hide_self(v[1]); end
+                W.hover('Party list > Hide your own row: leave yourself out of the party list while the self bar shows you.');
+            end
+        end
         if (c['split_' .. k]) then
             if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
-            if (wide) then imgui.SameLine(x0 + dcol); else imgui.SetCursorPosX(x0 + fs * 1.5); end
+            if (wide and k ~= 'selfbar') then imgui.SameLine(x0 + dcol); else imgui.SetCursorPosX(x0 + fs * 1.5); end   -- selfbar: Hide me is there
             for j, b in ipairs({ { 'X', '_x', -8192, 16384 }, { 'Y', '_y', -8192, 16384 }, { 'Width', '_w', 0, 800 } }) do
                 if (j > 1) then imgui.SameLine(0, fs * 0.6); end
                 imgui.AlignTextToFramePadding();

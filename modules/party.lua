@@ -2674,6 +2674,9 @@ function M.dock()
     return right, top, above, stack;
 end
 function M.lowfi() return S.lowfi == true; end
+-- Target bar > Panels shows this beside Self bar (dev 12-15)
+function M.hide_self() return S.hideSelf == true; end
+function M.set_hide_self(on) S.hideSelf = (on == true); settings.save(); end
 function M.set_lowfi(on)
     if ((S.lowfi == true) == on) then return; end
     M.command('lowfi');
