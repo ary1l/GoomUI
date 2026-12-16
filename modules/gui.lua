@@ -298,6 +298,8 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
         .. 'box (Timers > Recasts).');
+    check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
+    W.hover('The theme\'s mascot at the start of your box on the self bar (Panels > Self bar). Off: no label there.');
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
     W.hover('Your buffs, debuffs and recasts in one box: buffs, '
         .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');

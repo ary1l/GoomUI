@@ -112,6 +112,7 @@ local default_cfg = T{
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
+    selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
                               -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
@@ -1993,7 +1994,8 @@ SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds, list)
     timers_mod.draw_self_row(dl, list or SELF_L[k], x, y, w, size, times_on, k)
 end
 -- joined: drawn on the target panel's own plate (rcache.join_dn / join_up), so no plate of its own
-local function draw_self_box(px, top, joined)
+-- own: in the self bar (its name is on it already): the mascot in place of 'Self' (cfg.selfbar_meeble), or nothing
+local function draw_self_box(px, top, joined, own)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
     local opened, dl, win_h = begin_panel('##thud_selfj', px, top, (not joined) and C.PANEL_BG or false, nil)
     if opened then
@@ -2007,6 +2009,20 @@ local function draw_self_box(px, top, joined)
         local tag = cfg.self_tag
         if tag == true or tag == nil then tag = 'self' elseif tag == false then tag = 'off' end
         local tag_w = 0
+        local mid, mw, mh = nil, 0, 0
+        if own and tag == 'self' then
+            tag = 'off'
+            if cfg.selfbar_meeble ~= false then
+                C.gui = C.gui or package.loaded['modules/gui']
+                local pw, ph
+                if C.gui and C.gui.mascot_tex then mid, pw, ph = C.gui.mascot_tex() end
+                if mid then
+                    mh = math.floor(size * 1.7 + 0.5)
+                    mw = math.floor(mh * pw / ph + 0.5)
+                    tag_w = mw + theme.px(6)
+                end
+            end
+        end
         if tag == 'self' then tag_w = text_w('Self') + theme.px(8) end
         local tx, ty = x0, y0
         x0, w = x0 + tag_w, w - tag_w
@@ -2065,7 +2081,11 @@ local function draw_self_box(px, top, joined)
         v_size[1], v_size[2] = rcache.bw, math.max(size, th)
         imgui.Dummy(v_size)
         if dl then
-            if tag_w > 0 then
+            if mid then
+                local my = ty + math.floor((th - mh) / 2)
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = tx, my, tx + mw, my + mh
+                DL.AddImage(dl, mid, v_p1, v_p2, C.UV0, C.UV1, 0xFFFFFFFF)
+            elseif tag_w > 0 then
                 v_p1[1], v_p1[2] = tx, ty + math.floor((th - imgui.GetFontSize()) / 2)
                 DL.AddText(dl, v_p1, SELF_LN.tag_col, 'Self')
             end
@@ -2675,6 +2695,7 @@ end
 -- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
 -- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
 C.SB = { jobs = {}, num = {} }
+C.UV0, C.UV1 = { 0, 0 }, { 1, 1 }
 function C.sb_job(id)
     local s = C.SB.jobs[id]
     if s == nil then
@@ -2762,7 +2783,7 @@ function C.draw_selfbar(sx, sy)
     end
     imgui.End()
     if win_h and win_h > 0 then rcache.h_selfbar = win_h end
-    if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true) end
+    if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true, true) end
     rcache.join_up, rcache.join_dn = ju, jd
 end
 
