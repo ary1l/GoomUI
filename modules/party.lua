@@ -74,6 +74,7 @@ local defaults = T{
     priority     = T{ },  -- buff ids shown first, in this order (then the rest in game order)
     clickTarget  = true,  -- left-click a member's row (in zone) to target them
     tpFlash      = true,  -- TP bar flashes once as TP reaches 1000 / 2000 / 3000 (bigger each step)
+    tpSpentFlash = true,  -- TP bar flashes red for 2 s as TP drops from 1000+ to a lower 1000 (a weapon skill used)
     titles       = false, -- Party A / B / C label above each list
     fixedRows    = false, -- a list's panel is always 6 rows tall (Look page panel colour / border)
     jobColors    = true,  -- main/sub job text in MeebSwap's job colours (theme.JOB_ARGB)
@@ -1525,19 +1526,21 @@ function RB.tpFlash(R, d, x, y, w, h, s, m, gl)
     local tier = (d.tp >= 3000) and 3 or floor(d.tp / 1000);
     if (R.tfSid ~= d.sid) then R.tfSid, R.tfTier, R.tfT = d.sid, tier, nil; return; end
     if (S.tpFlash and tier > (R.tfTier or 0)) then R.tfT, R.tfK = tickNow, tier; end
+    -- spent (dev 12-16): down from 1000+ to a lower 1000 (a weapon skill, or TP lost): red, 2 s, k = 0
+    if (S.tpFlash and S.tpSpentFlash ~= false and tier < (R.tfTier or 0)) then R.tfT, R.tfK = tickNow, 0; end
     R.tfTier = tier;
     if (R.tfT == nil) then return; end
     local k = R.tfK;
-    local dur = 2000 + 1000 * k; -- ms: 3 / 4 / 5 s
+    local dur = (k == 0) and 2000 or (2000 + 1000 * k); -- ms: spent 2 s; 3 / 4 / 5 s
     local e = tickNow - R.tfT;
     if (e >= dur or not S.tpFlash) then R.tfT = nil; return; end
     -- pulses every 0.6 s (bright at the start of each), under an envelope that fades out over the last half
     local a = (0.5 + 0.5 * math.cos(e * (2 * math.pi / 600))) * math.min(1, 2 * (1 - e / dur));
-    a = a * (0.30 + 0.12 * k); -- peak alpha 0.42 / 0.54 / 0.66
-    local g = floor((k - 1) * s * gl + 0.5); -- reaches 0 / 1 / 2 px past the bar
-    -- its colour (TP flash colour: theme.opt_rgb; white unless set), ARGB
+    a = a * ((k == 0) and 0.55 or (0.30 + 0.12 * k)); -- peak alpha 0.42 / 0.54 / 0.66, spent 0.55
+    local g = math.max(0, floor((k - 1) * s * gl + 0.5)); -- reaches 0 / 1 / 2 px past the bar
+    -- its colour (TP flash colour: theme.opt_rgb; white unless set; spent: red), ARGB
     local cr, cg, cb = theme.opt_rgb(S, 'tpFlashCol');
-    local rgb = (cr ~= nil) and (cr * 0x10000 + cg * 0x100 + cb) or 0xFFFFFF;
+    local rgb = (k == 0) and 0xFF3333 or ((cr ~= nil) and (cr * 0x10000 + cg * 0x100 + cb) or 0xFFFFFF);
     local c = fade(floor(a * 255) * 0x1000000 + rgb, m);
     x, y, w, h = floor(x) - g, floor(y) - g, floor(w + 0.5) + 2 * g, floor(h + 0.5) + 2 * g;
     local r = theme.bar_round; -- rounded bars (Look page > Bar look > Rounding): the flash rounds with them
@@ -2585,6 +2588,10 @@ function M.draw_options()
     W.hover('The list panel (Look page > Panels) stays 6 rows tall however many are in the party.');
     RB.rowEnd();
     if (S.tpFlash) then
+        check('Red flash when TP is spent##pl_tsf', 'tpSpentFlash');
+        W.hover('The TP bar flashes red for 2 s as TP drops from 1000 or more to below the last 1000 '
+            .. '(a weapon skill, or TP lost).');
+        RB.rowEnd();
         W.colour_opt(S, 'TP flash colour', 'tpFlashCol', 'pl_tfc', RB.row(), 'White (default)', RB.white, settings.save);
         W.hover('The TP bar\'s pulse. Theme: white, or one of the colour preset\'s swatch (Look page), following the '
             .. 'preset. Own: any colour.');
