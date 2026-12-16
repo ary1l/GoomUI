@@ -219,7 +219,7 @@ local function job_lv(i)
     return (ok and lv) or 0;
 end
 local function solo_draw(id, sub, x, y)
-    local w = theme.px(sub.cols and 125 or 150);
+    local w = theme.px(sub.cols and 175 or 150);   -- the job grid: room for 'Rune Fencer  L99'
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
     if (imgui.Begin('##meebui_solo_' .. id, P_OPEN, FLAGS)) then
@@ -285,13 +285,12 @@ local function solo_render()
         end
         local x, y = math.floor(fx * d.x), math.floor(fy * d.y);
         local pr = sub.parent and found[sub.parent] and solo_rect[sub.parent];
-        if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2];
-        else
-            -- the game puts it at the log's top-left: keep it above meebChat, not under it
-            local okc, cx, cy, cw = pcall(function () return require('modules/goomchat').rect(); end);
-            local h = (solo_rect[id] and solo_rect[id][4]) or theme.px(90);
-            if (okc and cx ~= nil and x < cx + cw and y + h > cy) then y = math.max(0, cy - h - theme.px(6)); end
-        end
+        if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2]; end
+        -- the game puts these at the log's top-left: keep them above meebChat, not under it
+        local okc, cx, cy, cw = pcall(function () return require('modules/goomchat').rect(); end);
+        local w = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
+        local h = (solo_rect[id] and solo_rect[id][4]) or theme.px(90);
+        if (okc and cx ~= nil and x < cx + cw and x + w > cx and y + h > cy) then y = math.max(0, cy - h - theme.px(6)); end
         solo_draw(id, sub, x, y);
     end
 end
