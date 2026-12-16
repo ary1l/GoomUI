@@ -184,6 +184,15 @@ local SOLO = {
     ['mogext  '] = { 'Moogle', { 'Storage', 'Delivery Box', 'Change Jobs' } },
     ['mogpost '] = { 'Delivery Box', { 'Receive', 'Send' }, parent = 'mogext  ' },
     ['jobchang'] = { 'Change Jobs', { 'Main Job', 'Support Job' }, parent = 'mogext  ' },
+    -- Storage's bag list ('storage2', 14 rows) and the job grid ('jobcselu', 22 rows, job ids 1-22 in order, two
+    -- columns as the game's), both from the dev's probe and screenshots 12-15.
+    ['storage2'] = { 'Storage', { 'Mog Safe', 'Mog Safe 2', 'Mog Locker', 'Mog Satchel', 'Mog Sack', 'Mog Case',
+        'Mog Wardrobe', 'Mog Wardrobe 2', 'Mog Wardrobe 3', 'Mog Wardrobe 4', 'Mog Wardrobe 5', 'Mog Wardrobe 6',
+        'Mog Wardrobe 7', 'Mog Wardrobe 8' }, parent = 'mogext  ' },
+    ['jobcselu'] = { 'Job', { 'Warrior', 'Monk', 'White Mage', 'Black Mage', 'Red Mage', 'Thief', 'Paladin',
+        'Dark Knight', 'Beastmaster', 'Bard', 'Ranger', 'Samurai', 'Ninja', 'Dragoon', 'Summoner', 'Blue Mage',
+        'Corsair', 'Puppetmaster', 'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer' }, parent = 'jobchang', cols = 2,
+        lv = true },
 };
 local SOLOW = {};
 for k in pairs(SOLO) do SOLOW[k] = true; end
@@ -205,8 +214,12 @@ local function solo_restore(keep)
         end
     end
 end
+local function job_lv(i)
+    local ok, lv = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetJobLevel(i); end);
+    return (ok and lv) or 0;
+end
 local function solo_draw(id, sub, x, y)
-    local w = theme.px(150);
+    local w = theme.px(sub.cols and 125 or 150);
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
     if (imgui.Begin('##meebui_solo_' .. id, P_OPEN, FLAGS)) then
@@ -223,11 +236,16 @@ local function solo_draw(id, sub, x, y)
             local on = (cur == i);
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            local lv = sub.lv and job_lv(i) or nil;
+            if (lv ~= nil and lv > 0) then name = ('%-13s L%d'):format(name, lv); end
+            if (lv ~= nil and lv == 0) then imgui.PushStyleColor(ImGuiCol_Text, { 0.55, 0.55, 0.55, 1 }); end
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsolo_' .. id .. i, on, 0, { w, 0 })
                     and here and not snap.all) then
                 pcall(U.game_pick, id, i, false, on and 'ok' or 'move');   -- as Choices: move, or pick the lit row
             end
+            if (lv ~= nil and lv == 0) then imgui.PopStyleColor(1); end
             if (dim) then imgui.PopStyleColor(1); end
+            if (sub.cols and i % sub.cols ~= 0) then imgui.SameLine(); end
         end
     end
     imgui.End();
@@ -248,7 +266,8 @@ local function solo_render()
     end
     solo_restore(found);
     if (#order == 0) then return; end
-    table.sort(order, function (x, y) return SOLO[x].parent == nil and SOLO[y].parent ~= nil; end);   -- parents first
+    local function depth(id) local n = 0; while (SOLO[id] and SOLO[id].parent) do n, id = n + 1, SOLO[id].parent; end return n; end
+    table.sort(order, function (x, y) return depth(x) < depth(y); end);   -- parents first
     local d = imgui.GetIO().DisplaySize;
     for _, id in ipairs(order) do
         local sub = SOLO[id];
