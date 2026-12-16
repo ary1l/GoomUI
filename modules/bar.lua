@@ -114,7 +114,7 @@ local default_cfg = T{
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
     selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
     self_rows     = 2,
-    selfbar_name  = false,
+    selfbar_job   = true,     -- the self bar: your main / sub job and levels on its top line (dev 12-16: name gone, job a toggle)
     selfbar_btn_gear = false, -- the self bar: a Gear button (meeb Equipment); opt in (dev 12-16)
     selfbar_btn_bags = false, -- the self bar: a Bags button (meeb Bags); opt in
     selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
@@ -2796,8 +2796,9 @@ function C.draw_selfbar(sx, sy)
             job = C.sb_job(mj) .. ml
             if sj > 0 and sl > 0 then job = job .. '/' .. C.sb_job(sj) .. sl end
         end
+        if cfg.selfbar_job == false then job = '' end
         local jw = (job ~= '') and (text_w(job) + SP) or 0
-        local named = cfg.selfbar_name == true
+        local named = false   -- your name is no longer shown (dev 12-16: "name should be removed but job could be a toggle")
         -- a Gear button at the line's right end (left of the job when your name is on): the meeb Equipment window
         local lx, ly = imgui.GetCursorScreenPos()
         local gm = C.SB.g
@@ -2812,7 +2813,6 @@ function C.draw_selfbar(sx, sy)
         bg.x, bg.y = gm.on and (gm.x - theme.px(4) - bg.w) or (gm.x + gm.w - bg.w), gm.y
         bg.on = cfg.selfbar_btn_bags == true
         if bg.on and dl then C.sb_btn(dl, bg, 'Bags') end
-        if named then imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw)) end
         if job ~= '' then
             -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
             -- right end after your name, else at the start of the line
@@ -2826,6 +2826,7 @@ function C.draw_selfbar(sx, sy)
                 imgui.TextColored(theme.JOB_F4[C.sb_job(sj)] or theme.TXT_LABEL, C.sb_job(sj) .. sl)
             end
         end
+        if job == '' and (gm.on or bg.on) then imgui.Dummy({ 1, imgui.GetTextLineHeight() }) end   -- the buttons' line
         -- the numbers over their bars, side by side: HP, MP (jobs with none: left out), TP
         local hp, hpp = party:GetMemberHP(0) or 0, party:GetMemberHPPercent(0) or 0
         local mp, mpp = party:GetMemberMP(0) or 0, party:GetMemberMPPercent(0) or 0

@@ -328,14 +328,14 @@ local function tab_tb_you(c, bar)
     local tv = { bar.test == true };
     if (imgui.Checkbox('Test mode##thud_ytest', tv)) then bar.test = tv[1]; end
     W.hover('Sample rows on your box, to see the layout. Turns off when you leave this page.');
-    W.section('Self bar', 'You like a party list row: name, job, HP / MP / TP, your box under it.');
+    W.section('Self bar', 'You like a party list row: job, HP / MP / TP, your box under it.');
     check(c, 'bar', 'Self bar##thud_yshow_selfbar', 'selfbar_on');
     W.hover('On top of the target panel in the stack, your buffs / debuffs / recasts box under it (turn those on below). '
         .. 'Pairs with Party list > Hide your own row.');
     if (c.selfbar_on == true) then
         you_detach(c, bar, 'selfbar');
-        check(c, 'bar', 'Your name##thud_sbname', 'selfbar_name');
-        W.hover('Your name on the top line, the job at its right end. Off: the job at the start instead.');
+        check(c, 'bar', 'Your job##thud_sbjob', 'selfbar_job');
+        W.hover('Your main / sub job and levels at the start of the top line.');
         imgui.AlignTextToFramePadding();
         imgui.Text('Buttons');
         W.hover('Small buttons on the self bar\'s top line, each off until you tick it.');
