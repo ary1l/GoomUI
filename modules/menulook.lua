@@ -67,6 +67,10 @@ local BY_NAME = {
     ['Help Desk'] = 'survival_guide', ['Communication'] = 'accept_invite', ['Shut Down'] = 'stop_pause',
     ['Attack'] = 'engage_all', ['Disengage'] = 'disengage', ['Trust'] = 'trust_squad', ['Check'] = 'check_target',
     ['Switch Target'] = 'cycle_target', ['Mount'] = 'mount_all', ['Mog House'] = 'reload_ui',
+    -- the main menu's other rows (dev 12-16: "fill in missing icons"), nearest picture in the same pack
+    ['Synthesis'] = 'teleport_hp', ['Search'] = 'check_target', ['Region Info'] = 'unity_warp', ['Map'] = 'autorun',
+    ['Quests'] = 'ambuscade', ['Key Items'] = 'limbus_raid', ['View House'] = 'reload_ui', ['Config'] = 'sync_actions',
+    ['Current Time'] = 'dynamis_entry', ['Log Out'] = 'escape_warp',
 };
 local DL = theme.DL;
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
