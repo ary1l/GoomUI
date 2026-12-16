@@ -546,7 +546,12 @@ local function entries()
     if (engaged()) then
         local pool = pool_any();
         local n = 7 + (pool and 1 or 0);
-        t[#t + 1] = { 'Switch Target', native_row('Switch Target', 1, n) };
+        local pick_st = native_row('Switch Target', 1, n);
+        t[#t + 1] = { 'Switch Target', function ()
+            pick_st();
+            local okS, sp = pcall(require, 'modules/stpick');   -- off by default: the arrow's enemy, read only
+            if (okS) then sp.arm(); end
+        end };
         t[#t + 1] = { 'Magic', 'ma' };
         t[#t + 1] = { 'Abilities', 'ab' };
         t[#t + 1] = { 'Trust', 'trust' };

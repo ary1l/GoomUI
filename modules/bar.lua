@@ -183,6 +183,8 @@ local default_cfg = T{
     points_x = -1, points_y = -1, -- its spot (-1: top right)
     conq_on            = false, -- meeb Conquest (modules/conqwin.lua), opt in
     conq_x = -1, conq_y = -1,   -- its spot (-1: right side)
+    stpick_on          = false, -- meeb Switch Target pick (modules/stpick.lua): the arrow's enemy, opt in
+    stpick_x = -1, stpick_y = -1, -- its spot (-1: top centre)
     net_hide_native    = false, -- the game's Network box (top right) hidden (modules/poolhide.lua, alpha)
     lift_menus         = false, -- the game's menus that meebChat covers move up above it (modules/menulift.lua, alpha)
     bag_fs = 100,               -- meeb Bags text size, % of MeebUI's (modules/bagwin.lua)
