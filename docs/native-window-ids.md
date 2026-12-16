@@ -314,3 +314,19 @@ Use: probe / plan ids for meeb menus (U.game_window_*). An id here means the win
 - `mapv3···` -> `mapframe`
 - `mapv2···` -> `mapframe`
 - `jobcselu` -> `jobcsel·`
+
+## Cursor value = element number, not screen row (menu DAT)
+
+From the meeb menus agents' read of ROM/119/51.DAT (stock copy in KenshiDRK/XiView Backup/119/51.DAT; parser and full dump in
+their handoff, menu-dat-layout-all.txt). A window's cursor holds the element number; rows are drawn by each element's y.
+Top to bottom (element numbers; the last element of most menus is the frame, not a row):
+
+- `menuwind` (main menu page 1): 1, 2, 3, 4, 10 (Synthesis), 5, 6, 7, 8, 9, 11, 12 (13/14 page arrows, 15 frame)
+- `socialme` (page 2): 1-8, 10 (Current Time), 9 (Communication), 11, 12
+- `statcom2` (Status, 13 rows): 1 Profile, 2 Job Levels, 12 Master Levels, 3 Combat, 4 Magic, 5 Craft, 6 Currencies,
+  10 Currencies 2, 11 Unity, 9 Play Time, 7 Merit, 8 Job Points, 13 Trust Ascension. `statcom` (6 rows): 1-6.
+- `abimenu`: 1, 2, 3, 4, 6 (Mount), 5 (Pet Command)
+- In order: `mgcmenu` (8), `myroom` (7), `mogext` (3), `fe_main` (7), `playermo` (10)
+- `prty1` (7 rows): 1, 2, 5, 6, 3, 4, 7. `prty2` (7): 1, 6, 7, 4, 5, 2, 3. `prty3` (12): 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8.
+  `prty4`: 2 rows. Row labels are sprites, so each Party variant still needs a screenshot for its text.
+- `trade` / `handover`: 8 item slots (1-4 top row, 5-8 bottom, 32 px), two 34 px cells (9, 10), gil number box (11).
