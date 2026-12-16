@@ -347,7 +347,7 @@ local function tip(e)
     if (e.kind == 'act') then imgui.SetTooltip(e.name .. '\n' .. e.cmd); return; end
     local r = e.res;
     local s = e.name;
-    if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
+    if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP cost %d'):format(r.ManaCost); end
     if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
     if (e.kind == 'item' and e.n ~= nil) then s = s .. ('\nCarried: %d'):format(e.n); end
     -- what a click does (dev 12-16: no sign that a click uses the item)
@@ -395,6 +395,7 @@ local function item_menu(e, n)
 end
 M.item_menu = item_menu;   -- meeb Items rows use it too (modules/itemwin.lua)
 
+local MP_DIM = { 0.5, 0.5, 0.55, 1 };
 local function draw_list(c, w, h)
     -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the
     -- box is left out for one frame, so ImGui lets go of it (an active item not drawn in a frame is dropped).
@@ -438,6 +439,8 @@ local function draw_list(c, w, h)
     local h2 = hotbar();
     local sz = imgui.GetTextLineHeight();
     local dl = imgui.GetWindowDrawList();
+    local my_mp_now = 0;
+    pcall(function () my_mp_now = mm:GetParty():GetMemberMP(0) or 0; end);
     if (#list == 0) then imgui.TextDisabled('Nothing here.'); end
     for n, e in ipairs(list) do
         local x, y = imgui.GetCursorScreenPos();
@@ -455,10 +458,19 @@ local function draw_list(c, w, h)
         local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '')
             .. ((e.kind == 'kind') and ('  (' .. (e.n or 0) .. ')  >') or '') .. '##gcmd_e' .. n;
         local key = kb.on and kb.col == 'right' and kb.lrow == n;
-        if (imgui.Selectable(label, key)) then use(e); end
+        -- spells: their MP cost at the right in the theme's MP colour (grey when short), as meeb Magic (dev 12-16)
+        local cost = (e.kind == 'ma' and e.res) and (e.res.ManaCost or 0) or 0;
+        local cw = (cost > 0) and (imgui.CalcTextSize('9999 MP') + theme.px(6)) or 0;
+        if (imgui.Selectable(label, key, 0, { (cost > 0) and (w - sz - cw - theme.px(16)) or 0, 0 })) then use(e); end
         if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
         if (imgui.IsItemHovered()) then tip(e); end
         if (e.kind == 'item') then item_menu(e, n); end
+        if (cost > 0) then
+            local cs = cost .. ' MP';
+            imgui.SameLine(w - theme.px(16) - imgui.CalcTextSize(cs));
+            local c = theme.P.mp or { 76, 156, 255 };
+            imgui.TextColored((cost > my_mp_now) and MP_DIM or { c[1] / 255, c[2] / 255, c[3] / 255, 1 }, cs);
+        end
     end
     imgui.EndChild();
 end
