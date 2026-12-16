@@ -296,8 +296,8 @@ local function keys(inv, job, lvl)
             kb.to_find = true;   -- keyboard Up on the list's first row: into Filter
         elseif (kb.col == 'grid') then
             local col, row = (kb.k - 1) % 4, math.floor((kb.k - 1) / 4);
-            if (c == 'up') then row = math.max(0, row - 1);
-            elseif (c == 'down') then row = math.min(3, row + 1);
+            if (c == 'up') then row = (row - 1) % 4;   -- wraps round (dev 12-15)
+            elseif (c == 'down') then row = (row + 1) % 4;
             elseif (c == 'left') then col = math.max(0, col - 1);
             elseif (c == 'right') then
                 if (col == 3 and list ~= nil) then kb.col = 'list'; else col = math.min(3, col + 1); end
@@ -309,7 +309,7 @@ local function keys(inv, job, lvl)
             kb.k = row * 4 + col + 1;
         else
             if (c == 'up' or c == 'down') then
-                kb.lrow = math.max(1, math.min(math.max(#list, 1), kb.lrow + ((c == 'up') and -1 or 1)));
+                kb.lrow = ((kb.lrow + ((c == 'up') and -1 or 1) - 1) % math.max(#list, 1)) + 1;   -- wraps round (dev 12-15)
                 kb.scroll = true;
             elseif (c == 'left' or c == 'back') then
                 kb.col = 'grid';
@@ -498,6 +498,6 @@ function M.command(arg)
 end
 
 -- shared with meeb Check (modules/checkwin.lua)
-M.icon, M.GRID, M.NAMES = icon, GRID, NAMES;
+M.icon, M.GRID, M.NAMES, M.desc = icon, GRID, NAMES, desc;
 
 return M;

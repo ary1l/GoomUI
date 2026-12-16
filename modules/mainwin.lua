@@ -368,6 +368,21 @@ function M.move_one(id, fx, fy)
     end
 end
 
+-- For other meeb windows (modules/checkwin.lua): where a moved window was (fx, fy, shares of the screen), and give one back.
+function M.moved_at(id)
+    for _, m in pairs(moved_w) do if (m.id == id) then return m[5], m[6]; end end
+    return nil;
+end
+function M.unmove_id(id)
+    for win, m in pairs(moved_w) do
+        if (m.id == id) then
+            if (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
+            else pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
+            moved_w[win] = nil;
+        end
+    end
+end
+
 -- Unload, switched off or the menu closed: give the game its window back.
 local function unmove()
     for win, m in pairs(moved_w) do

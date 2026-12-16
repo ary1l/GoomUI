@@ -17,10 +17,15 @@ local theme = require('modules/theme');
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
 local EW    = require('modules/equipwin');
+local MW    = require('modules/mainwin');
 local DL = theme.DL;
 
 local M = {};
 local WANT = { ['inspect '] = true };
+-- the visibility bytes don't hide these (dev 12-15 screenshot): moved off screen as the meeb main menu does. 'iteminfo'
+-- is the item box the game shows for the slot its cursor is on (named in modules/equipwin.lua); its text is drawn here.
+local MOVE = { ['inspect '] = true, ['iteminfo'] = true };
+local mout = {};
 local cfg = nil;
 local out = {};
 local was_open = false;
@@ -86,7 +91,7 @@ local function draw(x, y)
         cur = okr and cur or nil;
         local dl = imgui.GetWindowDrawList();
         local x0, y0 = imgui.GetCursorScreenPos();
-        local hov_name = nil;
+        local hov_name, hov_res = nil, nil;
         for k = 1, 16 do
             local slot = EW.GRID[k];
             local cx, cy = x0 + ((k - 1) % 4) * (sz + gap), y0 + math.floor((k - 1) / 4) * (sz + gap);
@@ -106,12 +111,27 @@ local function draw(x, y)
             if (lit or imgui.IsItemHovered()) then
                 V1[1], V1[2], V2[1], V2[2] = cx, cy, cx + sz, cy + sz;
                 DL.AddRect(dl, V1, V2, SLOT_SEL, 3, 0, 2);
-                hov_name = (imgui.IsItemHovered() or hov_name == nil) and (name_of(id) or EW.NAMES[slot + 1]) or hov_name;
+                if (imgui.IsItemHovered() or hov_name == nil) then
+                    hov_name = name_of(id) or EW.NAMES[slot + 1];
+                    hov_res = id and AshitaCore:GetResourceManager():GetItemById(id) or nil;
+                end
             end
         end
         imgui.SetCursorScreenPos({ x0, y0 + 4 * (sz + gap) - gap });
         imgui.Dummy({ 4 * (sz + gap) - gap, 0 });
         imgui.Text(hov_name or ' ');
+        if (hov_res ~= nil) then
+            local okd, dsc = pcall(EW.desc, hov_res);
+            if (okd and type(dsc) == 'table') then
+                imgui.PushTextWrapPos(imgui.GetCursorPosX() + 4 * (sz + gap) + theme.px(60));
+                for _, ln in ipairs(dsc) do imgui.TextDisabled(tostring(ln)); end
+                imgui.PopTextWrapPos();
+            elseif (okd and type(dsc) == 'string') then
+                imgui.PushTextWrapPos(imgui.GetCursorPosX() + 4 * (sz + gap) + theme.px(60));
+                imgui.TextDisabled(dsc);
+                imgui.PopTextWrapPos();
+            end
+        end
         local okf, f = pcall(U.focus_id);
         local here = okf and f == 'inspect ';
         if (imgui.Selectable(((cur == 17 and here) and '> ' or '') .. 'View Wares##gcheck_wares', cur == 17)
@@ -130,12 +150,24 @@ function M.render()
     if (not ok or n == 0) then M.restore(); return; end
     pcall(U.game_windows_vis, WANT, 0);   -- every frame while open, as meeb Equipment
     was_open = true;
+    local fx, fy = out[2], out[3];
+    local okm, m = pcall(U.game_windows, MOVE, mout, false, true);
+    for k = 0, ((okm and m) or 0) - 1 do
+        local id = mout[k * 5 + 1];
+        pcall(MW.move_one, id, mout[k * 5 + 2], mout[k * 5 + 3]);
+    end
+    local ax, ay = MW.moved_at('inspect ');
+    if (ax ~= nil) then fx, fy = ax, ay; end
     local d = imgui.GetIO().DisplaySize;
-    draw(math.floor(out[2] * d.x), math.floor(out[3] * d.y));
+    draw(math.floor(fx * d.x), math.floor(fy * d.y));
 end
 
 function M.restore()
-    if (was_open) then pcall(U.game_windows_vis, WANT, 1); was_open = false; end
+    if (was_open) then
+        pcall(U.game_windows_vis, WANT, 1);
+        for id in pairs(MOVE) do pcall(MW.unmove_id, id); end
+        was_open = false;
+    end
 end
 
 function M.set_cfg(t) cfg = t; end

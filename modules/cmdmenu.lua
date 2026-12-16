@@ -305,8 +305,9 @@ local function keys(ents)
             kb.to_find = true;   -- keyboard Up on the list's first row: into Find
         elseif (c == 'up' or c == 'down') then
             local d = (c == 'up') and -1 or 1;
-            if (kb.col == 'left') then kb.row = math.max(1, math.min(#ents, kb.row + d));
-            else kb.lrow = math.max(1, math.min(math.max(#list, 1), kb.lrow + d)); kb.scroll = true; end
+            -- wraps round, as the game's menus do (dev 12-15): Up on the first row goes to the last, Down on the last to the first
+            if (kb.col == 'left') then kb.row = ((kb.row + d - 1) % math.max(#ents, 1)) + 1;
+            else kb.lrow = ((kb.lrow + d - 1) % math.max(#list, 1)) + 1; kb.scroll = true; end
         elseif (c == 'right') then
             if (list ~= nil) then kb.col = 'right'; end
         elseif (c == 'left') then
