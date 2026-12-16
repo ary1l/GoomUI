@@ -397,6 +397,16 @@ local function tab_tb_mobinfo(c)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.hover('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
+    check(c, 'bar', 'Odyssey resistances##thud_sheol', 'show_sheol');
+    W.hover('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
+        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
+        .. 'Joke lands, red: it cannot). '
+        .. 'Community-sourced data, not exact.');
+    if (c.show_sheol ~= false) then
+        imgui.SameLine();
+        check(c, 'bar', 'Under the mob\'s bar##thud_sheol_join', 'sheol_join');
+        W.hover('On the target panel, right under the HP bar. Off: its own panel in the stack.');
+    end
 end
 
 local function tab_tb_position(c, bar)
@@ -486,16 +496,7 @@ local function page_content(c, m)
         .. 'radar (outside Sortie) and a sample treasure pool (pool empty; its buttons send nothing).');
     imgui.PopTextWrapPos();
     W.section('Odyssey (Sheol)');
-    check(c, 'bar', 'Odyssey resistances', 'show_sheol');
-    W.hover('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
-        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
-        .. 'Joke lands, red: it cannot). '
-        .. 'Community-sourced data, not exact.');
-    if (c.show_sheol ~= false) then
-        imgui.SameLine();
-        check(c, 'bar', 'Under the mob\'s bar##thud_sheol_join', 'sheol_join');
-        W.hover('On the target panel, right under the HP bar. Off: its own panel in the stack.');
-    end
+    imgui.TextDisabled('Odyssey resistances: Target bar > Mob info.');
     if (m ~= nil) then
         check(m, 'minimap', 'Sheol floor pictures on the minimap##gui_map_sheol', 'sheol');
         W.hover('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with MeebUI), conflux and translocator labels '
