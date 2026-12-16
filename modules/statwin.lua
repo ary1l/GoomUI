@@ -214,7 +214,9 @@ end
 
 local function draw(native)
     local d = imgui.GetIO().DisplaySize;
-    if (native) then   -- a solid patch over the game's page, under every ImGui window
+    -- a solid patch over the game's page, under every ImGui window; only while meeb Status sits there: once moved the
+    -- patch was a black box left behind (dev 12-16), and the visibility bytes hide the page on their own
+    if (native and cfg.stat_x == nil) then
         V1[1], V1[2] = math.floor(pout[2] * d.x), math.floor(pout[3] * d.y);
         V2[1], V2[2] = math.ceil(pout[4] * d.x), math.ceil(pout[5] * d.y);
         theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4));
@@ -278,7 +280,7 @@ function M.render()
         local d = imgui.GetIO().DisplaySize;
         V1[1], V1[2] = math.floor(page_out[2] * d.x), math.floor(page_out[3] * d.y);   -- a patch over the game's page
         V2[1], V2[2] = math.ceil(page_out[4] * d.x), math.ceil(page_out[5] * d.y);
-        theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4));
+        if (cfg.stat_x == nil) then theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4)); end
         if (M.rect ~= nil) then draw_page(page_out[1], M.rect[3], M.rect[2]); end
     elseif (page_hidden) then
         pcall(U.game_windows_vis, PAGEW, 1); page_hidden = false;
