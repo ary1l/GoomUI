@@ -1320,6 +1320,16 @@ H.find_bar = find_bar;
 function H.bars() return S.bars; end
 function H.store() return S; end
 H.save = function () save(); end
+-- every bar and the crossbar back to the spot a new one starts at (new_bar / new_cross), then saved
+H.reset_spots = function ()
+    local nb = 0;
+    for _, b in ipairs(S.bars) do
+        if (b.cross) then b.x, b.y = 600, 700;
+        else nb = nb + 1; b.x, b.y = 500, 500 + 60 * (nb - 1); end
+        b.force = true;
+    end
+    save();
+end
 
 function M.activate(bar_id, n)
     local b = find_bar(bar_id);

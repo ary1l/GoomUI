@@ -2434,6 +2434,11 @@ end);
 
 -- Commands (dispatched by meebui.lua): /meebui setup | lowfi | crew | bt | tdebug
 function M.command(sub)
+    if (sub == 'resetspots') then -- (/meebui resetspots) the lists back where they start: placed again on next draw
+        for _, k in ipairs({ 'party', 'alliance1', 'alliance2' }) do S[k].x, S[k].y = -1, -1; end
+        settings.save();
+        return false; -- (the rest of /meebui resetspots runs too)
+    end
     if (sub == 'lowfi') then
         S.lowfi = not S.lowfi;
         snapLists();
