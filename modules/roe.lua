@@ -10,6 +10,11 @@
 *   packets ...... (atom0s XiPackets) in 0x0111: 64 records, uint32 Id:12 Count:20 (the set objectives and their
 *                  points); in 0x0112: Data[128] bits = completed, Offset (0-3) at 0x84 (* 1024 bits).
 *                  out 0x010C start / 0x010D remove: uint16 ObjectiveId (12 bits) at 0x04, size 8.
+*   when sent .... 0x0111 + 0x0112 x4 come after each zone-in (LandSandBoat 0x00c_gameok ->
+*                  SendRecordsOfEminenceLog), 0x0111 again on any set / remove / progress. Opening the game's RoE
+*                  menus sends 0x0117 (Unity info, XiPackets), not a log request: the list doesn't arrive then
+*                  (issue #28). So both are read even while RoE is off, and a MeebUI loaded mid-zone waits for a zone
+*                  or a set / remove (as the roe addon: "Add an RoE objective to refresh status").
 *   sends ........ one per 0.5 s (as the addon), from a queue (no coroutine.sleep in an event).
 ]]--
 
@@ -40,6 +45,7 @@ local active, done = { }, { };   -- id -> points; id -> true
 local seen = false;           -- a 0x0111 arrived since load
 local sendq, sending = { }, false;
 
+local NOT_READ = 'Not read yet: the game sends it when you zone, or set or remove an objective (opening its RoE menu does not). Zone once, or set one.';
 local function say(m) print(chat.header('roe'):append(chat.message(m))); end
 local function err(m) print(chat.header('roe'):append(chat.error(m))); end
 
@@ -217,6 +223,7 @@ end
 function R.set_profile(name)
     local prof = rawget(cfg.profiles, name);
     if (prof == nil or #prof == 0) then err(('No profile "%s" (or it is empty).'):fmt(tostring(name))); return; end
+    if (not seen) then err(NOT_READ); return; end   -- the clear options need what is set now
     set_ids(prof, ('Profile "%s"'):fmt(name));
 end
 
@@ -341,7 +348,7 @@ local function command(e)
     elseif (sub == 'save') then R.save_profile(rest);
     elseif (sub == 'set' and rest) then R.set_profile(rest:lower());
     elseif (sub == 'setids' and rest) then
-        if (not seen) then err('Not read yet: open the game\'s Records of Eminence list once, then try again.');
+        if (not seen) then err(NOT_READ);
         else
             local ids = { };
             for _, id in ipairs(ids_of(rest)) do if (mapping()[id] ~= nil) then ids[#ids + 1] = id; end end
@@ -362,7 +369,7 @@ local function command(e)
         set_black(tonumber(a[4]), a[3]:lower() == 'add');
         say(('%d %s the keep list.'):fmt(tonumber(a[4]), (a[3]:lower() == 'add') and 'on' or 'off'));
     elseif (sub == 'status') then
-        say(('Set: %d of %d%s'):fmt(count(active), MAX, seen and '' or ' (not read yet: open the game\'s Records of Eminence list once)'));
+        say(('Set: %d of %d%s'):fmt(count(active), MAX, seen and '' or ' (not read yet: zone once, or set or remove an objective)'));
         for id, pts in pairs(active) do say(('  %d: %s (%d)'):fmt(id, name_of(id), pts)); end
     else
         for _, l in ipairs(HELP) do say(l); end
@@ -374,8 +381,9 @@ end
 ----------------------------------------------------------------------------------------------------
 -- registered once at MeebUI's load and idle while off: start / stop can run inside a packet_in callback (the
 -- settings library's character switch at login), where registering packet_in made Ashita call a nil handler.
+-- 0x0111 / 0x0112 read even while off (both only come at zone-in or on a change), so turning RoE on later has them.
 ashita.events.register('packet_in', 'goomui_roe_in', require('modules/report').wrap('Records of Eminence packets',
-    function (e) if (on) then packet_in(e); end end));
+    function (e) if (e.id == 0x111 or e.id == 0x112) then packet_in(e); end end));
 ashita.events.register('command', 'goomui_roe_cmd', require('modules/report').wrap('Records of Eminence command',
     function (e) if (on) then command(e); end end));
 function R.start()
@@ -459,7 +467,7 @@ function R.page()
     -- set now
     W.section('Set now');
     if (not seen) then
-        W.warn('Not read yet: open the game\'s Records of Eminence list once.', true);
+        W.warn(NOT_READ, true);
     else
         imgui.Text(('%d of %d set'):fmt(count(active), MAX));
         local ids = { };
