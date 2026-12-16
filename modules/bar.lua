@@ -2812,6 +2812,8 @@ function M.focus(arg)
         return 'Focus target cleared.'
     end
     F.sid, F.idx, F.name = sid, idx, entity:GetName(idx) or '?'
+    F.zone = mgr.party and mgr.party:GetMemberZone(0) or nil
+    F.last_hpp, F.is_mob = nil, nil
     F.cache = {}
     return 'Focus target: ' .. F.name .. '. /mui focus again on it (or /mui focus clear) to drop it.'
 end
@@ -2822,10 +2824,29 @@ function C.draw_focus(fx, fy)
     local data = (idx ~= 0) and parse_target_data(idx, F.cache, false, entity, mgr.targ) or nil
     if data then
         if cfg.show_distance or cfg.show_height then refresh_pos(data, idx, entity) end
+        F.last_hpp, F.is_mob = data.hp_pct, data.is_mob
     else
-        local g = F.gone
-        if g.raw_name ~= F.name then g.raw_name = F.name; g.display_name = F.name .. ' (not in range)' end
-        g.name_color = C.DEAD_TXT
+        -- out of range: a party / alliance member's HP from the party list (zone-wide); a mob's as last seen (the
+        -- server sends a mob's HP only while it is near you; wide scan tracking sends no HP: XiPackets 0x00F4 / 0x00F5)
+        local g, pt, hpp, mate = F.gone, mgr.party, nil, false
+        if pt then
+            for i = 0, 17 do
+                if pt:GetMemberServerId(i) == F.sid and pt:GetMemberIsActive(i) ~= 0 then
+                    if pt:GetMemberZone(i) == F.zone then hpp, mate = pt:GetMemberHPPercent(i) or 0, true end
+                    break
+                end
+            end
+        end
+        if hpp == nil then hpp = F.last_hpp end
+        local state = mate and 1 or (hpp and 2 or 3)
+        if g.raw_name ~= F.name or g.state ~= state then
+            g.raw_name, g.state = F.name, state
+            g.display_name = (state == 1) and F.name or (F.name .. ((state == 2) and ' (last seen)' or ' (not in range)'))
+        end
+        g.is_real_npc = (hpp == nil)
+        g.is_mob, g.is_pc, g.sid = F.is_mob == true, F.is_mob ~= true, F.sid
+        g.name_color = mate and C.PC_PARTY or C.DEAD_TXT
+        if hpp and g.hp_pct ~= hpp then apply_hp(g, hpp) end
         data = g
     end
     local h = draw_bar(data, '##thud_focus', fx, fy, rcache.bh, true, false, nil, rcache.bw, cfg.show_distance,
@@ -2836,10 +2857,18 @@ function C.draw_focus(fx, fy)
         draw_debuff_row(data, fx, fy + (rcache.h_focus or 0), rcache.bw, '##thud_focus_db', 'h_debuff_focus', false)
     end
 end
+-- the focus target, dropped once you are in another zone
+function C.focus_live()
+    local F = C.F
+    if F.sid == nil then return false end
+    local z = mgr.party and mgr.party:GetMemberZone(0) or 0
+    if z ~= 0 and F.zone ~= nil and z ~= F.zone then F.sid, F.idx, F.zone = nil, 0, nil; return false end
+    return true
+end
 -- on this frame: the self bar (Panels > Self bar) / focus target (Panels > Focus target, and one picked)
 function C.shown(k)
     if k == 'selfbar' then return cfg.selfbar_on == true end
-    if k == 'focus' then return cfg.focus_on == true and C.F.sid ~= nil end
+    if k == 'focus' then return cfg.focus_on == true and C.focus_live() end
     return true
 end
 -- each one's height in the stack: the self bar with your box under it, the focus panel with its mob's debuff row

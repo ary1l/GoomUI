@@ -130,7 +130,7 @@ local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-tar
         .. 'and recasts (Debuffs tab) under it instead of on the target panel. Pairs with Party list > Hide your own row.' },
     { 'focus', 'Focus target', 'focus_on', 'One player or mob you pick, like the target panel (HP, name, distance, '
         .. 'debuffs). /mui focus: your target (again: drop it). /mui focus <name>: the nearest one called that. '
-        .. '/mui focus clear. Not saved.' } };
+        .. '/mui focus clear. Dropped when you change zones. Out of range: party / alliance HP still updates, a mob shows its last HP.' } };
 
 -- Target bar page: its tabs (the strip under the page's search box, like Timers)
 local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Mob info', 'Position' };
