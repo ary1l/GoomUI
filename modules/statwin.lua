@@ -119,15 +119,21 @@ local function body(pl)
         rows[#rows + 1] = { 'Merits', ('%d / %d'):format(call(pl, 'GetMeritPoints') or 0, call(pl, 'GetMeritPointsMax') or 0) };
         rows[#rows + 1] = { 'Limit points', call(pl, 'GetLimitPoints') or 0 };
     end
+    -- the lesser rows (dev 12-16: a lot in a small space): on hover of Character's '(more)'
+    local more = {};
     if (ml >= 99) then
         rows[#rows + 1] = { 'Job points', call(pl, 'GetJobPoints', mj) or 0 };
-        rows[#rows + 1] = { 'Spent', call(pl, 'GetJobPointsSpent', mj) or 0 };
-        rows[#rows + 1] = { 'Capacity', call(pl, 'GetCapacityPoints', mj) or 0 };
+        more[#more + 1] = ('Job points spent  %d'):format(call(pl, 'GetJobPointsSpent', mj) or 0);
+        more[#more + 1] = ('Capacity points  %d'):format(call(pl, 'GetCapacityPoints', mj) or 0);
     end
     local nat = call(pl, 'GetNation');
-    rows[#rows + 1] = { 'Nation', NATION[nat] or '?' };
-    rows[#rows + 1] = { 'Rank', call(pl, 'GetRank') or 0 };
-    U.stat_grid('##mst_core', 'Character', rows, 2, imgui.CalcTextSize('Master level'));
+    more[#more + 1] = ('Nation  %s'):format(NATION[nat] or '?');
+    more[#more + 1] = ('Rank  %d'):format(call(pl, 'GetRank') or 0);
+    imgui.TextColored({ 0.55, 0.75, 1, 1 }, 'Character');
+    imgui.SameLine();
+    imgui.TextDisabled('(more)');
+    if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(more, '\n')); end
+    U.stat_grid('##mst_core', nil, rows, 2, imgui.CalcTextSize('Master level'));
     -- base, then the bonus from gear and buffs in green (red when lowered), as the game's page
     rows = {};
     for i, s in ipairs(STATS) do
