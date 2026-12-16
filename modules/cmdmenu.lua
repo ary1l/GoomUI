@@ -393,6 +393,7 @@ local function item_menu(e, n)
     end
     imgui.EndPopup();
 end
+M.item_menu = item_menu;   -- meeb Items rows use it too (modules/itemwin.lua)
 
 local function draw_list(c, w, h)
     -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the

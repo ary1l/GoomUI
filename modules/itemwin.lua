@@ -156,6 +156,13 @@ local function draw(id, rows, title, row, rect)
                 and not snap.all and not SHOP[id]) then
                 pcall(U.game_pick, id, n);
             end
+            -- right click: the same menu as meeb Commands' items (use on me / target, description, meeb Bags)
+            if (not SHOP[id] and id ~= 'bank    ' and res ~= nil) then
+                local cm = package.loaded['modules/cmdmenu'];
+                if (cm ~= nil and cm.item_menu ~= nil) then
+                    pcall(cm.item_menu, { name = nm, n = e.n, res = res }, 'it' .. n);
+                end
+            end
             if (on and row ~= last_row[key]) then imgui.SetScrollHereY(0.5); end
             if (right ~= '') then imgui.SameLine(w - theme.px(56)); imgui.TextDisabled(right); end
         end
