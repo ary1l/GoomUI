@@ -38,7 +38,14 @@ local BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16 };
 local BAG_NAME = { [0] = 'Inventory', [5] = 'Mog Satchel', [6] = 'Mog Sack', [7] = 'Mog Case', [8] = 'Wardrobe',
     [10] = 'Wardrobe 2', [11] = 'Wardrobe 3', [12] = 'Wardrobe 4', [13] = 'Wardrobe 5', [14] = 'Wardrobe 6',
     [15] = 'Wardrobe 7', [16] = 'Wardrobe 8' };
-local IDS = { 'inventor', 'shop    ' };
+local IDS = { 'bank    ', 'inventor', 'shop    ' };
+-- 'bank    ': a Moogle bag's list ('storage2' picks the bag; ids from the dev's probe 12-15). Bag row -> container
+-- (Ashita v4 container ids: 1 Mog Safe, 9 Mog Safe 2, 4 Mog Locker, 5-7 Satchel / Sack / Case, 8 and 10-16 Wardrobes).
+local BANK = { [1] = 1, [2] = 9, [3] = 4, [4] = 5, [5] = 6, [6] = 7, [7] = 8, [8] = 10, [9] = 11, [10] = 12, [11] = 13,
+    [12] = 14, [13] = 15, [14] = 16 };
+local BANK_NAME = { 'Mog Safe', 'Mog Safe 2', 'Mog Locker', 'Mog Satchel', 'Mog Sack', 'Mog Case', 'Mog Wardrobe',
+    'Mog Wardrobe 2', 'Mog Wardrobe 3', 'Mog Wardrobe 4', 'Mog Wardrobe 5', 'Mog Wardrobe 6', 'Mog Wardrobe 7',
+    'Mog Wardrobe 8' };
 local SHOP = { ['shop    '] = true };
 local EQUIP = { ['equip   '] = true };
 local shop = {};          -- [row from 1] = { id, price }, from 0x03C
@@ -48,7 +55,7 @@ local hidden = {};        -- ids hidden now
 local told = {};          -- 'id:game:ours' named in chat this session
 local out = {};
 local moved = false;
-local last_row, P_OPEN = nil, { true };
+local last_row, P_OPEN = {}, { true };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -80,6 +87,15 @@ local function rows_for(id, count)
         if (#shop == count) then return shop, 'Shop'; end
         return nil, #shop;
     end
+    if (id == 'bank    ') then
+        local okb, b = pcall(U.game_window_row, 'storage2');
+        local c = okb and b and BANK[b] or nil;
+        local inv = AshitaCore:GetMemoryManager():GetInventory();
+        if (c == nil or inv == nil) then return nil, 0; end
+        local r = bag_rows(inv, c);
+        if (#r == count) then return r, BANK_NAME[b]; end
+        return nil, #r;
+    end
     local now = os.clock();
     if (cache.count == count and now - cache.t < 0.25) then return cache.rows, cache.title; end   -- (bags: 4 reads a second)
     local inv = AshitaCore:GetMemoryManager():GetInventory();
@@ -104,7 +120,7 @@ end
 
 local function draw(id, rows, title, row, rect)
     local d = imgui.GetIO().DisplaySize;
-    local key = SHOP[id] and 'shopl' or 'items';
+    local key = SHOP[id] and 'shopl' or ((id == 'bank    ') and 'bankl' or 'items');
     local ex, ey = tonumber(cfg[key .. '_x']), tonumber(cfg[key .. '_y']);
     if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
     local w = theme.px(280);
@@ -124,7 +140,7 @@ local function draw(id, rows, title, row, rect)
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');   -- meeb Commands' look
         imgui.TextColored(GOLD, ('%s  (%d)'):format(title, #rows));
-        imgui.BeginChild('##gitems_list', { w, theme.px(260) }, BORDER);
+        imgui.BeginChild('##gitems_list_' .. key, { w, theme.px(260) }, BORDER);
         local lit = nil;
         for n, e in ipairs(rows) do
             local nm, res = iname(e.id);
@@ -137,10 +153,10 @@ local function draw(id, rows, title, row, rect)
                 and not snap.all and not SHOP[id]) then
                 pcall(U.game_pick, id, n);
             end
-            if (on and row ~= last_row) then imgui.SetScrollHereY(0.5); end
+            if (on and row ~= last_row[key]) then imgui.SetScrollHereY(0.5); end
             if (right ~= '') then imgui.SameLine(w - theme.px(56)); imgui.TextDisabled(right); end
         end
-        last_row = row;
+        last_row[key] = row;
         imgui.EndChild();
         if (lit ~= nil) then
             local okd, ew = pcall(require, 'modules/equipwin');
@@ -183,8 +199,7 @@ function M.render()
                 pcall(U.game_windows_cursor, { [id] = true }, 0);
                 hidden[id] = true;
                 local okr, row = pcall(U.game_window_row, id);
-                draw(id, rows, title, okr and row or nil, { out[2], out[3] });
-                return;
+                draw(id, rows, title, okr and row or nil, { out[2], out[3] });   -- (a bag's list and Inventory both show)
             end
         else
             give_back(id);
@@ -216,7 +231,7 @@ function M.set_cfg(t) cfg = t; end
 function M.command(arg)
     if (cfg == nil) then return nil; end
     if (arg == 'reset') then
-        cfg.items_x, cfg.items_y, cfg.shopl_x, cfg.shopl_y = nil, nil, nil, nil;
+        cfg.items_x, cfg.items_y, cfg.shopl_x, cfg.shopl_y, cfg.bankl_x, cfg.bankl_y = nil, nil, nil, nil, nil, nil;
         pcall(snap.detach, 'items'); pcall(snap.detach, 'shopl');
         pcall(settings.save, 'bar');
         return 'meeb Items: back where the game\'s windows open.';
