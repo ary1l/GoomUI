@@ -63,8 +63,14 @@ local win = (slot ~= 0) and ashita.memory.read_uint32(slot) or 0;
    function found by the pattern above (the same check XIUI+ does for the party window: vtable + 0x28). Then
    `[win+0x14]` is the mode. Dump `win+0x18 .. win+0x80` as uint16 / uint8 next to the game box: the % (0-100)
    and the arrow color step may sit there (a guess: the box draws from its own object).
-2. The connection object netbar already reads (FancyChat's pattern, R at its offset). S is likely next to R
-   there; this is a guess until the probe shows it.
+2. The object netbar already reads (pattern `8935????????81C6????????56E8`). Neither source calls the value R:
+   FancyChat (`lib/lifecycle.lua:248-251`, `lib/render.lua:436-470`) names it NetStatBase / NetStatOffset, calls
+   the object "the zone struct", and only checks the uint32 for 0 (R0 warning after 5 s). CatsAndBoats/cexi-addons
+   frenslist (`frenslist.lua:701-717`) calls it "the now-zone field" and also only tests `== 0`. So "0 means R0"
+   is backed by two addons; "this is the R number" is not. Compare it with the box's R before showing it as R.
+   The pattern itself is `mov [global], esi; add esi, imm32; push esi; call`, so the offset is the start of a
+   member object inside the zone struct, and the uint32 read is that member's first field. S, if it is there,
+   is a guess until the probe shows it.
 
 Unverified in game; nothing here was run.
 
