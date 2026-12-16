@@ -117,6 +117,7 @@ local default_cfg = T{
     selfbar_job   = true,     -- the self bar: your main / sub job and levels on its top line (dev 12-16: name gone, job a toggle)
     selfbar_btn_gear = false, -- the self bar: a Gear button (meeb Equipment); opt in (dev 12-16)
     selfbar_btn_bags = false, -- the self bar: a Bags button (meeb Bags); opt in
+    selfbar_bag_fill = true,  -- that button's frame fills as your inventory fills (dev 12-16)
     selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
     focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
@@ -2752,6 +2753,42 @@ function C.sb_btn(dl, z, label)
     v_p1[1], v_p1[2] = z.x + theme.px(5), z.y + theme.px(1)
     DL.AddText(dl, v_p1, hov and 0xFFFFFFFF or SELF_LN.tag_col, label)
 end
+-- Inventory fill on the Bags button (dev 12-16: "frame around button that gets complete as bag gets fuller"): used /
+-- max of the inventory (container 0), Ashita IInventory GetContainerCount / GetContainerCountMax as XIUI's inventory
+-- tracker reads them (tirem/XIUI modules/inventory/base.lua, GPL-3.0). Read twice a second.
+C.SB_INV = { t = -1, used = 0, max = 0 }
+function C.sb_inv()
+    local v = C.SB_INV
+    local now = os.clock()
+    if now - v.t >= 0.5 then
+        v.t = now
+        local inv = AshitaCore:GetMemoryManager():GetInventory()
+        local okU, u = pcall(function () return inv:GetContainerCount(0) end)
+        local okM, m = pcall(function () return inv:GetContainerCountMax(0) end)
+        v.used, v.max = okU and u or 0, okM and m or 0
+    end
+    return v.used, v.max
+end
+-- the frame drawn clockwise from the top left corner, frac of the way round; full: red, 90%+: amber
+local SB_FILL, SB_FILL_HI, SB_FILL_FULL = 0xFFB4DCB4, 0xFF40B4F0, 0xFF5A5AF0   -- ABGR
+function C.sb_fill(dl, z, frac)
+    if frac <= 0 then return end
+    if frac > 1 then frac = 1 end
+    local col = (frac >= 1) and SB_FILL_FULL or ((frac >= 0.9) and SB_FILL_HI or SB_FILL)
+    local th = math.max(1, theme.px(1.5))
+    local x0, y0, x1, y1 = z.x + 0.5, z.y + 0.5, z.x + z.w - 0.5, z.y + z.h - 0.5
+    local w, h = x1 - x0, y1 - y0
+    local left = 2 * (w + h) * frac
+    local segs = { { x0, y0, 1, 0, w }, { x1, y0, 0, 1, h }, { x1, y1, -1, 0, w }, { x0, y1, 0, -1, h } }
+    for _, g in ipairs(segs) do
+        if left <= 0 then break end
+        local n = math.min(left, g[5])
+        v_p1[1], v_p1[2] = g[1], g[2]
+        v_p2[1], v_p2[2] = g[1] + g[3] * n, g[2] + g[4] * n
+        DL.AddLine(dl, v_p1, v_p2, col, th)
+        left = left - n
+    end
+end
 C.UV0, C.UV1 = { 0, 0 }, { 1, 1 }
 function C.sb_job(id)
     local s = C.SB.jobs[id]
@@ -2815,7 +2852,13 @@ function C.draw_selfbar(sx, sy)
         bg.w, bg.h = text_w('Bags') + theme.px(10), gm.h
         bg.x, bg.y = gm.on and (gm.x - theme.px(4) - bg.w) or (gm.x + gm.w - bg.w), gm.y
         bg.on = cfg.selfbar_btn_bags == true
-        if bg.on and dl then C.sb_btn(dl, bg, 'Bags') end
+        if bg.on and dl then
+            C.sb_btn(dl, bg, 'Bags')
+            if cfg.selfbar_bag_fill ~= false then
+                local u, m = C.sb_inv()
+                if m > 0 then C.sb_fill(dl, bg, u / m) end
+            end
+        end
         if job ~= '' then
             -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
             -- right end after your name, else at the start of the line

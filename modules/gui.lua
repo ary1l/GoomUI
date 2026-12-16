@@ -345,6 +345,10 @@ local function tab_tb_you(c, bar)
         imgui.SameLine();
         check(c, 'bar', 'Bags##thud_sbbags', 'selfbar_btn_bags');
         W.hover('Opens / closes meeb Bags.');
+        if (c.selfbar_btn_bags == true) then
+            check(c, 'bar', 'Bags button fills as your inventory fills##thud_sbbagfill', 'selfbar_bag_fill');
+            W.hover('The Bags button\'s frame draws round it as your inventory fills: amber at 90%, red when full.');
+        end
         check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
         W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
         check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');
