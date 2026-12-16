@@ -484,4 +484,47 @@ function U.title_name(pl)
     return ('Title #%d'):format(id);
 end
 
+-- A grid of stats in the look of MeebSwap's set editor Stats tab (gceditui views.DrawSummary): a blue group name
+-- over its rows, `pairs` stat / value pairs to a line, every other line faintly lighter, values right-aligned.
+-- rows: { name, value text, colour or nil, extra text or nil, extra colour or nil }.
+local imgui, bit = require('imgui'), require('bit');
+local SG_BLUE, SG_TEXT, SG_DIM = { 0.55, 0.75, 1, 1 }, { 1, 1, 1, 1 }, { 0.62, 0.62, 0.62, 1 };
+function U.stat_grid(id, group, rows, pairs, minw)
+    if (#rows == 0) then return; end
+    pairs = pairs or 2;
+    local fs = imgui.GetFontSize();
+    local function tw(t) local w = imgui.CalcTextSize(t); return (type(w) == 'table') and (w.x or w[1]) or w; end
+    local nw, vw = minw or 0, 0;
+    for _, r in ipairs(rows) do
+        nw = math.max(nw, tw(r[1]));
+        vw = math.max(vw, tw(tostring(r[2]) .. (r[4] and (' ' .. r[4]) or '')));
+    end
+    nw, vw = nw + fs * 0.6, vw + fs * 1.2;
+    if (group ~= nil) then imgui.TextColored(SG_BLUE, group); end
+    local alt = (ImGuiCol_TableRowBg ~= nil and ImGuiCol_TableRowBgAlt ~= nil);
+    if (alt) then
+        imgui.PushStyleColor(ImGuiCol_TableRowBg, { 0, 0, 0, 0 });
+        imgui.PushStyleColor(ImGuiCol_TableRowBgAlt, { 1, 1, 1, 0.045 });
+    end
+    if (imgui.BeginTable(id, pairs * 2, bit.bor(ImGuiTableFlags_RowBg or 0, ImGuiTableFlags_SizingFixedFit))) then
+        for _ = 1, pairs do
+            imgui.TableSetupColumn('n', ImGuiTableColumnFlags_WidthFixed, nw);
+            imgui.TableSetupColumn('v', ImGuiTableColumnFlags_WidthFixed, vw);
+        end
+        for i, r in ipairs(rows) do
+            if ((i - 1) % pairs == 0) then imgui.TableNextRow(); end
+            local c = r[3] or SG_TEXT;
+            imgui.TableNextColumn(); imgui.TextColored(c, r[1]);
+            imgui.TableNextColumn();
+            local v, x = tostring(r[2]), r[4] and (' ' .. r[4]) or '';
+            local push = vw - fs * 0.6 - tw(v .. x);
+            if (push > 0) then imgui.SetCursorPosX(imgui.GetCursorPosX() + push); end
+            imgui.TextColored(c, v);
+            if (x ~= '') then imgui.SameLine(0, 0); imgui.TextColored(r[5] or SG_DIM, x); end
+        end
+        imgui.EndTable();
+    end
+    if (alt) then imgui.PopStyleColor(2); end
+end
+
 return U;

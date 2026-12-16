@@ -90,6 +90,7 @@ local function call(o, f, ...)
     return ok and v or nil;
 end
 
+local GREEN, RED = { 0.45, 0.85, 0.45, 1 }, { 0.95, 0.45, 0.4, 1 };
 local function body(pl)
     local party = mm:GetParty();
     local name = party and party:GetMemberName(0) or '';
@@ -97,65 +98,43 @@ local function body(pl)
     local ml, sl = call(pl, 'GetMainJobLevel') or 0, call(pl, 'GetSubJobLevel') or 0;
     imgui.TextColored(GOLD, name);
     local title = U.title_name(pl);
-    if (title ~= nil) then imgui.TextDisabled(title); end
-    local job = ('%s%d'):format(abbr(mj), ml) .. ((sj ~= 0) and ('/%s%d'):format(abbr(sj), sl) or '');
+    if (title ~= nil) then imgui.SameLine(); imgui.TextDisabled(title); end
+    local rows = {};
+    rows[#rows + 1] = { 'Job', ('%s%d'):format(abbr(mj), ml) .. ((sj ~= 0) and ('/%s%d'):format(abbr(sj), sl) or '') };
     local master = call(pl, 'GetJobMasterLevel', mj) or 0;
+    if (master > 0) then rows[#rows + 1] = { 'Master level', master }; end
     local il = call(pl, 'GetItemLevel') or 0;
-    imgui.Text(job .. ((master > 0) and ('   Master %d'):format(master) or '') .. ((il > 0) and ('   iLv %d'):format(il) or ''));
-    imgui.Text(('HP %d   MP %d'):format(call(pl, 'GetHPMax') or 0, call(pl, 'GetMPMax') or 0));
+    if (il > 0) then rows[#rows + 1] = { 'Item level', il }; end
+    rows[#rows + 1] = { 'HP', call(pl, 'GetHPMax') or 0 };
+    rows[#rows + 1] = { 'MP', call(pl, 'GetMPMax') or 0 };
     if (ml < 99 or call(pl, 'GetIsLimitModeEnabled') ~= true) then
-        imgui.Text(('EXP %d / %d'):format(call(pl, 'GetExpCurrent') or 0, call(pl, 'GetExpNeeded') or 0));
+        rows[#rows + 1] = { 'EXP', ('%d / %d'):format(call(pl, 'GetExpCurrent') or 0, call(pl, 'GetExpNeeded') or 0) };
     end
     if (ml >= 75) then
-        imgui.Text(('Merits %d / %d   Limit %d'):format(call(pl, 'GetMeritPoints') or 0, call(pl, 'GetMeritPointsMax') or 0,
-            call(pl, 'GetLimitPoints') or 0));
+        rows[#rows + 1] = { 'Merits', ('%d / %d'):format(call(pl, 'GetMeritPoints') or 0, call(pl, 'GetMeritPointsMax') or 0) };
+        rows[#rows + 1] = { 'Limit points', call(pl, 'GetLimitPoints') or 0 };
     end
     if (ml >= 99) then
-        imgui.Text(('Job points %d   spent %d   CP %d'):format(call(pl, 'GetJobPoints', mj) or 0,
-            call(pl, 'GetJobPointsSpent', mj) or 0, call(pl, 'GetCapacityPoints', mj) or 0));
+        rows[#rows + 1] = { 'Job points', call(pl, 'GetJobPoints', mj) or 0 };
+        rows[#rows + 1] = { 'Spent', call(pl, 'GetJobPointsSpent', mj) or 0 };
+        rows[#rows + 1] = { 'Capacity', call(pl, 'GetCapacityPoints', mj) or 0 };
     end
-    imgui.Separator();
+    local nat = call(pl, 'GetNation');
+    rows[#rows + 1] = { 'Nation', NATION[nat] or '?' };
+    rows[#rows + 1] = { 'Rank', call(pl, 'GetRank') or 0 };
+    U.stat_grid('##mst_core', 'Character', rows, 2, imgui.CalcTextSize('Master level'));
+    -- base, then the bonus from gear and buffs in green (red when lowered), as the game's page
+    rows = {};
     for i, s in ipairs(STATS) do
         local b, m = call(pl, 'GetStat', i - 1) or 0, call(pl, 'GetStatModifier', i - 1) or 0;
-        imgui.Text(('%s %d%s'):format(s, b, (m ~= 0) and ((m > 0 and ' +' or ' ') .. m) or ''));
-        if (i % 4 ~= 0 and i ~= #STATS) then imgui.SameLine(0, theme.px(14)); end
+        rows[#rows + 1] = { s, b, nil, (m ~= 0) and ((m > 0 and '+' or '') .. m) or nil, (m < 0) and RED or GREEN };
     end
-    imgui.Text(('Attack %d   Defense %d'):format(call(pl, 'GetAttack') or 0, call(pl, 'GetDefense') or 0));
-    for i, r in ipairs(RESIST) do
-        imgui.Text(('%s %d'):format(r, call(pl, 'GetResist', i - 1) or 0));
-        if (i % 4 ~= 0) then imgui.SameLine(0, theme.px(14)); end
-    end
-    imgui.Separator();
-    local nat = call(pl, 'GetNation');
-    imgui.Text(('%s   Rank %d'):format(NATION[nat] or '?', call(pl, 'GetRank') or 0));
-    -- every job's level (and master level where one is set), four to a line
-    local shown = 0;
-    for id = 1, 22 do
-        local lv = call(pl, 'GetJobLevel', id) or 0;
-        if (lv > 0) then
-            local m = call(pl, 'GetJobMasterLevel', id) or 0;
-            if (shown % 4 ~= 0) then imgui.SameLine(0, theme.px(14)); end
-            local t = ('%s %d%s'):format(abbr(id), lv, (m > 0) and ('+' .. m) or '');
-            if (id == mj) then imgui.TextColored(GOLD, t); else imgui.Text(t); end
-            shown = shown + 1;
-        end
-    end
-end
-
--- rows: { text, value, colour or nil }, two columns as the game's pages
-local function two_cols(rows)
-    local fs = imgui.GetFontSize();
-    local nw = fs * 8.5;          -- name column, then the value right-aligned in fs * 2.5
-    local x0 = imgui.GetCursorPosX();
-    for i, r in ipairs(rows) do
-        local cx = x0 + ((i % 2 == 0) and (nw + fs * 3.5) or 0);
-        if (i % 2 == 0) then imgui.SameLine(cx); else imgui.SetCursorPosX(cx); end
-        local c = r[3] or { 1, 1, 1, 1 };
-        imgui.TextColored(c, r[1]);
-        local v = tostring(r[2]);
-        imgui.SameLine(cx + nw + fs * 2.5 - imgui.CalcTextSize(v));
-        imgui.TextColored(c, v);
-    end
+    rows[#rows + 1] = { 'Attack', call(pl, 'GetAttack') or 0 };
+    rows[#rows + 1] = { 'Defense', call(pl, 'GetDefense') or 0 };
+    U.stat_grid('##mst_attr', 'Attributes', rows, 3, imgui.CalcTextSize('Master level') * 0.5);
+    rows = {};
+    for i, r in ipairs(RESIST) do rows[#rows + 1] = { r, call(pl, 'GetResist', i - 1) or 0 }; end
+    U.stat_grid('##mst_res', 'Resistances', rows, 4);
 end
 
 local function skill_rows(pl, list)
@@ -210,7 +189,7 @@ local function page_body(pl, id)
         if (#rows == 0) then imgui.TextDisabled('None yet.'); return; end
         imgui.TextDisabled('Gold: capped for your level.');
     end
-    two_cols(rows);
+    U.stat_grid('##mst_page_' .. id, nil, rows, 2);
 end
 
 -- The open Status page (id), right of meeb Status (sx, sy: its top right)

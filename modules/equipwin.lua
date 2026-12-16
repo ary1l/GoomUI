@@ -339,31 +339,69 @@ local function stats(pl)
     local title = U.title_name(pl);
     if (title ~= nil) then imgui.TextDisabled(title); end
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
-    imgui.Text(('%s%d'):format(ab(mj) or '?', call(pl, 'GetMainJobLevel') or 0)
-        .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or ''));
+    local rows = { { 'Job', ('%s%d'):format(ab(mj) or '?', call(pl, 'GetMainJobLevel') or 0)
+        .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or '') } };
     if (party ~= nil) then
-        imgui.Text(('HP %d/%d'):format(call(party, 'GetMemberHP', 0) or 0, call(pl, 'GetHPMax') or 0));
-        imgui.Text(('MP %d/%d'):format(call(party, 'GetMemberMP', 0) or 0, call(pl, 'GetMPMax') or 0));
-        imgui.Text(('TP %d'):format(call(party, 'GetMemberTP', 0) or 0));
+        rows[#rows + 1] = { 'HP', ('%d/%d'):format(call(party, 'GetMemberHP', 0) or 0, call(pl, 'GetHPMax') or 0) };
+        rows[#rows + 1] = { 'MP', ('%d/%d'):format(call(party, 'GetMemberMP', 0) or 0, call(pl, 'GetMPMax') or 0) };
+        rows[#rows + 1] = { 'TP', call(party, 'GetMemberTP', 0) or 0 };
     end
-    for i, st in ipairs(STATS) do
+    U.stat_grid('##meq_core', nil, rows, 1, imgui.CalcTextSize('Defense'));
+    rows = {};
+    for i, st in ipairs(STATS) do   -- base, then gear and buffs in green (red when lowered)
         local b, m = call(pl, 'GetStat', i - 1) or 0, call(pl, 'GetStatModifier', i - 1) or 0;
-        imgui.Text(('%s %d'):format(st, b));
-        if (m ~= 0) then imgui.SameLine(0, theme.px(6)); imgui.TextColored(GREEN, ((m > 0) and '+' or '') .. m); end
+        rows[#rows + 1] = { st, b, nil, (m ~= 0) and (((m > 0) and '+' or '') .. m) or nil,
+            (m < 0) and { 0.95, 0.45, 0.4, 1 } or GREEN };
     end
-    imgui.Text(('Attack %d'):format(call(pl, 'GetAttack') or 0));
-    imgui.Text(('Defense %d'):format(call(pl, 'GetDefense') or 0));
-    -- two columns; the second starts past the widest first-column line (a fixed spot ran 'Light 15Dark 15' together)
-    local rs, col = {}, 0;
-    for i, r in ipairs(RESIST) do
-        rs[i] = ('%s %d'):format(r, call(pl, 'GetResist', i - 1) or 0);
-        if (i % 2 == 1) then col = math.max(col, (imgui.CalcTextSize(rs[i]))); end
+    rows[#rows + 1] = { 'Attack', call(pl, 'GetAttack') or 0 };
+    rows[#rows + 1] = { 'Defense', call(pl, 'GetDefense') or 0 };
+    U.stat_grid('##meq_attr', 'Attributes', rows, 1, imgui.CalcTextSize('Defense'));
+    rows = {};
+    for i, r in ipairs(RESIST) do rows[#rows + 1] = { r, call(pl, 'GetResist', i - 1) or 0 }; end
+    U.stat_grid('##meq_res', 'Resistances', rows, 2);
+end
+
+-- The worn gear's totals, as the set editor's Stats tab (MeebSwap common/gcwornstats.lua, by its stats.Build): asked
+-- for with hud\<Name>.want (os.time()) about every second while this window is drawn; read from hud\<Name>.gear
+-- ("group\tname\ttext" lines) twice a second. No MeebSwap folder: a line saying so.
+local gear = { ask = 0, read = 0, groups = nil, none = false };
+local function gear_dir() return AshitaCore:GetInstallPath() .. 'config\\addons\\luashitacast\\meebswap\\hud\\'; end
+local function gear_poll()
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    local name = party and party:GetMemberName(0) or '';
+    if (name == '') then return; end
+    local now = os.clock();
+    if (now >= gear.ask) then
+        gear.ask = now + 1;
+        local f = io.open(gear_dir() .. name .. '.want', 'w');
+        gear.none = (f == nil);
+        if (f ~= nil) then f:write(tostring(os.time())); f:close(); end
     end
-    local x0 = imgui.GetCursorPosX();
-    for i, t in ipairs(rs) do
-        imgui.TextDisabled(t);
-        if (i % 2 == 1) then imgui.SameLine(x0 + col + theme.px(12)); end
+    if (now >= gear.read) then
+        gear.read = now + 0.5;
+        local f = io.open(gear_dir() .. name .. '.gear', 'r');
+        if (f == nil) then gear.groups = nil; return; end
+        local groups, by = {}, {};
+        for line in (f:read('*a') or ''):gmatch('[^\n]+') do
+            local g, n, t = line:match('^([^\t]*)\t([^\t]*)\t([^\t]*)$');
+            if (g ~= nil) then
+                if (by[g] == nil) then by[g] = { name = g, rows = {} }; groups[#groups + 1] = by[g]; end
+                local rows = by[g].rows;
+                rows[#rows + 1] = { n, t };
+            end
+        end
+        f:close();
+        gear.groups = groups;
     end
+end
+local function gear_totals()
+    pcall(gear_poll);
+    imgui.TextColored(GOLD, 'Gear totals');
+    if (gear.none) then imgui.SameLine(); imgui.TextDisabled('(needs MeebSwap)'); return; end
+    if (gear.groups == nil) then imgui.SameLine(); imgui.TextDisabled('(working them out)'); return; end
+    if (#gear.groups == 0) then imgui.SameLine(); imgui.TextDisabled('(no listed bonuses)'); return; end
+    imgui.SameLine(); imgui.TextDisabled('(as the set editor\'s Stats tab)');
+    for i, g in ipairs(gear.groups) do U.stat_grid('##meq_gear' .. i, g.name, g.rows, 3); end
 end
 local function info(w)
     if (focus == nil) then imgui.TextDisabled('(point at an item)'); return; end
@@ -470,6 +508,8 @@ draw = function (native)
             imgui.EndGroup();
         end
         imgui.EndGroup();
+        imgui.Separator();
+        gear_totals();
         imgui.Separator();
         info(sw + theme.px(10) + 4 * (sz + gap) - gap + ((sel ~= nil) and theme.px(260) or 0));
     end
