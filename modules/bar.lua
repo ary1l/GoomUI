@@ -2768,9 +2768,20 @@ function C.sb_inv()
         local okU, u = pcall(function () return inv:GetContainerCount(0) end)
         local okM, m = pcall(function () return inv:GetContainerCountMax(0) end)
         v.used, v.max = okU and u or 0, okM and m or 0
+        -- the tooltip: used / max of each bag you carry (Windower Resources bags.lua, access "Everywhere"), those you have
+        local t = { 'Bags' }
+        for _, b in ipairs(C.SB_BAGS) do
+            local okb, bu = pcall(function () return inv:GetContainerCount(b[1]) end)
+            local okc, bm = pcall(function () return inv:GetContainerCountMax(b[1]) end)
+            if okb and okc and (bm or 0) > 0 then t[#t + 1] = ('%s  %d / %d'):format(b[2], bu or 0, bm) end
+        end
+        v.tip = table.concat(t, '\n')
     end
     return v.used, v.max
 end
+C.SB_BAGS = { { 0, 'Inventory' }, { 5, 'Satchel' }, { 6, 'Sack' }, { 7, 'Case' }, { 8, 'Wardrobe' },
+    { 10, 'Wardrobe 2' }, { 11, 'Wardrobe 3' }, { 12, 'Wardrobe 4' }, { 13, 'Wardrobe 5' }, { 14, 'Wardrobe 6' },
+    { 15, 'Wardrobe 7' }, { 16, 'Wardrobe 8' } }
 -- the frame drawn clockwise from the top left corner, frac of the way round; full: red, 90%+: amber
 C.SB_FILL = { 0xFFB4DCB4, 0xFF40B4F0, 0xFF5A5AF0 }   -- ABGR: normal, 90%+, full (in C: main has no locals to spare)
 function C.sb_fill(dl, z, frac)
@@ -2921,7 +2932,7 @@ function C.draw_selfbar(sx, sy)
     local g = C.SB.g
     if opened and g.on then C.click_zone(g.x, g.y, g.w, g.h, '##thud_sbgear', C.sb_gear, 'Equipment') end
     local b = C.SB.b
-    if opened and b.on then C.click_zone(b.x, b.y, b.w, b.h, '##thud_sbbags', C.sb_bags, 'Bags') end
+    if opened and b.on then C.click_zone(b.x, b.y, b.w, b.h, '##thud_sbbags', C.sb_bags, (C.sb_inv() and C.SB_INV.tip) or 'Bags') end
     rcache.join_up, rcache.join_dn = ju, jd
 end
 
