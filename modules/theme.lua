@@ -399,6 +399,7 @@ end
 local PV1, PV2 = { 0, 0 }, { 0, 0 };
 -- mod: the window's key in T.panel_fx; off for it = col, 4 px corners, no border (the look before these options).
 -- mul: an extra opacity for this plate (timers' Background), 1 if nil.
+T.SOLID = { cmd = true, equip = true };
 function T.plate(dl, x1, y1, x2, y2, col, mod, mul)
     local on = T.panel_fx[mod] == true;
     local c, bg, round = col, on and T.panel_bg or nil, on and T.panel_round or 4.0;
@@ -406,7 +407,14 @@ function T.plate(dl, x1, y1, x2, y2, col, mod, mul)
         c = (T.panel_style == 'clear') and T.scale_alpha(bg, 0.45) or bg;
     end
     PV1[1], PV1[2], PV2[1], PV2[2] = x1, y1, x2, y2;
-    DL.AddRectFilled(dl, PV1, PV2, T.scale_alpha(c, T.panel_alpha * (mul or 1)), round);
+    local fill = T.scale_alpha(c, T.panel_alpha * (mul or 1));
+    -- meeb menus (Commands, Status, Equipment ...: text over the world): never see-through, whatever the Look page's
+    -- panel style / opacity (dev 12-16: the world showed through the Status and Equipment text)
+    if (T.SOLID[mod] and mul == nil) then
+        local a = math.floor(fill / 0x1000000);
+        if (a < 0xE0) then fill = (fill % 0x1000000) + 0xE0 * 0x1000000; end
+    end
+    DL.AddRectFilled(dl, PV1, PV2, fill, round);
     if (on and T.panel_border ~= nil) then
         local h = T.panel_border_w / 2;
         PV1[1], PV1[2], PV2[1], PV2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
