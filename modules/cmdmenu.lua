@@ -645,21 +645,10 @@ local function draw(native)
         if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
         else ex, ey = math.floor(d.x * 0.02), math.floor(d.y * 0.55); end
     end
-    -- over a meebChat window: moved up to sit above it (the chat drew over it, dev 12-15 / 12-16; asking to be in
-    -- front wasn't enough). Not while windows are being moved, so it can still be dragged anywhere.
+    -- over a meebChat window: moved above it, or right of it when there's no room above (modules/offchat.lua)
     if (not snap.all and last_w > 0) then
-        local okc, rs = pcall(function () return require('modules/goomchat').rects(); end);
-        if (okc and type(rs) == 'table') then
-            for _ = 1, 4 do
-                local hit = false;
-                for _, r in ipairs(rs) do
-                    if (ex < r[1] + r[3] and ex + last_w > r[1] and ey < r[2] + r[4] and ey + last_h > r[2]) then
-                        ey, hit = math.max(0, r[2] - last_h - theme.px(6)), true;
-                    end
-                end
-                if (not hit or ey == 0) then break; end
-            end
-        end
+        local oko, OC = pcall(require, 'modules/offchat');
+        if (oko) then ex, ey = OC.place(ex, ey, last_w, last_h); end
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.raise('cmd');
