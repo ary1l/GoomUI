@@ -6,12 +6,16 @@
 *   game box ...... two arrows, a %, S (send) and R (receive); green at 100%, red as packets drop (bg-wiki
 *                   Draft:Network). Window 'netstat ' (XIUI+ native_hud_options.hpp "Network frame, S/R, and arrows";
 *                   XIUI+ only hides it, it reads no numbers).
-*   R ............. FancyChat (ariel-logos/FancyChat, GPL-3.0) R0 warning: pattern 8935????????81C6????????56E8 in
+*   value ......... shown as "net N", not as R: FancyChat and cexi frenslist only test it for 0 (= R0); whether it is
+*                   the box's R number is not checked (docs/network-box.md item 2). Rename it R once dev's screenshot
+*                   shows it matches.
+*   R0 ............ FancyChat (ariel-logos/FancyChat, GPL-3.0) R0 warning: pattern 8935????????81C6????????56E8 in
 *                   FFXiMain.dll; +0x02 = address of the connection object pointer, +0x08 = offset of R in it. The
 *                   pointer is 0 until zone-in finishes. R 0 = R0 (nothing coming in).
 *   S and % ....... not found yet. /meebui netbar probe prints the values around R so dev can match them to the game box.
-*                   The box's draw function fills 4 uint16 from an object each frame (docs/network-box.md, from XIUI+'s
-*                   hide pattern), so the probe also splits each uint32 into its two uint16.
+*                   The probe also dumps the game's own 'netstat ' window object (U.game_window_addr) from +0x00 to
+*                   +0x9F as uint16, where the % and arrow state may sit (docs/network-box.md item 1, a guess). (The
+*                   4 uint16 the box's draw function reads are likely its position, not S/R/%: same doc, 14:35Z.)
 *   R0 picture .... modules/art/meeble_r0.png (238x187, dev's Meeble covering its head, 299cac3): shown alone, no text,
 *                   while R has been 0 for 3 s (dev 12-16: "meeble covering its head no text r0").
 *   in / out ...... MeebUI's own count of game packet bytes per second (Ashita packet_in / packet_out, e.size). Not the
@@ -24,6 +28,7 @@ local settings = require('settings');
 local bit      = require('bit');
 local theme    = require('modules/theme');
 local snap     = require('modules/snap');
+local U        = require('modules/ui');
 
 local M = {};
 local SIG = '8935????????81C6????????56E8';
@@ -114,7 +119,7 @@ function M.render()
         snap.post('netbar', true);
         local wx, wy = imgui.GetWindowPos();
         local pad, gap = theme.px(6), theme.px(8);
-        local t1 = (r == nil) and 'R ?' or ('R %d'):format(r);
+        local t1 = (r == nil) and 'net ?' or ('net %d'):format(r);
         local t2 = ('in %s/s'):format(rate(rin));
         local t3 = ('out %s/s'):format(rate(rout));
         local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
@@ -140,9 +145,9 @@ function M.render()
             theme.text_outlined(dl, x, y, WHITE, t3);
         end
         if (imgui.IsWindowHovered()) then
-            imgui.SetTooltip((r == nil) and 'R: not read (not zoned in yet, or the game\'s value was not found)'
-                or ('R %d from the game%s.\nin / out: game packet bytes per second MeebUI counts.'):format(r,
-                    bad and ' (0 for 3 s or more: nothing coming in)' or ''));
+            imgui.SetTooltip((r == nil) and 'net: not read (not zoned in yet, or the game\'s value was not found)'
+                or ('net %d: the game\'s connection value; 0 means R0 (not checked yet whether it is the box\'s R).'
+                    .. '\nin / out: game packet bytes per second MeebUI counts.'):format(r));
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg.net_x or ny ~= cfg.net_y) then cfg.net_x, cfg.net_y, moved = nx, ny, true; end
@@ -167,6 +172,17 @@ function M.command(arg, say)
             u = u or 0;
             say(('  %s%02X  %10u  %5u %5u  %g'):format(d < 0 and '-' or '+', math.abs(d), u, u % 65536,
                 math.floor(u / 65536), f or 0));
+        end
+        local ok, win = pcall(U.game_window_addr, 'netstat ');
+        if (ok and win ~= nil) then
+            say(('netstat window %08X, uint16 from +00:'):format(win));
+            for o = 0, 0x9F, 0x10 do
+                local t = {};
+                for k = 0, 0x0E, 2 do t[#t + 1] = ('%5d'):format(ashita.memory.read_uint16(win + o + k) or 0); end
+                say(('  +%02X %s'):format(o, table.concat(t, ' ')));
+            end
+        else
+            say('netstat window: not found (is the game\'s box shown? /mui nethide off).');
         end
         return 'Compare with the game box\'s %, S and R (/mui nethide off to see it).';
     end
