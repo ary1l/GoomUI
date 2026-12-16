@@ -2020,6 +2020,33 @@ H.new_bar, H.new_cross = new_bar, new_cross;
 ui = require('modules/hbui');
 ui.init(H);
 
+-- Welcome window: which kind of bar this character uses. 'hotbar' / 'crossbar' turns the other kind off (kept, with
+-- its slots, so ticking it back is no loss) and adds a crossbar when there is none; 'both' turns every bar on.
+function M.layout_kind()
+    local hb, cb = false, false;
+    for _, b in ipairs(S.bars) do
+        if (b.on) then if (b.cross) then cb = true; else hb = true; end end
+    end
+    return (hb and cb) and 'both' or (cb and 'crossbar') or (hb and 'hotbar') or 'none';
+end
+function M.set_layout_kind(kind)
+    local has_cross = false;
+    for _, b in ipairs(S.bars) do if (b.cross) then has_cross = true; end end
+    if (kind ~= 'hotbar' and not has_cross) then
+        S.bars[#S.bars + 1] = new_cross(S.next_id); S.next_id = S.next_id + 1;
+    end
+    local has_bar = false;
+    for _, b in ipairs(S.bars) do if (not b.cross) then has_bar = true; end end
+    if (kind ~= 'crossbar' and not has_bar) then
+        S.bars[#S.bars + 1] = new_bar(S.next_id, 'Main', 4, 10, true); S.next_id = S.next_id + 1;
+    end
+    for _, b in ipairs(S.bars) do
+        if (kind == 'both') then b.on = true;
+        elseif (kind == 'crossbar') then b.on = (b.cross == true);
+        else b.on = (b.cross ~= true); end
+    end
+    save(); rebind();
+end
 function M.set_bar(b) bar = b; end
 function H.ability_full(res)   -- s, highest recast seen since it last read 0 (0 = not seen)
     if (bar == nil or res == nil) then return 0; end

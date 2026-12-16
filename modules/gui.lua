@@ -1894,8 +1894,18 @@ local function welcome(cfg, ring, aaev, party)
         check(bar_cfg, 'bar', 'Odyssey resistances on the target bar##wl_sheol', 'show_sheol');
         check(bar_cfg, 'bar', 'Sortie radar##wl_sortie', 'show_sortie');
         check(bar_cfg, 'bar', 'Treasure pool window##wl_pool', 'show_pool');
+        if (G.hotbar ~= nil and G.hotbar.layout_kind ~= nil) then
+            W.section('Bars');
+            local k = G.hotbar.layout_kind();
+            for _, c in ipairs({ { 'hotbar', 'Hotbar (keyboard)' }, { 'crossbar', 'Crossbar (controller)' }, { 'both', 'Both' } }) do
+                if (W.choice(c[2], k == c[1], 'wl_kind_' .. c[1])) then G.hotbar.set_layout_kind(c[1]); end
+                imgui.SameLine();
+            end
+            imgui.NewLine();
+            W.hover('The other kind is turned off, not deleted: tick it back on any time on the Hotbars page.');
+        end
         if (imgui.Button('Set up hotbars##wl_hb')) then G.show_page('hotbar'); end
-        W.hover('Opens the Hotbars page: turn each bar on, bind its slots, or import your macros.');
+        W.hover('Opens the Hotbars page: bind each bar\'s slots, or import your macros.');
 
         W.section('Size and place');
         imgui.TextDisabled('Text size:');
