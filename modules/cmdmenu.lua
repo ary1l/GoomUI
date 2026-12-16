@@ -148,8 +148,31 @@ local KINDS = { { 1, 'White Magic' }, { 2, 'Black Magic' }, { 5, 'Songs' }, { 4,
 local function kind_of(c) return tonumber((c or ''):match('^ma(%d)$')); end
 local function is_magic(c) return c == 'ma' or kind_of(c) ~= nil; end
 -- Abilities opens its kinds first, as the game's (dev's screenshot 12-16: Job Abil., Weapon Ski., Ranged Atk., Mount,
--- Pet Command): 'ab' is that list, 'ja' / 'ws' its lists. Mount and Pet Command are left to the game's menu for now.
-local function is_ability(c) return c == 'ab' or c == 'ja' or c == 'ws'; end
+-- Pet Command): 'ab' is that list, 'ja' / 'ws' / 'mount' / 'pet' its lists.
+--   Mount ... a list like a magic kind (dev 12-16). Mount N is owned with key item 3072 + N (Windower Resources
+--             mounts.lua ids 0-38 and key_items.lua 3072-3110: "♪Chocobo companion" ... "♪Bubble Crab companion",
+--             Fenrir / Omega whistle, Levitus key, Byakko); used as /mount "name" (the mounts' prefix there).
+--   Pet ..... only with a pet out (dev 12-16; IEntity:GetPetTargetIndex(own index), as modules/hotbar.lua): the
+--             job abilities Windower Resources job_abilities.lua gives the /pet prefix, below 512 (the pet's own moves
+--             at 512+ sit under Blood Pact / Ready in the game), used as /pet "name" <target>. Left out of Job Abilities.
+local function is_ability(c) return c == 'ab' or c == 'ja' or c == 'ws' or c == 'mount' or c == 'pet'; end
+local MOUNTS = { [0] = 'Chocobo', 'Raptor', 'Tiger', 'Crab', 'Red Crab', 'Bomb', 'Sheep', 'Morbol', 'Crawler', 'Fenrir',
+    'Beetle', 'Moogle', 'Magic Pot', 'Tulfaire', 'Warmachine', 'Xzomit', 'Hippogryph', 'Spectral Chair', 'Spheroid',
+    'Omega', 'Coeurl', 'Goobbue', 'Raaz', 'Levitus', 'Adamantoise', 'Dhalmel', 'Doll', 'Golden Bomb', 'Buffalo', 'Wivre',
+    'Red Raptor', 'Iron Giant', 'Byakko', 'Noble Chocobo', 'Ixion', 'Phuabo', 'Craklaw', 'Alicorn', 'Bubble Crab' };
+local PET_CMDS = { ["Fight"] = true, ["Heel"] = true, ["Leave"] = true, ["Sic"] = true, ["Stay"] = true, ["Dismiss"] = true,
+    ["Assault"] = true, ["Retreat"] = true, ["Release"] = true, ["Blood Pact: Rage"] = true, ["Deploy"] = true,
+    ["Deactivate"] = true, ["Retrieve"] = true, ["Fire Maneuver"] = true, ["Ice Maneuver"] = true, ["Wind Maneuver"] = true,
+    ["Earth Maneuver"] = true, ["Thunder Maneuver"] = true, ["Water Maneuver"] = true, ["Light Maneuver"] = true,
+    ["Dark Maneuver"] = true, ["Blood Pact: Ward"] = true, ["Snarl"] = true, ["Avatar's Favor"] = true, ["Ready"] = true,
+    ["Spur"] = true, ["Run Wild"] = true, ["Steady Wing"] = true, ["Smiting Breath"] = true, ["Restoring Breath"] = true };
+local AB_KINDS = { ja = 'Job Abilities', ws = 'Weapon Skills', mount = 'Mount', pet = 'Pet Command' };
+local function pet_out()
+    local ok, pi = pcall(function ()
+        return mm:GetEntity():GetPetTargetIndex(mm:GetParty():GetMemberTargetIndex(0));
+    end);
+    return ok and (pi or 0) ~= 0;
+end
 
 -- Spells only an item makes castable (MeebSwap gcinclude.SpellItems: Dispelga, Impact, Honor March, Aria of Passion).
 -- MeebSwap puts the item on as you cast, so they are listed while the item is carried (any equippable bag), not only
@@ -196,16 +219,51 @@ local function build(c)
     view.key, view.t = key, now;
     local list, pl, h = {}, mm:GetPlayer(), hotbar();
     if (pl == nil) then view.list = list; return list; end
-    if (c == 'ab') then
-        for _, k in ipairs({ { 'Job Abilities', 'ja' }, { 'Weapon Skills', 'ws' } }) do
-            local n = 0;
-            for _, e in ipairs(all_of(k[2])) do if (pl:HasAbility(e.id)) then n = n + 1; end end
-            if (n > 0 and (q == '' or k[1]:lower():find(q, 1, true))) then
-                list[#list + 1] = { name = k[1], low = k[1]:lower(), kind = 'kind', cat = k[2], n = n, what = 'ability' };
+    if (c == 'mount') then
+        for id = 0, #MOUNTS do
+            local nm = MOUNTS[id];
+            if (pl:HasKeyItem(3072 + id) and (q == '' or nm:lower():find(q, 1, true))) then
+                list[#list + 1] = { name = nm, low = nm:lower(), kind = 'mount' };
             end
+        end
+        view.list = list;
+        return list;
+    end
+    if (c == 'pet') then
+        if (pet_out()) then
+            for _, e in ipairs(all_of('ja')) do
+                if (PET_CMDS[e.name] and pl:HasAbility(e.id) and (q == '' or e.low:find(q, 1, true))) then
+                    list[#list + 1] = { name = e.name, low = e.low, id = e.id, res = e.res, kind = 'pet' };
+                end
+            end
+        end
+        view.list = list;
+        return list;
+    end
+    if (c == 'ab') then
+        local function add_kind(k, n, what)
+            local nm = AB_KINDS[k];
+            if (n > 0 and (q == '' or nm:lower():find(q, 1, true))) then
+                list[#list + 1] = { name = nm, low = nm:lower(), kind = 'kind', cat = k, n = n, what = what };
+            end
+        end
+        for _, k in ipairs({ 'ja', 'ws' }) do
+            local n = 0;
+            for _, e in ipairs(all_of(k)) do
+                if (pl:HasAbility(e.id) and not (k == 'ja' and PET_CMDS[e.name])) then n = n + 1; end
+            end
+            add_kind(k, n, 'ability');
         end
         if (q == '' or ('ranged attack'):find(q, 1, true)) then
             list[#list + 1] = { name = 'Ranged Attack', low = 'ranged attack', kind = 'act', cmd = '/ra <t>' };
+        end
+        local nm = 0;
+        for id = 0, #MOUNTS do if (pl:HasKeyItem(3072 + id)) then nm = nm + 1; end end
+        add_kind('mount', nm, 'mount');
+        if (pet_out()) then
+            local np = 0;
+            for _, e in ipairs(all_of('ja')) do if (PET_CMDS[e.name] and pl:HasAbility(e.id)) then np = np + 1; end end
+            add_kind('pet', np, 'command');
         end
         view.list = list;
         return list;
@@ -246,7 +304,7 @@ local function build(c)
                         if (ok and rdy) then ok = ready(e.res); end
                     end
                 else
-                    ok = pl:HasAbility(e.id);
+                    ok = pl:HasAbility(e.id) and not (c == 'ja' and PET_CMDS[e.name]);
                 end
                 if (ok) then
                     if (c == 'ma') then count[e.res.Type] = (count[e.res.Type] or 0) + 1;
@@ -273,7 +331,8 @@ local function use(e)
         return;
     end
     if (e.kind == 'act') then send(e.cmd); return; end
-    local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item' })[e.kind];
+    if (e.kind == 'mount') then send(('/mount "%s"'):format(e.name)); return; end
+    local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item', pet = '/pet' })[e.kind];
     if (cmd == nil) then return; end
     send(('%s "%s" %s'):format(cmd, e.name, target_of(e.res)));
 end
@@ -310,8 +369,8 @@ local function draw_list(c, w, h)
         if (imgui.IsItemActive() == true) then kb.find, kb.wait = true, false;   -- typing (keys or a click into it)
         elseif (not kb.wait) then kb.find = false; end                         -- clicked out of it
     end
-    if (c == 'ja' or c == 'ws') then
-        if (imgui.SmallButton(((c == 'ja') and '< Job Abilities' or '< Weapon Skills') .. '##gcmd_abk')) then
+    if (is_ability(c) and c ~= 'ab') then
+        if (imgui.SmallButton('< ' .. AB_KINDS[c] .. '##gcmd_abk')) then
             cat, filter[1], view.key = 'ab', '', nil;
         end
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Back to the kinds of abilities (Escape / Back)'); end
@@ -492,7 +551,7 @@ local function keys(ents)
             elseif (list ~= nil) then kb.col = 'right'; end
         elseif (c == 'left') then
             kb.col = 'left';
-        elseif (c == 'back' and (cat == 'ja' or cat == 'ws')) then
+        elseif (c == 'back' and is_ability(cat) and cat ~= 'ab') then
             -- an ability kind's list: back to Abilities' kinds, on that kind's row
             local was = cat;
             cat, filter[1], view.key = 'ab', '', nil;
