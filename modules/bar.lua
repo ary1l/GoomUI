@@ -2785,6 +2785,8 @@ function M.focus(arg)
     end
     local entity, targ = mgr.entity, mgr.targ
     if not entity then return 'No target data yet.' end
+    -- (addon commands get no <t> filled in: <t> / t mean your target, as no name does)
+    if arg == '<t>' or arg == 't' or arg == '<bt>' then arg = nil end
     if arg == 'clear' or arg == 'off' then
         F.sid, F.idx = nil, 0
         return 'Focus target cleared.'
@@ -2852,10 +2854,36 @@ function C.draw_focus(fx, fy)
     local h = draw_bar(data, '##thud_focus', fx, fy, rcache.bh, true, false, nil, rcache.bw, cfg.show_distance,
         cfg.show_height)
     if h and h > 0 then rcache.h_focus = h end
+    if idx ~= 0 then C.focus_click() end
     F.db = (data ~= F.gone) and C.db_row(data) or false
     if F.db then
         draw_debuff_row(data, fx, fy + (rcache.h_focus or 0), rcache.bw, '##thud_focus_db', 'h_debuff_focus', false)
     end
+end
+-- Click the focus panel: target it ('/target <server id>', as the party list's click to target and XIUI's). An
+-- invisible button over the panel while the mouse is on it takes the click from the game; none in Move windows.
+C.FC = { pos = { 0, 0 }, size = { 0, 0 }, zero = { 0, 0 } }
+C.FC.flags = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove,
+    ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
+    ImGuiWindowFlags_NoBringToFrontOnFocus)
+function C.focus_click()
+    if snap.all or ui.mouse_x == nil then return end
+    local r = snap.rect(SNAP_ID['##thud_focus'])
+    if r == nil then return end
+    local mx, my = ui.mouse_x, ui.mouse_y
+    if mx < r.x or my < r.y or mx >= r.x + r.w or my >= r.y + r.h then return end
+    local FC = C.FC
+    FC.pos[1], FC.pos[2], FC.size[1], FC.size[2] = r.x, r.y, r.w, r.h
+    imgui.SetNextWindowPos(FC.pos, ImGuiCond_Always)
+    imgui.SetNextWindowSize(FC.size, ImGuiCond_Always)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, FC.zero)
+    if imgui.Begin('##thud_focus_click', true, FC.flags) then
+        if imgui.InvisibleButton('##thud_fc', FC.size) and C.F.sid then
+            AshitaCore:GetChatManager():QueueCommand(-1, '/target ' .. tostring(C.F.sid))
+        end
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
 end
 -- the focus target, dropped once you are in another zone
 function C.focus_live()
@@ -2879,10 +2907,12 @@ function C.own_h(k)
     return (rcache.h_focus or 32) + (C.F.db and (rcache.h_debuff_focus or 0) or 0)
 end
 C.OWN = { 'selfbar', 'focus' }
+-- the self bar in the stack: under the target panel (render), not in the extra panels' stack
+function C.under() return C.shown('selfbar') and not split_on('selfbar') end
 function C.stack_h()
     local h = 0
     for _, k in ipairs(C.OWN) do
-        if C.shown(k) and not split_on(k) then h = h + C.own_h(k) + DEBUFF_GAP end
+        if C.shown(k) and not split_on(k) and k ~= 'selfbar' then h = h + C.own_h(k) + DEBUFF_GAP end
     end
     return h
 end
@@ -2895,7 +2925,7 @@ function C.stack_own(px)
                 push_w(k)
                 C.DRAW_OWN[k](sx, sy)
                 pop_w()
-            else
+            elseif k ~= 'selfbar' then
                 local h = C.own_h(k) + DEBUFF_GAP
                 local y = SL.slot(h)
                 C.DRAW_OWN[k](px, SL.down and (y + DEBUFF_GAP) or y)
@@ -3076,6 +3106,7 @@ function M.render(preview, odyssey)
         if self_up and down then self_j = false end
     end
     rcache.lift = (self_h > 0 and not (self_up or down)) and (self_h - (self_j and DEBUFF_GAP or 0)) or 0
+    if C.under() and not down then rcache.lift = rcache.lift + C.own_h('selfbar') + DEBUFF_GAP end
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
     rcache.h_below = 0
@@ -3184,6 +3215,13 @@ function M.render(preview, odyssey)
                 end
             end
         end
+    end
+
+    -- the self bar right under the target panel (the panel lifted to make room: so it sits where the panel did, on
+    -- the hotbar, the target panel on top of it)
+    if C.under() then
+        C.draw_selfbar(px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+        rcache.h_below = rcache.h_below + DEBUFF_GAP + C.own_h('selfbar')
     end
 
     -- AAEV's strip: over the panel and its rows (side 'up', the up stack goes on over it), else under them (the down
