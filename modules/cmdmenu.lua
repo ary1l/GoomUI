@@ -329,7 +329,13 @@ local function keys(ents)
             if (kb.col == 'left') then kb.row = ((kb.row + d - 1) % math.max(#ents, 1)) + 1;
             else kb.lrow = ((kb.lrow + d - 1) % math.max(#list, 1)) + 1; kb.scroll = true; end
         elseif (c == 'right') then
-            if (list ~= nil) then kb.col = 'right'; end
+            -- as the game's menu (dev 12-16): Right on an entry with a list (Magic, Abilities, ...) opens it and
+            -- goes in; on one that only acts (Attack, Check, ...) it does nothing
+            local e = (kb.col == 'left') and ents[kb.row] or nil;
+            if (e ~= nil and type(e[2]) ~= 'function' and not snap.all) then
+                if (cat ~= e[2]) then cat = e[2]; filter[1] = ''; view.key = nil; end
+                kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            elseif (list ~= nil) then kb.col = 'right'; end
         elseif (c == 'left') then
             kb.col = 'left';
         elseif (c == 'back') then
