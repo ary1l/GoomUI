@@ -176,12 +176,96 @@ local function draw_sub(sid)
     theme.font_pop(fp);
 end
 
+-- Windows the game opens on their own, not from the main menu (ids, rows and counts from the dev's /mui cmd probe
+-- 12-15): the Nomad Moogle's menu ('mogext  ', 3 rows) its Delivery Box ('mogpost ', 2 rows) and Change Jobs
+-- ('jobchang', 2 rows) choices, drawn right of the moogle menu (else where the game has them). Each game window is
+-- hidden only while its row count matches ours, so other rows stay the game's.
+local SOLO = {
+    ['mogext  '] = { 'Moogle', { 'Storage', 'Delivery Box', 'Change Jobs' } },
+    ['mogpost '] = { 'Delivery Box', { 'Receive', 'Send' }, parent = 'mogext  ' },
+    ['jobchang'] = { 'Change Jobs', { 'Main Job', 'Support Job' }, parent = 'mogext  ' },
+};
+local SOLOW = {};
+for k in pairs(SOLO) do SOLOW[k] = true; end
+local solo_out, solo_open, solo_rect = {}, {}, {};
+local function solo_restore(keep)
+    for id in pairs(solo_open) do
+        if (keep == nil or not keep[id]) then
+            local one = { [id] = true };
+            pcall(U.game_windows_vis, one, 1);
+            pcall(U.game_windows_cursor, one, 1);
+            solo_open[id] = nil;
+        end
+    end
+end
+local function solo_draw(id, sub, x, y)
+    local w = theme.px(150);
+    imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
+    local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_solo_' .. id, P_OPEN, FLAGS)) then
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        solo_rect[id] = { wx, wy, ww };
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
+        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
+        local okc, cur = pcall(U.game_window_row, id);
+        cur = okc and cur or nil;
+        local okf, f = pcall(U.focus_id);
+        local here = okf and f == id;   -- a window opened from it has the keys: its row shows dim
+        for i, name in ipairs(sub[2]) do
+            local on = (cur == i);
+            local dim = on and not here;
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsolo_' .. id .. i, on, 0, { w, 0 })
+                    and here and not snap.all) then
+                pcall(U.game_pick, id, i, false, on and 'ok' or 'move');   -- as Choices: move, or pick the lit row
+            end
+            if (dim) then imgui.PopStyleColor(1); end
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+local function solo_render()
+    local ok, n = pcall(U.game_windows, SOLOW, solo_out, false, true);
+    n = ok and n or 0;
+    local found, order = {}, {};
+    for k = 0, n - 1 do
+        local id = solo_out[k * 5 + 1];
+        local sub = SOLO[id];
+        local okw, win = pcall(U.game_window_addr, id);
+        if (sub ~= nil and okw and win ~= nil and ashita.memory.read_uint16(win + 0x58) == #sub[2]) then
+            found[id] = { solo_out[k * 5 + 2], solo_out[k * 5 + 3] };
+            order[#order + 1] = id;
+        end
+    end
+    solo_restore(found);
+    if (#order == 0) then return; end
+    table.sort(order, function (x, y) return SOLO[x].parent == nil and SOLO[y].parent ~= nil; end);   -- parents first
+    local d = imgui.GetIO().DisplaySize;
+    for _, id in ipairs(order) do
+        local sub = SOLO[id];
+        if (not solo_open[id]) then
+            local one = { [id] = true };
+            pcall(U.game_windows_vis, one, 0);
+            pcall(U.game_windows_cursor, one, 0);
+            solo_open[id] = true;
+        end
+        local x, y = math.floor(found[id][1] * d.x), math.floor(found[id][2] * d.y);
+        local pr = sub.parent and found[sub.parent] and solo_rect[sub.parent];
+        if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2]; end
+        solo_draw(id, sub, x, y);
+    end
+end
+
 function M.render()
     if (cfg == nil) then return; end
     if (cfg.main_replace ~= true) then
         if (was_open) then M.restore(); end
+        solo_restore();
         return;
     end
+    solo_render();
     local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
     if (not ok or n == 0) then
         if (was_open) then M.restore(); end
@@ -257,6 +341,7 @@ end
 
 function M.restore()
     unmove();
+    solo_restore();
     if (was_open) then pcall(U.game_windows_vis, ALL, 1); pcall(U.game_windows_cursor, ALL, 1); was_open = false; end
     pcall(U.help_bar, 'main', false);
 end
