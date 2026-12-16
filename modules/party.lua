@@ -1797,6 +1797,14 @@ local function fullTick(party, c)
     for li = 0, 2 do
         local L = S[listKeys[li]];
         local s = L.scale * theme.ui_scale;
+        -- your own row hidden: the list starts a row lower, so the others stay where they were (bottom kept, dev 12-16)
+        if (li == 0 and S.hideSelf and not setup) then
+            local sh = F.shL or {};
+            F.shL = sh;
+            sh.x, sh.scale = L.x, L.scale;
+            sh.y = L.y + (S.lowfi and PL.h or P.h) * s;
+            L = sh;
+        end
         local n = 0;
         local enabled = (li == 0) or not S.hideAlliance;
         local pi = (enabled and theme.panel_fx.party and (theme.panel_bg_argb ~= nil or theme.panel_border_argb ~= nil))
@@ -2643,6 +2651,7 @@ function M.dock()
     if (not visible) then return nil; end
     local p = S.party;
     local right, top = p.x + listSize(0), p.y;
+    if (S.hideSelf and not setup) then top = top + (S.lowfi and PL.h or P.h) * p.scale * theme.ui_scale; end   -- (as drawn)
     local above, stack = nil, nil;
     if (not S.hideAlliance) then
         local party = mm:GetParty();

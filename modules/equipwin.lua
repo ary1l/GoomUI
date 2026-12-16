@@ -71,7 +71,7 @@ local kb = { on = false, col = 'grid', k = 1, lrow = 1, scroll = false, find = f
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
-local PANEL_BG = theme.u32(14, 12, 6, 238);   -- near solid: the world no longer shows through the text (dev 12-16)
+local PANEL_BG = theme.u32(14, 12, 6, 170);
 local COVER    = theme.u32(14, 12, 6, 250);
 local SLOT_BG  = theme.u32(40, 40, 46, 200);
 local SLOT_SEL = theme.u32(255, 210, 90, 255);
