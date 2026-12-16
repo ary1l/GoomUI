@@ -369,13 +369,13 @@ local function item_menu(e, n)
     if (not imgui.BeginPopupContextItem('##gcmd_ctx_' .. n)) then return; end
     imgui.TextDisabled(e.name .. ((e.n and e.n > 1) and ('  x' .. e.n) or ''));
     local tg = (e.res and e.res.Targets) or 0;
-    if (bit.band(tg, 0x01) ~= 0 and imgui.Selectable('Use on me##gcmd_ctx_me')) then
+    if (bit.band(tg, 0x01) ~= 0 and imgui.Selectable('Use (self)##gcmd_ctx_me')) then
         send(('/item "%s" <me>'):format(e.name));
     end
     if (bit.band(tg, 0xFC) ~= 0) then
         local has = target_set();
         if (not has) then imgui.BeginDisabled(); end
-        if (imgui.Selectable('Use on target##gcmd_ctx_t')) then send(('/item "%s" <t>'):format(e.name)); end
+        if (imgui.Selectable('Use (target)##gcmd_ctx_t')) then send(('/item "%s" <t>'):format(e.name)); end
         if (not has) then imgui.EndDisabled(); end
     end
     local okd, ew = pcall(require, 'modules/equipwin');
