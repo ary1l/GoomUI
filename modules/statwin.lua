@@ -191,6 +191,27 @@ local function call(o, f, ...)
 end
 
 local GREEN, RED = { 0.45, 0.85, 0.45, 1 }, { 0.95, 0.45, 0.4, 1 };
+-- one thin bar with its label and numbers on it: cur / max, filled in col (rgb 0-255)
+local PV1, PV2 = { 0, 0 }, { 0, 0 };
+local function prog(label, cur, max, col)
+    if (max == nil or max <= 0) then return; end
+    local f = math.max(0, math.min(1, cur / max));
+    local w = imgui.GetContentRegionAvail();
+    if (type(w) == 'table') then w = w.x or w[1]; end
+    w = math.max(theme.px(160), w or 0);
+    local h = math.floor(imgui.GetFontSize() * 0.9 + 0.5);
+    local x, y = imgui.GetCursorScreenPos();
+    local dl = imgui.GetWindowDrawList();
+    PV1[1], PV1[2], PV2[1], PV2[2] = x, y, x + w, y + h;
+    theme.DL.AddRectFilled(dl, PV1, PV2, theme.u32(0, 0, 0, 120), theme.px(3));
+    PV2[1] = x + math.floor(w * f + 0.5);
+    if (f > 0) then theme.DL.AddRectFilled(dl, PV1, PV2, theme.u32(col[1], col[2], col[3], 200), theme.px(3)); end
+    local txt = ('%s  %d / %d'):format(label, cur, max);
+    PV1[1], PV1[2] = x + theme.px(4), y + math.floor((h - imgui.GetFontSize()) / 2);
+    theme.DL.AddText(dl, PV1, theme.u32(255, 255, 255, 235), txt);
+    imgui.Dummy({ w, h + theme.px(2) });
+end
+
 local function body(pl)
     local party = mm:GetParty();
     local name = party and party:GetMemberName(0) or '';
@@ -208,9 +229,7 @@ local function body(pl)
     if (il > 0) then rows[#rows + 1] = { 'Item level', il + 99 }; end
     rows[#rows + 1] = { 'HP', call(pl, 'GetHPMax') or 0 };
     rows[#rows + 1] = { 'MP', call(pl, 'GetMPMax') or 0 };
-    if (ml < 99 or call(pl, 'GetIsLimitModeEnabled') ~= true) then
-        rows[#rows + 1] = { 'EXP', ('%d / %d'):format(call(pl, 'GetExpCurrent') or 0, call(pl, 'GetExpNeeded') or 0) };
-    end
+    -- (EXP: the bar under these rows)
     if (ml >= 75) then
         rows[#rows + 1] = { 'Merits', ('%d / %d'):format(call(pl, 'GetMeritPoints') or 0, call(pl, 'GetMeritPointsMax') or 0) };
         rows[#rows + 1] = { 'Limit points', call(pl, 'GetLimitPoints') or 0 };
@@ -239,6 +258,15 @@ local function body(pl)
         if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(more, '\n')); end
     end
     U.stat_grid('##mst_core', nil, rows, 2, imgui.CalcTextSize('Master level'));
+    -- progress bars (dev 12-16, QoL): EXP to the next level; at 99, limit points to the next merit (10,000 LP = 1 merit,
+    -- bg-wiki Merit Points) when limit mode is on, and capacity points to the next job point (30,000 CP = 1 JP, bg-wiki
+    -- Job Points)
+    if (ml < 99 or call(pl, 'GetIsLimitModeEnabled') ~= true) then
+        prog('EXP', call(pl, 'GetExpCurrent') or 0, call(pl, 'GetExpNeeded') or 0, theme.P.tp_rdy);
+    else
+        prog('Next merit', call(pl, 'GetLimitPoints') or 0, 10000, theme.P.mp or theme.P.tp_rdy);
+    end
+    if (ml >= 99) then prog('Next job point', call(pl, 'GetCapacityPoints', mj) or 0, 30000, theme.P.hp_full or theme.P.tp_rdy); end
     -- base, then the bonus from gear and buffs in green (red when lowered), as the game's page
     rows = {};
     for i, s in ipairs(STATS) do
