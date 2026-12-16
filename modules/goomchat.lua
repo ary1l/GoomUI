@@ -310,7 +310,14 @@ local first, last = 1, 0;   -- lines[first .. last]
 -- PROMPT_CHARS / auto_prompt_chars_pattern). The game marks the wait in its own log, which meebChat hides, so meebChat
 -- shows "Enter to continue" instead. npc_wait: the line's channel while it waits; cleared by Enter, a click, the
 -- event's reply (0x05B out), its end (0x052 in) or a zone change (0x00B in), as Balloon closes its balloon.
-local npc_wait = nil;
+local npc_wait, npc_wait_at = nil, 0;
+-- (an end, reply or click from the talk before comes just after the new line when NPCs are clicked quickly, dev
+-- 12-15: those are ignored for a moment after the line; 0x052 only of type 0 (Balloon: leave_conversation))
+local function npc_go(e)
+    if (npc_wait == nil or os.clock() - (npc_wait_at or 0) < 0.35) then return; end
+    if (e ~= nil and e.id == 0x0052 and (e.size or 0) > 4 and e.data:byte(0x04 + 1) ~= 0) then return; end
+    npc_wait = nil;
+end
 local seen = { };           -- tab index -> last line number seen (unread counts)
 local last_add = 0;         -- os.clock() of the newest line (fade)
 
@@ -381,7 +388,8 @@ function M.running() return on; end
 -- at 0x08 (zero-padded). The line itself comes a moment later through text_in.
 local tell_from = nil;
 local function chat_in(e)
-    if (e.id == 0x0052 or e.id == 0x000B) then npc_wait = nil; return; end
+    if (e.id == 0x000B) then npc_wait = nil; return; end
+    if (e.id == 0x0052) then npc_go(e); return; end
     if (e.id ~= 0x0017 or e.size < 0x17) then return; end
     if (e.data:byte(0x04 + 1) ~= 0x03) then return; end
     local nm = e.data:sub(0x08 + 1, 0x08 + 15):match('^[^%z]*') or '';
@@ -397,6 +405,7 @@ local function text_in(e)
     if (log_takes(mode, e.message or msg)) then return; end
     if (mode == 150 or mode == 151) then
         npc_wait = ((e.message or msg):match('\127[\49-\55]$') ~= nil) and channel_of(mode) or nil;
+        npc_wait_at = os.clock();
     end
     if (mode < 20 or mode > 212) then
         local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
@@ -454,7 +463,7 @@ local KIND = { [0x00] = { 'say', 'Say' }, [0x01] = { 'shout', 'Shout' }, [0x04] 
     [0x22] = { 'system', 'Assist (J)' }, [0x23] = { 'system', 'Assist (E)' } };
 local def_kind, last_slash = nil, 0;
 local function chat_out(e)
-    if (e.id == 0x005B) then npc_wait = nil; return; end
+    if (e.id == 0x005B) then npc_go(e); return; end
     if (e.id ~= 0x00B5 or e.injected or e.size < 0x06) then return; end
     if (os.clock() - last_slash < 0.5) then return; end   -- a /p, /l ... line: says nothing about the mode
     local k = e.data:byte(0x04 + 1);
@@ -523,7 +532,7 @@ local function paste()
 end
 ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
     if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
-    if ((e.key == 0x1C or e.key == 0x9C) and e.down) then npc_wait = nil; end   -- Enter / numpad Enter: the game goes on
+    if ((e.key == 0x1C or e.key == 0x9C) and e.down) then npc_go(); end   -- Enter / numpad Enter: the game goes on
     if (e.key == 0x2F and e.down and on) then
         local okk, ctl = pcall(function () return bit.band(ffi.load('user32').GetKeyState(0x11), 0x8000) ~= 0; end);
         if (okk and ctl) then
@@ -1453,7 +1462,7 @@ function M.render()
     reply_tick();
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     inline_window(cfg.input_bar ~= false and not hidden);
-    if (npc_wait ~= nil and imgui.IsMouseClicked(0)) then npc_wait = nil; end   -- a click goes on too
+    if (npc_wait ~= nil and imgui.IsMouseClicked(0)) then npc_go(); end   -- a click goes on too
     if (hidden) then return; end
     -- typing in the game's input line shows meebChat again when it has gone idle
     local cm = AshitaCore:GetChatManager();
