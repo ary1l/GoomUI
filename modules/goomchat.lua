@@ -1652,6 +1652,7 @@ function M.page(pg)
     if (pg == 1) then
     W.section('meebChat', 'MeebUI\'s own chat window in place of the game\'s chat log. /mchat opens this page; /mchat on, off, show, '
         .. 'hide; /mchat help lists the rest.');
+    W.warn('Experimental: off by default. /mchat off gives you the game\'s chat back.');
     local v = { bar_cfg ~= nil and bar_cfg.goomchat_on == true };
     if (imgui.Checkbox('Use meebChat##gc_on', v) and bar_cfg ~= nil) then
         bar_cfg.goomchat_on = v[1];

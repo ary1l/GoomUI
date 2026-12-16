@@ -1,3 +1,24 @@
+## MeebUI 0.99.9
+
+A self bar, a focus target, meeb menus and a Commands page. meebChat and the meeb menus are experimental: both are off until you turn them on.
+
+**New**
+- Self bar: your HP / MP / TP, job and buffs in a bar of your own. Click Meeble to open the set editor. Gear and Bags buttons (opt-in). "Hide me in party list" beside it.
+- Focus target (opt-in, `/mui focus`): a second target on its own panel with its HP, buffs and debuffs. Party members' HP reads zone-wide. Dropped when you zone.
+- Target bar settings in 4 tabs: Layout, Target, Debuffs, You & focus. Your buffs, debuffs and recasts can each be off, in their own box, or on the target bar.
+- Party list: the TP bar flashes red right after a weapon skill. Hide your own row (off by default).
+- Odyssey: the mob's resistances sit right under its bar.
+- Settings: Game UI is its own page. A Commands button at the top lists every command, with a Find box.
+- Reset all window spots (`/meebui resetspots`): every MeebUI window back where a new install puts it. Defaults fit 1440p, 4K and ultrawide.
+- Home: Gear editor and App buttons. Welcome window: pick hotbar, crossbar or both, and a list of the new commands.
+- Hotbars: a custom icon folder with 66 command pictures (icons by @hulnivar).
+- **Experimental:** meeb menus (Settings > Game UI > meeb menus): Commands, Equipment, Status, Bags, Items, Key items and more drawn in place of the game's own. Some may not match the game yet; untick one to get the game's back.
+- **Experimental:** meebChat (`/mchat on`): Ctrl+V pastes, and "Enter to continue" shows while NPC text waits.
+
+**Fixed**
+- Hiding your own party row keeps the others in place.
+- Target bar spots can no longer be saved off the screen.
+
 ## MeebUI 0.99.8
 
 goomui is MeebUI now, with its own chat window, a clock on the minimap and a new treasure pool. Your goomui settings come over by themselves.
