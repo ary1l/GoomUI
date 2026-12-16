@@ -203,8 +203,10 @@ local SOLO = {
         'Corsair', 'Puppetmaster', 'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer' }, parent = 'jobchang', cols = 2,
         lv = true },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
-    ['fe_main '] = { 'Trust Ascension', { 'Alter Ego Points', 'Tank', 'Melee Fighter', 'Ranged Fighter',
-        'Offensive Caster', 'Healer', 'Support' }, alt = 8 },
+    -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
+    -- of it is in.
+    -- ['fe_main '] = { 'Trust Ascension', { 'Alter Ego Points', 'Tank', 'Melee Fighter', 'Ranged Fighter',
+    --     'Offensive Caster', 'Healer', 'Support' }, alt = 8 },
 };
 local SOLOW = {};
 for k in pairs(SOLO) do SOLOW[k] = true; end

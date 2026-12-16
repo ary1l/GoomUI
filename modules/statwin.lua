@@ -59,7 +59,7 @@ local PEEK = { ['level   '] = true };
 local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
     ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true,
     ['profile '] = true };   -- Profile (130,48-382,226 in the dev's probe 12-16: nation, race, home point, ranks...)
-local OTHER_MEEB = { ['fe_main '] = true };   -- Trust Ascension: meeb draws its list and hides the game's
+local OTHER_MEEB = { };   -- lists meeb draws itself and hides the game's (mainwin SOLO); Trust Ascension off 12-16
 local oout = {};
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }
