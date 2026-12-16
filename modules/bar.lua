@@ -2770,11 +2770,11 @@ function C.sb_inv()
     return v.used, v.max
 end
 -- the frame drawn clockwise from the top left corner, frac of the way round; full: red, 90%+: amber
-local SB_FILL, SB_FILL_HI, SB_FILL_FULL = 0xFFB4DCB4, 0xFF40B4F0, 0xFF5A5AF0   -- ABGR
+C.SB_FILL = { 0xFFB4DCB4, 0xFF40B4F0, 0xFF5A5AF0 }   -- ABGR: normal, 90%+, full (in C: main has no locals to spare)
 function C.sb_fill(dl, z, frac)
     if frac <= 0 then return end
     if frac > 1 then frac = 1 end
-    local col = (frac >= 1) and SB_FILL_FULL or ((frac >= 0.9) and SB_FILL_HI or SB_FILL)
+    local col = (frac >= 1) and C.SB_FILL[3] or ((frac >= 0.9) and C.SB_FILL[2] or C.SB_FILL[1])
     local th = math.max(1, theme.px(1.5))
     local x0, y0, x1, y1 = z.x + 0.5, z.y + 0.5, z.x + z.w - 0.5, z.y + z.h - 0.5
     local w, h = x1 - x0, y1 - y0
