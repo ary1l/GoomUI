@@ -56,7 +56,8 @@ local PEEK = { ['level   '] = true };
 -- Status list pages not drawn meeb yet (the dev's probes 12-15): while one is open, meeb Status stands aside and the
 -- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
 local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
-    ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true };
+    ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true,
+    ['profile '] = true };   -- Profile (130,48-382,226 in the dev's probe 12-16: nation, race, home point, ranks...)
 local OTHER_MEEB = { ['fe_main '] = true };   -- Trust Ascension: meeb draws its list and hides the game's
 local oout = {};
 local sout, pout = {}, {};
