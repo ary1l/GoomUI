@@ -1246,6 +1246,12 @@ local function draw_drag_handle(key, kx, ky, h, label)
         end
 
         local nx, ny = math.floor(wx - hs.offx + 0.5), math.floor(wy - hs.off + 0.5)
+        -- never off the screen (a bad offset once flung a panel to x 22887): its box stays at least partly on it
+        local dw, dh = display_size()
+        if dw then
+            nx = math.max(-math.floor(ww) + 40, math.min(math.floor(dw) - 40, nx))
+            ny = math.max(-math.floor(wh) + 20, math.min(math.floor(dh) - 20, ny))
+        end
         -- (over the stack: only a drag moves it; the box follows the bar, not the other way round)
         if (not box or snap.dragging(sid)) and (nx ~= cfg[kx] or ny ~= cfg[ky]) then
             cfg[kx], cfg[ky] = nx, ny
