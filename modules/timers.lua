@@ -1087,12 +1087,16 @@ function M.self_row_h(n, width, size, times_on)
 end
 -- kind: 'd' your debuffs (default), 'b' buffs, 'r' recasts (the hotbar's picture, dimmed while on recast, a bar along
 -- its bottom that fills back up, a green frame once it is back)
+-- the space between icons: wider with times under them, so '14m' and '57m' do not run together
+function M.self_gap(times_on) return times_on and theme.px(7) or 4; end
+-- how wide n icons are drawn at full size
+function M.self_w(n, size, times_on) local g = M.self_gap(times_on); return math.max(0, n * (size + g) - g); end
 function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
     kind = kind or 'd';
     ui = ui or require('modules/ui');
     -- one line at `width`, never taller: icons only, `size` px until they no longer fit, then smaller (centred in
     -- the line); name and exact time on hover
-    local now, n, gap = os.clock(), #list, 4;
+    local now, n, gap = os.clock(), #list, M.self_gap(times_on);
     local s = size;
     if (n * (size + gap) - gap > width) then s = math.max(6, math.floor((width + gap) / n) - gap); end
     local step = s + gap;

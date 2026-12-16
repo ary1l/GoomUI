@@ -110,6 +110,7 @@ local default_cfg = T{
     sortie_x = 25, sortie_y = 200,
     sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/meebui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
+    self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
@@ -446,7 +447,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, h_selfb = 26, h_selfr = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, h_selfb = 26, h_selfr = 26, h_selfj = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -1926,11 +1927,82 @@ local function self_list(preview, test)
     SELF_L.d = timers_mod.self_debuffs(preview, test)
     SELF_L.r = timers_mod.self_recasts(preview, test)
     local h = 0
+    if cfg.self_join ~= false then
+        return (SELF_L.b or SELF_L.d or SELF_L.r) and (rcache.h_selfj + DEBUFF_GAP) or 0
+    end
     for i = 1, #SELF_ROWS do
         local e = SELF_ROWS[i]
         if SELF_L[e.k] then h = h + rcache[e.h] + DEBUFF_GAP end
     end
     return h
+end
+-- One box for them all (cfg.self_join): buffs on the left of a line and recasts on its right when both fit, your
+-- debuffs on a line of their own under the buffs; a frame in the debuff colour while a debuff is on you.
+local SELF_LN = { {}, {}, {} } -- lines this frame: { left kind, right kind }
+local function draw_self_box(px, top)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
+    local rc = C.row_colors('self')
+    local opened, dl, win_h = begin_panel('##thud_selfj', px, top, rc.panel, rc.acc)
+    if opened then
+        crumb.sub('target bar: your timers')
+        local size = rcache.icon or 18
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
+        local x0, y0 = imgui.GetCursorScreenPos()
+        local w = rcache.bw
+        local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
+        local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
+        local sep = theme.px(14)
+        local n = 0
+        local wr = R and timers_mod.self_w(#R, size, true) or 0
+        if B then
+            n = n + 1; SELF_LN[n][1] = 'b'
+            local wb = timers_mod.self_w(#B, size, tdb)
+            if R and wb + sep + wr <= w then SELF_LN[n][2] = 'r'; R = nil else SELF_LN[n][2] = nil end
+        end
+        if D then
+            n = n + 1; SELF_LN[n][1] = 'd'
+            local wd = timers_mod.self_w(#D, size, tdb)
+            if R and wd + sep + wr <= w then SELF_LN[n][2] = 'r'; R = nil else SELF_LN[n][2] = nil end
+        end
+        if R then n = n + 1; SELF_LN[n][1], SELF_LN[n][2] = 'r', nil end
+        local lgap = 3
+        local th = 0
+        for i = 1, n do
+            local lk, rk = SELF_LN[i][1], SELF_LN[i][2]
+            SELF_LN[i].lt = (lk == 'r') or tdb
+            SELF_LN[i].h = timers_mod.self_row_h(0, w, size, SELF_LN[i].lt or (rk ~= nil))
+            th = th + SELF_LN[i].h + ((i < n) and lgap or 0)
+        end
+        v_size[1], v_size[2] = w, math.max(size, th)
+        imgui.Dummy(v_size)
+        if dl then
+            -- the wash first, the icons over it
+            local wx, wy = imgui.GetWindowPos()
+            local ww, wh = imgui.GetWindowSize()
+            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
+            DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
+            local fc = (D and cfg.debuff_self_frame ~= false) and timers_mod.accent('d') or nil
+            if fc then
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx + 0.5, wy + 0.5, wx + ww - 0.5, wy + wh - 0.5
+                DL.AddRect(dl, v_p1, v_p2, fc, 3.0, 0, 1.5)
+            end
+            local y = y0
+            for i = 1, n do
+                local lk, rk = SELF_LN[i][1], SELF_LN[i][2]
+                local lw = w
+                if rk then
+                    lw = w - wr - sep
+                    timers_mod.draw_self_row(dl, SELF_L[rk], x0 + w - wr, y, wr, size, true, rk)
+                end
+                timers_mod.draw_self_row(dl, SELF_L[lk], x0, y, lw, size, SELF_LN[i].lt, lk)
+                y = y + SELF_LN[i].h + lgap
+            end
+        end
+        crumb.back()
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+    if win_h and win_h > 0 then rcache.h_selfj = win_h end
 end
 local function draw_self_row(e, list, px, top)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
@@ -2721,7 +2793,16 @@ function M.render(preview, odyssey)
     -- Buffs nearest the panel, then debuffs, then recasts, on the one side.
     if self_h > 0 then
         local sy = (y >= top0) and (y - DEBUFF_GAP) or y -- (y >= top0: nothing above it yet)
-        if self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
+        if cfg.self_join ~= false then
+            if self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
+                sy = sy - rcache.h_selfj
+                draw_self_box(px, sy)
+                y = sy - DEBUFF_GAP
+            else
+                draw_self_box(px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+                rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_selfj
+            end
+        elseif self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
             for i = 1, #SELF_ROWS do
                 local e = SELF_ROWS[i]
                 local l = SELF_L[e.k]
