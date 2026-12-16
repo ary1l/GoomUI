@@ -1951,7 +1951,7 @@ SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds)
     if kinds then
         local t = SELF_LN.kind_txt[k]
         v_p1[1], v_p1[2] = x, y + math.floor((size - imgui.GetFontSize()) / 2)
-        DL.AddText(dl, v_p1, timers_mod.accent(k), t)
+        DL.AddText(dl, v_p1, timers_mod.accent(k) or SELF_LN.tag_col, t)
         local kw = text_w(t) + theme.px(5)
         x, w = x + kw, w - kw
     end
