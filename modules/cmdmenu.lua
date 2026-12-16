@@ -13,8 +13,8 @@
 *   window names .. 'playermo' (the command menu) from onimitch/ffxi-ashita-minimapcontrol defines.lua
 *                   (command = 'playermo'); found through GitHub code search 12-14. The windows that open with it
 *                   are learnt as modules/equipwin.lua does (named once in chat) and hidden with it.
-*   entries ....... dev's screenshots 12-14: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
-*                   Check; not engaged: Chat, Magic, Abilities, Trust, Items ...
+*   entries ....... dev's screenshots 12-14 / 12-16: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
+*                   Treasure (pool not empty), Check; not engaged: Chat, Magic, Abilities, Trust, Items ...
 *   commands ...... /attack <t> (Attack, everquest.allakhazam.com wiki "Attack (FFXI Command)": no subcommand toggles
 *                   auto-attack on the selected target), /attackoff (wiki "Attackoff (FFXI Command)"), /check <t>,
 *                   /ma "name" <target>, /ja, /ws, /item (as the hotbars, tHotBar bindinggui.lua). Switch Target is
@@ -364,22 +364,62 @@ local function trade()
 end
 
 -- the left column: { label, action }; action: a list kind, or a function
+-- Engaged, in the game's own order (dev's screenshots 12-14 and 12-16): Switch Target, Magic, Abilities, Trust,
+-- Items, Disengage, Treasure (pool not empty), Check. Weapon Skills: the game lists none under 1000 TP (12-16 shot at
+-- 748 TP); where it goes at 1000+ is not seen yet, so after Abilities for now. Equipment: not on the game's engaged
+-- list, so only when not engaged. Switch Target and Treasure pick the game's own row (no text command found).
+local function pool_any()
+    local ok, inv = pcall(function () return mm:GetInventory(); end);
+    if (not ok or inv == nil) then return false; end
+    for slot = 0, 9 do
+        local it = inv:GetTreasurePoolItem(slot);
+        local id = (it ~= nil) and it.ItemId or 0;
+        if (id ~= nil and id ~= 0 and id ~= 65535) then return true; end
+    end
+    return false;
+end
+local function my_tp()
+    local ok, tp = pcall(function () return mm:GetParty():GetMemberTP(0); end);
+    return ok and tonumber(tp) or 0;
+end
+-- the game's row 'row' of 'n' (n: the rows its menu should have now); else said in chat
+local function native_row(name, row, n)
+    return function ()
+        local cur, have = U.game_window_cursor('playermo');
+        if (have == n and U.game_pick('playermo', row, true)) then return; end
+        print(('meeb %s: the game\'s command menu has %s rows here (%d expected); use the game\'s menu and tell the dev.')
+            :format(name, tostring(have), n));
+    end
+end
 local function entries()
     local t = {};
-    if (engaged()) then
-        t[#t + 1] = { 'Disengage', function () send('/attackoff'); end };
-    elseif (has_target()) then
-        t[#t + 1] = { 'Attack', function () send('/attack <t>'); end };
+    local function equip()
+        t[#t + 1] = { 'Equipment', function ()
+            local ok, ew = pcall(require, 'modules/equipwin');
+            if (ok) then ew.free = not ew.free; equip_ours = ew.free; end
+        end };
     end
+    if (engaged()) then
+        local ws, pool = my_tp() >= 1000, pool_any();
+        local n = 7 + (ws and 1 or 0) + (pool and 1 or 0);
+        t[#t + 1] = { 'Switch Target', native_row('Switch Target', 1, n) };
+        t[#t + 1] = { 'Magic', 'ma' };
+        t[#t + 1] = { 'Abilities', 'ja' };
+        if (ws) then t[#t + 1] = { 'Weapon Skills', 'ws' }; end
+        t[#t + 1] = { 'Trust', 'trust' };
+        t[#t + 1] = { 'Items', 'item' };
+        t[#t + 1] = { 'Disengage', function () send('/attackoff'); end };
+        if (pool) then t[#t + 1] = { 'Treasure', native_row('Treasure', n - 1, n) }; end
+        t[#t + 1] = { 'Check', function () send('/check <t>'); end };
+        return t;
+    end
+    if (has_target()) then t[#t + 1] = { 'Attack', function () send('/attack <t>'); end }; end
     t[#t + 1] = { 'Magic', 'ma' };
     t[#t + 1] = { 'Abilities', 'ja' };
     t[#t + 1] = { 'Weapon Skills', 'ws' };
     t[#t + 1] = { 'Trust', 'trust' };
     t[#t + 1] = { 'Items', 'item' };
-    t[#t + 1] = { 'Equipment', function ()
-        local ok, ew = pcall(require, 'modules/equipwin');
-        if (ok) then ew.free = not ew.free; equip_ours = ew.free; end
-    end };
+    equip();
     if (pc_target()) then t[#t + 1] = { 'Trade', trade }; end
     if (has_target()) then t[#t + 1] = { 'Check', function () send('/check <t>'); end }; end
     return t;

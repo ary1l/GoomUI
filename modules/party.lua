@@ -2595,8 +2595,14 @@ function M.draw_options()
         .. "Most spells: 21.8' (varies with target size)."):fmt(S.targetRange));
 
     check('Hide your own row##pl_hs', 'hideSelf');
-    W.hover('Leave yourself out of the party list (shown again while setting it up). Your buffs, debuffs and recasts '
-        .. 'can sit on the target bar instead: Target bar > Debuffs.');
+    W.hover('Leave yourself out of the party list (shown again while setting it up). The self bar can show you '
+        .. 'instead, with your buffs, debuffs and recasts: Target bar > You & focus.');
+    local GUI = package.loaded['modules/gui'];
+    if (GUI ~= nil and GUI.go ~= nil) then
+        imgui.SameLine(0, imgui.GetFontSize());
+        if (imgui.SmallButton('Self bar >##pl_goself')) then GUI.go('bar', 'bar_page', 4); end
+        W.hover('Target bar > You & focus: the self bar, and where your buffs, debuffs and recasts show.');
+    end
 
     W.section('Buffs');
     W.row_label('Buffs', RB.row());
