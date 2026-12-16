@@ -125,6 +125,7 @@ local function draw(id, rows, title, row, rect)
     if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
     local w = theme.px(280);
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise(key);
     snap.pre(key, true);
     local fp = theme.font_push((tonumber(cfg.items_fs) or 100) / 100);
     if (imgui.Begin('##meebui_' .. key, P_OPEN, FLAGS)) then

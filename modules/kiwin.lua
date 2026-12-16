@@ -124,6 +124,7 @@ local function draw(native)
     end
     local w = theme.px(300);
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('ki');
     snap.pre('ki', true);
     local fp = theme.font_push((tonumber(cfg.ki_fs) or 100) / 100);
     if (imgui.Begin('##meebui_ki', P_OPEN, FLAGS)) then

@@ -457,6 +457,7 @@ local function draw(native)
         else ex, ey = math.floor(d.x * 0.02), math.floor(d.y * 0.55); end
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('cmd');
     snap.pre('cmd', true);
     local fp = theme.font_push((tonumber(cfg.cmd_fs) or 100) / 100);
     if (imgui.Begin('##meebui_cmd', P_OPEN, (kb.find or kb.to_find) and FLAGS_FIND or FLAGS)) then

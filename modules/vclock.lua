@@ -153,11 +153,12 @@ local function pct(v) return math.max(0, math.min(100, tonumber(v) or 100)) / 10
 -- dot, time, the day's full name in its colour (the strip grows past the map when it needs to), weather icons on the right.
 -- Background and frame: the map's colours or the player's own (vclock_bg / vclock_frame), each with an opacity.
 local function docked(mv, COL, t1, d, w, mon, day)
+    local fp = theme.font_push(0.9);   -- a touch smaller than the rest, so a double weather fits (dev 12-15)
     local lh = imgui.GetTextLineHeight();
     local pad = theme.px(2);
     local icons = cfg.vclock_icons ~= false;
     local el = w and w[2] or nil;
-    local sz, n = lh, (el ~= nil) and (w[3] or 1) or 0;
+    local sz, n = lh - theme.px(1), (el ~= nil) and (w[3] or 1) or 0;
     local r = lh * 0.32;
     local W_, H = mv.w, lh + pad * 2;
     if (icons) then
@@ -215,6 +216,7 @@ local function docked(mv, COL, t1, d, w, mon, day)
     end
     imgui.End();
     imgui.PopStyleVar(1);
+    theme.font_pop(fp);
 end
 
 function M.render(preview)

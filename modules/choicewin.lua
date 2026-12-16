@@ -92,6 +92,7 @@ local function draw(title, opts, cur, top, win, rect)
     if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
     local w = theme.px(340);
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('choice');
     snap.pre('choice', true);
     local fp = theme.font_push((tonumber(cfg.choice_fs) or 100) / 100);
     if (imgui.Begin('##meebui_choice', P_OPEN, FLAGS)) then

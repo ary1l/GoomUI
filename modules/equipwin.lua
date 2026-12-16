@@ -554,6 +554,7 @@ draw = function (native)
         else ex, ey = math.floor(d.x * 0.1), math.floor(d.y * 0.15); end
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('equip');
     snap.pre('equip', true);
     local fp = theme.font_push((tonumber(cfg.equip_fs) or 100) / 100);
     if (imgui.Begin('##meebui_equip', P_OPEN, FLAGS)) then

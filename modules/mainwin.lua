@@ -111,6 +111,7 @@ local function draw()
         ex, ey = math.floor(nx * d.x) - w - theme.px(20), math.floor(ny * d.y);
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('main');
     snap.pre('main', true);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
     if (imgui.Begin('##meebui_main', P_OPEN, FLAGS)) then

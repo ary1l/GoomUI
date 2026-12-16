@@ -1137,6 +1137,19 @@ local function read_fep()
     local d = imgui.GetIO().DisplaySize;
     fep_r = { fep_box[2] * d.x, fep_box[3] * d.y, fep_box[4] * d.x, fep_box[5] * d.y };
 end
+-- a frame round the list while it is open (dev 12-15), in meebChat's border colour; behind the ImGui windows
+local function fep_frame()
+    local f = fep_r;
+    if (f == nil) then return; end
+    local okb, dl = pcall(imgui.GetBackgroundDrawList);
+    if (not okb or dl == nil) then return; end
+    local on = theme.panel_fx ~= nil and theme.panel_fx['goomchat'] == true and theme.panel_border ~= nil;
+    local col = on and theme.panel_border or theme.u32(201, 209, 216, 200);
+    local bw = on and (theme.panel_border_w or 1) or theme.px(1);
+    local m = theme.px(2);
+    V1[1], V1[2], V2[1], V2[2] = f[1] - m, f[2] - m, f[3] + m, f[4] + m;
+    DL.AddRect(dl, V1, V2, col, 4, 0, bw);
+end
 -- where this window's panel and lines end while the list covers part of it (nil: not covered)
 local function fep_cut(wx, wy, ww, wh)
     local f = fep_r;
@@ -1148,6 +1161,17 @@ local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
     local X, Y, Wd, Ht = ws.x, ws.y, ws.w, ws.h;
+    -- another window expanded over this one's place: this one hides meanwhile (dev 12-15: it was pushed to the top)
+    if (not ws.big) then
+        for o = 1, #WIN do
+            local ob = WIN[o].big_r;
+            if (o ~= wn and WIN[o].big and ob ~= nil and cfg[X] < ob[3] and cfg[X] + cfg[Wd] > ob[1]
+                and cfg[Y] < ob[4] and cfg[Y] + cfg[Ht] > ob[2]) then
+                ws.placed = false;
+                return;
+            end
+        end
+    end
     local full_a = (tonumber(cfg.alpha) or 100) / 100;
     local alpha = full_a;
     -- idle: no new line for cfg.idle s, not scrolled back, mouse off the window's full box
@@ -1208,6 +1232,7 @@ local function render_win(wn)
         snap.post(ws.id, true);
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
+        ws.big_r = big and { wx, wy, wx + ww, wy + wh } or nil;
         -- Move windows on: a drag from anywhere in it (tabs and lines too) moves it with snapping, but not from its
         -- edges, which still resize it (aryl 12-15: hard to snap chat panels together)
         if (imgui.IsMouseClicked(0)) then ws.press_w, ws.press_h = cfg[Wd], cfg[Ht]; end   -- (resized: size changed since)
@@ -1437,6 +1462,7 @@ function M.render()
     typing = cfg.input_bar ~= false and ok and inp ~= nil and inp ~= 0;
     if (rect_wn == nil or not imgui.IsMouseDown(0)) then pick_anchor(); end   -- kept while a window is dragged
     read_fep();
+    pcall(fep_frame);
     for wn = 1, #WIN do render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);

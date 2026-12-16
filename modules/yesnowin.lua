@@ -77,6 +77,7 @@ local function draw(id, text, win, rect)
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
     snap.pre('yesno', true);
     local fp = theme.font_push((tonumber(cfg.yesno_fs) or 100) / 100);
+    pcall(snap.raise, 'yesno');
     if (imgui.Begin('##meebui_yesno', P_OPEN, FLAGS)) then
         snap.post('yesno', snap.all);
         snap.grab('yesno');

@@ -234,6 +234,7 @@ local function draw(native)
         else ex, ey = math.floor(d.x * 0.30), math.floor(d.y * 0.20); end
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('stat');
     snap.pre('stat', true);
     local fp = theme.font_push((tonumber(cfg.stat_fs) or 100) / 100);
     if (imgui.Begin('##meebui_stat', P_OPEN, FLAGS)) then
