@@ -1020,10 +1020,11 @@ end
 -- Each panel's rect is a snap target (snap.lua): the target bar's stacked panels as one group (moved together, not
 -- snapped to each other), a detached panel with its own (the sub-target's debuff row goes with it).
 local SPLIT_OF = { ['##thud_pet'] = 'pet', ['##thud_sub'] = 'sub', ['##thud_debuff_sub'] = 'sub', ['##thud_cast'] = 'cast',
-    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu', ['##thud_selfbar'] = 'selfbar', ['##thud_selfj'] = 'selfbar' }
+    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu', ['##thud_selfbar'] = 'selfbar', ['##thud_selfj'] = 'selfbar',
+    ['##thud_focus'] = 'focus', ['##thud_focus_db'] = 'focus' }
 local SNAP_ID = setmetatable({}, { __index = function (t, k) local v = 'bar' .. k; rawset(t, k, v); return v end })
 local function snap_group(k)
-    if k ~= nil and cfg['split_' .. k] == true and (k == 'selfbar' or not cfg.single_bar) then return 'bar_' .. k end
+    if k ~= nil and cfg['split_' .. k] == true and (k == 'selfbar' or k == 'focus' or not cfg.single_bar) then return 'bar_' .. k end
     return 'bar'
 end
 
@@ -1150,13 +1151,13 @@ local function save_cfg() pcall(settings.save, 'bar') end
 
 -- Detachable extra panels (cfg.split_<k>), their names on the drag handle and their last drawn heights.
 -- selfbar: the self bar (C.draw_selfbar), a window of its own; it shows with Single bar too
-local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu', 'selfbar' }
-local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu', selfbar = 'self bar' }
+local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu', 'selfbar', 'focus' }
+local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu', selfbar = 'self bar', focus = 'focus target' }
 local function split_h(k)
     if k == 'pet' then return pet.bar_h end
     return rcache['h_' .. k] or 24
 end
-local function split_on(k) return cfg['split_' .. k] == true and (k == 'selfbar' or not cfg.single_bar) end
+local function split_on(k) return cfg['split_' .. k] == true and (k == 'selfbar' or k == 'focus' or not cfg.single_bar) end
 local function split_pos(k)
     return tonumber(cfg[k .. '_x']) or cfg.pos_x, tonumber(cfg[k .. '_y']) or cfg.pos_y
 end
@@ -2751,6 +2752,91 @@ function C.draw_selfbar()
     pop_w()
 end
 
+-- Focus target (Target bar > Debuffs > Focus target: cfg.split_focus, off by default): one player or mob you pick with
+-- /mui focus (your target, or a name), on a panel of its own like the target bar's: HP, name, distance, the mob's
+-- debuffs. Kept by server id for this session only (not saved). Out of range or gone: its name, greyed.
+C.F = { cache = {}, gone = { is_self = true, is_real_npc = true, raw_name = '', display_name = '' }, idx = 0, scan = 0 }
+-- the entity index of server id sid: last frame's if it still is, else a scan (at most once a second)
+function C.focus_idx(entity, now)
+    local F = C.F
+    if F.idx ~= 0 and (entity:GetServerId(F.idx) or 0) == F.sid then return F.idx end
+    F.idx = 0
+    if now - F.scan < 1 then return 0 end
+    F.scan = now
+    -- a mob / NPC's index is its server id's low 12 bits; players need the scan
+    local guess = bit.band(F.sid, 0xFFF)
+    if guess < 2304 and (entity:GetServerId(guess) or 0) == F.sid then F.idx = guess; return guess end
+    for i = 0, 2303 do
+        if (entity:GetServerId(i) or 0) == F.sid then F.idx = i; return i end
+    end
+    return 0
+end
+-- /mui focus [clear | name]: returns the chat line
+function M.focus(arg)
+    local F = C.F
+    if cfg.split_focus ~= true then
+        return 'Focus target is off: turn it on in Settings > Target bar > Debuffs > Focus target.'
+    end
+    local entity, targ = mgr.entity, mgr.targ
+    if not entity then return 'No target data yet.' end
+    if arg == 'clear' or arg == 'off' then
+        F.sid, F.idx = nil, 0
+        return 'Focus target cleared.'
+    end
+    local idx = 0
+    if arg and arg ~= '' then
+        -- by name: the nearest one with it (case does not matter)
+        local want, best = arg:lower(), nil
+        for i = 0, 2303 do
+            local nm = entity:GetName(i)
+            if nm and nm:lower() == want and (entity:GetServerId(i) or 0) ~= 0 then
+                local d = entity:GetDistance(i) or 0
+                if not best or d < best then best, idx = d, i end
+            end
+        end
+        if idx == 0 then return 'Nothing called ' .. arg .. ' in range to focus.' end
+    elseif targ then
+        idx = targ:GetTargetIndex(0) -- (while picking: the pick, else your target)
+        if idx == 0 then return 'Target someone first, or /mui focus <name>.' end
+    end
+    local sid = entity:GetServerId(idx) or 0
+    if sid == 0 then return 'That target has no id to follow.' end
+    if F.sid == sid and not (arg and arg ~= '') then
+        F.sid, F.idx = nil, 0
+        return 'Focus target cleared.'
+    end
+    F.sid, F.idx, F.name = sid, idx, entity:GetName(idx) or '?'
+    F.cache = {}
+    return 'Focus target: ' .. F.name .. '. /mui focus again on it (or /mui focus clear) to drop it.'
+end
+function C.draw_focus()
+    local F, entity = C.F, mgr.entity
+    if not entity then return end
+    if cfg.focus_x == nil then
+        local x = C.sb_spot()
+        cfg.focus_x, cfg.focus_y = x, math.floor(cfg.pos_y - rcache.h_main - theme.px(30))
+    end
+    local idx = C.focus_idx(entity, os.clock())
+    local data = (idx ~= 0) and parse_target_data(idx, F.cache, false, entity, mgr.targ) or nil
+    if data then
+        if cfg.show_distance or cfg.show_height then refresh_pos(data, idx, entity) end
+    else
+        local g = F.gone
+        if g.raw_name ~= F.name then g.raw_name = F.name; g.display_name = F.name .. ' (not in range)' end
+        g.name_color = C.DEAD_TXT
+        data = g
+    end
+    local fx, fy = split_pos('focus')
+    push_w('focus')
+    local h = draw_bar(data, '##thud_focus', fx, fy, rcache.bh, true, false, nil, rcache.bw, cfg.show_distance,
+        cfg.show_height)
+    if h and h > 0 then rcache.h_focus = h end
+    if data ~= F.gone and C.db_row(data) then
+        draw_debuff_row(data, fx, fy + (rcache.h_focus or 0), rcache.bw, '##thud_focus_db', 'h_debuff_focus', false)
+    end
+    pop_w()
+end
+
 function M.render(preview, odyssey)
     if not is_game_active() then return end
     pop_w() -- a detached panel's width left swapped in by an error last frame
@@ -3170,6 +3256,7 @@ function M.render(preview, odyssey)
     end
 
     if split_on('selfbar') then C.draw_selfbar() end
+    if split_on('focus') and C.F.sid then C.draw_focus() end
     draw_drag_handles() -- (none while locked)
 end
 

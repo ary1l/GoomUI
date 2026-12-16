@@ -938,6 +938,7 @@ local HELP = {
     '/meebui applyall                copy this character\'s settings (not hotbars) to every character folder',
     '/meebui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
     '/meebui resetspots              every MeebUI window (and the MeebSwap gear grid) back where it starts',
+    '/meebui focus [name|clear]      focus target: your target (or the nearest one with that name) on its own panel; again to drop it',
     '/meebui scale <0.5-3>           UI scale: text + sizes of every MeebUI window (small / high-DPI screens)',
     '/meebui ring                    ring status',
     '/meebui ring on|off|arrow|runes|fade|flip',
@@ -982,6 +983,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         gui.toggle();
     elseif (party.command(sub)) then
         return;
+    elseif (sub == 'focus') then
+        local rest = table.concat(args, ' ', 3);
+        say(bar.focus((rest:lower() == 'clear' or rest:lower() == 'off') and rest:lower() or rest));
     elseif (sub == 'resetspots') then
         reset_spots();
     elseif (sub == 'ja0') then

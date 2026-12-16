@@ -313,6 +313,25 @@ local function tab_tb_debuffs(c, bar)
             if (j == 3) then W.hover('0: the target bar\'s width. Else 100 - 800.'); end
         end
     end
+    check(c, 'bar', 'Focus target##thud_focus', 'split_focus', function () bar.force_handle(); end);
+    W.hover('One player or mob you pick, on a panel of its own like the target bar\'s (HP, name, distance, the mob\'s '
+        .. 'debuffs). /mui focus: your target (again: drop it). /mui focus <name>: the nearest one called that. '
+        .. '/mui focus clear. Kept until you drop it or unload, not saved.');
+    if (c.split_focus and c.focus_x ~= nil) then
+        local fs = imgui.GetFontSize();
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + fs * 1.5);
+        for j, b in ipairs({ { 'X', 'focus_x', -8192, 16384 }, { 'Y', 'focus_y', -8192, 16384 }, { 'Width', 'focus_w', 0, 800 } }) do
+            if (j > 1) then imgui.SameLine(0, fs * 0.6); end
+            imgui.AlignTextToFramePadding();
+            imgui.Text(b[1]);
+            imgui.SameLine(0, fs * 0.3);
+            if (edit_int(c, bar.defaults, '##thud_fo' .. b[2], b[2], b[3], b[4])) then
+                if (j < 3) then bar.force_handle(); end
+                settings.save('bar');
+            end
+            if (j == 3) then W.hover('0: the target bar\'s width. Else 100 - 800.'); end
+        end
+    end
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
     W.hover('Your buffs, debuffs and recasts in one box: buffs, '
         .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');
