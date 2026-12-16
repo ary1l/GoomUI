@@ -1946,6 +1946,7 @@ local DIVIDER = 0x55FFFFFF
 -- (kept on SELF_LN: the main chunk is at LuaJIT's 200-local limit)
 SELF_LN.tag_col = theme.u32(170, 178, 186)
 SELF_LN.kind_txt = { b = 'Buffs', d = 'Debuffs', r = 'Recasts' }
+SELF_LN.order = { 'b', 'd', 'r' }
 -- one group of your box: its name first when 'kinds' (in its accent colour), then the icons
 SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds)
     if kinds then
@@ -1967,8 +1968,8 @@ local function draw_self_box(px, top, joined)
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
         local w = rcache.bw
-        -- labels so the box never reads as the target's (cfg.self_tag): 'Self' once at the start (the rows start
-        -- after it), or each group's own name before it ('kinds': counted in that group's width)
+        -- labels so the box never reads as the target's (cfg.self_tag): 'Self' once at the start (the segments start
+        -- after it), or each group's own name inside its segment ('kinds')
         local tag = cfg.self_tag
         if tag == true or tag == nil then tag = 'self' elseif tag == false then tag = 'off' end
         local tag_w = 0
@@ -1976,68 +1977,56 @@ local function draw_self_box(px, top, joined)
         local tx, ty = x0, y0
         x0, w = x0 + tag_w, w - tag_w
         local kinds = (tag == 'kinds')
-        local kb = kinds and (text_w(SELF_LN.kind_txt.b) + theme.px(5)) or 0
-        local kd = kinds and (text_w(SELF_LN.kind_txt.d) + theme.px(5)) or 0
-        local kr = kinds and (text_w(SELF_LN.kind_txt.r) + theme.px(5)) or 0
         local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
-        local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
-        local sep = theme.px(14)
-        local wb = B and (timers_mod.self_w(#B, size, tdb) + kb) or 0
-        local wd = D and (timers_mod.self_w(#D, size, tdb) + kd) or 0
-        local wr = R and (timers_mod.self_w(#R, size, true) + kr) or 0
-        -- buffs, then your debuffs after a divider on the same line when both fit (else a line each); recasts on the
-        -- right of the first line with room, else a line of their own
-        local n = 0
-        if B and D and wb + sep + wd <= w then
-            n = 1; SELF_LN[1].a, SELF_LN[1].b, SELF_LN[1].lw = 'b', 'd', wb + sep + wd
-        else
-            if B then n = n + 1; SELF_LN[n].a, SELF_LN[n].b, SELF_LN[n].lw = 'b', nil, wb end
-            if D then n = n + 1; SELF_LN[n].a, SELF_LN[n].b, SELF_LN[n].lw = 'd', nil, wd end
-        end
-        for i = 1, 3 do SELF_LN[i].r = nil end
-        if R then
-            local put = false
-            for i = 1, n do
-                if not put and SELF_LN[i].lw + sep + wr <= w then SELF_LN[i].r = true; put = true end
+        -- Segments: each group (buffs, your debuffs, recasts) on a tinted tile of its own colour with a strip of it
+        -- down its left edge, side by side; a group that does not fit on the line starts the next one. Recasts sit at
+        -- the right end of the line they share.
+        local pp, strip, sg = theme.px(4), theme.px(3), theme.px(6)
+        local n, line, lx = 0, 0, 0
+        local LH = SELF_LN.lh or {}; SELF_LN.lh = LH
+        for _, k in ipairs(SELF_LN.order) do
+            local list = SELF_L[k]
+            if list then
+                local t = (k == 'r') or tdb
+                local kw = kinds and (text_w(SELF_LN.kind_txt[k]) + theme.px(5)) or 0
+                local iw = timers_mod.self_w(#list, size, t) + kw
+                local cw = math.min(w, iw + strip + pp * 2)
+                if line == 0 or (lx > 0 and lx + sg + cw > w) then line = line + 1; lx = 0; LH[line] = 0
+                elseif lx > 0 then lx = lx + sg end
+                n = n + 1
+                local sgm = SELF_LN[n] or {}; SELF_LN[n] = sgm
+                sgm.k, sgm.line, sgm.x, sgm.w, sgm.t = k, line, lx, cw, t
+                lx = lx + cw
+                local h = timers_mod.self_row_h(0, cw, size, t) + pp * 2
+                if h > LH[line] then LH[line] = h end
             end
-            if not put then n = n + 1; SELF_LN[n].a, SELF_LN[n].b, SELF_LN[n].lw = 'r', nil, wr end
         end
-        local lgap = 3
-        local th = 0
+        -- recasts to the right end of their line when they share it
         for i = 1, n do
             local e = SELF_LN[i]
-            local t = (e.a == 'r') or tdb or (e.r == true)
-            e.h = timers_mod.self_row_h(0, w, size, t)
-            th = th + e.h + ((i < n) and lgap or 0)
+            if e.k == 'r' and (i > 1 and SELF_LN[i - 1].line == e.line) then e.x = w - e.w end
         end
-        v_size[1], v_size[2] = w, math.max(size, th)
+        local lgap, th = theme.px(3), 0
+        for i = 1, line do th = th + LH[i] + ((i < line) and lgap or 0) end
+        v_size[1], v_size[2] = rcache.bw, math.max(size, th)
         imgui.Dummy(v_size)
         if dl then
             if tag_w > 0 then
-                v_p1[1], v_p1[2] = tx, ty + math.floor((size - imgui.GetFontSize()) / 2)
+                v_p1[1], v_p1[2] = tx, ty + math.floor(((LH[1] or size) - imgui.GetFontSize()) / 2)
                 DL.AddText(dl, v_p1, SELF_LN.tag_col, 'Self')
-                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = tx + tag_w - theme.px(4), ty + 2, tx + tag_w - theme.px(4) + 1, ty + size - 2
-                DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
             end
-            local y = y0
+            local ly = {}
+            local yy = y0
+            for i = 1, line do ly[i] = yy; yy = yy + LH[i] + lgap end
             for i = 1, n do
                 local e = SELF_LN[i]
-                local alone = (e.b == nil and not e.r)
-                local wa = (e.a == 'b') and wb or ((e.a == 'd') and wd or wr)
-                SELF_LN.group(dl, e.a, x0, y, alone and w or wa, size, (e.a == 'r') or tdb, kinds)
-                if e.b then
-                    local dx = x0 + wa + sep / 2
-                    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = dx, y + 2, dx + 1, y + size - 2
-                    DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
-                    SELF_LN.group(dl, e.b, x0 + wa + sep, y, wd, size, tdb, kinds)
-                end
-                if e.r then
-                    local rx = x0 + w - wr
-                    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = rx - sep / 2, y + 2, rx - sep / 2 + 1, y + size - 2
-                    DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
-                    SELF_LN.group(dl, 'r', rx, y, wr, size, true, kinds)
-                end
-                y = y + e.h + lgap
+                local acc = timers_mod.accent(e.k) or SELF_LN.tag_col
+                local sx, sy, sh = x0 + e.x, ly[e.line], LH[e.line]
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = sx, sy, sx + e.w, sy + sh
+                DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(acc, 0.14), 4.0)
+                v_p2[1] = sx + strip
+                DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(acc, 0.85), 4.0, ImDrawFlags_RoundCornersLeft or 0) -- (rounded on the left only)
+                SELF_LN.group(dl, e.k, sx + strip + pp, sy + pp, e.w - strip - pp * 2, size, e.t, kinds)
             end
         end
         crumb.back()
