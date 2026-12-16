@@ -731,6 +731,27 @@ function M.menu_list(kind, out)
 end
 if (jit ~= nil and jit.off ~= nil) then jit.off(M.menu_list); end
 
+-- /meebui list dump: the list object's words +0x00-0x7C (signed) and every row's id through the game's own item
+-- function, for finding why rows past the real ones read as one repeated id (dev 12-16: Cure after Geomancy).
+function M.menu_list_dump(kind)
+    local sig = (kind == 'ja') and msig.ability or msig.magic
+    local fn = (kind == 'ja') and msig.fn_ability or msig.fn_spell
+    if sig == nil or sig == 0 or fn == nil then return nil end
+    local obj = menu_obj(sig)
+    if obj == 0 then return nil end
+    local words = {}
+    for off = 0, 0x7C, 4 do words[#words + 1] = string.format('+%02X %d', off, ashita.memory.read_int32(obj + off)) end
+    local n = ashita.memory.read_int32(obj + 0x44)
+    local ids = {}
+    if n > 0 and n <= 1024 then
+        crumb.sub('meeb list dump (game call)')
+        for i = 0, n - 1 do ids[i + 1] = fn(obj, i) end
+        crumb.back()
+    end
+    return words, ids
+end
+if (jit ~= nil and jit.off ~= nil) then jit.off(M.menu_list_dump); end
+
 local function fmt_recast(s)
     if s < 0 then s = 0 end
     local n = math.floor(s + 0.5)

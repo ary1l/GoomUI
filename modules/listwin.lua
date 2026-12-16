@@ -245,6 +245,28 @@ function M.set_cfg(t) cfg = t; end
 
 function M.command(arg)
     if (cfg == nil) then return nil; end
+    if (arg == 'dump') then   -- open the game's Magic or Abilities list first
+        local bar = need('modules/bar');
+        if (bar == nil or bar.menu_list_dump == nil) then return 'list dump: target bar module not loaded.'; end
+        local lines = {};
+        for _, k in ipairs({ 'ma', 'ja' }) do
+            local ok, words, ids = pcall(bar.menu_list_dump, k);
+            lines[#lines + 1] = ('[%s] %s'):format(k, ok and (words and 'object' or 'no object') or ('error ' .. tostring(words)));
+            if (ok and words ~= nil) then
+                lines[#lines + 1] = table.concat(words, '  ');
+                for i, id in ipairs(ids) do
+                    local r = (k == 'ma') and rm:GetSpellById(id) or rm:GetAbilityById(id);
+                    lines[#lines + 1] = ('%3d  id %d  %s'):format(i, id, (r and r.Name and r.Name[1]) or '-');
+                end
+            end
+        end
+        local path = addon.path .. '\\listdump.txt';
+        local f = io.open(path, 'w');
+        if (f == nil) then return 'list dump: could not write ' .. path; end
+        f:write(table.concat(lines, '\n'), '\n');
+        f:close();
+        return 'list dump written to ' .. path;
+    end
     if (arg == 'reset') then
         cfg.list_x, cfg.list_y = nil, nil;
         pcall(snap.detach, 'list');
