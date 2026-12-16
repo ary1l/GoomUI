@@ -121,6 +121,13 @@ local EVENTS = {
     { 'command', 'goomui_chatlog_cmd', function (e) E.gCommandHandlers.HandleCommand(e); end },
 };
 
+-- registered once at MeebUI's load (before meebChat's) and idle while off: start / stop can run inside a packet_in
+-- callback (character switch at login), where registering an event made Ashita call a nil handler.
+for _, ev in ipairs(EVENTS) do
+    local fn = guarded(ev[1], ev[3]);
+    ashita.events.register(ev[1], ev[2], function (e) if (on and E ~= nil) then fn(e); end end);
+end
+
 function M.start()
     if (on) then return true; end
     if (E == nil) then
@@ -132,7 +139,6 @@ function M.start()
         end
         E = env;
     end
-    for _, ev in ipairs(EVENTS) do ashita.events.register(ev[1], ev[2], guarded(ev[1], ev[3])); end
     on = true;
     guarded('load', function () E.gStatus.Init(); end)();   -- (MeebUI is loaded already: its 'load' has passed)
     return true;
@@ -140,7 +146,6 @@ end
 
 function M.stop()
     if (not on) then return; end
-    for _, ev in ipairs(EVENTS) do ashita.events.unregister(ev[1], ev[2]); end
     on = false;
 end
 

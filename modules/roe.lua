@@ -372,18 +372,19 @@ end
 ----------------------------------------------------------------------------------------------------
 -- on / off, settings
 ----------------------------------------------------------------------------------------------------
+-- registered once at MeebUI's load and idle while off: start / stop can run inside a packet_in callback (the
+-- settings library's character switch at login), where registering packet_in made Ashita call a nil handler.
+ashita.events.register('packet_in', 'goomui_roe_in', require('modules/report').wrap('Records of Eminence packets',
+    function (e) if (on) then packet_in(e); end end));
+ashita.events.register('command', 'goomui_roe_cmd', require('modules/report').wrap('Records of Eminence command',
+    function (e) if (on) then command(e); end end));
 function R.start()
     if (on) then return; end
-    local report = require('modules/report');
-    ashita.events.register('packet_in', 'goomui_roe_in', report.wrap('Records of Eminence packets', packet_in));
-    ashita.events.register('command', 'goomui_roe_cmd', report.wrap('Records of Eminence command', command));
     on = true;
     import();
 end
 function R.stop()
     if (not on) then return; end
-    ashita.events.unregister('packet_in', 'goomui_roe_in');
-    ashita.events.unregister('command', 'goomui_roe_cmd');
     on = false;
 end
 function R.running() return on; end

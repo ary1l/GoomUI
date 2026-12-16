@@ -450,30 +450,31 @@ local function chat_out(e)
     if (KIND[k] ~= nil) then def_kind = k; end
 end
 
-local function hook()
-    ashita.events.unregister('text_in', 'goomui_goomchat_text');
-    ashita.events.register('text_in', 'goomui_goomchat_text', function (e) if (on and cfg ~= nil) then wrapped(e); end end);
-end
+-- Every handler is registered once, here at MeebUI's load, and does nothing while meebChat is off. start / stop only
+-- flip `on`: they can run inside a packet_in callback (the settings library's character switch at login), and an
+-- event registered or removed while Ashita is calling that event's handlers can make it call a nil handler and
+-- unload MeebUI ("packet_in: attempt to call a nil value" at login). Registered after the battle log (meebui.lua
+-- requires chatlog first), so its text_in still runs before meebChat's.
+ashita.events.register('text_in', 'goomui_goomchat_text', function (e) if (on and cfg ~= nil) then wrapped(e); end end);
+-- numpad + / - (the game's keys for growing and shrinking its log) wake meebChat too.
+-- key_state: DirectInput's key array, one byte per DIK scan code (DIK_ADD 0x4E, DIK_SUBTRACT 0x4A)
+ashita.events.register('key_state', 'goomui_goomchat_keys', function (e)
+    if (not on or cfg == nil or e.data_raw == nil) then return; end
+    local k = ffi.cast('uint8_t*', e.data_raw);
+    if (k[0x4E] ~= 0 or k[0x4A] ~= 0) then last_add = os.clock(); end
+    if (cfg.hide_window == true) then k[0x4E] = 0; end   -- held numpad + (repeat) kept from the game
+end);
+-- numpad + opens the game's log (and its arrow) while meebChat hides it: the press is kept from the game.
+-- key_data = DirectInput GetDeviceData, the initial press; key_state only covers the held repeat
+-- (AshitaXI/example, atom0s: e.key, e.down, e.blocked writable).
+ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
+    if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
+end);
+ashita.events.register('packet_out', 'goomui_goomchat_pout', function (e) if (on) then chat_out(e); end end);
+ashita.events.register('packet_in', 'goomui_goomchat_pin', function (e) if (on) then chat_in(e); end end);
 function M.start()
     if (on or cfg == nil) then return; end
     on = true;
-    hook();
-    -- numpad + / - (the game's keys for growing and shrinking its log) wake meebChat too.
-    -- key_state: DirectInput's key array, one byte per DIK scan code (DIK_ADD 0x4E, DIK_SUBTRACT 0x4A)
-    ashita.events.register('key_state', 'goomui_goomchat_keys', function (e)
-        if (e.data_raw == nil) then return; end
-        local k = ffi.cast('uint8_t*', e.data_raw);
-        if (k[0x4E] ~= 0 or k[0x4A] ~= 0) then last_add = os.clock(); end
-        if (cfg.hide_window == true) then k[0x4E] = 0; end   -- held numpad + (repeat) kept from the game
-    end);
-    -- numpad + opens the game's log (and its arrow) while meebChat hides it: the press is kept from the game.
-    -- key_data = DirectInput GetDeviceData, the initial press; key_state only covers the held repeat
-    -- (AshitaXI/example, atom0s: e.key, e.down, e.blocked writable).
-    ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
-        if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
-    end);
-    ashita.events.register('packet_out', 'goomui_goomchat_pout', chat_out);
-    ashita.events.register('packet_in', 'goomui_goomchat_pin', chat_in);
 end
 local LOG_WINS = { ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- fulllog: numpad + then Enter
 local log_hidden = false;
@@ -501,14 +502,9 @@ function M.stop()
     log_window(false);
     inline_window(false);
     on = false;
-    ashita.events.unregister('text_in', 'goomui_goomchat_text');
-    ashita.events.unregister('key_state', 'goomui_goomchat_keys');
-    ashita.events.unregister('key_data', 'goomui_goomchat_keydata');
-    ashita.events.unregister('packet_out', 'goomui_goomchat_pout');
-    ashita.events.unregister('packet_in', 'goomui_goomchat_pin');
 end
 -- after another module adds its own text_in handler (battle log), meebChat's goes after it again
-function M.restack() if (on) then hook(); end end
+function M.restack() end   -- (order is fixed at load now; kept for callers)
 function M.unload() M.stop(); end
 
 function M.set_cfg(s)
