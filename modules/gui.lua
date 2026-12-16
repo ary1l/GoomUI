@@ -1778,8 +1778,30 @@ local function page_home(cfg, party)
         DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, o[3]);
         DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, o[4]);
         if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
-        if (hov) then imgui.SetTooltip('Opens MeebSwap settings on this page (' .. o[4] .. ').'); end
-        if (hit) then AshitaCore:GetChatManager():QueueCommand(-1, o[4]); end
+        if (hov) then imgui.SetTooltip('Quick settings here; All settings opens MeebSwap\'s page (' .. o[4] .. ').'); end
+        if (hit) then imgui.OpenPopup('##gui_grid_pop'); end
+    end
+    -- the gear grid's quick settings: each button runs /meeb grid <word> (MeebSwap says the result in chat)
+    if (imgui.BeginPopup('##gui_grid_pop')) then
+        local function run(w) AshitaCore:GetChatManager():QueueCommand(-1, '/meeb grid ' .. w); end
+        local function row(label, items)
+            imgui.TextDisabled(label);
+            for _, it in ipairs(items) do
+                imgui.SameLine(it == items[1] and fs * 6 or 0);
+                if (imgui.SmallButton(it[1] .. '##gp_' .. it[2])) then run(it[2]); end
+            end
+        end
+        imgui.TextColored(W.accent(), 'MeebSwap gear grid');
+        row('Grid', { { 'Show', 'on' }, { 'Hide', 'off' } });
+        row('Position', { { 'Lock', 'lock on' }, { 'Unlock', 'lock off' } });
+        row('Background', { { 'On', 'bg on' }, { 'Off', 'bg off' } });
+        row('Size', { { '0.75x', 'scale 0.75' }, { '1x', 'scale 1' }, { '1.25x', 'scale 1.25' }, { '1.5x', 'scale 1.5' }, { '2x', 'scale 2' } });
+        row('Opacity', { { '40%', 'alpha 0.4' }, { '60%', 'alpha 0.6' }, { '80%', 'alpha 0.8' }, { '100%', 'alpha 1' } });
+        if (imgui.SmallButton('Reset spot, size, opacity##gp_reset')) then run('reset'); end
+        imgui.SameLine();
+        if (imgui.SmallButton('All settings##gp_all')) then run('settings'); imgui.CloseCurrentPopup(); end
+        W.hover('Opens MeebSwap\'s set editor on its Gear grid page.');
+        imgui.EndPopup();
     end
     imgui.Dummy({ 0, fs * 0.2 });
     page_gameui(cfg.bar);
