@@ -10,6 +10,8 @@
 *                   FFXiMain.dll; +0x02 = address of the connection object pointer, +0x08 = offset of R in it. The
 *                   pointer is 0 until zone-in finishes. R 0 = R0 (nothing coming in).
 *   S and % ....... not found yet. /meebui netbar probe prints the values around R so dev can match them to the game box.
+*                   The box's draw function fills 4 uint16 from an object each frame (docs/network-box.md, from XIUI+'s
+*                   hide pattern), so the probe also splits each uint32 into its two uint16.
 *   in / out ...... MeebUI's own count of game packet bytes per second (Ashita packet_in / packet_out, e.size). Not the
 *                   game's S / R numbers.
 * Untested in game.
@@ -134,11 +136,13 @@ function M.command(arg, say)
         base, tried = nil, -100;
         local z = obj();
         if (z == nil) then return 'meeb Network bar: the game\'s connection value was not found (zoned in?).'; end
-        say(('netbar probe: object %08X, R at +%X. Offset from R: uint32 / float'):format(z, off));
+        say(('netbar probe: object %08X, R at +%X. Offset from R: uint32 / low, high uint16 / float'):format(z, off));
         for d = -0x20, 0x20, 4 do
             local u = ashita.memory.read_uint32(z + off + d);
             local f = ashita.memory.read_float(z + off + d);
-            say(('  %s%02X  %10u  %g'):format(d < 0 and '-' or '+', math.abs(d), u or 0, f or 0));
+            u = u or 0;
+            say(('  %s%02X  %10u  %5u %5u  %g'):format(d < 0 and '-' or '+', math.abs(d), u, u % 65536,
+                math.floor(u / 65536), f or 0));
         end
         return 'Compare with the game box\'s %, S and R (/mui nethide off to see it).';
     end
