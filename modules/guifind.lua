@@ -12,7 +12,7 @@ local F = {};
 local SRC = {
     { 'gui.lua', {
         page_bar = { 'bar' }, page_content = { 'content' }, page_ring = { 'ring' }, page_cursor = { 'cursor' },
-        page_geo = { 'geo' }, page_look = { 'look' }, page_party = { 'party' }, page_gameui = { 'home' }, page_map = { 'map' },
+        page_geo = { 'geo' }, page_look = { 'look' }, page_party = { 'party' }, gu_hide = { 'gameui', 1 }, gu_clock = { 'gameui', 2 }, gu_menus = { 'gameui', 3 }, page_map = { 'map' },
         page_aaev = { 'aaev' }, page_timers = { 'timers' }, page_chat = { 'chat' },
         tab_tm_buffs = { 'timers', 1 }, tab_tm_debuffs = { 'timers', 2 }, tab_tm_recasts = { 'timers', 3 },
         rc_spells = { 'timers', 3 }, tab_tb_panels = { 'bar', 1 }, tab_tb_target = { 'bar', 2 },

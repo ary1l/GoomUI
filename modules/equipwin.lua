@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb equipment window, in place of the game's Equipment menu (Party list > Game UI, /meebui equip).
+* MeebUI: meeb equipment window, in place of the game's Equipment menu (Game UI page, /meebui equip).
 *
 * While the game's Equipment menu is open (opened from the game's menus as always), its windows are hidden and this
 * window is drawn where it was. The game's menu stays open underneath: Escape / the game's back key closes it, and

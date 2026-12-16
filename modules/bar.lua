@@ -137,14 +137,14 @@ local default_cfg = T{
     split_cast = false, cast_w = 0,
     split_ja   = false, ja_w   = 0,
     split_menu = false, menu_w = 0,
-    hide_game_party    = false, -- the game's own party list hidden (modules/hidegame.lua, Party list page > Game UI)
+    hide_game_party    = false, -- the game's own party list hidden (modules/hidegame.lua, Game UI page)
     hide_game_alliance = false, -- the game's alliance lists hidden
     hide_game_target   = false, -- the game's target frame hidden, and with it the game's target arrow
     hide_game_castinfo = false, -- the game's spell cost box (MP cost / Next) by its party list hidden
     hide_game_status   = false, -- the game's status icons (your own buffs and debuffs) hidden
     hide_game_compass  = false, -- the game's compass hidden (one byte of its code, hudbegone's method; modules/hidegame.lua)
     hide_game_clock    = false, -- the game's clock hidden (the game's own /clock off)
-    show_vclock        = false, -- meeb clock: Vana'diel time, day, weather (modules/vclock.lua, Party list > Game UI)
+    show_vclock        = false, -- meeb clock: Vana'diel time, day, weather (modules/vclock.lua, Game UI page)
     vclock_x = 20, vclock_y = 300,
     vclock_fs = 100,            -- meeb clock text size, % of MeebUI's
     vclock_one_line = true,     -- time, day and weather on one line (false: three lines)

@@ -1,6 +1,6 @@
 --[[
 * MeebUI: meeb clock. Vana'diel time, day of the week and the zone's weather in one small window, so the game's own
-* compass and clock can be hidden (Party list > Game UI, modules/hidegame.lua).
+* compass and clock can be hidden (Game UI page, modules/hidegame.lua).
 *
 * Sources:
 *   time ......... Vana'diel runs 25 times faster than Earth: one day = 57 min 36 s (bgwiki "Vana'diel Time").

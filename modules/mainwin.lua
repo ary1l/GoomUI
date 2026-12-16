@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb main menu, in place of the game's main menu (the "+" menu, Home > Game UI, /meebui main).
+* MeebUI: meeb main menu, in place of the game's main menu (the "+" menu, Game UI page, /meebui main).
 *
 * While the game's main menu is open (opened as always), it is hidden and this list is drawn beside where it was, with
 * the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's

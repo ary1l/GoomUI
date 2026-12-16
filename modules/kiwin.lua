@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Key items list, in place of the game's key item window (Home > Game UI, /meebui ki).
+* MeebUI: meeb Key items list, in place of the game's key item window (Game UI page, /meebui ki).
 *
 * While the game's key item window is open (opened from the game's main menu as always), it is hidden and this list
 * is drawn where it was: every key item you have, by name, with a Find box; a click shows its description. It only

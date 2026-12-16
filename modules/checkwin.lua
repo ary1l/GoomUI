@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Check window, in place of the game's (alpha, with the meeb main menu: Home > Game UI).
+* MeebUI: meeb Check window, in place of the game's (alpha, with the meeb main menu: Game UI page).
 *
 * Sources:
 *   window ....... the dev's /mui cmd probe 12-15: 'inspect ' (17 rows: 16 slots, then View Wares), 'comment '

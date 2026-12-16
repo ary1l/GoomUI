@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Magic and Abilities lists, in place of the game's own spell and ability lists (Home > Game UI,
+* MeebUI: meeb Magic and Abilities lists, in place of the game's own spell and ability lists (Game UI page,
 * /meebui list).
 *
 * While the game's Magic or Abilities list is open (opened from the game's command menu as always), it is hidden and

@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Yes/No, in place of the game's yes/no questions (Home > Game UI, /meebui yesno).
+* MeebUI: meeb Yes/No, in place of the game's yes/no questions (Game UI page, /meebui yesno).
 *
 * While one of the game's yes/no windows asks (shop buy / sell, merits, raise, and the game's common one), it is hidden
 * and this box is drawn where it was: the question and Yes / No, lit by the game's own cursor. The game keeps the keys

@@ -42,7 +42,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, gc_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, gc_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, gu_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -111,7 +111,7 @@ local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_textur
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true, panel_fx_vclock = true, panel_fx_equip = true };
--- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Home > Game UI, Look): the target bar's
+-- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Game UI page, Look): the target bar's
 -- reset leaves them alone
 local function not_bar_page(k)
     return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil
@@ -943,9 +943,13 @@ local function page_party(party, c)
     party.draw_options();
 end
 
--- Game UI (on Home): hide the game's own frames, and the meeb clock / equipment window that replace some of them
-local function page_gameui(c)
-    W.section('Game UI', 'Hide the game\'s own frames (this character). Same as Ashita\'s hideparty: '
+-- Game UI page (its own Home tile, dev 12-16: it was a long scroll at the foot of Home): tabs Hide game frames,
+-- meeb clock, and meeb menus (alpha builds only, G.alpha)
+local function gu_tabs()
+    return (G.alpha == true) and { 'Hide game frames', 'meeb clock', 'meeb menus' } or { 'Hide game frames', 'meeb clock' };
+end
+local function gu_hide(c)
+    W.section('Hide the game\'s frames', 'This character only. Same as Ashita\'s hideparty: '
         .. 'unload hideparty if you use these, it keeps showing them.');
     if (not hidegame.available()) then
         imgui.TextColored(WARN, 'Not found in this client: these do nothing.');
@@ -983,6 +987,12 @@ local function page_gameui(c)
     if (hidegame.compass_state() == false) then
         imgui.TextColored(WARN, 'Compass: not found in this client, or another addon already changed it, does nothing.');
     end
+    if (G.alpha == true) then
+        imgui.Dummy({ 0, fs * 0.3 });
+        imgui.TextDisabled('The game\'s menus (Commands, Equipment, Status ...): meeb menus tab.');
+    end
+end
+local function gu_clock(c)
     W.section('meeb clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
     check(c, 'bar', 'meeb clock##gui_vclock', 'show_vclock');
     W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /meebui clock');
@@ -1022,73 +1032,83 @@ local function page_gameui(c)
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
-    if (G.alpha ~= true) then return; end -- the meeb menus: alpha builds only (meebui.lua ALPHA_BUILD)
-    W.section('meeb equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
-    check(c, 'bar', 'meeb equipment window##gui_equip', 'equip_replace');
-    W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter '
-        .. 'move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui equip');
-    slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Status', 'Opens in place of the game\'s status page (main menu > Status).');
-    check(c, 'bar', 'meeb Status page##gui_stat', 'stat_replace');
-    W.hover('Your character page drawn where the game\'s is, while the game\'s Status menu is open. Escape closes it as '
-        .. 'usual. /meebui status opens it by itself.');
-    slider(c, 'bar', 'Text size##stat_fs', 'stat_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Items', 'Opens in place of the game\'s Items window and a shop\'s buy list.');
-    check(c, 'bar', 'meeb Items and shop list##gui_items', 'items_replace');
-    W.hover('The same rows, lit by the game\'s cursor, with the item\'s description. The game keeps the keys. '
-        .. 'If its rows don\'t match the game\'s, the game\'s window stays and the counts are named in chat. /meebui items');
-    slider(c, 'bar', 'Text size##items_fs', 'items_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Yes/No', 'Opens in place of the game\'s yes/no questions (shop buy / sell, merits, raise and others).');
-    check(c, 'bar', 'meeb Yes/No##gui_yesno', 'yesno_replace');
-    W.hover('The game\'s question with Yes and No, lit by the game\'s cursor. The game keeps the keys. A click picks '
-        .. 'Yes or No, except on shop questions, where only the keys do. /meebui yesno');
-    slider(c, 'bar', 'Text size##yesno_fs', 'yesno_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Choices', 'Opens in place of the list an NPC shows when it asks you to choose.');
-    check(c, 'bar', 'meeb Choices##gui_choice', 'choice_replace');
-    W.hover('The question and every option, lit by the game\'s cursor. The game keeps the keys. A click on a row moves '
-        .. 'the game\'s cursor there; a click on the lit row picks it. If the list can\'t be read whole, the game\'s stays. '
-        .. '/meebui choice');
-    slider(c, 'bar', 'Text size##choice_fs', 'choice_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
-    check(c, 'bar', 'meeb Commands menu##gui_cmd', 'cmd_replace');
-    W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
-        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui cmd');
-    slider(c, 'bar', 'Text size##cmd_fs', 'cmd_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Magic / Abilities list', 'Opens in place of the game\'s spell and ability lists.');
-    check(c, 'bar', 'meeb Magic / Abilities list##gui_list', 'list_replace');
-    W.hover('The game\'s own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; '
-        .. 'a click sends the row\'s command. Escape closes it as usual. /meebui list');
-    slider(c, 'bar', 'Text size##list_fs', 'list_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Key items', 'Opens in place of the game\'s key item window.');
-    check(c, 'bar', 'meeb Key items##gui_ki', 'ki_replace');
-    W.hover('Every key item you have, by name, with a Find box; a click shows its description. Read only: nothing is '
-        .. 'sent. Escape closes it as usual. /meebui ki (/meebui ki open: without the game\'s window)');
-    slider(c, 'bar', 'Text size##ki_fs', 'ki_fs', 50, 300, '%.0f%%', true);
-    do   -- where a picked key item's description shows (aryl 12-15)
+end
+-- meeb menus: a row each, its switch, text size and command. { key, name, text size key, command, what it does }
+local GU_MENUS = {
+    { 'cmd_replace', 'Commands', 'cmd_fs', '/mui cmd', 'In place of the game\'s command menu (the menu on the left). '
+        .. 'Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
+        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual.' },
+    { 'main_replace', 'Main menu', 'main_fs', '/mui main', 'Beside the game\'s main menu, which it hides: its two '
+        .. 'command pages, rows in order. Keys and pad still move the game\'s hidden menu, and this one follows it; Enter '
+        .. 'opens the row as usual. The Status, Magic, Synthesis, Abilities, Search and Region Info lists show beside it.' },
+    { 'list_replace', 'Magic / Abilities list', 'list_fs', '/mui list', 'In place of the game\'s spell and ability lists: '
+        .. 'its own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; a click '
+        .. 'sends the row\'s command.' },
+    { 'equip_replace', 'Equipment', 'equip_fs', '/mui equip', 'In place of the game\'s Equipment menu. Click a slot, '
+        .. 'then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter move and pick here.' },
+    { 'stat_replace', 'Status', 'stat_fs', '/mui status', 'Your character page drawn where the game\'s is, while the '
+        .. 'game\'s Status menu is open.' },
+    { 'items_replace', 'Items and shop list', 'items_fs', '/mui items', 'In place of the game\'s Items window and a '
+        .. 'shop\'s buy list: the same rows, lit by the game\'s cursor, with the item\'s description. The game keeps the keys.' },
+    { 'ki_replace', 'Key items', 'ki_fs', '/mui ki', 'Every key item you have, by name, with a Find box; a click shows '
+        .. 'its description. Read only. /mui ki open: without the game\'s window.' },
+    { 'yesno_replace', 'Yes / No', 'yesno_fs', '/mui yesno', 'In place of the game\'s yes/no questions (shop buy / sell, '
+        .. 'merits, raise ...). A click picks Yes or No, except on shop questions, where only the keys do.' },
+    { 'choice_replace', 'NPC choices', 'choice_fs', '/mui choice', 'In place of the list an NPC shows when it asks you '
+        .. 'to choose. A click on a row moves the game\'s cursor there; a click on the lit row picks it.' },
+};
+local function gu_menus(c)
+    W.section('meeb menus', 'Drawn in place of the game\'s own menus while they are open. The game keeps its keys; '
+        .. 'Escape closes them as usual. Hover a name for what it does.');
+    local fs = imgui.GetFontSize();
+    if (imgui.BeginTable('##gu_menus', 3, ImGuiTableFlags_SizingFixedFit)) then
+        imgui.TableSetupColumn('Menu');
+        imgui.TableSetupColumn('Text size');
+        imgui.TableSetupColumn('Command');
+        imgui.TableHeadersRow();
+        for _, m in ipairs(GU_MENUS) do
+            imgui.TableNextRow();
+            imgui.TableNextColumn();
+            check(c, 'bar', m[2] .. '##gui_gum_' .. m[1], m[1]);
+            W.hover(m[5]);
+            imgui.TableNextColumn();
+            if (c[m[1]] == true) then
+                slider(c, 'bar', '##gui_gumfs_' .. m[3], m[3], 50, 300, '%.0f%%', true);
+            else
+                imgui.TextDisabled('-');
+            end
+            imgui.TableNextColumn();
+            imgui.AlignTextToFramePadding();
+            imgui.TextDisabled(m[4]);
+        end
+        imgui.EndTable();
+    end
+    if (c.ki_replace == true) then   -- where a picked key item's description shows (aryl 12-15)
         local cur = c.ki_desc or 'below';
-        imgui.SetNextItemWidth(160);
-        if (imgui.BeginCombo('Description##gui_ki_desc', cur)) then
+        imgui.AlignTextToFramePadding();
+        imgui.Text('Key item description');
+        imgui.SameLine();
+        imgui.SetNextItemWidth(fs * 7);
+        if (imgui.BeginCombo('##gui_ki_desc', cur)) then
             for _, v in ipairs({ 'below', 'above', 'left', 'right', 'detached' }) do
                 if (imgui.Selectable(v .. '##gui_kid_' .. v, v == cur)) then c.ki_desc = v; settings.save('bar'); end
             end
             imgui.EndCombo();
         end
         W.hover('Where a picked key item\'s description shows: under, over or beside the list, or detached in a window '
-            .. 'of its own that you drag where you like. /meebui ki desc <side>');
+            .. 'of its own that you drag where you like. /mui ki desc <side>');
     end
-    W.section('meeb main menu', 'Opens beside the game\'s main menu, which it hides.');
-    check(c, 'bar', 'meeb main menu##gui_main', 'main_replace');
-    W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '
-        .. 'this one follows it; Enter opens the row as usual. The Status, Magic, Synthesis, Abilities, Search and Region '
-        .. 'Info lists show beside it the same way. A click does nothing yet. /meebui main');
-    slider(c, 'bar', 'Text size##main_fs', 'main_fs', 50, 300, '%.0f%%', true);
-    W.section('Game menus above meebChat', 'The game puts its menus just above its own chat log.');
+    W.section('With meebChat');
     check(c, 'bar', 'Lift game menus above meebChat##gui_lift', 'lift_menus');
     W.hover('A game menu or prompt in the lower half of the screen that meebChat covers (NPC choices, shop prompts, '
         .. 'spell lists...) moves up to just above meebChat, and goes back when it closes. Keys and clicks stay the '
-        .. 'game\'s. /meebui lift');
+        .. 'game\'s. /mui lift');
     check(c, 'bar', 'Hide the game\'s treasure pool window##gui_poolhide', 'pool_hide_native');
-    W.hover('MeebUI\'s treasure pool shows in its place. /meebui poolhide');
+    W.hover('MeebUI\'s treasure pool shows in its place. /mui poolhide');
+end
+local function page_gameui(c)
+    local i = G.gu_page;
+    if (i == 2) then gu_clock(c); elseif (i == 3 and G.alpha == true) then gu_menus(c); else G.gu_page = 1; gu_hide(c); end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1114,7 +1134,7 @@ local function page_map(c)
         .. 'so its letters read. None: the map only.');
     check(c, 'minimap', 'N E S W letters##gui_map_compass', 'compass');
     W.hover('North at the top (the map is north-up), at the middle of each side, inside the grid edge. '
-        .. 'With these, the game\'s compass can be hidden (Home > Game UI).');
+        .. 'With these, the game\'s compass can be hidden (Game UI page).');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.hover('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
@@ -1617,6 +1637,7 @@ end
 
 local PAGES = {
     { 'look',   'Look' },
+    { 'gameui', 'Game UI' },
     { 'party',  'Party list' },
     { 'bar',    'Target bar' },
     { 'hotbar', 'Hotbars' },
@@ -1637,16 +1658,17 @@ local PAGES = {
     { 'zonelines', 'ZoneLines' },
     { 'jobchange', 'Job Change' },
     { 'shorthand', 'Shorthand' },
+    { 'cmds', 'Commands' },
 };
 -- what each page is, one line (Home's tiles)
 local BLURB = {
-    look = 'Colours, panels, size', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
+    look = 'Colours, panels, size', gameui = 'Hide game frames, meeb menus', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
     hotbar = 'Macro and action bars', timers = 'Your buffs and recasts', ring = 'A ring under your target',
     cursor = 'A cursor over your target', geo = 'Rings for GEO bubbles', map = 'A map of the zone',
     content = 'Content helpers', aaev = 'Auto-attack chart', chat = 'Battle messages, filtered',
     roe = 'RoE objective profiles', vanish = 'Hide other players', autojoin = 'Answers party invites',
     tourist = 'Zone pictures on zoning', hivemind = 'Relays tells between alts', goomchat = 'Chat window with tabs', zonelines = 'Zone exits in the world',
-    jobchange = 'Change jobs at a moogle', shorthand = 'Shorthand names, commands',
+    jobchange = 'Change jobs at a moogle', cmds = 'Every slash command', shorthand = 'Shorthand names, commands',
 };
 -- On / Off for the pages that have a switch (the others have none: no badge)
 local function bar_on(k) return function (c) return c.bar[k] == true; end; end
@@ -1734,6 +1756,9 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     imgui.PopItemWidth();
     W.hover('Go straight to another page.');
     imgui.SameLine();
+    if (imgui.Button('Commands##gui_cmdsbtn')) then G.page, G.q[1] = 'cmds', ''; end
+    W.hover('Every slash command, by module, with a Find box.');
+    imgui.SameLine();
     imgui.PushItemWidth(-1);
     if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_find', 'Search every option', G.q, 48);
     else imgui.InputText('##gui_find', G.q, 48); end
@@ -1746,6 +1771,7 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     elseif (G.page == 'goomchat') then tabs, cur, key = GC_TABS, G.gc_page, 'gc_page';
     elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page';
     elseif (G.page == 'bar') then tabs, cur, key = BAR_TABS, G.bar_page, 'bar_page';
+    elseif (G.page == 'gameui') then tabs, cur, key = gu_tabs(), G.gu_page, 'gu_page';
     elseif (G.page == 'zonelines' and G.zonelines ~= nil and G.zonelines.tabs ~= nil) then
         tabs, cur, key = G.zonelines.tabs(), G.zl_page, 'zl_page';
     end
@@ -1807,9 +1833,51 @@ local function cmds_of(page)
     end
     return out;
 end
+-- Commands page (the Commands button above every page, dev 12-16): docs/commands.md, a section each, with a Find box
+G.cmd_q = { '' };
+local function page_cmds()
+    local fs = imgui.GetFontSize();
+    imgui.SetNextItemWidth(fs * 16);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_cmdq', 'Find a command', G.cmd_q, 48);
+    else imgui.InputText('##gui_cmdq', G.cmd_q, 48); end
+    W.hover('Part of a command or of what it does (e.g. move, clock, hide).');
+    imgui.SameLine();
+    imgui.TextDisabled('/mui and /meebui are the same.');
+    local q = (G.cmd_q[1] or ''):lower();
+    local list = cmds();
+    if (#list == 0) then imgui.TextDisabled('docs/commands.md not found.'); return; end
+    local shown = 0;
+    for si, sec in ipairs(list) do
+        local rows = { };
+        for _, r in ipairs(sec[2]) do
+            if (q == '' or r[1]:lower():find(q, 1, true) or r[2]:lower():find(q, 1, true)) then rows[#rows + 1] = r; end
+        end
+        if (#rows > 0) then
+            shown = shown + #rows;
+            if (q ~= '' and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); end
+            if (imgui.CollapsingHeader(('%s  (%d)##gui_cmds_%d'):format(sec[1], #rows, si))) then
+                if (imgui.BeginTable('##gui_cmdt_' .. si, 2, bit.bor(ImGuiTableFlags_SizingFixedFit, ImGuiTableFlags_RowBg or 0))) then
+                    imgui.TableSetupColumn('c', ImGuiTableColumnFlags_WidthFixed or 0);
+                    imgui.TableSetupColumn('d', ImGuiTableColumnFlags_WidthStretch or 0);
+                    for ri, r in ipairs(rows) do
+                        imgui.TableNextRow();
+                        imgui.TableNextColumn();
+                        imgui.TextColored(W.accent(), r[1]);
+                        if (imgui.IsItemClicked()) then imgui.SetClipboardText(r[1]); end
+                        W.hover('Click to copy.');
+                        imgui.TableNextColumn();
+                        imgui.TextWrapped(r[2]);
+                    end
+                    imgui.EndTable();
+                end
+            end
+        end
+    end
+    if (shown == 0) then imgui.TextDisabled('Nothing matches.'); end
+end
 -- Home: pages with no tile (Battle log is in meebChat; Job Change has no settings worth a tile; Shorthand is the
 -- button at the top right), and tiles that hold two pages side by side
-local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true };
+local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true, cmds = true };
 -- Home tiles for another addon's settings (not MeebUI pages): a click runs its command, which opens them there.
 -- MeebSwap's /meeb grid: its Gear grid page in MeebSwap settings (needs MeebSwap loaded; without it the game says so).
 local OUTSIDE = { { 'gcgrid', 'Gear grid', 'MeebSwap worn-gear window', '/meeb grid settings' } };
@@ -1978,7 +2046,6 @@ local function page_home(cfg, party)
         imgui.EndPopup();
     end
     imgui.Dummy({ 0, fs * 0.2 });
-    page_gameui(cfg.bar);
     W.section('Share settings', 'All of MeebUI\'s settings, or one module\'s, as a text to paste on another character '
         .. 'or send to a friend.');
     require('modules/setshare').ui('home_share');
@@ -1990,7 +2057,7 @@ local function page_name(id, sub)
     for _, p in ipairs(PAGES) do
         if (p[1] == id) then
             local names = (id == 'chat') and chatpage.TABS or (id == 'timers') and timers.TABS
-                or (id == 'bar') and BAR_TABS or G.aaev_names;
+                or (id == 'bar') and BAR_TABS or (id == 'gameui') and gu_tabs() or G.aaev_names;
             return (sub ~= nil) and (p[2] .. ' > ' .. (names[sub] or '')) or p[2];
         end
     end
@@ -2011,6 +2078,7 @@ local function find_results(party)
                     if (r[3] == 'chat') then G.chat_page = r[4];
                     elseif (r[3] == 'timers') then G.timers_page = r[4];
                     elseif (r[3] == 'bar') then G.bar_page = r[4];
+                    elseif (r[3] == 'gameui') then G.gu_page = r[4];
                     else G.aaev_page = r[4]; end
                 end
                 if (r[5] ~= nil) then W.jump(r[5]); end
@@ -2228,6 +2296,8 @@ function G.render(cfg, bar, ring, aaev, party)
         if (#(G.q[1] or '') >= 2) then find_results(party);
         elseif (p == 'home') then page_home(cfg, party);
         elseif (p == 'look') then page_look();
+        elseif (p == 'gameui') then page_gameui(bar_cfg);
+        elseif (p == 'cmds') then page_cmds();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
         elseif (p == 'content') then page_content(bar_cfg, cfg.map);

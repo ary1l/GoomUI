@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Items and meeb shop list, in place of the game's item list windows (Home > Game UI, /meebui items).
+* MeebUI: meeb Items and meeb shop list, in place of the game's item list windows (Game UI page, /meebui items).
 *
 * While the game's Items window or a shop's buy list is open (opened as always), it is hidden and this list is drawn
 * where it was: the same rows, lit by the game's own cursor, with the lit item's description under it. The game keeps

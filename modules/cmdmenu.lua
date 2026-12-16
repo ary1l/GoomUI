@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Commands menu, in place of the game's command menu (Home > Game UI, /meebui cmd).
+* MeebUI: meeb Commands menu, in place of the game's command menu (Game UI page, /meebui cmd).
 *
 * While the game's command menu is open (opened from the game as always: Enter / the menu key), it and the windows
 * that open with it (the help strip at the top...) are hidden, and this menu is drawn where it was: the game's
