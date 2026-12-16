@@ -92,18 +92,11 @@ function S.cuts(out, ids)
 end
 -- Lock all (Settings > Home; bar cfg lock_all): every window stays put whatever its own lock says, until Move windows
 -- (which still unlocks them all) or it is unticked. Each window's own lock is left as it was.
--- A meeb menu just opened (not drawn for a moment): in front of the other ImGui windows, chat panels included (dev
--- 12-15: meebChat drawn over meeb Commands). Call before its Begin. Focus only lifts it: the menus have NoNav, so
--- ImGui takes no keys from the game for it. Waits for front_ok (no button held, nothing being typed).
-local raised = { };   -- id -> os.clock() when last asked (drawn)
+-- A meeb menu: in front of the other ImGui windows, chat panels included (dev 12-15: meebChat drawn over meeb
+-- Commands; focusing it only when it opened was not enough in game). Call before its Begin: asks for focus each frame
+-- front_ok allows, as the MeebSwap grid does. The menus have NoNav, so ImGui takes no keys from the game for it.
 function S.raise(id)
-    local now, t = os.clock(), raised[id];
-    if (t == nil or now - t > 0.25) then raised[id] = -1; t = -1; end   -- (re)opened: due
-    if (t == -1) then
-        if (S.front_ok()) then imgui.SetNextWindowFocus(); raised[id] = now; end
-        return;
-    end
-    raised[id] = now;
+    if (S.front_ok()) then imgui.SetNextWindowFocus(); end
 end
 function S.held() return cfg ~= nil and cfg.lock_all == true and not S.all; end
 local function links()

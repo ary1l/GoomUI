@@ -35,8 +35,9 @@ local U     = require('modules/ui');
 local M = { open = false };
 
 local STATS = { 'STR', 'DEX', 'VIT', 'AGI', 'INT', 'MND', 'CHR' };
-local RESIST = { 'Fire', 'Ice', 'Wind', 'Earth', 'Thunder', 'Water', 'Light', 'Dark' };
 local NATION = { [0] = 'San d\'Oria', [1] = 'Bastok', [2] = 'Windurst' };
+-- the nation's colour on its rank (dev 12-15: red San d'Oria, blue Bastok, green Windurst)
+local NATION_COL = { [0] = { 0.95, 0.40, 0.40, 1 }, [1] = { 0.45, 0.65, 1, 1 }, [2] = { 0.45, 0.85, 0.45, 1 } };
 local GOLD = { 0.85, 0.75, 0.45, 1 };
 
 local cfg = nil;
@@ -127,12 +128,15 @@ local function body(pl)
         more[#more + 1] = ('Capacity points  %d'):format(call(pl, 'GetCapacityPoints', mj) or 0);
     end
     local nat = call(pl, 'GetNation');
-    more[#more + 1] = ('Nation  %s'):format(NATION[nat] or '?');
-    more[#more + 1] = ('Rank  %d'):format(call(pl, 'GetRank') or 0);
     imgui.TextColored({ 0.55, 0.75, 1, 1 }, 'Character');
     imgui.SameLine();
-    imgui.TextDisabled('(more)');
-    if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(more, '\n')); end
+    imgui.TextColored(NATION_COL[nat] or { 0.8, 0.8, 0.8, 1 }, ('Rank %d'):format(call(pl, 'GetRank') or 0));
+    if (imgui.IsItemHovered()) then imgui.SetTooltip(NATION[nat] or 'Nation not known'); end
+    if (#more > 0) then
+        imgui.SameLine();
+        imgui.TextDisabled('(more)');
+        if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(more, '\n')); end
+    end
     U.stat_grid('##mst_core', nil, rows, 2, imgui.CalcTextSize('Master level'));
     -- base, then the bonus from gear and buffs in green (red when lowered), as the game's page
     rows = {};
@@ -143,9 +147,7 @@ local function body(pl)
     rows[#rows + 1] = { 'Attack', call(pl, 'GetAttack') or 0 };
     rows[#rows + 1] = { 'Defense', call(pl, 'GetDefense') or 0 };
     U.stat_grid('##mst_attr', 'Attributes', rows, 3, imgui.CalcTextSize('Master level') * 0.5);
-    rows = {};
-    for i, r in ipairs(RESIST) do rows[#rows + 1] = { r, call(pl, 'GetResist', i - 1) or 0 }; end
-    U.stat_grid('##mst_res', 'Resistances', rows, 4);
+    -- (resistances: on meeb Equipment, not here, dev 12-15)
 end
 
 local function skill_rows(pl, list)
