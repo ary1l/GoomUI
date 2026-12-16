@@ -15,7 +15,8 @@
 *   orders ........ stats STR DEX VIT AGI INT MND CHR, resists Fire Ice Wind Earth Lightning Water Light Dark, nation
 *                   0 San d'Oria / 1 Bastok / 2 Windurst: atom0s XiPackets world/server/0x0061.
 *   names ......... IResourceManager:GetString('jobs.names_abbr', id), as modules/jobchange.lua.
-*   Status pages .. Job Levels 'joblevel', Master Levels 'masterle', Combat Skills 'btlskill', Magic Skills 'mgcskill'
+*   Status pages .. Job Levels 'joblevel', Master Levels 'masterle', Combat Skills 'btlskill', Magic Skills 'mgcskill',
+*                   Craft Skills 'trdskill' (GetCraftSkill: GetSkill, GetRank, IsCapped; ranks LandSandBoat craft_rank)
 *                   (the dev's probe 12-15; right of the character page). Shown here as a panel right of meeb Status,
 *                   the game's page hidden. Values: IPlayer GetJobLevel / GetJobMasterLevel / GetJobMasterFlags (bit =
 *                   job id: atom0s XiPackets world/server/0x001B job_mastery_flags) / GetCombatSkill(id):GetSkill(),
@@ -51,7 +52,14 @@ local SWANT = { ['statcom '] = true, ['statcom2'] = true };   -- the game's Stat
 local PWANT = { ['persona '] = true };   -- its character status page
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }
-local PAGES = { joblevel = 'Job Levels', masterle = 'Master Levels', btlskill = 'Combat Skills', mgcskill = 'Magic Skills' };
+local PAGES = { joblevel = 'Job Levels', masterle = 'Master Levels', btlskill = 'Combat Skills', mgcskill = 'Magic Skills',
+    trdskill = 'Craft Skills' };
+-- crafts: GetCraftSkill index 0 = Fishing (Ashita sdk ffxi/player.h craftskills_t order; sruon/captain fishmon uses 0),
+-- ranks 0-15 (LandSandBoat scripts/enum/craft_rank.lua)
+local CRAFTS = { 'Fishing', 'Woodworking', 'Smithing', 'Goldsmithing', 'Clothcraft', 'Leathercraft', 'Bonecraft',
+    'Alchemy', 'Cooking', 'Synergy' };
+local RANKS = { [0] = 'Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan',
+    'Adept', 'Veteran', 'Expert', 'Authority', 'Luminary', 'Master', 'Grandmaster', 'Legend' };
 local PAGEW = {};
 for k in pairs(PAGES) do PAGEW[k] = true; end
 local page_out, page_hidden = {}, false;
@@ -172,6 +180,26 @@ local function page_body(pl, id)
             end
         end
         if (#rows == 0) then imgui.TextDisabled('No job mastered yet.'); return; end
+    elseif (id == 'trdskill') then   -- one column: craft, rank, (skill); capped in gold
+        local fs = imgui.GetFontSize();
+        local x0 = imgui.GetCursorPosX();
+        for i, name in ipairs(CRAFTS) do
+            local ok, v, rk, cap = pcall(function ()
+                local c = pl:GetCraftSkill(i - 1);
+                return c:GetSkill(), c:GetRank(), c:IsCapped();
+            end);
+            if (ok and v ~= nil) then
+                local c = cap and GOLD or { 1, 1, 1, 1 };
+                imgui.SetCursorPosX(x0);
+                imgui.TextColored(c, name);
+                imgui.SameLine(x0 + fs * 7);
+                imgui.TextColored(c, RANKS[rk] or ('rank ' .. tostring(rk)));
+                local t = ('(%d)'):format(v);
+                imgui.SameLine(x0 + fs * 13.5 - imgui.CalcTextSize(t));
+                imgui.TextColored(c, t);
+            end
+        end
+        return;
     else
         rows = skill_rows(pl, (id == 'btlskill') and COMBAT or MAGIC);
         if (#rows == 0) then imgui.TextDisabled('None yet.'); return; end
