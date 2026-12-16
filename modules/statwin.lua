@@ -85,6 +85,7 @@ local MAGIC = { { 32, 'Divine' }, { 33, 'Healing' }, { 34, 'Enhancing' }, { 35, 
     { 43, 'Blue Magic' }, { 44, 'Geomancy' }, { 45, 'Handbell' } };
 local BLUE = { 0.55, 0.75, 1, 1 };
 local hidden = false;
+local mastery = nil;   -- mastery rank from 0x001B (M.packet_in)
 local V1, V2 = { 0, 0 }, { 0, 0 };
 
 local mm = AshitaCore:GetMemoryManager();
@@ -133,6 +134,12 @@ local function body(pl)
     imgui.SameLine();
     imgui.TextColored(NATION_COL[nat] or { 0.8, 0.8, 0.8, 1 }, ('Rank %d'):format(call(pl, 'GetRank') or 0));
     if (imgui.IsItemHovered()) then imgui.SetTooltip(NATION[nat] or 'Nation not known'); end
+    imgui.SameLine();
+    imgui.TextColored({ 0.55, 0.75, 1, 1 }, 'Mastery');
+    imgui.SameLine();
+    imgui.Text(mastery and tostring(mastery) or '?');
+    if (imgui.IsItemHovered()) then imgui.SetTooltip(mastery and 'Mastery rank (Status > Profile)'
+        or 'Mastery rank: shows after your next zone or job change'); end
     if (#more > 0) then
         imgui.SameLine();
         imgui.TextDisabled('(more)');
@@ -305,6 +312,17 @@ function M.restore()
 end
 
 function M.set_cfg(t) cfg = t; end
+
+-- Mastery rank: 0x001B mastery_rank (u8 at 0x66; 0-10, more than 10 also carries the mentor flag, so % 10;
+-- atom0s XiPackets world/server/0x001B). No Ashita getter, so it shows once the server sends 0x001B (login, zone,
+-- job change).
+function M.packet_in(e)
+    local b = e.data and e.data:byte(0x66 + 1);
+    if (b ~= nil) then
+        if (b > 10) then b = ((b - 1) % 10) + 1; end
+        mastery = b;
+    end
+end
 
 function M.command(arg)
     if (cfg == nil) then return nil; end

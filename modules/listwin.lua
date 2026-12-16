@@ -82,13 +82,34 @@ end
 
 local function tip(e)
     local r, s = e.res, e.name;
-    if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
+    if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP cost %d'):format(r.ManaCost); end
     if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
     if (e.kind == 'ja') then
         local hb = need('modules/hbui');
         if (hb ~= nil and hb.menu_group ~= nil and hb.menu_group[e.name]) then s = s .. '\nEnter opens it in the list'; end
     end
     imgui.SetTooltip(s);
+end
+
+-- a name cut to fit w pixels, with '...' (kept per name and width)
+local fit_c = {};
+local function fit(name, w)
+    local k = name .. '|' .. math.floor(w);
+    local v = fit_c[k];
+    if (v ~= nil) then return v; end
+    v = name;
+    if (imgui.CalcTextSize(v) > w) then
+        local n = #name;
+        while (n > 1 and imgui.CalcTextSize(name:sub(1, n) .. '...') > w) do n = n - 1; end
+        v = name:sub(1, n) .. '...';
+    end
+    fit_c[k] = v;
+    return v;
+end
+local MP_DIM = { 0.5, 0.5, 0.55, 1 };
+local function theme_mp()
+    local c = theme.P.mp or { 76, 156, 255 };
+    return { c[1] / 255, c[2] / 255, c[3] / 255, 1 };
 end
 
 local function my_mp()
@@ -118,12 +139,25 @@ local function draw()
         end
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- the meeb Commands menu's look
+        local _, ty = imgui.GetCursorScreenPos();
         ML.title((kind == 'ma') and 'Magic' or 'Abilities');
+        -- the cost column (dev 12-16: say the numbers are MP): an "MP" head on the title line over it, the costs in
+        -- the theme's MP colour, names cut short before it
+        local fs = imgui.GetFontSize();
+        local colR = w - theme.px(18);                     -- right edge of the costs, clear of the scroll bar
+        local colW = imgui.CalcTextSize('9999') + theme.px(6);
+        if (kind == 'ma') then
+            local cx = imgui.GetCursorScreenPos();
+            local tw = imgui.CalcTextSize('MP');
+            V1[1], V1[2] = cx + colR - tw, ty + math.floor(fs * 0.2);
+            DL.AddText(imgui.GetWindowDrawList(), V1, theme.U.MP, 'MP');
+        end
         imgui.BeginChild('##glist_rows', { w, h }, BORDER);
         local h2 = need('modules/hotbar');
         local sz = imgui.GetTextLineHeight();
         local dl = imgui.GetWindowDrawList();
         local mp = (kind == 'ma') and my_mp() or 0;
+        local mpc = theme_mp();
         local sel = last_sel;
         if (n_rows == 0) then imgui.TextDisabled('Nothing here.'); end
         for n = 1, n_rows do
@@ -141,14 +175,18 @@ local function draw()
                 imgui.SameLine();
                 local cost = (e.kind == 'ma') and (e.res.ManaCost or 0) or 0;
                 local short = cost > mp;
+                local room = (kind == 'ma') and (colR - colW - sz - theme.px(8)) or (w - sz - theme.px(26));
                 if (short) then imgui.PushStyleColor(ImGuiCol_Text, { 0.55, 0.55, 0.55, 1 }); end
-                if (imgui.Selectable(e.name .. '##glist_' .. n, n == sel) and not snap.all) then use(e); end
+                if (imgui.Selectable(fit(e.name, room) .. '##glist_' .. n, n == sel, 0, { room, 0 }) and not snap.all) then
+                    use(e);
+                end
                 if (short) then imgui.PopStyleColor(); end
                 if (n == sel and M.scroll) then imgui.SetScrollHereY(0.5); M.scroll = false; end
                 if (imgui.IsItemHovered()) then tip(e); end
                 if (cost > 0) then
-                    imgui.SameLine(w - theme.px(52));
-                    imgui.TextDisabled(('%d'):format(cost));
+                    local cs = tostring(cost);
+                    imgui.SameLine(colR - imgui.CalcTextSize(cs));
+                    imgui.TextColored(short and MP_DIM or mpc, cs);
                 end
             end
         end
@@ -182,6 +220,12 @@ function M.render()
         if (now - last_read >= 0.1) then
             last_read = now;
             okL, c, s = pcall(bar.menu_list, kind, rows);
+            -- a run of one id at the end (dev 12-16: Cure six times after the last Geomancy / Blue Magic row): rows past
+            -- the game's own, never real (a list has each spell once), so the whole run is dropped
+            if (okL and c > 1 and rows[c] == rows[c - 1]) then
+                local v = rows[c];
+                while (c > 0 and rows[c] == v) do rows[c] = nil; c = c - 1; end
+            end
             if (okL and c > 0) then n_rows = c; end
         else
             okL, c, s = pcall(bar.menu_list, kind);
