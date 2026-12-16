@@ -1,6 +1,6 @@
 --[[
 * MeebUI: meeb clock. Vana'diel time, day of the week and the zone's weather in one small window, so the game's own
-* compass and clock can be hidden (Party list > Game UI, modules/hidegame.lua).
+* compass and clock can be hidden (Game UI page, modules/hidegame.lua).
 *
 * Sources:
 *   time ......... Vana'diel runs 25 times faster than Earth: one day = 57 min 36 s (bgwiki "Vana'diel Time").
@@ -150,19 +150,32 @@ local function pct(v) return math.max(0, math.min(100, tonumber(v) or 100)) / 10
 -- a dot in the day's colour, the time, and the weather as its storm status icon(s), one or two for single / double
 -- weather (Windower Resources buffs.lua 178-185; a dot in its colour if the icon isn't loaded; nothing for weather
 -- with no element), in a small tab at the map's left; day and weather in words on hover. Otherwise as wide as the map:
--- dot, time, the day's name in its colour (element only when narrow), weather icons on the right.
+-- dot, time, the day's full name in its colour (the strip grows past the map when it needs to), weather icons on the right.
 -- Background and frame: the map's colours or the player's own (vclock_bg / vclock_frame), each with an opacity.
 local function docked(mv, COL, t1, d, w, mon, day)
+    local fp = theme.font_push(0.9);   -- a touch smaller than the rest, so a double weather fits (dev 12-15)
     local lh = imgui.GetTextLineHeight();
     local pad = theme.px(2);
     local icons = cfg.vclock_icons ~= false;
     local el = w and w[2] or nil;
-    local sz, n = lh, (el ~= nil) and (w[3] or 1) or 0;
+    local sz, n = lh - theme.px(1), (el ~= nil) and (w[3] or 1) or 0;
     local r = lh * 0.32;
     local W_, H = mv.w, lh + pad * 2;
+    -- the weather: the game's own storm icon when it is loaded; without one, a dot (icons on) or its name (text)
+    local ic = nil;
+    if (el ~= nil) then
+        local okI, si = pcall(require, 'modules/statusicon');
+        ic = okI and si.get(STORM[el]) or nil;
+    end
+    local wtxt = (el ~= nil and ic == nil and not icons) and ((w[3] == 2) and (w[1] .. ' x2') or w[1]) or nil;
+    local ww = (wtxt ~= nil) and imgui.CalcTextSize(wtxt) or (n * sz + math.max(0, n - 1) * theme.px(1));
     if (icons) then
-        W_ = theme.px(5) + 2 * r + theme.px(4) + imgui.CalcTextSize(t1) + theme.px(5) + n * sz + math.max(0, n - 1) * theme.px(1) + ((n > 0) and theme.px(4) or 0);
+        W_ = theme.px(5) + 2 * r + theme.px(4) + imgui.CalcTextSize(t1) + theme.px(5) + ww + ((n > 0) and theme.px(4) or 0);
         W_ = math.min(math.ceil(W_), mv.w);
+    else   -- text: time, the full day name (no dot, dev 12-16), weather; grows past the map's width when it needs to
+        local need = theme.px(5) + imgui.CalcTextSize(t1) + theme.px(6) + imgui.CalcTextSize(d[1])
+            + theme.px(6) + ww + theme.px(5);
+        W_ = math.max(W_, math.ceil(need));
     end
     local x = mv.x;
     local y = (cfg.vclock_map_top == true) and (mv.y - H + 1) or (mv.y + mv.w - 1);
@@ -178,10 +191,10 @@ local function docked(mv, COL, t1, d, w, mon, day)
         if (fr ~= nil and pct(cfg.vclock_frame_op) > 0) then DL.AddRect(dl, A, B, theme.scale_alpha(fr, pct(cfg.vclock_frame_op)), 2); end
         local dd = DAY_DOT[d[2]];
         local dc = dd and theme.u32(dd[1], dd[2], dd[3]) or WHITE;
-        local ix = x + W_ - theme.px(4) - n * sz - math.max(0, n - 1) * theme.px(1);
-        if (el ~= nil) then
-            local okI, si = pcall(require, 'modules/statusicon');
-            local ic = okI and si.get(STORM[el]) or nil;
+        local ix = x + W_ - ((wtxt ~= nil) and theme.px(5) or theme.px(4)) - ww;
+        if (wtxt ~= nil) then
+            line(dl, ix, y + pad, rgb_u32(el, WHITE), wtxt);
+        elseif (el ~= nil) then
             for k = 1, n do
                 local cx = ix + (k - 1) * (sz + theme.px(1));
                 if (ic ~= nil) then
@@ -194,17 +207,17 @@ local function docked(mv, COL, t1, d, w, mon, day)
                 end
             end
         end
-        local cx = x + theme.px(5) + r;
-        A[1], A[2] = cx, y + pad + lh / 2;
-        DL.AddCircleFilled(dl, A, r, dc, 16);
-        DL.AddCircle(dl, A, r, (d[2] == 'Dark') and 0xFFDCDCDC or 0xE6000000, 16, (d[2] == 'Dark') and 1.5 or 1);
-        local tx = cx + r + theme.px(4);
+        local tx = x + theme.px(5);
+        if (icons) then   -- the day as a dot in its element's colour
+            local cx = tx + r;
+            A[1], A[2] = cx, y + pad + lh / 2;
+            DL.AddCircleFilled(dl, A, r, dc, 16);
+            DL.AddCircle(dl, A, r, (d[2] == 'Dark') and 0xFFDCDCDC or 0xE6000000, 16, (d[2] == 'Dark') and 1.5 or 1);
+            tx = cx + r + theme.px(4);
+        end
         tx = tx + line(dl, tx, y + pad, WHITE, t1) + theme.px(6);
         if (not icons) then
-            local room = ix - theme.px(4) - tx;
-            local name = d[1];
-            if (imgui.CalcTextSize(name) > room) then name = d[2]; end
-            if (imgui.CalcTextSize(name) <= room) then line(dl, tx, y + pad, dc, name); end
+            line(dl, tx, y + pad, dc, d[1]);
         end
         local mx, my = imgui.GetMousePos();
         if (mx >= x and mx <= x + W_ and my >= y and my <= y + H) then
@@ -214,6 +227,7 @@ local function docked(mv, COL, t1, d, w, mon, day)
     end
     imgui.End();
     imgui.PopStyleVar(1);
+    theme.font_pop(fp);
 end
 
 function M.render(preview)

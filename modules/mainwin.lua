@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb main menu, in place of the game's main menu (the "+" menu, Home > Game UI, /meebui main).
+* MeebUI: meeb main menu, in place of the game's main menu (the "+" menu, Game UI page, /meebui main).
 *
 * While the game's main menu is open (opened as always), it is hidden and this list is drawn beside where it was, with
 * the game's own rows. The game keeps the keys and the pad: its hidden cursor moves as always, and this list's
@@ -68,6 +68,9 @@ local function in_mog()
     local okz, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
     return okz and z == 280;
 end
+-- The Status list can open as 'statcom2' too: same 13 rows, but its count +0x58 reads 14 and its cursor is one
+-- ahead (the dev's trace 12-16: cursor 6 opened Currencies, the 7th row), so off = 1 maps meeb's rows to the game's.
+SUBS['statcom2'] = { SUBS['statcom '][1], SUBS['statcom '][2], off = 1 };
 local WANT = { menuwind = true, socialme = true };
 local SUBW = {};
 for k in pairs(SUBS) do SUBW[k] = true; end
@@ -83,7 +86,11 @@ local trace, last = false, nil;
 -- /meebui main move (testing, off by default, not saved): moves the game's main menu frame past the right edge of the
 -- screen, as its visibility bytes don't hide it (aryl 12-14). moved_w[win] = { l, t, r, b, nx, ny } as the game had it
 -- (nx, ny: its left / top as a share of the screen, for meeb's place).
-local move_on, moved_w = false, {};   -- /meebui main trace: the game window's raw fields in chat, on every change
+local moved_w = {};
+-- the game's main menu off screen while meeb's shows (dev 12-16: it still drew at the right): on unless /meebui main
+-- move turned it off (saved)
+local function move_on() return cfg ~= nil and cfg.main_move ~= false; end
+local sub_moved = nil;   -- the open list moved off screen (M.render)   -- /meebui main trace: the game window's raw fields in chat, on every change
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -104,6 +111,7 @@ local function draw()
         ex, ey = math.floor(nx * d.x) - w - theme.px(20), math.floor(ny * d.y);
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('main');
     snap.pre('main', true);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
     if (imgui.Begin('##meebui_main', P_OPEN, FLAGS)) then
@@ -159,7 +167,8 @@ local function draw_sub(sid)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
         local okc, cur = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
-        cur = okc and cur or nil;
+        local off = sub.off or 0;
+        cur = (okc and cur ~= nil) and (cur - off) or nil;
         local okf, f = pcall(U.focus_id);
         local here = okf and f == sid;   -- a window opened from it has the keys: its row shows dim
         for i, name in ipairs(sub[2]) do
@@ -167,7 +176,7 @@ local function draw_sub(sid)
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 }) and not snap.all) then
-                pcall(U.game_pick, sid, i);   -- picks the row in the game, as Enter on it (ui.lua game_pick)
+                pcall(U.game_pick, sid, i + off);   -- picks the row in the game, as Enter on it (ui.lua game_pick)
             end
             if (dim) then imgui.PopStyleColor(1); end
         end
@@ -193,6 +202,11 @@ local SOLO = {
         'Dark Knight', 'Beastmaster', 'Bard', 'Ranger', 'Samurai', 'Ninja', 'Dragoon', 'Summoner', 'Blue Mage',
         'Corsair', 'Puppetmaster', 'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer' }, parent = 'jobchang', cols = 2,
         lv = true },
+    -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
+    -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
+    -- of it is in.
+    -- ['fe_main '] = { 'Trust Ascension', { 'Alter Ego Points', 'Tank', 'Melee Fighter', 'Ranged Fighter',
+    --     'Offensive Caster', 'Healer', 'Support' }, alt = 8 },
 };
 local SOLOW = {};
 for k in pairs(SOLO) do SOLOW[k] = true; end
@@ -259,7 +273,8 @@ local function solo_render()
         local id = solo_out[k * 5 + 1];
         local sub = SOLO[id];
         local okw, win = pcall(U.game_window_addr, id);
-        if (sub ~= nil and okw and win ~= nil and ashita.memory.read_uint16(win + 0x58) == #sub[2]) then
+        if (sub ~= nil and okw and win ~= nil and (ashita.memory.read_uint16(win + 0x58) == #sub[2]
+                or ashita.memory.read_uint16(win + 0x58) == sub.alt)) then   -- alt: a count that reads one more
             found[id] = { solo_out[k * 5 + 2], solo_out[k * 5 + 3] };
             order[#order + 1] = id;
         end
@@ -286,6 +301,14 @@ local function solo_render()
         local x, y = math.floor(fx * d.x), math.floor(fy * d.y);
         local pr = sub.parent and found[sub.parent] and solo_rect[sub.parent];
         if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2]; end
+        -- off the screen's right edge (Trust Ascension's list sits at the game's right edge, dev 12-16): left of
+        -- meeb's menus instead (the main menu and the open list left of it), else just inside the edge
+        local sw = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
+        if (x + sw > d.x) then
+            local g = theme.px(6);
+            local lx = (main_rect[3] > 0) and (main_rect[1] - g - (main_rect.sub_w or 0) - g - sw) or -1;
+            x = (lx >= 0) and lx or math.max(0, d.x - sw - g);
+        end
         -- the game puts these at the log's top-left: keep them above meebChat, not under it
         local okc, cx, cy, cw = pcall(function () return require('modules/goomchat').rect(); end);
         local w = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
@@ -305,6 +328,10 @@ function M.render()
     solo_render();
     local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
     if (not ok or n == 0) then
+        if (sub_moved ~= nil) then   -- closed with the menu: nothing to write back to
+            for win, m in pairs(moved_w) do if (m.id == sub_moved) then moved_w[win] = nil; end end
+            sub_moved = nil;
+        end
         if (was_open) then M.restore(); end
         return;
     end
@@ -318,17 +345,29 @@ function M.render()
             local t = {};
             for o = 0x44, 0x5E, 2 do t[#t + 1] = ('%X=%d'):fmt(o, r16(win + o)); end
             local okf, f = pcall(U.focus_id);
-            local line = ('%s %s | vis %d %d | status %d | focus %s'):fmt(sid or out[1], table.concat(t, ' '),
-                r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10), okf and f or '?');
+            local okr, row = pcall(U.game_window_row, sid or out[1]);
+            local okl, pg, top, cnt = pcall(U.game_window_list, sid or out[1]);
+            local line = ('%s %s | vis %d %d | status %d | focus %s | row %s | list %s %s %s'):fmt(sid or out[1],
+                table.concat(t, ' '), r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10),
+                okf and f or '?', okr and tostring(row) or '?', okl and tostring(pg) or '?', tostring(top), tostring(cnt));
             if (line ~= last) then last = line; print('meeb main: ' .. line); end
         end
     end
     pcall(U.game_windows_vis, ALL, 0);
     pcall(U.game_windows_cursor, ALL, 0);
     pcall(U.help_bar, 'main', true);   -- the top help bar too, as meeb Commands
-    if (move_on) then
+    if (move_on()) then
         M.move_one(out[1], out[2], out[3]);
         if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); end
+    else
+        -- the open list (Status, ...): the game draws it even hidden (dev 12-15/16: under Trust Ascension, and its
+        -- buttons beside meeb's), so it goes off screen as /mui main move does. A list that closed: its window is
+        -- gone, so it is only forgotten (nothing written back).
+        if (sub_moved ~= nil and sub_moved ~= sid) then
+            for win, m in pairs(moved_w) do if (m.id == sub_moved) then moved_w[win] = nil; end end
+            sub_moved = nil;
+        end
+        if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); sub_moved = sid; end
     end
     draw();
     if (sid ~= nil) then draw_sub(sid); end
@@ -383,9 +422,12 @@ function M.unmove_id(id)
 end
 
 -- Unload, switched off or the menu closed: give the game its window back.
+-- only to a window that is still open (a closed one's memory may be gone: it is just forgotten)
 local function unmove()
     for win, m in pairs(moved_w) do
-        if (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
+        local okw, live = pcall(U.game_window_addr, m.id);
+        if (not okw or live ~= win) then
+        elseif (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
         else pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
     end
     moved_w = {};
@@ -393,6 +435,7 @@ end
 
 function M.restore()
     unmove();
+    sub_moved = nil;
     solo_restore();
     if (was_open) then pcall(U.game_windows_vis, ALL, 1); pcall(U.game_windows_cursor, ALL, 1); was_open = false; end
     pcall(U.help_bar, 'main', false);
@@ -407,9 +450,10 @@ function M.command(arg)
         return 'meeb main menu trace ' .. (trace and 'on: a chat line each time the game\'s main menu changes.' or 'off.');
     end
     if (arg == 'move') then
-        move_on = not move_on;
-        if (not move_on) then unmove(); end
-        return 'meeb main menu move test ' .. (move_on and 'on: the game\'s main menu goes off screen while meeb\'s shows.' or 'off.');
+        cfg.main_move = not move_on();
+        if (not move_on()) then unmove(); end
+        pcall(settings.save, 'bar');
+        return 'meeb main menu: the game\'s menu ' .. (move_on() and 'goes off screen while meeb\'s shows.' or 'stays where it is (off screen is off).');
     end
     if (arg == 'reset') then
         cfg.main_x, cfg.main_y = nil, nil;

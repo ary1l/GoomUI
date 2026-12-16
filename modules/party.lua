@@ -62,6 +62,7 @@ local defaults = T{
     targetRange  = 50,    -- FFXIclopedia: max draw/target 50'
     showDist     = true,
     showBuffs    = true,
+    hideSelf     = false, -- your own row left out of the party list (the target bar's Self box shows your timers)
     ownBuffs     = true,  -- buffs on your own row (false: only its debuffs; meebTimers shows your buffs)
     debuffLine   = true,  -- debuffs on their own icon line (closest to the list), XIUI-style
     buffRight    = false,
@@ -73,6 +74,7 @@ local defaults = T{
     priority     = T{ },  -- buff ids shown first, in this order (then the rest in game order)
     clickTarget  = true,  -- left-click a member's row (in zone) to target them
     tpFlash      = true,  -- TP bar flashes once as TP reaches 1000 / 2000 / 3000 (bigger each step)
+    tpSpentFlash = true,  -- TP bar flashes red for 2 s as TP drops from 1000+ to a lower 1000 (a weapon skill used)
     titles       = false, -- Party A / B / C label above each list
     fixedRows    = false, -- a list's panel is always 6 rows tall (Look page panel colour / border)
     jobColors    = true,  -- main/sub job text in MeebSwap's job colours (theme.JOB_ARGB)
@@ -1524,19 +1526,21 @@ function RB.tpFlash(R, d, x, y, w, h, s, m, gl)
     local tier = (d.tp >= 3000) and 3 or floor(d.tp / 1000);
     if (R.tfSid ~= d.sid) then R.tfSid, R.tfTier, R.tfT = d.sid, tier, nil; return; end
     if (S.tpFlash and tier > (R.tfTier or 0)) then R.tfT, R.tfK = tickNow, tier; end
+    -- spent (dev 12-16): down from 1000+ to a lower 1000 (a weapon skill, or TP lost): red, 2 s, k = 0
+    if (S.tpFlash and S.tpSpentFlash ~= false and tier < (R.tfTier or 0)) then R.tfT, R.tfK = tickNow, 0; end
     R.tfTier = tier;
     if (R.tfT == nil) then return; end
     local k = R.tfK;
-    local dur = 2000 + 1000 * k; -- ms: 3 / 4 / 5 s
+    local dur = (k == 0) and 2000 or (2000 + 1000 * k); -- ms: spent 2 s; 3 / 4 / 5 s
     local e = tickNow - R.tfT;
     if (e >= dur or not S.tpFlash) then R.tfT = nil; return; end
     -- pulses every 0.6 s (bright at the start of each), under an envelope that fades out over the last half
     local a = (0.5 + 0.5 * math.cos(e * (2 * math.pi / 600))) * math.min(1, 2 * (1 - e / dur));
-    a = a * (0.30 + 0.12 * k); -- peak alpha 0.42 / 0.54 / 0.66
-    local g = floor((k - 1) * s * gl + 0.5); -- reaches 0 / 1 / 2 px past the bar
-    -- its colour (TP flash colour: theme.opt_rgb; white unless set), ARGB
+    a = a * ((k == 0) and 0.55 or (0.30 + 0.12 * k)); -- peak alpha 0.42 / 0.54 / 0.66, spent 0.55
+    local g = math.max(0, floor((k - 1) * s * gl + 0.5)); -- reaches 0 / 1 / 2 px past the bar
+    -- its colour (TP flash colour: theme.opt_rgb; white unless set; spent: red), ARGB
     local cr, cg, cb = theme.opt_rgb(S, 'tpFlashCol');
-    local rgb = (cr ~= nil) and (cr * 0x10000 + cg * 0x100 + cb) or 0xFFFFFF;
+    local rgb = (k == 0) and 0xFF3333 or ((cr ~= nil) and (cr * 0x10000 + cg * 0x100 + cb) or 0xFFFFFF);
     local c = fade(floor(a * 255) * 0x1000000 + rgb, m);
     x, y, w, h = floor(x) - g, floor(y) - g, floor(w + 0.5) + 2 * g, floor(h + 0.5) + 2 * g;
     local r = theme.bar_round; -- rounded bars (Look page > Bar look > Rounding): the flash rounds with them
@@ -1796,6 +1800,14 @@ local function fullTick(party, c)
     for li = 0, 2 do
         local L = S[listKeys[li]];
         local s = L.scale * theme.ui_scale;
+        -- your own row hidden: the list starts a row lower, so the others stay where they were (bottom kept, dev 12-16)
+        if (li == 0 and S.hideSelf and not setup) then
+            local sh = F.shL or {};
+            F.shL = sh;
+            sh.x, sh.scale = L.x, L.scale;
+            sh.y = L.y + (S.lowfi and PL.h or P.h) * s;
+            L = sh;
+        end
         local n = 0;
         local enabled = (li == 0) or not S.hideAlliance;
         local pi = (enabled and theme.panel_fx.party and (theme.panel_bg_argb ~= nil or theme.panel_border_argb ~= nil))
@@ -1803,7 +1815,7 @@ local function fullTick(party, c)
         local ty = S.titles and P.th * s or 0; -- rows start under the title strip
         for k = 0, 5 do
             local idx = li * 6 + k;
-            if (enabled and (setup or party:GetMemberIsActive(idx) ~= 0)) then
+            if (enabled and (setup or party:GetMemberIsActive(idx) ~= 0) and not (idx == 0 and S.hideSelf and not setup)) then
                 local d;
                 if (setup) then
                     d = fakes[idx];
@@ -2505,6 +2517,19 @@ function M.crew_bag(name)
     return e.free, e.rare;
 end
 function M.in_setup() return setup; end
+-- A party member's shown buffs and debuffs (0x0076: your own party only; the game sends none for the alliance), as the
+-- list draws them: { b = { ids }, d = { ids }, bk, dk }. nil when none are known. (The target bar's focus panel.)
+function M.member_buffs(sid)
+    if (sid == nil or sid == 0) then return nil; end
+    if (sid == mm:GetParty():GetMemberServerId(0)) then return selfShown; end
+    return shownBuffs[sid];
+end
+-- seconds left on copy k of status id on sid (exact or learned), or nil (the party list's hover tip's source)
+function M.buff_left(sid, id, k)
+    local s = BT.info(sid, id, k or 1, ashita.time.get_tick64() / 1000);
+    if (type(s) == 'number' and s >= 0) then return s; end
+    return nil;
+end
 
 -- The settings window's Party list page.
 function M.draw_options()
@@ -2563,6 +2588,10 @@ function M.draw_options()
     W.hover('The list panel (Look page > Panels) stays 6 rows tall however many are in the party.');
     RB.rowEnd();
     if (S.tpFlash) then
+        check('Red flash when TP is spent##pl_tsf', 'tpSpentFlash');
+        W.hover('The TP bar flashes red for 2 s as TP drops from 1000 or more to below the last 1000 '
+            .. '(a weapon skill, or TP lost).');
+        RB.rowEnd();
         W.colour_opt(S, 'TP flash colour', 'tpFlashCol', 'pl_tfc', RB.row(), 'White (default)', RB.white, settings.save);
         W.hover('The TP bar\'s pulse. Theme: white, or one of the colour preset\'s swatch (Look page), following the '
             .. 'preset. Own: any colour.');
@@ -2571,6 +2600,16 @@ function M.draw_options()
     sliderF('Cast range##pl_range', S, 'castRange', 5, 30, nil, '%.1f');
     W.hover(("Distance is green up to this, yellow to %d', grey beyond. With Distance on, members past it dim. "
         .. "Most spells: 21.8' (varies with target size)."):fmt(S.targetRange));
+
+    check('Hide your own row##pl_hs', 'hideSelf');
+    W.hover('Leave yourself out of the party list (shown again while setting it up). The self bar can show you '
+        .. 'instead, with your buffs, debuffs and recasts: Target bar > You & focus.');
+    local GUI = package.loaded['modules/gui'];
+    if (GUI ~= nil and GUI.go ~= nil) then
+        imgui.SameLine(0, imgui.GetFontSize());
+        if (imgui.SmallButton('Self bar >##pl_goself')) then GUI.go('bar', 'bar_page', 4); end
+        W.hover('Target bar > You & focus: the self bar, and where your buffs, debuffs and recasts show.');
+    end
 
     W.section('Buffs');
     W.row_label('Buffs', RB.row());
@@ -2625,6 +2664,7 @@ function M.dock()
     if (not visible) then return nil; end
     local p = S.party;
     local right, top = p.x + listSize(0), p.y;
+    if (S.hideSelf and not setup) then top = top + (S.lowfi and PL.h or P.h) * p.scale * theme.ui_scale; end   -- (as drawn)
     local above, stack = nil, nil;
     if (not S.hideAlliance) then
         local party = mm:GetParty();
@@ -2647,6 +2687,9 @@ function M.dock()
     return right, top, above, stack;
 end
 function M.lowfi() return S.lowfi == true; end
+-- Target bar > Panels shows this beside Self bar (dev 12-15)
+function M.hide_self() return S.hideSelf == true; end
+function M.set_hide_self(on) S.hideSelf = (on == true); settings.save(); end
 function M.set_lowfi(on)
     if ((S.lowfi == true) == on) then return; end
     M.command('lowfi');

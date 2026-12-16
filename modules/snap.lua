@@ -92,6 +92,12 @@ function S.cuts(out, ids)
 end
 -- Lock all (Settings > Home; bar cfg lock_all): every window stays put whatever its own lock says, until Move windows
 -- (which still unlocks them all) or it is unticked. Each window's own lock is left as it was.
+-- A meeb menu: in front of the other ImGui windows, chat panels included (dev 12-15: meebChat drawn over meeb
+-- Commands; focusing it only when it opened was not enough in game). Call before its Begin: asks for focus each frame
+-- front_ok allows, as the MeebSwap grid does. The menus have NoNav, so ImGui takes no keys from the game for it.
+function S.raise(id)
+    if (S.front_ok()) then imgui.SetNextWindowFocus(); end
+end
 function S.held() return cfg ~= nil and cfg.lock_all == true and not S.all; end
 local function links()
     if (cfg == nil) then return nil; end

@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Items and meeb shop list, in place of the game's item list windows (Home > Game UI, /meebui items).
+* MeebUI: meeb Items and meeb shop list, in place of the game's item list windows (Game UI page, /meebui items).
 *
 * While the game's Items window or a shop's buy list is open (opened as always), it is hidden and this list is drawn
 * where it was: the same rows, lit by the game's own cursor, with the lit item's description under it. The game keeps
@@ -125,6 +125,7 @@ local function draw(id, rows, title, row, rect)
     if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
     local w = theme.px(280);
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise(key);
     snap.pre(key, true);
     local fp = theme.font_push((tonumber(cfg.items_fs) or 100) / 100);
     if (imgui.Begin('##meebui_' .. key, P_OPEN, FLAGS)) then

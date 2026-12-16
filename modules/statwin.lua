@@ -15,6 +15,13 @@
 *   orders ........ stats STR DEX VIT AGI INT MND CHR, resists Fire Ice Wind Earth Lightning Water Light Dark, nation
 *                   0 San d'Oria / 1 Bastok / 2 Windurst: atom0s XiPackets world/server/0x0061.
 *   names ......... IResourceManager:GetString('jobs.names_abbr', id), as modules/jobchange.lua.
+*   Status pages .. Job Levels 'joblevel', Master Levels 'masterle', Combat Skills 'btlskill', Magic Skills 'mgcskill',
+*                   Craft Skills 'trdskill' (GetCraftSkill: GetSkill, GetRank, IsCapped; ranks LandSandBoat craft_rank)
+*                   (the dev's probe 12-15; right of the character page). Shown here as a panel right of meeb Status,
+*                   the game's page hidden. Values: IPlayer GetJobLevel / GetJobMasterLevel / GetJobMasterFlags (bit =
+*                   job id: atom0s XiPackets world/server/0x001B job_mastery_flags) / GetCombatSkill(id):GetSkill(),
+*                   IsCapped() (skill ids: Ashita sdk ffxi/player.h combatskills_t). Skills at 0 are left out, as the
+*                   game's pages do (dev's screenshots 12-15).
 --]]
 
 require('common');
@@ -28,8 +35,9 @@ local U     = require('modules/ui');
 local M = { open = false };
 
 local STATS = { 'STR', 'DEX', 'VIT', 'AGI', 'INT', 'MND', 'CHR' };
-local RESIST = { 'Fire', 'Ice', 'Wind', 'Earth', 'Thunder', 'Water', 'Light', 'Dark' };
 local NATION = { [0] = 'San d\'Oria', [1] = 'Bastok', [2] = 'Windurst' };
+-- the nation's colour on its rank (dev 12-15: red San d'Oria, blue Bastok, green Windurst)
+local NATION_COL = { [0] = { 0.95, 0.40, 0.40, 1 }, [1] = { 0.45, 0.65, 1, 1 }, [2] = { 0.45, 0.85, 0.45, 1 } };
 local GOLD = { 0.85, 0.75, 0.45, 1 };
 
 local cfg = nil;
@@ -41,9 +49,40 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
 local COVER    = theme.u32(14, 12, 6, 250);
-local SWANT = { ['statcom '] = true };   -- the game's Status menu (its list)
+local SWANT = { ['statcom '] = true, ['statcom2'] = true };   -- the game's Status menu (its list; 'statcom2' in the dev's probe 12-15)
 local PWANT = { ['persona '] = true };   -- its character status page
+-- the small Master Level / Exemplar Points box the game shows at the top left with the Status list ('level', the dev's
+-- probe 12-15; seen drawing beside meeb Status 12-16): hidden with persona
+local PEEK = { ['level   '] = true };
+-- Status list pages not drawn meeb yet (the dev's probes 12-15): while one is open, meeb Status stands aside and the
+-- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
+local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
+    ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true,
+    ['profile '] = true };   -- Profile (130,48-382,226 in the dev's probe 12-16: nation, race, home point, ranks...)
+local OTHER_MEEB = { };   -- lists meeb draws itself and hides the game's (mainwin SOLO); Trust Ascension off 12-16
+local oout = {};
 local sout, pout = {}, {};
+-- the Status menu's pages (window id -> title); each one's skills as { id, name }
+local PAGES = { joblevel = 'Job Levels', masterle = 'Master Levels', btlskill = 'Combat Skills', mgcskill = 'Magic Skills',
+    trdskill = 'Craft Skills' };
+-- crafts: GetCraftSkill index 0 = Fishing (Ashita sdk ffxi/player.h craftskills_t order; sruon/captain fishmon uses 0),
+-- ranks 0-15 (LandSandBoat scripts/enum/craft_rank.lua)
+local CRAFTS = { 'Fishing', 'Woodworking', 'Smithing', 'Goldsmithing', 'Clothcraft', 'Leathercraft', 'Bonecraft',
+    'Alchemy', 'Cooking', 'Synergy' };
+local RANKS = { [0] = 'Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan',
+    'Adept', 'Veteran', 'Expert', 'Authority', 'Luminary', 'Master', 'Grandmaster', 'Legend' };
+local PAGEW = {};
+for k in pairs(PAGES) do PAGEW[k] = true; end
+local page_out, page_hidden = {}, false;
+local COMBAT = { { 1, 'Hand-to-Hand' }, { 2, 'Dagger' }, { 3, 'Sword' }, { 4, 'Great Sword' }, { 5, 'Axe' },
+    { 6, 'Great Axe' }, { 7, 'Scythe' }, { 8, 'Polearm' }, { 9, 'Katana' }, { 10, 'Great Katana' }, { 11, 'Club' },
+    { 12, 'Staff' }, { 22, 'Automaton Melee' }, { 23, 'Automaton Ranged' }, { 24, 'Automaton Magic' },
+    { 25, 'Archery' }, { 26, 'Marksmanship' }, { 27, 'Throwing' }, { 28, 'Guarding' }, { 29, 'Evasion' },
+    { 30, 'Shield' }, { 31, 'Parrying' } };
+local MAGIC = { { 32, 'Divine' }, { 33, 'Healing' }, { 34, 'Enhancing' }, { 35, 'Enfeebling' }, { 36, 'Elemental' },
+    { 37, 'Dark' }, { 38, 'Summoning' }, { 39, 'Ninjutsu' }, { 40, 'Singing' }, { 41, 'String' }, { 42, 'Wind' },
+    { 43, 'Blue Magic' }, { 44, 'Geomancy' }, { 45, 'Handbell' } };
+local BLUE = { 0.55, 0.75, 1, 1 };
 local hidden = false;
 local V1, V2 = { 0, 0 }, { 0, 0 };
 
@@ -57,6 +96,7 @@ local function call(o, f, ...)
     return ok and v or nil;
 end
 
+local GREEN, RED = { 0.45, 0.85, 0.45, 1 }, { 0.95, 0.45, 0.4, 1 };
 local function body(pl)
     local party = mm:GetParty();
     local name = party and party:GetMemberName(0) or '';
@@ -64,54 +104,128 @@ local function body(pl)
     local ml, sl = call(pl, 'GetMainJobLevel') or 0, call(pl, 'GetSubJobLevel') or 0;
     imgui.TextColored(GOLD, name);
     local title = U.title_name(pl);
-    if (title ~= nil) then imgui.TextDisabled(title); end
-    local job = ('%s%d'):format(abbr(mj), ml) .. ((sj ~= 0) and ('/%s%d'):format(abbr(sj), sl) or '');
+    if (title ~= nil) then imgui.SameLine(); imgui.TextDisabled(title); end
+    local rows = {};
+    rows[#rows + 1] = { 'Job', ('%s%d'):format(abbr(mj), ml) .. ((sj ~= 0) and ('/%s%d'):format(abbr(sj), sl) or '') };
     local master = call(pl, 'GetJobMasterLevel', mj) or 0;
+    if (master > 0) then rows[#rows + 1] = { 'Master level', master }; end
     local il = call(pl, 'GetItemLevel') or 0;
-    imgui.Text(job .. ((master > 0) and ('   Master %d'):format(master) or '') .. ((il > 0) and ('   iLv %d'):format(il) or ''));
-    imgui.Text(('HP %d   MP %d'):format(call(pl, 'GetHPMax') or 0, call(pl, 'GetMPMax') or 0));
+    if (il > 0) then rows[#rows + 1] = { 'Item level', il }; end
+    rows[#rows + 1] = { 'HP', call(pl, 'GetHPMax') or 0 };
+    rows[#rows + 1] = { 'MP', call(pl, 'GetMPMax') or 0 };
     if (ml < 99 or call(pl, 'GetIsLimitModeEnabled') ~= true) then
-        imgui.Text(('EXP %d / %d'):format(call(pl, 'GetExpCurrent') or 0, call(pl, 'GetExpNeeded') or 0));
+        rows[#rows + 1] = { 'EXP', ('%d / %d'):format(call(pl, 'GetExpCurrent') or 0, call(pl, 'GetExpNeeded') or 0) };
     end
     if (ml >= 75) then
-        imgui.Text(('Merits %d / %d   Limit %d'):format(call(pl, 'GetMeritPoints') or 0, call(pl, 'GetMeritPointsMax') or 0,
-            call(pl, 'GetLimitPoints') or 0));
+        rows[#rows + 1] = { 'Merits', ('%d / %d'):format(call(pl, 'GetMeritPoints') or 0, call(pl, 'GetMeritPointsMax') or 0) };
+        rows[#rows + 1] = { 'Limit points', call(pl, 'GetLimitPoints') or 0 };
     end
+    -- the lesser rows (dev 12-16: a lot in a small space): on hover of Character's '(more)'
+    local more = {};
     if (ml >= 99) then
-        imgui.Text(('Job points %d   spent %d   CP %d'):format(call(pl, 'GetJobPoints', mj) or 0,
-            call(pl, 'GetJobPointsSpent', mj) or 0, call(pl, 'GetCapacityPoints', mj) or 0));
+        rows[#rows + 1] = { 'Job points', call(pl, 'GetJobPoints', mj) or 0 };
+        more[#more + 1] = ('Job points spent  %d'):format(call(pl, 'GetJobPointsSpent', mj) or 0);
+        more[#more + 1] = ('Capacity points  %d'):format(call(pl, 'GetCapacityPoints', mj) or 0);
     end
-    imgui.Separator();
+    local nat = call(pl, 'GetNation');
+    imgui.TextColored({ 0.55, 0.75, 1, 1 }, 'Character');
+    imgui.SameLine();
+    imgui.TextColored(NATION_COL[nat] or { 0.8, 0.8, 0.8, 1 }, ('Rank %d'):format(call(pl, 'GetRank') or 0));
+    if (imgui.IsItemHovered()) then imgui.SetTooltip(NATION[nat] or 'Nation not known'); end
+    if (#more > 0) then
+        imgui.SameLine();
+        imgui.TextDisabled('(more)');
+        if (imgui.IsItemHovered()) then imgui.SetTooltip(table.concat(more, '\n')); end
+    end
+    U.stat_grid('##mst_core', nil, rows, 2, imgui.CalcTextSize('Master level'));
+    -- base, then the bonus from gear and buffs in green (red when lowered), as the game's page
+    rows = {};
     for i, s in ipairs(STATS) do
         local b, m = call(pl, 'GetStat', i - 1) or 0, call(pl, 'GetStatModifier', i - 1) or 0;
-        imgui.Text(('%s %d%s'):format(s, b, (m ~= 0) and ((m > 0 and ' +' or ' ') .. m) or ''));
-        if (i % 4 ~= 0 and i ~= #STATS) then imgui.SameLine(0, theme.px(14)); end
+        rows[#rows + 1] = { s, b, nil, (m ~= 0) and ((m > 0 and '+' or '') .. m) or nil, (m < 0) and RED or GREEN };
     end
-    imgui.Text(('Attack %d   Defense %d'):format(call(pl, 'GetAttack') or 0, call(pl, 'GetDefense') or 0));
-    for i, r in ipairs(RESIST) do
-        imgui.Text(('%s %d'):format(r, call(pl, 'GetResist', i - 1) or 0));
-        if (i % 4 ~= 0) then imgui.SameLine(0, theme.px(14)); end
+    rows[#rows + 1] = { 'Attack', call(pl, 'GetAttack') or 0 };
+    rows[#rows + 1] = { 'Defense', call(pl, 'GetDefense') or 0 };
+    U.stat_grid('##mst_attr', 'Attributes', rows, 3, imgui.CalcTextSize('Master level') * 0.5);
+    -- (resistances: on meeb Equipment, not here, dev 12-15)
+end
+
+local function skill_rows(pl, list)
+    local rows = {};
+    for _, k in ipairs(list) do
+        local ok, v, cap = pcall(function ()
+            local sk = pl:GetCombatSkill(k[1]);
+            return sk:GetSkill(), sk:IsCapped();
+        end);
+        if (ok and v ~= nil and v > 0) then rows[#rows + 1] = { k[2], v, cap and GOLD or nil }; end
     end
-    imgui.Separator();
-    local nat = call(pl, 'GetNation');
-    imgui.Text(('%s   Rank %d'):format(NATION[nat] or '?', call(pl, 'GetRank') or 0));
-    -- every job's level (and master level where one is set), four to a line
-    local shown = 0;
-    for id = 1, 22 do
-        local lv = call(pl, 'GetJobLevel', id) or 0;
-        if (lv > 0) then
-            local m = call(pl, 'GetJobMasterLevel', id) or 0;
-            if (shown % 4 ~= 0) then imgui.SameLine(0, theme.px(14)); end
-            local t = ('%s %d%s'):format(abbr(id), lv, (m > 0) and ('+' .. m) or '');
-            if (id == mj) then imgui.TextColored(GOLD, t); else imgui.Text(t); end
-            shown = shown + 1;
+    return rows;
+end
+
+local function page_body(pl, id)
+    local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
+    local rows = {};
+    if (id == 'joblevel' or id == 'masterle') then
+        local flags = call(pl, 'GetJobMasterFlags') or 0;
+        for j = 1, 22 do
+            local name = rm:GetString('jobs.names', j) or abbr(j);
+            local c = (j == mj) and GOLD or ((j == sj) and BLUE or nil);
+            if (id == 'joblevel') then
+                rows[#rows + 1] = { name, call(pl, 'GetJobLevel', j) or 0, c };
+            elseif (bit.band(flags, bit.lshift(1, j)) ~= 0) then
+                rows[#rows + 1] = { name, call(pl, 'GetJobMasterLevel', j) or 0, c };
+            end
         end
+        if (#rows == 0) then imgui.TextDisabled('No job mastered yet.'); return; end
+    elseif (id == 'trdskill') then   -- one column: craft, rank, (skill); capped in gold
+        local fs = imgui.GetFontSize();
+        local x0 = imgui.GetCursorPosX();
+        for i, name in ipairs(CRAFTS) do
+            local ok, v, rk, cap = pcall(function ()
+                local c = pl:GetCraftSkill(i - 1);
+                return c:GetSkill(), c:GetRank(), c:IsCapped();
+            end);
+            if (ok and v ~= nil) then
+                local c = cap and GOLD or { 1, 1, 1, 1 };
+                imgui.SetCursorPosX(x0);
+                imgui.TextColored(c, name);
+                imgui.SameLine(x0 + fs * 7);
+                imgui.TextColored(c, RANKS[rk] or ('rank ' .. tostring(rk)));
+                local t = ('(%d)'):format(v);
+                imgui.SameLine(x0 + fs * 13.5 - imgui.CalcTextSize(t));
+                imgui.TextColored(c, t);
+            end
+        end
+        return;
+    else
+        rows = skill_rows(pl, (id == 'btlskill') and COMBAT or MAGIC);
+        if (#rows == 0) then imgui.TextDisabled('None yet.'); return; end
+        imgui.TextDisabled('Gold: capped for your level.');
     end
+    U.stat_grid('##mst_page_' .. id, nil, rows, 2);
+end
+
+-- The open Status page (id), right of meeb Status (sx, sy: its top right)
+local function draw_page(id, sx, sy)
+    imgui.SetNextWindowPos({ sx + theme.px(6), sy }, ImGuiCond_Always);
+    local fp = theme.font_push((tonumber(cfg.stat_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_stat_page', P_OPEN, FLAGS)) then
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
+        imgui.TextColored(GOLD, PAGES[id]);
+        local pl = mm:GetPlayer();
+        if (pl ~= nil) then page_body(pl, id); end
+    end
+    imgui.End();
+    theme.font_pop(fp);
 end
 
 local function draw(native)
     local d = imgui.GetIO().DisplaySize;
-    if (native) then   -- a solid patch over the game's page, under every ImGui window
+    -- a solid patch over the game's page, under every ImGui window; only while meeb Status sits there: once moved the
+    -- patch was a black box left behind (dev 12-16), and the visibility bytes hide the page on their own
+    if (native and cfg.stat_x == nil) then
         V1[1], V1[2] = math.floor(pout[2] * d.x), math.floor(pout[3] * d.y);
         V2[1], V2[2] = math.ceil(pout[4] * d.x), math.ceil(pout[5] * d.y);
         theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4));
@@ -122,6 +236,7 @@ local function draw(native)
         else ex, ey = math.floor(d.x * 0.30), math.floor(d.y * 0.20); end
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('stat');
     snap.pre('stat', true);
     local fp = theme.font_push((tonumber(cfg.stat_fs) or 100) / 100);
     if (imgui.Begin('##meebui_stat', P_OPEN, FLAGS)) then
@@ -140,6 +255,7 @@ local function draw(native)
         local pl = mm:GetPlayer();
         if (pl == nil) then imgui.TextDisabled('Not loaded yet.'); else body(pl); end
         if (not native and imgui.SmallButton('Close##gstat_close')) then M.open = false; end
+        M.rect = { wx, wy, wx + ww, wy + wh };
     end
     imgui.End();
     theme.font_pop(fp);
@@ -152,14 +268,40 @@ function M.render()
         local okS, nS = pcall(U.game_windows, SWANT, sout, false, true);   -- true: still open while hidden
         local okP, nP = pcall(U.game_windows, PWANT, pout, false, true);
         native = okS and okP and nS > 0 and nP > 0;
+        if (native) then
+            local okO, nO = pcall(U.game_windows, OTHER, oout, false, false);   -- false: only while shown
+            if (okO and nO > 0) then native = false; end
+            -- meeb's own lists for these hide the game's (modules/mainwin.lua SOLO): open counts there
+            local okM, nM = pcall(U.game_windows, OTHER_MEEB, oout, false, true);
+            if (okM and nM > 0) then native = false; end
+        end
     end
-    if (native) then pcall(U.game_windows_vis, PWANT, 0); hidden = true;
-    elseif (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end
+    if (native) then pcall(U.game_windows_vis, PWANT, 0); pcall(U.game_windows_vis, PEEK, 0); hidden = true;
+    elseif (hidden) then pcall(U.game_windows_vis, PWANT, 1); pcall(U.game_windows_vis, PEEK, 1); hidden = false; end
     if (native or M.open) then draw(native); end
+    -- a page picked from the Status list: hidden, drawn right of meeb Status
+    local np = 0;
+    if (native) then
+        local okp, n = pcall(U.game_windows, PAGEW, page_out, false, true);
+        np = okp and n or 0;
+    end
+    if (np > 0) then
+        pcall(U.game_windows_vis, PAGEW, 0); page_hidden = true;
+        local d = imgui.GetIO().DisplaySize;
+        V1[1], V1[2] = math.floor(page_out[2] * d.x), math.floor(page_out[3] * d.y);   -- a patch over the game's page
+        V2[1], V2[2] = math.ceil(page_out[4] * d.x), math.ceil(page_out[5] * d.y);
+        if (cfg.stat_x == nil) then theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4)); end
+        if (M.rect ~= nil) then draw_page(page_out[1], M.rect[3], M.rect[2]); end
+    elseif (page_hidden) then
+        pcall(U.game_windows_vis, PAGEW, 1); page_hidden = false;
+    end
 end
 
 -- Unload or switched off: the game's page shows again.
-function M.restore() if (hidden) then pcall(U.game_windows_vis, PWANT, 1); hidden = false; end end
+function M.restore()
+    if (hidden) then pcall(U.game_windows_vis, PWANT, 1); pcall(U.game_windows_vis, PEEK, 1); hidden = false; end
+    if (page_hidden) then pcall(U.game_windows_vis, PAGEW, 1); page_hidden = false; end
+end
 
 function M.set_cfg(t) cfg = t; end
 

@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Check window, in place of the game's (alpha, with the meeb main menu: Home > Game UI).
+* MeebUI: meeb Check window, in place of the game's (alpha, with the meeb main menu: Game UI page).
 *
 * Sources:
 *   window ....... the dev's /mui cmd probe 12-15: 'inspect ' (17 rows: 16 slots, then View Wares), 'comment '
@@ -77,6 +77,7 @@ local function draw(x, y)
     local sz, gap = theme.px(34), theme.px(3);
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
+    pcall(snap.raise, 'check');
     if (imgui.Begin('##meebui_check', P_OPEN, FLAGS)) then
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();

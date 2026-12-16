@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Commands menu, in place of the game's command menu (Home > Game UI, /meebui cmd).
+* MeebUI: meeb Commands menu, in place of the game's command menu (Game UI page, /meebui cmd).
 *
 * While the game's command menu is open (opened from the game as always: Enter / the menu key), it and the windows
 * that open with it (the help strip at the top...) are hidden, and this menu is drawn where it was: the game's
@@ -13,8 +13,8 @@
 *   window names .. 'playermo' (the command menu) from onimitch/ffxi-ashita-minimapcontrol defines.lua
 *                   (command = 'playermo'); found through GitHub code search 12-14. The windows that open with it
 *                   are learnt as modules/equipwin.lua does (named once in chat) and hidden with it.
-*   entries ....... dev's screenshots 12-14: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
-*                   Check; not engaged: Chat, Magic, Abilities, Trust, Items ...
+*   entries ....... dev's screenshots 12-14 / 12-16: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
+*                   Treasure (pool not empty), Check; not engaged: Chat, Magic, Abilities, Trust, Items ...
 *   commands ...... /attack <t> (Attack, everquest.allakhazam.com wiki "Attack (FFXI Command)": no subcommand toggles
 *                   auto-attack on the selected target), /attackoff (wiki "Attackoff (FFXI Command)"), /check <t>,
 *                   /ma "name" <target>, /ja, /ws, /item (as the hotbars, tHotBar bindinggui.lua). Switch Target is
@@ -28,6 +28,8 @@
 *                   IPlayer:HasAbility(id) (ids 1-0x1FF weapon skills, 0x200-0x600 job abilities, as
 *                   modules/hbui.lua); items: inventory and temporary items whose resource has targets (Targets ~= 0,
 *                   taken as usable: not checked against the game's own Items list yet).
+*   magic kinds ... Magic opens its kinds first (White Magic, Black Magic, Songs, ...), as the game's own list; see
+*                   KINDS below. Ready now: only spells with enough MP and off recast.
 *   target ........ <t> when the action can target others (Targets & 0xFC), else <me> (tHotBar bindinggui.lua).
 *   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
 --]]
@@ -49,7 +51,7 @@ local HIDE = { ['playermo'] = true };
 local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- never: the chat windows
 local base, ids, told, out = {}, {}, {}, {};
 local cfg = nil;
-local cat = nil;          -- 'ma', 'ja', 'ws', 'trust', 'item'
+local cat = nil;          -- 'ma', 'ab', 'ja', 'ws', 'trust', 'item'
 local filter = { '' };
 local was_open = false;
 local opened_at = 0;      -- os.clock() when the game's menu opened
@@ -137,6 +139,77 @@ local function blu_set(pl)
     return set;
 end
 
+-- Magic in kinds, as the game's own Magic list (dev's screenshot 12-16: White Magic, Black Magic, Songs, Ninjutsu,
+-- Summoning, Blue Magic, Geomancy). The number is the spell resource's Type (Windower ResourceExtractor
+-- MagicType.cs: 1 White, 2 Black, 3 Summoner pact, 4 Ninjutsu, 5 Bard song, 6 Blue, 7 Geomancy, 8 Trust).
+-- cat 'ma' is the kinds, 'ma1' .. 'ma7' one kind's spells.
+local KINDS = { { 1, 'White Magic' }, { 2, 'Black Magic' }, { 5, 'Songs' }, { 4, 'Ninjutsu' }, { 3, 'Summoning' },
+    { 6, 'Blue Magic' }, { 7, 'Geomancy' } };
+local function kind_of(c) return tonumber((c or ''):match('^ma(%d)$')); end
+local function is_magic(c) return c == 'ma' or kind_of(c) ~= nil; end
+-- Abilities opens its kinds first, as the game's (dev's screenshot 12-16: Job Abil., Weapon Ski., Ranged Atk., Mount,
+-- Pet Command): 'ab' is that list, 'ja' / 'ws' / 'mount' / 'pet' its lists.
+--   Mount ... a list like a magic kind (dev 12-16). Mount N is owned with key item 3072 + N (Windower Resources
+--             mounts.lua ids 0-38 and key_items.lua 3072-3110: "♪Chocobo companion" ... "♪Bubble Crab companion",
+--             Fenrir / Omega whistle, Levitus key, Byakko); used as /mount "name" (the mounts' prefix there).
+--   Pet ..... only with a pet out (dev 12-16; IEntity:GetPetTargetIndex(own index), as modules/hotbar.lua): the
+--             job abilities Windower Resources job_abilities.lua gives the /pet prefix, below 512 (the pet's own moves
+--             at 512+ sit under Blood Pact / Ready in the game), used as /pet "name" <target>. Left out of Job Abilities.
+local function is_ability(c) return c == 'ab' or c == 'ja' or c == 'ws' or c == 'mount' or c == 'pet'; end
+local MOUNTS = { [0] = 'Chocobo', 'Raptor', 'Tiger', 'Crab', 'Red Crab', 'Bomb', 'Sheep', 'Morbol', 'Crawler', 'Fenrir',
+    'Beetle', 'Moogle', 'Magic Pot', 'Tulfaire', 'Warmachine', 'Xzomit', 'Hippogryph', 'Spectral Chair', 'Spheroid',
+    'Omega', 'Coeurl', 'Goobbue', 'Raaz', 'Levitus', 'Adamantoise', 'Dhalmel', 'Doll', 'Golden Bomb', 'Buffalo', 'Wivre',
+    'Red Raptor', 'Iron Giant', 'Byakko', 'Noble Chocobo', 'Ixion', 'Phuabo', 'Craklaw', 'Alicorn', 'Bubble Crab' };
+local PET_CMDS = { ["Fight"] = true, ["Heel"] = true, ["Leave"] = true, ["Sic"] = true, ["Stay"] = true, ["Dismiss"] = true,
+    ["Assault"] = true, ["Retreat"] = true, ["Release"] = true, ["Blood Pact: Rage"] = true, ["Deploy"] = true,
+    ["Deactivate"] = true, ["Retrieve"] = true, ["Fire Maneuver"] = true, ["Ice Maneuver"] = true, ["Wind Maneuver"] = true,
+    ["Earth Maneuver"] = true, ["Thunder Maneuver"] = true, ["Water Maneuver"] = true, ["Light Maneuver"] = true,
+    ["Dark Maneuver"] = true, ["Blood Pact: Ward"] = true, ["Snarl"] = true, ["Avatar's Favor"] = true, ["Ready"] = true,
+    ["Spur"] = true, ["Run Wild"] = true, ["Steady Wing"] = true, ["Smiting Breath"] = true, ["Restoring Breath"] = true };
+local AB_KINDS = { ja = 'Job Abilities', ws = 'Weapon Skills', mount = 'Mount', pet = 'Pet Command' };
+local function pet_out()
+    local ok, pi = pcall(function ()
+        return mm:GetEntity():GetPetTargetIndex(mm:GetParty():GetMemberTargetIndex(0));
+    end);
+    return ok and (pi or 0) ~= 0;
+end
+
+-- Spells only an item makes castable (MeebSwap gcinclude.SpellItems: Dispelga, Impact, Honor March, Aria of Passion).
+-- MeebSwap puts the item on as you cast, so they are listed while the item is carried (any equippable bag), not only
+-- while it is worn (dev 12-16).
+local GEAR_SPELLS = { ['Dispelga'] = { 'Daybreak' }, ['Impact'] = { 'Crepuscular Cloak', 'Twilight Cloak' },
+    ['Honor March'] = { 'Marsyas' }, ['Aria of Passion'] = { 'Loughnashade' } };
+local EQUIP_BAGS = { 0, 8, 10, 11, 12, 13, 14, 15, 16 };
+local carried = { t = -10, ids = {} };
+local function carries(names)
+    local now = os.clock();
+    if (now - carried.t > 2) then
+        carried.t = now;
+        local ids, inv = {}, mm:GetInventory();
+        for _, b in ipairs(EQUIP_BAGS) do
+            for sl = 1, (inv and inv:GetContainerCountMax(b) or 0) do
+                local it = inv:GetContainerItem(b, sl);
+                if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then ids[it.Id] = true; end
+            end
+        end
+        carried.ids = ids;
+    end
+    for _, nm in ipairs(names) do
+        local res = rm:GetItemByName(nm, 0);
+        if (res ~= nil and carried.ids[res.Id]) then return true; end
+    end
+    return false;
+end
+
+-- "Ready now" (dev 12-16: only what you can cast at that moment): enough MP and off recast. Saved as cfg.cmd_ready.
+local function ready(res)
+    local mp = 0;
+    pcall(function () mp = mm:GetParty():GetMemberMP(0) or 0; end);
+    if ((res.ManaCost or 0) > mp) then return false; end
+    local okr, t = pcall(function () return mm:GetRecast():GetSpellTimer(res.Index); end);
+    return not (okr and t ~= nil and t > 0);
+end
+
 local view = { key = nil, t = -10, list = {} };
 local function build(c)
     local q = filter[1]:lower();
@@ -146,6 +219,55 @@ local function build(c)
     view.key, view.t = key, now;
     local list, pl, h = {}, mm:GetPlayer(), hotbar();
     if (pl == nil) then view.list = list; return list; end
+    if (c == 'mount') then
+        for id = 0, #MOUNTS do
+            local nm = MOUNTS[id];
+            if (pl:HasKeyItem(3072 + id) and (q == '' or nm:lower():find(q, 1, true))) then
+                list[#list + 1] = { name = nm, low = nm:lower(), kind = 'mount' };
+            end
+        end
+        view.list = list;
+        return list;
+    end
+    if (c == 'pet') then
+        if (pet_out()) then
+            for _, e in ipairs(all_of('ja')) do
+                if (PET_CMDS[e.name] and pl:HasAbility(e.id) and (q == '' or e.low:find(q, 1, true))) then
+                    list[#list + 1] = { name = e.name, low = e.low, id = e.id, res = e.res, kind = 'pet' };
+                end
+            end
+        end
+        view.list = list;
+        return list;
+    end
+    if (c == 'ab') then
+        local function add_kind(k, n, what)
+            local nm = AB_KINDS[k];
+            if (n > 0 and (q == '' or nm:lower():find(q, 1, true))) then
+                list[#list + 1] = { name = nm, low = nm:lower(), kind = 'kind', cat = k, n = n, what = what };
+            end
+        end
+        for _, k in ipairs({ 'ja', 'ws' }) do
+            local n = 0;
+            for _, e in ipairs(all_of(k)) do
+                if (pl:HasAbility(e.id) and not (k == 'ja' and PET_CMDS[e.name])) then n = n + 1; end
+            end
+            add_kind(k, n, 'ability');
+        end
+        if (q == '' or ('ranged attack'):find(q, 1, true)) then
+            list[#list + 1] = { name = 'Ranged Attack', low = 'ranged attack', kind = 'act', cmd = '/ra <t>' };
+        end
+        local nm = 0;
+        for id = 0, #MOUNTS do if (pl:HasKeyItem(3072 + id)) then nm = nm + 1; end end
+        add_kind('mount', nm, 'mount');
+        if (pet_out()) then
+            local np = 0;
+            for _, e in ipairs(all_of('ja')) do if (PET_CMDS[e.name] and pl:HasAbility(e.id)) then np = np + 1; end end
+            add_kind('pet', np, 'command');
+        end
+        view.list = list;
+        return list;
+    end
     if (c == 'item') then
         local inv, seen = mm:GetInventory(), {};
         for _, b in ipairs({ 0, 3 }) do
@@ -165,20 +287,36 @@ local function build(c)
     else
         local src = all_of((c == 'ja' or c == 'ws') and c or 'ma');
         local bs = nil;
-        if (c == 'ma') then local okB, r = pcall(blu_set, pl); bs = okB and r or nil; end
+        local mag, want = is_magic(c), kind_of(c);
+        if (mag) then local okB, r = pcall(blu_set, pl); bs = okB and r or nil; end
+        local rdy = mag and want ~= nil and cfg ~= nil and cfg.cmd_ready == true;
+        local count = {};   -- c == 'ma': spells of each kind
         for _, e in ipairs(src) do
-            if (q == '' or e.low:find(q, 1, true)) then
+            if (c == 'ma' or q == '' or e.low:find(q, 1, true)) then
                 local ok = false;
                 if (e.kind == 'ma') then
                     local trust = h ~= nil and h.is_trust(e.res);
-                    if ((c == 'trust') == trust and pl:HasSpell(e.res.Index)) then
+                    local gear = GEAR_SPELLS[e.name];
+                    if ((c == 'trust') == trust and (want == nil or e.res.Type == want)
+                        and (pl:HasSpell(e.res.Index) or (gear ~= nil and carries(gear)))) then
                         ok = trust or (h == nil) or h.spell_on_job(e.res);
                         if (ok and bs ~= nil and e.res.Skill == 43) then ok = bs[e.res.Index] == true; end
+                        if (ok and rdy) then ok = ready(e.res); end
                     end
                 else
-                    ok = pl:HasAbility(e.id);
+                    ok = pl:HasAbility(e.id) and not (c == 'ja' and PET_CMDS[e.name]);
                 end
-                if (ok) then list[#list + 1] = e; end
+                if (ok) then
+                    if (c == 'ma') then count[e.res.Type] = (count[e.res.Type] or 0) + 1;
+                    else list[#list + 1] = e; end
+                end
+            end
+        end
+        if (c == 'ma') then
+            for _, k in ipairs(KINDS) do
+                if ((count[k[1]] or 0) > 0 and (q == '' or k[2]:lower():find(q, 1, true))) then
+                    list[#list + 1] = { name = k[2], low = k[2]:lower(), kind = 'kind', cat = 'ma' .. k[1], n = count[k[1]] };
+                end
             end
         end
     end
@@ -187,12 +325,25 @@ local function build(c)
 end
 
 local function use(e)
-    local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item' })[e.kind];
+    if (e.kind == 'kind') then   -- Magic's / Abilities' kinds: open that kind's list, keys on its first row
+        cat, filter[1], view.key = e.cat, '', nil;
+        kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+        return;
+    end
+    if (e.kind == 'act') then send(e.cmd); return; end
+    if (e.kind == 'mount') then send(('/mount "%s"'):format(e.name)); return; end
+    local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item', pet = '/pet' })[e.kind];
     if (cmd == nil) then return; end
     send(('%s "%s" %s'):format(cmd, e.name, target_of(e.res)));
 end
 
 local function tip(e)
+    if (e.kind == 'kind') then
+        local w = e.what or 'spell';
+        imgui.SetTooltip(('%s: %d %s'):format(e.name, e.n or 0, (e.n == 1) and w or ((w == 'ability') and 'abilities' or (w .. 's'))));
+        return;
+    end
+    if (e.kind == 'act') then imgui.SetTooltip(e.name .. '\n' .. e.cmd); return; end
     local r = e.res;
     local s = e.name;
     if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
@@ -218,6 +369,27 @@ local function draw_list(c, w, h)
         if (imgui.IsItemActive() == true) then kb.find, kb.wait = true, false;   -- typing (keys or a click into it)
         elseif (not kb.wait) then kb.find = false; end                         -- clicked out of it
     end
+    if (is_ability(c) and c ~= 'ab') then
+        if (imgui.SmallButton('< ' .. AB_KINDS[c] .. '##gcmd_abk')) then
+            cat, filter[1], view.key = 'ab', '', nil;
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Back to the kinds of abilities (Escape / Back)'); end
+    end
+    local kd = kind_of(c);
+    if (kd ~= nil) then
+        local lab = 'Magic';
+        for _, k in ipairs(KINDS) do if (k[1] == kd) then lab = k[2]; end end
+        if (imgui.SmallButton('< ' .. lab .. '##gcmd_kinds')) then cat, filter[1], view.key = 'ma', '', nil; end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Back to the kinds of magic (Escape / Back)'); end
+        imgui.SameLine();
+        local rb = { cfg.cmd_ready == true };
+        if (imgui.Checkbox('Ready now##gcmd_ready', rb)) then
+            cfg.cmd_ready, view.key = rb[1], nil;
+            pcall(settings.save, 'bar');
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Only spells you can cast now: enough MP and off recast.\n'
+            .. 'Dispelga, Impact, Honor March and Aria of Passion show while their item is carried (MeebSwap puts it on).'); end
+    end
     local list = build(c);
     imgui.BeginChild('##gcmd_list', { w, h }, BORDER);
     local h2 = hotbar();
@@ -237,7 +409,8 @@ local function draw_list(c, w, h)
         end
         imgui.Dummy({ sz, sz });
         imgui.SameLine();
-        local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '') .. '##gcmd_e' .. n;
+        local label = e.name .. ((e.kind == 'item' and e.n and e.n > 1) and ('  x' .. e.n) or '')
+            .. ((e.kind == 'kind') and ('  (' .. (e.n or 0) .. ')  >') or '') .. '##gcmd_e' .. n;
         local key = kb.on and kb.col == 'right' and kb.lrow == n;
         if (imgui.Selectable(label, key)) then use(e); end
         if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
@@ -259,23 +432,81 @@ local function has_target()
     return ok and (idx or 0) ~= 0;
 end
 
+-- another player targeted: entity index 0x400 .. 0x6FF is a player (below: NPCs and monsters, above: pets and trusts),
+-- and not you
+local function pc_target()
+    local ok, idx, me = pcall(function ()
+        local tg = mm:GetTarget();
+        return tg:GetTargetIndex(tg:GetIsSubTargetActive()), mm:GetParty():GetMemberTargetIndex(0);
+    end);
+    return ok and idx ~= nil and idx >= 0x400 and idx < 0x700 and idx ~= me;
+end
+-- Trade: the game's own command menu row, picked as its keys would (no packet). With a player targeted it reads
+-- Chat, Magic, Abilities, Trust, Items, Trade, Check (dev's screenshot 12-15), so Trade is row 6 of 7; any other
+-- row count is not picked and is said in chat, so the row can be checked.
+local function trade()
+    local cur, n = U.game_window_cursor('playermo');
+    if (n == 7 and U.game_pick('playermo', 6, true)) then return; end
+    print(('meeb Trade: the game\'s command menu has %s rows here (7 expected); use the game\'s menu for this trade '
+        .. 'and tell the dev.'):format(tostring(n)));
+end
+
 -- the left column: { label, action }; action: a list kind, or a function
+-- Engaged, in the game's own order (dev's screenshots 12-14 and 12-16): Switch Target, Magic, Abilities, Trust,
+-- Items, Disengage, Treasure (pool not empty), Check; the same at any TP (dev 12-16), so weapon skills are in
+-- Abilities (after the job abilities). Equipment: not on the game's engaged
+-- list, so only when not engaged. Switch Target and Treasure pick the game's own row (no text command found).
+local function pool_any()
+    local ok, inv = pcall(function () return mm:GetInventory(); end);
+    if (not ok or inv == nil) then return false; end
+    for slot = 0, 9 do
+        local it = inv:GetTreasurePoolItem(slot);
+        local id = (it ~= nil) and it.ItemId or 0;
+        if (id ~= nil and id ~= 0 and id ~= 65535) then return true; end
+    end
+    return false;
+end
+local function my_tp()
+    local ok, tp = pcall(function () return mm:GetParty():GetMemberTP(0); end);
+    return ok and tonumber(tp) or 0;
+end
+-- the game's row 'row' of 'n' (n: the rows its menu should have now); else said in chat
+local function native_row(name, row, n)
+    return function ()
+        local cur, have = U.game_window_cursor('playermo');
+        if (have == n and U.game_pick('playermo', row, true)) then return; end
+        print(('meeb %s: the game\'s command menu has %s rows here (%d expected); use the game\'s menu and tell the dev.')
+            :format(name, tostring(have), n));
+    end
+end
 local function entries()
     local t = {};
-    if (engaged()) then
-        t[#t + 1] = { 'Disengage', function () send('/attackoff'); end };
-    elseif (has_target()) then
-        t[#t + 1] = { 'Attack', function () send('/attack <t>'); end };
+    local function equip()
+        t[#t + 1] = { 'Equipment', function ()
+            local ok, ew = pcall(require, 'modules/equipwin');
+            if (ok) then ew.free = not ew.free; equip_ours = ew.free; end
+        end };
     end
+    if (engaged()) then
+        local pool = pool_any();
+        local n = 7 + (pool and 1 or 0);
+        t[#t + 1] = { 'Switch Target', native_row('Switch Target', 1, n) };
+        t[#t + 1] = { 'Magic', 'ma' };
+        t[#t + 1] = { 'Abilities', 'ab' };
+        t[#t + 1] = { 'Trust', 'trust' };
+        t[#t + 1] = { 'Items', 'item' };
+        t[#t + 1] = { 'Disengage', function () send('/attackoff'); end };
+        if (pool) then t[#t + 1] = { 'Treasure', native_row('Treasure', n - 1, n) }; end
+        t[#t + 1] = { 'Check', function () send('/check <t>'); end };
+        return t;
+    end
+    if (has_target()) then t[#t + 1] = { 'Attack', function () send('/attack <t>'); end }; end
     t[#t + 1] = { 'Magic', 'ma' };
-    t[#t + 1] = { 'Abilities', 'ja' };
-    t[#t + 1] = { 'Weapon Skills', 'ws' };
+    t[#t + 1] = { 'Abilities', 'ab' };
     t[#t + 1] = { 'Trust', 'trust' };
     t[#t + 1] = { 'Items', 'item' };
-    t[#t + 1] = { 'Equipment', function ()
-        local ok, ew = pcall(require, 'modules/equipwin');
-        if (ok) then ew.free = not ew.free; equip_ours = ew.free; end
-    end };
+    equip();
+    if (pc_target()) then t[#t + 1] = { 'Trade', trade }; end
     if (has_target()) then t[#t + 1] = { 'Check', function () send('/check <t>'); end }; end
     return t;
 end
@@ -309,9 +540,29 @@ local function keys(ents)
             if (kb.col == 'left') then kb.row = ((kb.row + d - 1) % math.max(#ents, 1)) + 1;
             else kb.lrow = ((kb.lrow + d - 1) % math.max(#list, 1)) + 1; kb.scroll = true; end
         elseif (c == 'right') then
-            if (list ~= nil) then kb.col = 'right'; end
+            -- as the game's menu (dev 12-16): Right on an entry with a list (Magic, Abilities, ...) opens it and
+            -- goes in; on one that only acts (Attack, Check, ...) it does nothing
+            local e = (kb.col == 'left') and ents[kb.row] or nil;
+            if (e ~= nil and type(e[2]) ~= 'function' and not snap.all) then
+                if (cat ~= e[2]) then cat = e[2]; filter[1] = ''; view.key = nil; end
+                kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            elseif (kb.col == 'right' and list ~= nil and list[kb.lrow] ~= nil and list[kb.lrow].kind == 'kind') then
+                use(list[kb.lrow]);   -- Right on one of Magic's kinds opens it, as Enter
+            elseif (list ~= nil) then kb.col = 'right'; end
         elseif (c == 'left') then
             kb.col = 'left';
+        elseif (c == 'back' and is_ability(cat) and cat ~= 'ab') then
+            -- an ability kind's list: back to Abilities' kinds, on that kind's row
+            local was = cat;
+            cat, filter[1], view.key = 'ab', '', nil;
+            kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            for r, e2 in ipairs(build('ab')) do if (e2.cat == was) then kb.lrow = r; end end
+        elseif (c == 'back' and kind_of(cat) ~= nil) then
+            -- a kind's spells: back to Magic's kinds, on that kind's row
+            local was = cat;
+            cat, filter[1], view.key = 'ma', '', nil;
+            kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            for r, e2 in ipairs(build('ma')) do if (e2.cat == was) then kb.lrow = r; end end
         elseif (c == 'back') then
             cat, kb.col = nil, 'left';
         elseif (c == 'ok' and not snap.all) then
@@ -328,6 +579,7 @@ local function keys(ents)
     end
 end
 
+local last_w, last_h = 0, 0;   -- the menu's size last frame (to keep it off meebChat)
 local function draw(native)
     local d = imgui.GetIO().DisplaySize;
     -- no dark patch over the game's menu place any more: with the menu hidden it was the black box left behind this
@@ -337,13 +589,31 @@ local function draw(native)
         if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
         else ex, ey = math.floor(d.x * 0.02), math.floor(d.y * 0.55); end
     end
+    -- over a meebChat window: moved up to sit above it (the chat drew over it, dev 12-15 / 12-16; asking to be in
+    -- front wasn't enough). Not while windows are being moved, so it can still be dragged anywhere.
+    if (not snap.all and last_w > 0) then
+        local okc, rs = pcall(function () return require('modules/goomchat').rects(); end);
+        if (okc and type(rs) == 'table') then
+            for _ = 1, 4 do
+                local hit = false;
+                for _, r in ipairs(rs) do
+                    if (ex < r[1] + r[3] and ex + last_w > r[1] and ey < r[2] + r[4] and ey + last_h > r[2]) then
+                        ey, hit = math.max(0, r[2] - last_h - theme.px(6)), true;
+                    end
+                end
+                if (not hit or ey == 0) then break; end
+            end
+        end
+    end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('cmd');
     snap.pre('cmd', true);
     local fp = theme.font_push((tonumber(cfg.cmd_fs) or 100) / 100);
     if (imgui.Begin('##meebui_cmd', P_OPEN, (kb.find or kb.to_find) and FLAGS_FIND or FLAGS)) then
         snap.post('cmd', snap.all);
         snap.grab('cmd');
         local wx, wy = imgui.GetWindowPos();
+        last_w, last_h = imgui.GetWindowSize();
         if (snap.dragging('cmd')) then
             if (wx ~= cfg.cmd_x or wy ~= cfg.cmd_y) then cfg.cmd_x, cfg.cmd_y, moved = wx, wy, true; end
         elseif (moved) then
@@ -354,6 +624,15 @@ local function draw(native)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
         imgui.BeginGroup();
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Commands');
+        -- the content's time left (Odyssey ...): the game shows it with its menu, which this one hides (aryl 12-16)
+        local okT, ct = pcall(require, 'modules/ctimer');
+        local tt, warn = nil, false;
+        if (okT) then tt, warn = ct.text(); end
+        if (tt ~= nil) then
+            imgui.SameLine();
+            local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
+            imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.85, 0.85, 0.85, 1 }), tt);
+        end
         local bw = theme.px(110);
         local ents = entries();
         if (native) then keys(ents); end
@@ -363,10 +642,11 @@ local function draw(native)
             local key = kb.on and kb.col == 'left' and kb.row == i;
             -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
             -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
-            local dim = kb.on and not key and type(act) == 'string' and cat == act;
+            local open = type(act) == 'string' and (cat == act or (act == 'ma' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
+            local dim = kb.on and not key and open;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
             if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
-                (type(act) == 'string' and cat == act) or key, 0, { bw, 0 })) then
+                open or key, 0, { bw, 0 })) then
                 if (not snap.all) then pick(act); end
             end
             if (dim) then imgui.PopStyleColor(1); end
@@ -393,15 +673,16 @@ local warmed = 0;
 -- then the icons of what you can use now (loaded on a list's first draw otherwise), six a frame; again after a job
 -- change. ic: { kind index, row, list }
 local ic = { k = 1, n = 1, list = nil, job = nil };
+local WARM_IC = { 'ma1', 'ma2', 'ma5', 'ma4', 'ma3', 'ma6', 'ma7', 'ja', 'ws' };   -- Magic by kind ('ma' is the kinds)
 local function warm_icons()
     local h = hotbar();
     if (h == nil or h.action_icon == nil or filter[1] ~= '') then return; end
     local pl = mm:GetPlayer();
     local job = pl and (pl:GetMainJob() * 100 + pl:GetSubJob()) or nil;
     if (job ~= ic.job) then ic.job, ic.k, ic.n, ic.list = job, 1, 1, nil; end
-    if (ic.k > #WARM) then return; end
+    if (ic.k > #WARM_IC) then return; end
     if (ic.list == nil) then
-        local okB, l = pcall(build, WARM[ic.k]);
+        local okB, l = pcall(build, WARM_IC[ic.k]);
         ic.list = (okB and l ~= nil) and { unpack(l) } or {};
         view.key = nil;
     end

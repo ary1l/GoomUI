@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Magic and Abilities lists, in place of the game's own spell and ability lists (Home > Game UI,
+* MeebUI: meeb Magic and Abilities lists, in place of the game's own spell and ability lists (Game UI page,
 * /meebui list).
 *
 * While the game's Magic or Abilities list is open (opened from the game's command menu as always), it is hidden and
@@ -102,6 +102,7 @@ local function draw()
     local w = math.max(theme.px(220), math.floor((out[4] - out[2]) * d.x));
     local h = math.max(theme.px(160), math.floor((out[5] - out[3]) * d.y));
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('list');
     snap.pre('list', true);
     local fp = theme.font_push((tonumber(cfg.list_fs) or 100) / 100);
     if (imgui.Begin('##meebui_list', P_OPEN, FLAGS)) then

@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Choices, in place of the game's NPC choice list (Home > Game UI, /meebui choice).
+* MeebUI: meeb Choices, in place of the game's NPC choice list (Game UI page, /meebui choice).
 *
 * While an NPC's question is up (the game's 'query' window), the game's list is hidden and this one is drawn where it
 * was: the question and every option, lit by the game's own cursor. The game keeps the keys and the pad. A click on a
@@ -92,6 +92,7 @@ local function draw(title, opts, cur, top, win, rect)
     if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
     local w = theme.px(340);
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise('choice');
     snap.pre('choice', true);
     local fp = theme.font_push((tonumber(cfg.choice_fs) or 100) / 100);
     if (imgui.Begin('##meebui_choice', P_OPEN, FLAGS)) then

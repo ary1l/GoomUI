@@ -35,52 +35,75 @@ end
 ----------------------------------------------------------------------------------------------------
 local LANGS = { { 'en', 'English' }, { 'jp', 'Japanese' } };
 
+-- checkboxes side by side, n to a row (each { label, key, tip } on t)
+local function grid(t, items, n, what)
+    local fs = imgui.GetFontSize();
+    local cx, w = imgui.GetCursorPosX(), fs * 13;
+    for i, e in ipairs(items) do
+        local col = (i - 1) % n;
+        if (col > 0) then imgui.SameLine(cx + w * col); end
+        if (e.fn ~= nil) then e.fn(); else cfg_check(e[1], t, e[2], what, e[3]); end
+    end
+end
+local LIST_STYLE = { { 'and', 'A, B and C' }, { 'oxford', 'A, B, and C' }, { 'comma', 'A, B, C' } };
+
 local function tab_messages(s)
     local m, fs = s.mode, imgui.GetFontSize();
     W.section('Shorter lines');
-    cfg_check('Short battle lines##cl_simplify', m, 'simplify', 'settings',
-        'SimpleLog\'s own short line for each action. Off: the game\'s usual sentences.');
+    grid(m, {
+        { 'Short battle lines##cl_simplify', 'simplify', 'SimpleLog\'s own short line for each action. Off: the game\'s usual sentences.' },
+        { fn = function ()
+            local vs = { m.hidestarts ~= false };
+            if (imgui.Checkbox('Hide ready lines##cl_starts', vs)) then m.hidestarts = vs[1]; cl.save('settings'); end
+            W.hover('No line when you or another player readies a weapon skill or ability; only the line with what it did. Monsters\' readies still show. "Starts casting" lines always show, so a long cast or an interrupt can be followed.');
+        end },
+    }, 2, 'settings');
+
+    imgui.Dummy({ 0, fs * 0.2 });
     cfg_check('One line for many targets##cl_ctarg', m, 'condensetargets', 'settings',
         'The same action on several targets (e.g. an area spell) on one line.');
     if (m.condensetargets) then
         imgui.Indent(fs);
-        cfg_check('Count the targets##cl_tnum', m, 'targetnumber', 'settings',
-            'Starts the line with (3) when there is more than one target.');
-        cfg_check('Same names once, with a count##cl_tname', m, 'condensetargetname', 'settings',
-            'Five targets with one name: the name once, then (5).');
-        local va = { m.condenseamounts ~= false };
-        if (imgui.Checkbox('Different amounts too##cl_camt', va)) then m.condenseamounts = va[1]; cl.save('settings'); end
-        W.hover('A Curaga or an area nuke that lands for different amounts: still one line, each amount after its '
-            .. 'target and the total in front. Short battle lines only.');
-        cfg_check('Oxford comma##cl_oxford', m, 'oxford', 'settings', 'A, B, and C.');
-        cfg_check('Commas only##cl_comma', m, 'commamode', 'settings', 'A, B, C (no "and").');
+        grid(m, {
+            { 'Count the targets##cl_tnum', 'targetnumber', 'Starts the line with (3) when there is more than one target.' },
+            { 'Same names once##cl_tname', 'condensetargetname', 'Five targets with one name: the name once, then (5).' },
+            { fn = function ()
+                local va = { m.condenseamounts ~= false };
+                if (imgui.Checkbox('Different amounts too##cl_camt', va)) then m.condenseamounts = va[1]; cl.save('settings'); end
+                W.hover('A Curaga or an area nuke that lands for different amounts: still one line, each amount after its '
+                    .. 'target and the total in front. Short battle lines only.');
+            end },
+        }, 3, 'settings');
+        local cur = m.commamode and 'comma' or (m.oxford and 'oxford' or 'and');
+        local k = W.choice_row('Lists', LIST_STYLE, cur, 'cl_list', fs * 4);
+        if (k ~= nil and k ~= cur) then m.oxford, m.commamode = (k == 'oxford'), (k == 'comma'); cl.save('settings'); end
+        W.hover('How several target names are joined.');
         imgui.Unindent(fs);
     end
-    local vs = { m.hidestarts ~= false };
-    if (imgui.Checkbox('Hide ready lines##cl_starts', vs)) then m.hidestarts = vs[1]; cl.save('settings'); end
-    W.hover('No line when you or another player readies a weapon skill or ability; only the line with what it did. Monsters\' readies still show. "Starts casting" lines always show, so a long cast or an interrupt can be followed.');
+
+    imgui.Dummy({ 0, fs * 0.2 });
     cfg_check('One line for several hits##cl_cdmg', m, 'condensedamage', 'settings',
         'Several hits on one target in one action (a round of melee, a multi-hit weapon skill) on one line.');
     if (m.condensedamage) then
         imgui.Indent(fs);
-        cfg_check('Count the hits##cl_swing', m, 'swingnumber', 'settings', 'Shows [3] before the line.');
-        cfg_check('Add the damage up##cl_sum', m, 'sumdamage', 'settings', 'One total. Off: each hit, with commas.');
-        cfg_check('Crits on the same line##cl_crits', m, 'condensecrits', 'settings',
-            'Critical hits join the normal hits\' line.');
+        grid(m, {
+            { 'Count the hits##cl_swing', 'swingnumber', 'Shows [3] before the line.' },
+            { 'Add the damage up##cl_sum', 'sumdamage', 'One total. Off: each hit, with commas.' },
+            { 'Crits on the same line##cl_crits', 'condensecrits', 'Critical hits join the normal hits\' line.' },
+        }, 3, 'settings');
         imgui.Unindent(fs);
     end
 
     W.section('Show');
-    cfg_check('Repeated messages once##cl_multi', m, 'cancelmultimsg', 'settings', 'Shows "Equipment changed" and "can\'t do that now" lines once when they repeat within a second.');
-    cfg_check('Pet owners\' names##cl_owner', m, 'showpetownernames', 'settings', 'The owner\'s name after a pet\'s.');
-    cfg_check('Crafting results early##cl_craft', m, 'crafting', 'settings',
-        'The synthesis result in the log as soon as it is known.');
-    cfg_check('Blocked!##cl_block', m, 'showblocks', 'settings', 'Adds Blocked! to a blocked hit.');
-    cfg_check('Guarded!##cl_guard', m, 'showguards', 'settings', 'Adds Guarded! to a guarded hit.');
-    cfg_check('Critical weapon skills##cl_critws', m, 'showcritws', 'settings',
-        'Adds Critical Hit! to a weapon skill that crits.');
-    cfg_check('Lucky / Unlucky rolls##cl_roll', m, 'showrollinfo', 'settings',
-        'Adds (Lucky Roll!) or (Unlucky Roll!) to a Phantom Roll line.');
+    grid(m, {
+        { 'Repeated messages once##cl_multi', 'cancelmultimsg', 'Shows "Equipment changed" and "can\'t do that now" lines once when they repeat within a second.' },
+        { 'Pet owners\' names##cl_owner', 'showpetownernames', 'The owner\'s name after a pet\'s.' },
+        { 'Crafting results early##cl_craft', 'crafting', 'The synthesis result in the log as soon as it is known.' },
+        { 'Blocked!##cl_block', 'showblocks', 'Adds Blocked! to a blocked hit.' },
+        { 'Guarded!##cl_guard', 'showguards', 'Adds Guarded! to a guarded hit.' },
+        { 'Critical weapon skills##cl_critws', 'showcritws', 'Adds Critical Hit! to a weapon skill that crits.' },
+        { 'Lucky / Unlucky rolls##cl_roll', 'showrollinfo', 'Adds (Lucky Roll!) or (Unlucky Roll!) to a Phantom Roll line.' },
+    }, 2, 'settings');
 
     if (W.advanced('chatlog')) then
         local cur = s.lang.msg_text;
@@ -130,8 +153,10 @@ local function tab_filters(fl, st)
     W.hover('This job only: its own filters (a copy of these to start), used while you are on it. All jobs again: '
         .. 'that copy is removed.');
 
-    W.section('Hide');
-    who = W.choice_row('Whose actions', WHO, who, 'cl_who', x) or who;
+    W.section('Whose actions');
+    who = W.choice_row('Players', { WHO[1], WHO[2], WHO[3], WHO[4] }, who, 'cl_who_p', x) or who;
+    who = W.choice_row('Pets', { WHO[5], WHO[6], WHO[7] }, who, 'cl_who_t', x) or who;
+    who = W.choice_row('Monsters', { WHO[8], WHO[9] }, who, 'cl_who_m', x) or who;
     local t = fl[who];
     if (who == 'enemies' or who == 'monsters') then
         at = W.choice_row('Done to', AT, at, 'cl_at', x) or at;
@@ -141,8 +166,8 @@ local function tab_filters(fl, st)
     end
     if (t == nil) then imgui.TextDisabled('Not in this filter file.'); return; end
 
-    imgui.Dummy({ 0, fs * 0.2 });
-    cfg_check('Hide all of it##cl_fall', t, 'all', 'filters', 'Every message of this kind.');
+    W.section('Hide');
+    cfg_check('All of it##cl_fall', t, 'all', 'filters', 'Every message of this kind.');
     if (not t.all) then
         local cx = imgui.GetCursorPosX();
         for i, e in ipairs(KINDS) do

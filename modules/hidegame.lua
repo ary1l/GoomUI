@@ -1,5 +1,5 @@
 --[[
-* MeebUI: hide the game's own party list, alliance lists and target frame (Party list page > Game UI), for MeebUI's party
+* MeebUI: hide the game's own party list, alliance lists and target frame (Game UI page), for MeebUI's party
 * list and target cursor in their place.
 *
 * Method of Ashita's bundled hideparty addon (atom0s): two signatures give the frames' objects; each frame, a hidden
@@ -247,7 +247,7 @@ function M.apply(cfg)
     if (not ptrs) then
         if (ptrs == false) then
             warn('frames', "Hiding the game's party list / alliance / target / cost box does nothing in this client "
-                .. '(not found). /mui > Party list > Game UI: turn them off.');
+                .. '(not found). /mui > Game UI page: turn them off.');
         end
         return;
     end

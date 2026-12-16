@@ -76,6 +76,7 @@ Coming from goomui: your settings carry over on first load (`/meebui carryover` 
 - **Tourist:** Bryenne [Sylph] (tourist; zoning lookup by Kenshi), ported with her permission; its data files keep their own terms (`modules/tourist_zonelines.lua`, `modules/tourist_subtitles.lua`)
 - **Title names:** Windower Resources (BSD; notice in `modules/titles_data.lua`)
 - **Game windows:** XIUI+ (native window table), sruon (Ashita4-MenuManager, MIT), genoxd (ffxi_hide_ui) research
+- **Custom hotbar icons:** @hulnivar (`assets/icons/custom`)
 - **Status icons:** Heals (statustimers). **Spell cost box:** CowXIUI (cowrevenge), UIBegone (DragoHorse) research
 - **Ashita:** atom0s (XiPackets, SDK; recast, equipmon, crosshair, hideparty, status icon patterns); Thorny (gdifonts,
   LuAshitacast lookups, AbsorbMonitor for the Absorb-TP row)

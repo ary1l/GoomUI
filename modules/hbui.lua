@@ -300,7 +300,8 @@ end
 -- ICON PICKER
 ------------------------------------------------------------
 local FOLDERS = { { 'abilities', 'Abilities' }, { 'spells', 'Spells' }, { 'weaponskills', 'Weapon skills' },
-    { 'misc', 'Misc' }, { 'skillchains', 'Skillchains' } };
+    { 'misc', 'Misc' }, { 'skillchains', 'Skillchains' }, { 'custom', 'Custom' } };
+-- custom: MeebUI's own pictures for commands (assets/icons/custom, by @hulnivar, 12-16), shipped with the addon
 local PAGE = 60;
 local pick = nil;          -- { set = fn(path or nil), folder, page, search = {''}, shown = {} }
 local folder_files = {};   -- folder -> sorted { file, name, low }
@@ -324,12 +325,13 @@ end
 local function files_of(folder)
     if (folder_files[folder] ~= nil) then return folder_files[folder]; end
     local out = {};
-    local got = ashita.fs.get_directory(H.icon_dir() .. folder, '.*\\.png') or {};
+    local root = (folder == 'custom' and H.shipped_icon_dir ~= nil) and H.shipped_icon_dir() or H.icon_dir();
+    local got = ashita.fs.get_directory(root .. folder, '.*\\.png') or {};
     for _, f in pairs(got) do
         local file = tostring(f):match('([^\\/]+)$') or tostring(f);
         local base = file:match('^(.-)%.[Pp][Nn][Gg]$');
         if (base ~= nil) then
-            local nm = icon_name(folder, base);
+            local nm = (folder == 'custom') and base:gsub('_', ' ') or icon_name(folder, base);
             out[#out + 1] = { file = folder .. '/' .. file, name = nm, low = (nm .. ' ' .. base):lower(), n = tonumber(base) };
         end
     end

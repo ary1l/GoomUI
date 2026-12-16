@@ -305,6 +305,19 @@ M.pieces = pieces;
 ----------------------------------------------------------------------------------------------------
 local lines = { };          -- { t, ch, p (pieces), plain, via, lay (layout cache) }
 local first, last = 1, 0;   -- lines[first .. last]
+-- An NPC line (modes 150/151) that ends in 0x7F 0x31..0x37 waits for Enter or a click before the event goes on; with a
+-- third byte 0x01..0x06 it goes on by itself after that many seconds (onimitch/ffxi-balloon-ashitav4 defines.lua
+-- PROMPT_CHARS / auto_prompt_chars_pattern). The game marks the wait in its own log, which meebChat hides, so meebChat
+-- shows "Enter to continue" instead. npc_wait: the line's channel while it waits; cleared by Enter, a click, the
+-- event's reply (0x05B out), its end (0x052 in) or a zone change (0x00B in), as Balloon closes its balloon.
+local npc_wait, npc_wait_at = nil, 0;
+-- (an end, reply or click from the talk before comes just after the new line when NPCs are clicked quickly, dev
+-- 12-15: those are ignored for a moment after the line; 0x052 only of type 0 (Balloon: leave_conversation))
+local function npc_go(e)
+    if (npc_wait == nil or os.clock() - (npc_wait_at or 0) < 0.35) then return; end
+    if (e ~= nil and e.id == 0x0052 and (e.size or 0) > 4 and e.data:byte(0x04 + 1) ~= 0) then return; end
+    npc_wait = nil;
+end
 local seen = { };           -- tab index -> last line number seen (unread counts)
 local last_add = 0;         -- os.clock() of the newest line (fade)
 
@@ -375,6 +388,8 @@ function M.running() return on; end
 -- at 0x08 (zero-padded). The line itself comes a moment later through text_in.
 local tell_from = nil;
 local function chat_in(e)
+    if (e.id == 0x000B) then npc_wait = nil; return; end
+    if (e.id == 0x0052) then npc_go(e); return; end
     if (e.id ~= 0x0017 or e.size < 0x17) then return; end
     if (e.data:byte(0x04 + 1) ~= 0x03) then return; end
     local nm = e.data:sub(0x08 + 1, 0x08 + 15):match('^[^%z]*') or '';
@@ -388,6 +403,10 @@ local function text_in(e)
     if (msg == nil or msg == '') then msg = e.message or ''; end
     if (#msg == 0 or #msg > 4096) then return; end
     if (log_takes(mode, e.message or msg)) then return; end
+    if (mode == 150 or mode == 151) then
+        npc_wait = ((e.message or msg):match('\127[\49-\55]$') ~= nil) and channel_of(mode) or nil;
+        npc_wait_at = os.clock();
+    end
     if (mode < 20 or mode > 212) then
         local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
         if (ok and type(at) == 'string') then msg = at; end
@@ -444,6 +463,7 @@ local KIND = { [0x00] = { 'say', 'Say' }, [0x01] = { 'shout', 'Shout' }, [0x04] 
     [0x22] = { 'system', 'Assist (J)' }, [0x23] = { 'system', 'Assist (E)' } };
 local def_kind, last_slash = nil, 0;
 local function chat_out(e)
+    if (e.id == 0x005B) then npc_go(e); return; end
     if (e.id ~= 0x00B5 or e.injected or e.size < 0x06) then return; end
     if (os.clock() - last_slash < 0.5) then return; end   -- a /p, /l ... line: says nothing about the mode
     local k = e.data:byte(0x04 + 1);
@@ -512,6 +532,7 @@ local function paste()
 end
 ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
     if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
+    if ((e.key == 0x1C or e.key == 0x9C) and e.down) then npc_go(); end   -- Enter / numpad Enter: the game goes on
     if (e.key == 0x2F and e.down and on) then
         local okk, ctl = pcall(function () return bit.band(ffi.load('user32').GetKeyState(0x11), 0x8000) ~= 0; end);
         if (okk and ctl) then
@@ -859,6 +880,16 @@ local function draw_body(dl, x, y, w, h, fs, wn)
             if (i < first and by > y and wheel > 0) then ws.scroll = math.max(0, ws.scroll - 3); end  -- top reached
         end
     end
+    if (npc_wait ~= nil and not more_below and in_tab(tab, npc_wait)) then   -- the NPC waits: say so, softly pulsing
+        local label = 'Enter to continue';
+        local pw = tw(label) + fs;
+        local px, py = x + w - pw - theme.px(4), y + h - fs - theme.px(8);
+        local a = 0.65 + 0.35 * math.sin(os.clock() * 4);
+        V1[1], V1[2], V2[1], V2[2] = px, py, px + pw, py + fs + theme.px(6);
+        DL.AddRectFilled(dl, V1, V2, theme.scale_alpha(A(ACC), a), fs);
+        V1[1], V1[2] = px + fs / 2, py + theme.px(3);
+        DL.AddText(dl, V1, A(ACC_TXT), label);
+    end
     if (more_below) then
         local label = 'newer lines below';
         local pw = tw(label) + fs;
@@ -888,6 +919,18 @@ local function input_wn()
     local n = tonumber(cfg.input_win);
     if (n ~= nil and WIN[n] ~= nil and cur_tab(n) ~= nil) then return n; end
     return rect_wn;
+end
+-- every meebChat window on screen this frame, as { x, y, w, h } (for meeb menus to keep clear of them, dev 12-16)
+local RECTS = {};
+function M.rects()
+    for i = #RECTS, 1, -1 do RECTS[i] = nil; end
+    if (not on or hidden or cfg == nil) then return RECTS; end
+    for _, ws in ipairs(WIN) do
+        if (ws.placed and cfg[ws.x] ~= nil and cfg[ws.w] ~= nil) then
+            RECTS[#RECTS + 1] = { cfg[ws.x], cfg[ws.y], cfg[ws.w], cfg[ws.h] };
+        end
+    end
+    return RECTS;
 end
 function M.rect()
     if (not on or hidden or cfg == nil) then return nil; end
@@ -1100,10 +1143,56 @@ local function chat_menu(wn, big)
     imgui.EndPopup();
 end
 
+-- The game's auto-translate list ('fep     ', the dev's probe 12-15: opens over the chat's bottom left while typing).
+-- ImGui draws over the game, so while it is open the window's panel and lines stop above it (the newest lines move
+-- up) and the list shows clear. fep_r = { l, t, r, b } in screen pixels, or nil.
+local FEP = { ['fep     '] = true };
+local fep_box, fep_r = {}, nil;
+local function read_fep(open)
+    fep_r = nil;
+    if (not open) then return; end   -- the game's input line is open (input bar on or off)
+    local ok, U = pcall(require, 'modules/ui');
+    if (not ok or U.game_windows == nil) then return; end
+    local okn, n = pcall(U.game_windows, FEP, fep_box);
+    if (not okn or n == nil or n < 1) then return; end
+    local d = imgui.GetIO().DisplaySize;
+    fep_r = { fep_box[2] * d.x, fep_box[3] * d.y, fep_box[4] * d.x, fep_box[5] * d.y };
+end
+-- a frame round the list while it is open (dev 12-15). On the foreground list (12-16: the background one didn't show),
+-- light and 1.5 px so it reads over any chat panel; the margin keeps it off the list's own text
+local function fep_frame()
+    local f = fep_r;
+    if (f == nil) then return; end
+    local dl = imgui.GetForegroundDrawList();
+    if (dl == nil) then return; end
+    local col = theme.u32(201, 209, 216, 230);
+    local bw = theme.px(1.5);
+    local m = theme.px(3);
+    V1[1], V1[2], V2[1], V2[2] = f[1] - m, f[2] - m, f[3] + m, f[4] + m;
+    DL.AddRect(dl, V1, V2, col, 4, 0, bw);
+end
+-- where this window's panel and lines end while the list covers part of it (nil: not covered)
+local function fep_cut(wx, wy, ww, wh)
+    local f = fep_r;
+    if (f == nil or f[3] <= wx or f[1] >= wx + ww or f[4] <= wy or f[2] >= wy + wh) then return nil; end
+    return math.max(wy, f[2] - theme.px(4));
+end
+
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
     local X, Y, Wd, Ht = ws.x, ws.y, ws.w, ws.h;
+    -- another window expanded over this one's place: this one hides meanwhile (dev 12-15: it was pushed to the top)
+    if (not ws.big) then
+        for o = 1, #WIN do
+            local ob = WIN[o].big_r;
+            if (o ~= wn and WIN[o].big and ob ~= nil and cfg[X] < ob[3] and cfg[X] + cfg[Wd] > ob[1]
+                and cfg[Y] < ob[4] and cfg[Y] + cfg[Ht] > ob[2]) then
+                ws.placed = false;
+                return;
+            end
+        end
+    end
     local full_a = (tonumber(cfg.alpha) or 100) / 100;
     local alpha = full_a;
     -- idle: no new line for cfg.idle s, not scrolled back, mouse off the window's full box
@@ -1164,6 +1253,7 @@ local function render_win(wn)
         snap.post(ws.id, true);
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
+        ws.big_r = big and { wx, wy, wx + ww, wy + wh } or nil;
         -- Move windows on: a drag from anywhere in it (tabs and lines too) moves it with snapping, but not from its
         -- edges, which still resize it (aryl 12-15: hard to snap chat panels together)
         if (imgui.IsMouseClicked(0)) then ws.press_w, ws.press_h = cfg[Wd], cfg[Ht]; end   -- (resized: size changed since)
@@ -1173,8 +1263,12 @@ local function render_win(wn)
             if (mx > wx + e and mx < wx + ww - e and my > wy + e and my < wy + wh - e) then snap.grab(ws.id); end
         end
         local dl = imgui.GetWindowDrawList();
-        if (cfg.look_own) then plate(dl, wx, wy, wx + ww, wy + wh, alpha);
-        else theme.plate(dl, wx, wy, wx + ww, wy + wh, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
+        local cut = fep_cut(wx, wy, ww, wh);   -- the auto-translate list open over it: stop above the list
+        local pb = cut or (wy + wh);
+        if (pb - wy > theme.px(12)) then
+            if (cfg.look_own) then plate(dl, wx, wy, wx + ww, pb, alpha);
+            else theme.plate(dl, wx, wy, wx + ww, pb, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
+        end
         if (cfg.mascot and wn == 1) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
@@ -1186,9 +1280,11 @@ local function render_win(wn)
             local hot = imgui.IsItemHovered();
             if (hot) then imgui.SetTooltip(big and 'Back to its size (/mchat expand)' or 'Expand: see more of the log (/mchat expand)'); end
             V1[1], V1[2], V2[1], V2[2] = bx, by, bx + bs, by + bs;
-            DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 40) or TAB_BG), 4);
-            local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.28;
-            local col = A(theme.u32(201, 209, 216));
+            -- (a light button with a dark arrow: easy to find on any background, dev 12-15)
+            DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 255) or theme.u32(201, 209, 216, 230)), 4);
+            DL.AddRect(dl, V1, V2, A(theme.u32(16, 20, 24, 200)), 4, 0, theme.px(1));
+            local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.34;
+            local col = A(theme.u32(16, 20, 24));
             if (big) then DL.AddTriangleFilled(dl, { cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.6 }, col);
             else DL.AddTriangleFilled(dl, { cx, cy - r * 0.6 }, { cx + r, cy + r * 0.5 }, { cx - r, cy + r * 0.5 }, col); end
         end
@@ -1206,7 +1302,11 @@ local function render_win(wn)
             bar_box.at = os.clock();
             bar_h = bar_h + bh + theme.px(4);
         end
-        local ok, err = pcall(draw_body, dl, wx + pad, wy + pad + th + theme.px(6), ww - pad * 2, wh - pad * 2 - th - theme.px(6) - bar_h, fs, wn);
+        local body_y = wy + pad + th + theme.px(6);
+        local body_h = wh - pad * 2 - th - theme.px(6) - bar_h;
+        if (cut ~= nil) then body_h = math.min(body_h, cut - theme.px(4) - body_y); end
+        local ok, err = true, nil;
+        if (body_h > 0) then ok, err = pcall(draw_body, dl, wx + pad, body_y, ww - pad * 2, body_h, fs, wn); end
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
         pcall(chat_menu, wn, big);
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
@@ -1374,6 +1474,7 @@ function M.render()
     reply_tick();
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     inline_window(cfg.input_bar ~= false and not hidden);
+    if (npc_wait ~= nil and imgui.IsMouseClicked(0)) then npc_go(); end   -- a click goes on too
     if (hidden) then return; end
     -- typing in the game's input line shows meebChat again when it has gone idle
     local cm = AshitaCore:GetChatManager();
@@ -1381,6 +1482,8 @@ function M.render()
     if (ok and inp ~= nil and inp ~= 0) then last_add = os.clock(); end
     typing = cfg.input_bar ~= false and ok and inp ~= nil and inp ~= 0;
     if (rect_wn == nil or not imgui.IsMouseDown(0)) then pick_anchor(); end   -- kept while a window is dragged
+    read_fep(ok and inp ~= nil and inp ~= 0);
+    pcall(fep_frame);
     for wn = 1, #WIN do render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);

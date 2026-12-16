@@ -32,7 +32,7 @@
 | `/meebui move` | Move windows: unlocks every MeebUI window (target bar, timers, party list, hotbars, minimap); a dragged window snaps to the others' edges and the screen's (hold Shift: no snap). Again (or *Done moving windows* on Settings > Home, or closing Settings) ends it. MeebSwap's gear grid (`/meeb grid`) joins in: drag its yellow outline and it snaps and attaches like the others (the grid moves there when you let go); moving the grid in MeebSwap itself detaches it. Other addons' windows can't be snapped to: Ashita's ImGui has no call that reads them |
 | `/meebui lowfi` | text-only mode for this character |
 | `/meebui crew` | crew link: receive port, boxes seen |
-| `/meebui clock` | meeb clock on / off: Vana'diel time, day and weather (also *Home > Game UI*, where the game's compass and clock can be hidden) |
+| `/meebui clock` | meeb clock on / off: Vana'diel time, day and weather (also *the Game UI page*, where the game's compass and clock can be hidden) |
 | `/meebui clock lines` | meeb clock on one line or three |
 | `/meebui bt` | (dev / alpha builds only) buff timers: learned lengths, tracked gains per member (`?` = unknown, `*` = caster seen) |
 | `/meebui tdebug` | (dev / alpha builds only) target / sub-target values per party row (for a missing `>` / highlight) |
@@ -225,7 +225,7 @@ nothing (`/addon unload hivemind`); characters on the addon and on MeebUI still 
 
 ## Game windows (alpha builds only)
 
-The meeb versions of the game's own windows, set on Home > Game UI. The game keeps its keys.
+The meeb versions of the game's own windows, set on the Game UI page. The game keeps its keys.
 
 | Command | Does |
 |---|---|

@@ -129,18 +129,19 @@ local sortie   = require('modules/sortie'); -- Sortie NM / Bitzer radar (Outer R
 local minimap  = require('modules/minimap'); -- the client's zone map with dots (test)
 local report   = require('modules/report');   -- /meebui bug: the bug report window (to MeebSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
-local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day, weather (Party list > Game UI)
-local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Home > Game UI)
-local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Party list > Game UI)
-local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Home > Game UI)
+local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day, weather (Game UI page)
+local ctimer = require('modules/ctimer'); -- content time left (Odyssey ...), shown in meeb Commands
+local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Game UI page)
+local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Game UI page)
+local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Game UI page)
 local checkwin = require('modules/checkwin'); -- meeb Check window (alpha, with the meeb main menu)
-local mainwin = require('modules/mainwin'); -- meeb main menu in place of the game's (Home > Game UI)
+local mainwin = require('modules/mainwin'); -- meeb main menu in place of the game's (Game UI page)
 local bagwin = require('modules/bagwin');   -- meeb Bags: what is in each bag, read only (/meebui bag)
 local statwin = require('modules/statwin');   -- meeb Status: your character's page, read only (/meebui status)
 local itemwin = require('modules/itemwin');   -- meeb Items / shop list in place of the game's (alpha, /meebui items)
 local yesnowin = require('modules/yesnowin'); -- meeb Yes/No in place of the game's yes/no questions (alpha, /meebui yesno)
 local choicewin = require('modules/choicewin'); -- meeb Choices in place of the game's NPC choice list (alpha, /meebui choice)
-local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Home > Game UI)
+local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Game UI page)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
 local hotbar   = require('modules/hotbar');
 local snap     = require('modules/snap');    -- /meebui move: every MeebUI window unlocked, snapping together
@@ -710,6 +711,7 @@ local PACKET_IN = {
     { 'Treasure pool', function (e) pool.packet_in(e); end },
     { 'meeb clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
+    { 'Content timer', function (e) if (e.id == 0x075 or e.id == 0x00A) then ctimer.packet_in(e); end end },
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
     { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
 };
@@ -938,6 +940,7 @@ local HELP = {
     '/meebui applyall                copy this character\'s settings (not hotbars) to every character folder',
     '/meebui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
     '/meebui resetspots              every MeebUI window (and the MeebSwap gear grid) back where it starts',
+    '/meebui focus [name|clear]      focus target: your target (or the nearest one with that name) on its own panel; again to drop it',
     '/meebui scale <0.5-3>           UI scale: text + sizes of every MeebUI window (small / high-DPI screens)',
     '/meebui ring                    ring status',
     '/meebui ring on|off|arrow|runes|fade|flip',
@@ -982,6 +985,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         gui.toggle();
     elseif (party.command(sub)) then
         return;
+    elseif (sub == 'focus') then
+        local rest = table.concat(args, ' ', 3);
+        say(bar.focus((rest:lower() == 'clear' or rest:lower() == 'off') and rest:lower() or rest));
     elseif (sub == 'resetspots') then
         reset_spots();
     elseif (sub == 'ja0') then

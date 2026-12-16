@@ -110,10 +110,22 @@ local default_cfg = T{
     sortie_x = 25, sortie_y = 200,
     sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/meebui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
+    self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
+    self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
+    selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
+    self_rows     = 2,
+    selfbar_name  = false,
+    selfbar_btn_gear = false, -- the self bar: a Gear button (meeb Equipment); opt in (dev 12-16)
+    selfbar_btn_bags = false, -- the self bar: a Bags button (meeb Bags); opt in
+    selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
+    focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)
+    self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
+                              -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
     show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
+    sheol_join    = true,    -- the Odyssey row right under the target panel, on its plate (dev 12-16); off: its own panel in the stack
     show_sheol    = true,    -- Odyssey resistance row (Nostos / Agon mobs) after the Absorb-TP row (modules/sheol.lua)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
@@ -125,14 +137,14 @@ local default_cfg = T{
     split_cast = false, cast_w = 0,
     split_ja   = false, ja_w   = 0,
     split_menu = false, menu_w = 0,
-    hide_game_party    = false, -- the game's own party list hidden (modules/hidegame.lua, Party list page > Game UI)
+    hide_game_party    = false, -- the game's own party list hidden (modules/hidegame.lua, Game UI page)
     hide_game_alliance = false, -- the game's alliance lists hidden
     hide_game_target   = false, -- the game's target frame hidden, and with it the game's target arrow
     hide_game_castinfo = false, -- the game's spell cost box (MP cost / Next) by its party list hidden
     hide_game_status   = false, -- the game's status icons (your own buffs and debuffs) hidden
     hide_game_compass  = false, -- the game's compass hidden (one byte of its code, hudbegone's method; modules/hidegame.lua)
     hide_game_clock    = false, -- the game's clock hidden (the game's own /clock off)
-    show_vclock        = false, -- meeb clock: Vana'diel time, day, weather (modules/vclock.lua, Party list > Game UI)
+    show_vclock        = false, -- meeb clock: Vana'diel time, day, weather (modules/vclock.lua, Game UI page)
     vclock_x = 20, vclock_y = 300,
     vclock_fs = 100,            -- meeb clock text size, % of MeebUI's
     vclock_one_line = true,     -- time, day and weather on one line (false: three lines)
@@ -446,7 +458,7 @@ local function refresh_managers()
     mgr.entity = mm:GetEntity()
 end
 
-local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
+local rcache = { bw = 400, bh = 14, win_w = 0, h_main = 32, h_sub = 24, h_cast = 28, h_ja = 22, h_menu = 28, h_debuff = 30, h_debuff_sub = 30, h_sc = 34, h_absorb = 22, h_sheol = 40, h_self = 26, h_selfb = 26, h_selfr = 26, h_selfj = 26, bar_dx = 12, dock_h = 0, strip_h = 0, strip_side = 'down' }
 
 -- The GUI writes bar_width/bar_height live while a value is being typed; draw
 -- with clamped copies so a half-typed '1' or '-' never reaches Dummy/AddRect.
@@ -1016,10 +1028,11 @@ end
 -- Each panel's rect is a snap target (snap.lua): the target bar's stacked panels as one group (moved together, not
 -- snapped to each other), a detached panel with its own (the sub-target's debuff row goes with it).
 local SPLIT_OF = { ['##thud_pet'] = 'pet', ['##thud_sub'] = 'sub', ['##thud_debuff_sub'] = 'sub', ['##thud_cast'] = 'cast',
-    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu' }
+    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu', ['##thud_selfbar'] = 'selfbar', ['##thud_selfj'] = 'selfbar',
+    ['##thud_focus'] = 'focus', ['##thud_focus_db'] = 'focus', ['##thud_focus_b'] = 'focus' }
 local SNAP_ID = setmetatable({}, { __index = function (t, k) local v = 'bar' .. k; rawset(t, k, v); return v end })
 local function snap_group(k)
-    if k ~= nil and cfg['split_' .. k] == true and not cfg.single_bar then return 'bar_' .. k end
+    if k ~= nil and cfg['split_' .. k] == true and (k == 'selfbar' or k == 'focus' or not cfg.single_bar) then return 'bar_' .. k end
     return 'bar'
 end
 
@@ -1042,7 +1055,9 @@ local function begin_panel(win_id, px, py, panel_col, accent)
     -- One box (Debuffs > One box with the panel): the main panel's plate, stripe and frame also cover the mob's
     -- debuff row right above (rcache.join_up) or under it (join_dn); that row draws no plate (panel_col false).
     local wy0 = wy
-    if win_id == '##thud_main' then wy, wh = wy - (rcache.join_up or 0), wh + (rcache.join_up or 0) + (rcache.join_dn or 0) end
+    -- (the self bar's plate covers your box under it the same way: C.draw_selfbar)
+    local joins = (win_id == '##thud_main' or win_id == '##thud_selfbar')
+    if joins then wy, wh = wy - (rcache.join_up or 0), wh + (rcache.join_up or 0) + (rcache.join_dn or 0) end
     if dl and panel_col ~= false then
         -- The stripe and frame sit on the window edges, outside imgui's own clip rect (half the padding /
         -- the border): clip to the whole window rect instead, kept on the screen. PushClipRect(.., false)
@@ -1083,7 +1098,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
         end
         if clipped then pcall(dl.PopClipRect, dl) end
     end
-    return true, dl, wh - (wy0 - wy) - ((win_id == '##thud_main') and (rcache.join_dn or 0) or 0)
+    return true, dl, wh - (wy0 - wy) - (joins and (rcache.join_dn or 0) or 0)
 end
 
 local function draw_menu_panel(px, py)
@@ -1143,13 +1158,14 @@ end
 local function save_cfg() pcall(settings.save, 'bar') end
 
 -- Detachable extra panels (cfg.split_<k>), their names on the drag handle and their last drawn heights.
-local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu' }
-local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu' }
+-- selfbar: the self bar (C.draw_selfbar), a window of its own; it shows with Single bar too
+local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu', 'selfbar', 'focus' }
+local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu', selfbar = 'self bar', focus = 'focus target' }
 local function split_h(k)
     if k == 'pet' then return pet.bar_h end
     return rcache['h_' .. k] or 24
 end
-local function split_on(k) return cfg['split_' .. k] == true and not cfg.single_bar end
+local function split_on(k) return cfg['split_' .. k] == true and (k == 'selfbar' or k == 'focus' or not cfg.single_bar) end
 local function split_pos(k)
     return tonumber(cfg[k .. '_x']) or cfg.pos_x, tonumber(cfg[k .. '_y']) or cfg.pos_y
 end
@@ -1238,6 +1254,12 @@ local function draw_drag_handle(key, kx, ky, h, label)
         end
 
         local nx, ny = math.floor(wx - hs.offx + 0.5), math.floor(wy - hs.off + 0.5)
+        -- never off the screen (a bad offset once flung a panel to x 22887): its box stays at least partly on it
+        local dw, dh = display_size()
+        if dw then
+            nx = math.max(-math.floor(ww) + 40, math.min(math.floor(dw) - 40, nx))
+            ny = math.max(-math.floor(wh) + 20, math.min(math.floor(dh) - 20, ny))
+        end
         -- (over the stack: only a drag moves it; the box follows the bar, not the other way round)
         if (not box or snap.dragging(sid)) and (nx ~= cfg[kx] or ny ~= cfg[ky]) then
             cfg[kx], cfg[ky] = nx, ny
@@ -1256,7 +1278,7 @@ local function draw_drag_handles()
     if (cfg.locked or snap.held()) and not snap.all then return end -- (Move windows unlocks them too; Lock all locks)
     draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'MeebUI - drag to move  -  re-check Lock when done')
     for _, k in ipairs(SPLIT) do
-        if split_on(k) then
+        if split_on(k) and C.shown(k) then
             draw_drag_handle(k, k .. '_x', k .. '_y', split_h(k), 'MeebUI ' .. SPLIT_NAME[k] .. ' - drag to move')
         end
     end
@@ -1276,6 +1298,13 @@ end
 -- table (the lib saves it by reference).
 function M.set_cfg(t)
     cfg = t
+    -- (alpha 8f4fc92 / f04054e had split_selfbar / split_focus as the on switch: now selfbar_on / focus_on, and split_
+    -- detaches them from the stack like the other extra panels)
+    for _, k in ipairs({ 'selfbar', 'focus' }) do
+        if t[k .. '_on'] == nil and t['split_' .. k] == true then
+            t[k .. '_on'], t['split_' .. k], t[k .. '_x'], t[k .. '_y'] = true, false, nil, nil
+        end
+    end
     update_rcache()
     force_handle = true
 end
@@ -1910,22 +1939,213 @@ function C.h_main_est()
     return math.floor(2 * st.WindowPadding.y + TOP_PADDING + imgui.GetFontSize() + st.ItemSpacing.y + rcache.bh + 0.5)
 end
 local timers_mod
+-- Your rows on the target bar (Timers > each box > Show as: On target bar), in order out from the panel: buffs, then
+-- debuffs, then recasts. SELF_L: this frame's lists (nil: that row is off or empty).
+local SELF_ROWS = {
+    { k = 'b', id = '##thud_selfb', h = 'h_selfb', what = 'target bar: your buffs' },
+    { k = 'd', id = '##thud_self', h = 'h_self', what = 'target bar: your debuffs' },
+    { k = 'r', id = '##thud_selfr', h = 'h_selfr', what = 'target bar: your recasts' },
+}
+local SELF_L = {}
+-- fills SELF_L; returns the rows' total height, each with a gap after it (0: none)
 local function self_list(preview, test)
     timers_mod = timers_mod or require('modules/timers')
     if not rcache.h_main_ok then rcache.h_main = C.h_main_est() end
-    return timers_mod.self_debuffs(preview, test)
+    SELF_L.b = timers_mod.self_buffs(preview, test)
+    SELF_L.d = timers_mod.self_debuffs(preview, test)
+    SELF_L.r = timers_mod.self_recasts(preview, test)
+    local h = 0
+    if cfg.self_join ~= false then
+        return (SELF_L.b or SELF_L.d or SELF_L.r) and (rcache.h_selfj + DEBUFF_GAP) or 0
+    end
+    for i = 1, #SELF_ROWS do
+        local e = SELF_ROWS[i]
+        if SELF_L[e.k] then h = h + rcache[e.h] + DEBUFF_GAP end
+    end
+    return h
 end
-local function draw_self_row(list, px, top)
+-- One box for them all (cfg.self_join): buffs on the left of a line and recasts on its right when both fit, your
+-- debuffs on a line of their own under the buffs; a frame in the debuff colour while a debuff is on you.
+local SELF_LN = { {}, {}, {} } -- lines this frame: a, b (left, after a divider), r (recasts on the right), lw, h
+local DIVIDER = 0x55FFFFFF
+-- (kept on SELF_LN: the main chunk is at LuaJIT's 200-local limit)
+SELF_LN.tag_col = theme.u32(170, 178, 186)
+SELF_LN.kind_txt = { b = 'Buffs', d = 'Debuffs', r = 'Recasts' }
+SELF_LN.order = { 'b', 'd', 'r' }
+-- one group of your box: its name first when 'kinds' (in its accent colour), then the icons
+-- draw_self_box's layout helpers (made once: no closures each frame), reading this frame's sizes from st
+SELF_LN.st = { lh = {} }
+SELF_LN.kw_of = function(k) local st = SELF_LN.st; return st.kinds and (text_w(SELF_LN.kind_txt[k]) + theme.px(5)) or 0 end
+SELF_LN.tile_w = function(k, cnt, t)
+    local st = SELF_LN.st
+    return timers_mod.self_w(cnt, st.size, t) + SELF_LN.kw_of(k) + st.strip + st.pp * 2
+end
+SELF_LN.row_h = function(t) return timers_mod.self_row_h(0, 0, SELF_LN.st.size, t) end
+SELF_LN.add = function(k, ln, x, cw, t, rows, per)
+    local st = SELF_LN.st
+    st.n = st.n + 1
+    local sgm = SELF_LN[st.n] or {}; SELF_LN[st.n] = sgm
+    rows = rows or 1
+    sgm.k, sgm.line, sgm.x, sgm.w, sgm.t, sgm.rows, sgm.per = k, ln, x, cw, t, rows, per
+    local h = rows * SELF_LN.row_h(t) + (rows - 1) * st.rgap + st.pp * 2
+    if h > (st.lh[ln] or 0) then st.lh[ln] = h end
+end
+SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds, list)
+    if kinds then
+        local t = SELF_LN.kind_txt[k]
+        v_p1[1], v_p1[2] = x, y + math.floor((size - imgui.GetFontSize()) / 2)
+        DL.AddText(dl, v_p1, timers_mod.accent(k) or SELF_LN.tag_col, t)
+        local kw = text_w(t) + theme.px(5)
+        x, w = x + kw, w - kw
+    end
+    timers_mod.draw_self_row(dl, list or SELF_L[k], x, y, w, size, times_on, k)
+end
+-- joined: drawn on the target panel's own plate (rcache.join_dn / join_up), so no plate of its own
+-- own: in the self bar (its name is on it already): the mascot in place of 'Self' (cfg.selfbar_meeble), or nothing
+local function draw_self_box(px, top, joined, own)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
-    local rc = C.row_colors('self')
-    local opened, dl, win_h = begin_panel('##thud_self', px, top, rc.panel, rc.acc)
+    local opened, dl, win_h = begin_panel('##thud_selfj', px, top, (not joined) and C.PANEL_BG or false, nil)
     if opened then
-        crumb.sub('target bar: your debuffs')
+        crumb.sub('target bar: your timers')
         local size = rcache.icon or 18
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
         local w = rcache.bw
-        local h = math.max(size, timers_mod.self_row_h(#list, w, size, cfg.debuff_times ~= false))
+        -- labels so the box never reads as the target's (cfg.self_tag): 'Self' once at the start (the segments start
+        -- after it), or each group's own name inside its segment ('kinds')
+        local tag = cfg.self_tag
+        if tag == true or tag == nil then tag = 'self' elseif tag == false then tag = 'off' end
+        local tag_w = 0
+        local mid, mw, mh = nil, 0, 0
+        if own and tag == 'self' then
+            tag = 'off'
+            if cfg.selfbar_meeble ~= false then
+                C.gui = C.gui or package.loaded['modules/gui']
+                local pw, ph
+                if C.gui and C.gui.mascot_tex then mid, pw, ph = C.gui.mascot_tex() end
+                if mid then
+                    mh = math.floor(size * 1.7 + 0.5)
+                    mw = math.floor(mh * pw / ph + 0.5)
+                    tag_w = mw + theme.px(6)
+                end
+            end
+        end
+        if tag == 'self' then tag_w = text_w('Self') + theme.px(8) end
+        local tx, ty = x0, y0
+        x0, w = x0 + tag_w, w - tag_w
+        local kinds = (tag == 'kinds')
+        local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
+        -- Segments: each group (buffs, your debuffs, recasts) on a tinted tile of its own colour with a strip of it
+        -- down its left edge, side by side on one line, every tile as tall as the line. Too wide: the buffs tile
+        -- wraps its icons onto rows of its own (the others stay beside it), so the box stays one block. Only when even
+        -- that leaves the buffs under 4 icons a row do whole tiles start a new line. Recasts at the right end.
+        local pp, strip, sg = theme.px(4), theme.px(3), theme.px(6)
+        local gap_i = timers_mod.self_gap(tdb)
+        local rgap = theme.px(2)
+        local st = SELF_LN.st; st.kinds, st.size, st.strip, st.pp, st.rgap = kinds, size, strip, pp, rgap
+        local kw_of, tile_w, row_h, add = SELF_LN.kw_of, SELF_LN.tile_w, SELF_LN.row_h, SELF_LN.add
+        st.n = 0
+        local line = 0
+        local LH = st.lh
+        local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
+        local wd = D and math.min(w, tile_w('d', #D, tdb)) or 0
+        local wr = R and math.min(w, tile_w('r', #R, true)) or 0
+        local others = wd + wr + ((D and R) and sg or 0)
+        local wb = B and tile_w('b', #B, tdb) or 0
+        local one = (not B) or (wb + ((others > 0) and (sg + others) or 0) <= w)
+        local per = nil
+        if B and not one then
+            local avail = w - others - ((others > 0) and sg or 0)
+            per = math.floor((avail - kw_of('b') - strip - pp * 2 + gap_i) / (size + gap_i))
+            if per >= 4 then one = true; wb = tile_w('b', per, tdb) else per = nil end
+        end
+        if one then
+            line = 1; LH[1] = 0
+            local x = 0
+            if B then
+                local rows = per and math.ceil(#B / per) or 1
+                -- at most cfg.self_rows rows (2): more icons a row instead, smaller, their times shown by their frames
+                local maxr = math.max(1, tonumber(cfg.self_rows) or 2)
+                if rows > maxr then per = math.ceil(#B / maxr); rows = maxr end
+                add('b', 1, 0, wb, tdb, rows, per); x = wb + sg
+            end
+            if D then add('d', 1, x, wd, tdb); x = x + wd + sg end
+            if R then add('r', 1, w - wr, wr, true) end
+        else
+            -- (narrow box: a line per tile, the buffs shrinking their icons to the line as before)
+            for _, k in ipairs(SELF_LN.order) do
+                local list = SELF_L[k]
+                if list then
+                    line = line + 1; LH[line] = 0
+                    local t = (k == 'r') or tdb
+                    add(k, line, 0, math.min(w, tile_w(k, #list, t)), t)
+                end
+            end
+        end
+        local n = st.n
+        local lgap, th = theme.px(3), 0
+        for i = 1, line do th = th + LH[i] + ((i < line) and lgap or 0) end
+        v_size[1], v_size[2] = rcache.bw, math.max(size, th)
+        imgui.Dummy(v_size)
+        if dl then
+            if mid then
+                local my = ty + math.floor((th - mh) / 2)
+                local m = C.SB.m
+                m.on, m.x, m.y, m.w, m.h = true, tx, my, mw, mh
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = tx, my, tx + mw, my + mh
+                DL.AddImage(dl, mid, v_p1, v_p2, C.UV0, C.UV1, 0xFFFFFFFF)
+            elseif tag_w > 0 then
+                v_p1[1], v_p1[2] = tx, ty + math.floor((th - imgui.GetFontSize()) / 2)
+                DL.AddText(dl, v_p1, SELF_LN.tag_col, 'Self')
+            end
+            local ly = SELF_LN.ly or {}; SELF_LN.ly = ly
+            local yy = y0
+            for i = 1, line do ly[i] = yy; yy = yy + LH[i] + lgap end
+            local CH = SELF_LN.chunk or {}; SELF_LN.chunk = CH
+            for i = 1, n do
+                local e = SELF_LN[i]
+                local acc = timers_mod.accent(e.k) or SELF_LN.tag_col
+                local sx, sy, sh = x0 + e.x, ly[e.line], LH[e.line]
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = sx, sy, sx + e.w, sy + sh
+                DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(acc, 0.14), 4.0)
+                v_p2[1] = sx + strip
+                DL.AddRectFilled(dl, v_p1, v_p2, theme.scale_alpha(acc, 0.85), 4.0, ImDrawFlags_RoundCornersLeft or 0) -- (rounded on the left only)
+                local rh = row_h(e.t)
+                local ch = e.rows * rh + (e.rows - 1) * rgap
+                local cy = sy + math.floor((sh - ch) / 2)
+                local cx, cw = sx + strip + pp, e.w - strip - pp * 2
+                if e.per then
+                    local list = SELF_L[e.k]
+                    for r = 0, e.rows - 1 do
+                        for j = #CH, 1, -1 do CH[j] = nil end
+                        for j = 1, e.per do CH[j] = list[r * e.per + j] end
+                        -- (the label only on the first row; later rows start under the first icon)
+                        if r == 0 then SELF_LN.group(dl, e.k, cx, cy, cw, size, e.t, kinds, CH)
+                        else SELF_LN.group(dl, e.k, cx + kw_of(e.k), cy + r * (rh + rgap), cw - kw_of(e.k), size, e.t, false, CH) end
+                    end
+                else
+                    SELF_LN.group(dl, e.k, cx, cy, cw, size, e.t, kinds)
+                end
+            end
+        end
+        crumb.back()
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+    if win_h and win_h > 0 then rcache.h_selfj = win_h end
+end
+local function draw_self_row(e, list, px, top)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
+    local rc = C.row_colors('self')
+    local opened, dl, win_h = begin_panel(e.id, px, top, rc.panel, rc.acc)
+    local times = (e.k == 'r') or (cfg.debuff_times ~= false)   -- (a recast's time is the point of it)
+    if opened then
+        crumb.sub(e.what)
+        local size = rcache.icon or 18
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
+        local x0, y0 = imgui.GetCursorScreenPos()
+        local w = rcache.bw
+        local h = math.max(size, timers_mod.self_row_h(#list, w, size, times))
         v_size[1], v_size[2] = rcache.bw, h
         imgui.Dummy(v_size)
         if dl then
@@ -1934,18 +2154,18 @@ local function draw_self_row(list, px, top)
             local ww, wh = imgui.GetWindowSize()
             v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
             DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
-            local fc = (cfg.debuff_self_frame ~= false) and timers_mod.accent('d') or nil
+            local fc = (cfg.debuff_self_frame ~= false) and timers_mod.accent(e.k) or nil
             if fc then
                 v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx + 0.5, wy + 0.5, wx + ww - 0.5, wy + wh - 0.5
                 DL.AddRect(dl, v_p1, v_p2, fc, 3.0, 0, 1.5)
             end
-            timers_mod.draw_self_row(dl, list, x0, y0, w, size, cfg.debuff_times ~= false)
+            timers_mod.draw_self_row(dl, list, x0, y0, w, size, times, e.k)
         end
         crumb.back()
     end
     imgui.End()
     imgui.PopStyleVar(1)
-    if win_h and win_h > 0 then rcache.h_self = win_h end
+    if win_h and win_h > 0 then rcache[e.h] = win_h end
 end
 
 -- Absorb-TP row (modules/absorb.lua): the last Absorb-TP that landed on your target, anyone's: TP drained, weapon
@@ -1988,9 +2208,9 @@ ab.get, ab.draw = absorb.get, draw_absorb_row
 -- Weapon labels shorten (Sl / Pi / Bl) when the long ones do not fit. In the target panel's colours, after Absorb-TP.
 ab.sheol = require('modules/sheol').get
 ab.sheol_short = { 'Sl', 'Pi', 'Bl' }
-function ab.sheol_draw(px, py, s, data, force_blue)
+function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the target panel's plate, none of its own
     local panel_col, accent = panel_colors(data, force_blue)
-    local opened, dl, win_h = begin_panel('##thud_sheol', px, py, panel_col, accent)
+    local opened, dl, win_h = begin_panel('##thud_sheol', px, py, (not joined) and panel_col or false, accent)
     if opened then
         local bw = rcache.bw
         local base = imgui.GetCursorPosX() + PANEL_PADDING
@@ -2479,6 +2699,412 @@ function SL.advance(h)
     if SL.down then SL.dy = SL.dy + h end
 end
 
+-- Self bar (Target bar > Panels > Self bar: cfg.selfbar_on; in the stack, or Detach: split_selfbar): you, like a party list row
+-- (name and job, then HP / MP / TP bars with their numbers), your buffs / debuffs / recasts (Timers > Show as: On
+-- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
+-- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
+C.SB = { jobs = {}, num = {}, m = { on = false, x = 0, y = 0, w = 0, h = 0 }, g = { on = false, x = 0, y = 0, w = 0, h = 0 },
+    b = { on = false, x = 0, y = 0, w = 0, h = 0 } }
+-- the self bar's Gear button: the meeb Equipment window, open / closed (as the meeb Commands menu's Equipment)
+function C.sb_gear()
+    local ok, ew = pcall(require, 'modules/equipwin')
+    if ok and type(ew) == 'table' then ew.free = not ew.free end
+end
+-- its Bags button (dev 12-16): meeb Bags, open / closed (as /meebui bag)
+function C.sb_bags()
+    local ok, bw = pcall(require, 'modules/bagwin')
+    if ok and type(bw) == 'table' and bw.command then pcall(bw.command, nil) end
+end
+-- one of the self bar's small buttons (Gear, Bags) at z.x / z.y, z.w by z.h
+function C.sb_btn(dl, z, label)
+    local hov = ui.mouse_x ~= nil and ui.mouse_x >= z.x and ui.mouse_x < z.x + z.w and ui.mouse_y >= z.y
+        and ui.mouse_y < z.y + z.h
+    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = z.x, z.y, z.x + z.w, z.y + z.h
+    DL.AddRectFilled(dl, v_p1, v_p2, hov and 0x55FFFFFF or 0x26FFFFFF, theme.px(3))
+    v_p1[1], v_p1[2] = z.x + theme.px(5), z.y + theme.px(1)
+    DL.AddText(dl, v_p1, hov and 0xFFFFFFFF or SELF_LN.tag_col, label)
+end
+C.UV0, C.UV1 = { 0, 0 }, { 1, 1 }
+function C.sb_job(id)
+    local s = C.SB.jobs[id]
+    if s == nil then
+        s = AshitaCore:GetResourceManager():GetString('jobs.names_abbr', id) or ''
+        C.SB.jobs[id] = s
+    end
+    return s
+end
+function C.sb_tp_col(tp)
+    if tp >= 3000 then return theme.U.TP_MAX elseif tp >= 1000 then return theme.U.TP_RDY end
+    return theme.U.TP
+end
+function C.sb_num(dl, x, y, col, n, shade)
+    local s = C.SB.num[n]
+    if s == nil then s = tostring(n); C.SB.num[n] = s end
+    if shade then
+        -- inside a bar: a dark copy 1px down-right keeps it readable on any fill
+        v_p1[1], v_p1[2] = x + 1, y + 1
+        DL.AddText(dl, v_p1, 0xE0000000, s)
+        col = 0xFFFFFFFF
+    end
+    v_p1[1], v_p1[2] = x, y
+    DL.AddText(dl, v_p1, col, s)
+end
+function C.draw_selfbar(sx, sy)
+    local party = mgr.party
+    if not party then return end
+    C.SB.m.on = false
+    local has = SELF_L.b or SELF_L.d or SELF_L.r
+    local ju, jd = rcache.join_up, rcache.join_dn
+    rcache.join_up, rcache.join_dn = 0, has and rcache.h_selfj or 0
+    local opened, dl, win_h = begin_panel('##thud_selfbar', sx, sy, C.PANEL_PC, C.ACC_PC)
+    if opened then
+        crumb.sub('target bar: self bar')
+        local bw = rcache.bw
+        local base = imgui.GetCursorPosX()
+        imgui.SetCursorPosX(base + PANEL_PADDING)
+        imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
+        -- name, then main / sub job and levels at the right end
+        local mj, ml = party:GetMemberMainJob(0) or 0, party:GetMemberMainJobLevel(0) or 0
+        local sj, sl = party:GetMemberSubJob(0) or 0, party:GetMemberSubJobLevel(0) or 0
+        local job = ''
+        if mj > 0 and ml > 0 then
+            job = C.sb_job(mj) .. ml
+            if sj > 0 and sl > 0 then job = job .. '/' .. C.sb_job(sj) .. sl end
+        end
+        local jw = (job ~= '') and (text_w(job) + SP) or 0
+        local named = cfg.selfbar_name == true
+        -- a Gear button at the line's right end (left of the job when your name is on): the meeb Equipment window
+        local lx, ly = imgui.GetCursorScreenPos()
+        local gm = C.SB.g
+        gm.w, gm.h = text_w('Gear') + theme.px(10), imgui.GetFontSize() + theme.px(2)
+        gm.x = lx + bw - gm.w - (named and jw or 0)
+        gm.y = ly + math.floor((imgui.GetTextLineHeight() - gm.h) / 2)
+        gm.on = cfg.selfbar_btn_gear == true
+        if gm.on and dl then C.sb_btn(dl, gm, 'Gear') end
+        -- Bags, left of Gear (or in its place when Gear is off); each button its own opt-in
+        local bg = C.SB.b
+        bg.w, bg.h = text_w('Bags') + theme.px(10), gm.h
+        bg.x, bg.y = gm.on and (gm.x - theme.px(4) - bg.w) or (gm.x + gm.w - bg.w), gm.y
+        bg.on = cfg.selfbar_btn_bags == true
+        if bg.on and dl then C.sb_btn(dl, bg, 'Bags') end
+        if named then imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw)) end
+        if job ~= '' then
+            -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
+            -- right end after your name, else at the start of the line
+            if named then imgui.SameLine(base + PANEL_PADDING + bw - text_w(job)) end
+            local ma = C.sb_job(mj) .. ml
+            imgui.TextColored(theme.JOB_F4[C.sb_job(mj)] or theme.TXT_LABEL, ma)
+            if #job > #ma then
+                imgui.SameLine(0, 0)
+                imgui.TextColored(theme.TXT_LABEL, '/')
+                imgui.SameLine(0, 0)
+                imgui.TextColored(theme.JOB_F4[C.sb_job(sj)] or theme.TXT_LABEL, C.sb_job(sj) .. sl)
+            end
+        end
+        -- the numbers over their bars, side by side: HP, MP (jobs with none: left out), TP
+        local hp, hpp = party:GetMemberHP(0) or 0, party:GetMemberHPPercent(0) or 0
+        local mp, mpp = party:GetMemberMP(0) or 0, party:GetMemberMPPercent(0) or 0
+        local tp = party:GetMemberTP(0) or 0
+        local fh, gap, bh = imgui.GetFontSize(), theme.px(2), rcache.bh
+        local cx, cy = imgui.GetCursorScreenPos()
+        cx = cx + PANEL_PADDING
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
+        local inbar = cfg.selfbar_compact ~= false
+        if inbar then bh, gap, fh = math.max(bh, fh + theme.px(2)), 0, 0 end
+        v_size[1], v_size[2] = bw, fh + gap + bh
+        imgui.Dummy(v_size)
+        if dl then
+            local has_mp = (mp > 0 or mpp > 0)
+            local g = theme.px(6)
+            local n = has_mp and 3 or 2
+            local w = math.floor((bw - (n - 1) * g) / n)
+            local by = cy + fh + gap
+            -- numbers: over the bar, or (compact) inside it, after the bar is drawn
+            local ny, nx = cy, 0
+            if inbar then ny, nx = by + math.floor((bh - imgui.GetFontSize()) / 2), theme.px(4) end
+            local p = math.max(0, math.min(100, hpp))
+            local hc = (hp == 0) and C.BAR_DEAD or HP_COLOR_LUT[p]
+            theme.bar(dl, cx, by, w, bh, p / 100, hc)
+            C.sb_num(dl, cx + nx, ny, hc, hp, inbar)
+            local x = cx + w + g
+            if has_mp then
+                theme.bar(dl, x, by, w, bh, math.max(0, math.min(100, mpp)) / 100, theme.U.MP)
+                C.sb_num(dl, x + nx, ny, theme.U.MP, mp, inbar)
+                x = x + w + g
+            end
+            local tc = C.sb_tp_col(tp)
+            theme.bar(dl, x, by, bw - (x - cx), bh, math.min(tp, 3000) / 3000, tc)
+            C.sb_num(dl, x + nx, ny, tc, tp, inbar)
+        end
+        crumb.back()
+    end
+    imgui.End()
+    if win_h and win_h > 0 then rcache.h_selfbar = win_h end
+    if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true, true) end
+    -- the mascot is a button: MeebSwap's set editor
+    local m = C.SB.m
+    if has and m.on then C.click_zone(m.x, m.y, m.w, m.h, '##thud_mascot', '/meeb edit', 'Set editor (/meeb edit)') end
+    local g = C.SB.g
+    if opened and g.on then C.click_zone(g.x, g.y, g.w, g.h, '##thud_sbgear', C.sb_gear, 'Equipment') end
+    local b = C.SB.b
+    if opened and b.on then C.click_zone(b.x, b.y, b.w, b.h, '##thud_sbbags', C.sb_bags, 'Bags') end
+    rcache.join_up, rcache.join_dn = ju, jd
+end
+
+-- Focus target (Target bar > Debuffs > Focus target: cfg.split_focus, off by default): one player or mob you pick with
+-- /mui focus (your target, or a name), on a panel of its own like the target bar's: HP, name, distance, the mob's
+-- debuffs. Kept by server id for this session only (not saved). Out of range or gone: its name, greyed.
+C.F = { cache = {}, gone = { is_self = true, is_real_npc = true, raw_name = '', display_name = '' }, idx = 0, scan = 0 }
+-- the entity index of server id sid: last frame's if it still is, else a scan (at most once a second)
+function C.focus_idx(entity, now)
+    local F = C.F
+    if F.idx ~= 0 and (entity:GetServerId(F.idx) or 0) == F.sid then return F.idx end
+    F.idx = 0
+    if now - F.scan < 1 then return 0 end
+    F.scan = now
+    -- a mob / NPC's index is its server id's low 12 bits; players need the scan
+    local guess = bit.band(F.sid, 0xFFF)
+    if guess < 2304 and (entity:GetServerId(guess) or 0) == F.sid then F.idx = guess; return guess end
+    for i = 0, 2303 do
+        if (entity:GetServerId(i) or 0) == F.sid then F.idx = i; return i end
+    end
+    return 0
+end
+-- /mui focus [clear | name]: returns the chat line
+function M.focus(arg)
+    local F = C.F
+    if cfg.focus_on ~= true then
+        return 'Focus target is off: turn it on in Settings > Target bar > Panels > Focus target.'
+    end
+    local entity, targ = mgr.entity, mgr.targ
+    if not entity then return 'No target data yet.' end
+    -- (addon commands get no <t> filled in: <t> / t mean your target, as no name does)
+    if arg == '<t>' or arg == 't' or arg == '<bt>' then arg = nil end
+    if arg == 'clear' or arg == 'off' then
+        F.sid, F.idx = nil, 0
+        return 'Focus target cleared.'
+    end
+    local idx = 0
+    if arg and arg ~= '' then
+        -- by name: the nearest one with it (case does not matter)
+        local want, best = arg:lower(), nil
+        for i = 0, 2303 do
+            local nm = entity:GetName(i)
+            if nm and nm:lower() == want and (entity:GetServerId(i) or 0) ~= 0 then
+                local d = entity:GetDistance(i) or 0
+                if not best or d < best then best, idx = d, i end
+            end
+        end
+        if idx == 0 then return 'Nothing called ' .. arg .. ' in range to focus.' end
+    elseif targ then
+        idx = targ:GetTargetIndex(0) -- (while picking: the pick, else your target)
+        if idx == 0 then return 'Target someone first, or /mui focus <name>.' end
+    end
+    local sid = entity:GetServerId(idx) or 0
+    if sid == 0 then return 'That target has no id to follow.' end
+    if F.sid == sid and not (arg and arg ~= '') then
+        F.sid, F.idx = nil, 0
+        return 'Focus target cleared.'
+    end
+    F.sid, F.idx, F.name = sid, idx, entity:GetName(idx) or '?'
+    F.zone = mgr.party and mgr.party:GetMemberZone(0) or nil
+    F.last_hpp, F.is_mob = nil, nil
+    F.cache = {}
+    return 'Focus target: ' .. F.name .. '. /mui focus again on it (or /mui focus clear) to drop it.'
+end
+function C.draw_focus(fx, fy)
+    local F, entity = C.F, mgr.entity
+    if not entity then return end
+    local idx = C.focus_idx(entity, os.clock())
+    local data = (idx ~= 0) and parse_target_data(idx, F.cache, false, entity, mgr.targ) or nil
+    if data then
+        if cfg.show_distance or cfg.show_height then refresh_pos(data, idx, entity) end
+        F.last_hpp, F.is_mob = data.hp_pct, data.is_mob
+    else
+        -- out of range: a party / alliance member's HP from the party list (zone-wide); a mob's as last seen (the
+        -- server sends a mob's HP only while it is near you; wide scan tracking sends no HP: XiPackets 0x00F4 / 0x00F5)
+        local g, pt, hpp, mate = F.gone, mgr.party, nil, false
+        if pt then
+            for i = 0, 17 do
+                if pt:GetMemberServerId(i) == F.sid and pt:GetMemberIsActive(i) ~= 0 then
+                    if pt:GetMemberZone(i) == F.zone then hpp, mate = pt:GetMemberHPPercent(i) or 0, true end
+                    break
+                end
+            end
+        end
+        if hpp == nil then hpp = F.last_hpp end
+        local state = mate and 1 or (hpp and 2 or 3)
+        if g.raw_name ~= F.name or g.state ~= state then
+            g.raw_name, g.state = F.name, state
+            g.display_name = (state == 1) and F.name or (F.name .. ((state == 2) and ' (last seen)' or ' (not in range)'))
+        end
+        g.is_real_npc = (hpp == nil)
+        g.is_mob, g.is_pc, g.sid = F.is_mob == true, F.is_mob ~= true, F.sid
+        g.name_color = mate and C.PC_PARTY or C.DEAD_TXT
+        if hpp and g.hp_pct ~= hpp then apply_hp(g, hpp) end
+        data = g
+    end
+    local h = draw_bar(data, '##thud_focus', fx, fy, rcache.bh, true, false, nil, rcache.bw, cfg.show_distance,
+        cfg.show_height)
+    if h and h > 0 then rcache.h_focus = h end
+    if idx ~= 0 then C.focus_click() end
+    F.db = (data ~= F.gone) and C.db_row(data) or false
+    if F.db then
+        draw_debuff_row(data, fx, fy + (rcache.h_focus or 0), rcache.bw, '##thud_focus_db', 'h_debuff_focus', false)
+    end
+    F.pb = (not F.db) and C.focus_pbuffs(fx, fy + (rcache.h_focus or 0)) or false
+end
+-- A party member in focus: their buffs and debuffs under the panel, as the party list has them (0x0076, your own
+-- party only; times where the party list knows them). Debuffs first, then buffs, one line, smaller to fit.
+C.PB = { d = {}, b = {} }
+function C.pb_fill(out, ids, keys, sid, P, now)
+    local n = 0
+    for i = 1, #ids do
+        n = n + 1
+        local r = out[n] or {}
+        out[n] = r
+        r.id = ids[i]
+        local left = P.buff_left(sid, ids[i], keys and keys[i] or 1)
+        r.endt = left and (now + left) or nil
+        r.full = nil
+    end
+    for i = #out, n + 1, -1 do out[i] = nil end
+    return n
+end
+function C.focus_pbuffs(fx, fy)
+    if cfg.focus_buffs == false then return false end
+    local P = package.loaded['modules/party']
+    if type(P) ~= 'table' or not P.member_buffs then return false end
+    local sb = P.member_buffs(C.F.sid)
+    if not sb then return false end
+    timers_mod = timers_mod or require('modules/timers')
+    local now = os.clock()
+    local nd = C.pb_fill(C.PB.d, sb.d or {}, sb.dk, C.F.sid, P, now)
+    local nb = C.pb_fill(C.PB.b, sb.b or {}, sb.bk, C.F.sid, P, now)
+    if nd + nb == 0 then return false end
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
+    local opened, dl, win_h = begin_panel('##thud_focus_b', fx, fy, C.PANEL_BG, nil)
+    if opened then
+        crumb.sub('target bar: focus buffs')
+        local size, w = rcache.icon or 18, rcache.bw
+        local times = cfg.debuff_times ~= false
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
+        local x0, y0 = imgui.GetCursorScreenPos()
+        v_size[1], v_size[2] = w, timers_mod.self_row_h(nd + nb, w, size, times)
+        imgui.Dummy(v_size)
+        if dl then
+            local g = theme.px(10)
+            local dw = (nd > 0) and math.min(w, timers_mod.self_w(nd, size, times)) or 0
+            if nb > 0 and nd > 0 then dw = math.min(dw, math.floor(w * 0.4)) end
+            if nd > 0 then timers_mod.draw_self_row(dl, C.PB.d, x0, y0, dw, size, times, 'd') end
+            if nb > 0 then
+                local bx = x0 + ((nd > 0) and (dw + g) or 0)
+                timers_mod.draw_self_row(dl, C.PB.b, bx, y0, w - (bx - x0), size, times, 'b')
+            end
+        end
+        crumb.back()
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+    if win_h and win_h > 0 then rcache.h_focus_b = win_h end
+    return true
+end
+-- Click the focus panel: target it ('/target <server id>', as the party list's click to target and XIUI's). An
+-- invisible button over the panel while the mouse is on it takes the click from the game; none in Move windows.
+C.FC = { pos = { 0, 0 }, size = { 0, 0 }, zero = { 0, 0 } }
+C.FC.flags = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoMove,
+    ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav,
+    ImGuiWindowFlags_NoBringToFrontOnFocus)
+function C.focus_click()
+    if snap.all or ui.mouse_x == nil then return end
+    local r = snap.rect(SNAP_ID['##thud_focus'])
+    if r == nil then return end
+    local mx, my = ui.mouse_x, ui.mouse_y
+    if mx < r.x or my < r.y or mx >= r.x + r.w or my >= r.y + r.h then return end
+    local FC = C.FC
+    FC.pos[1], FC.pos[2], FC.size[1], FC.size[2] = r.x, r.y, r.w, r.h
+    imgui.SetNextWindowPos(FC.pos, ImGuiCond_Always)
+    imgui.SetNextWindowSize(FC.size, ImGuiCond_Always)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, FC.zero)
+    if imgui.Begin('##thud_focus_click', true, FC.flags) then
+        if imgui.InvisibleButton('##thud_fc', FC.size) and C.F.sid then
+            AshitaCore:GetChatManager():QueueCommand(-1, '/target ' .. tostring(C.F.sid))
+        end
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+end
+-- A click spot over something drawn (the self bar's mascot): an invisible button window while the mouse is on it, so
+-- the click is ours and not the game's; none in Move windows. cmd runs on a click, tip shows on hover.
+C.CZ = { pos = { 0, 0 }, size = { 0, 0 } }
+function C.click_zone(x, y, w, h, id, cmd, tip)
+    if snap.all or ui.mouse_x == nil then return end
+    local mx, my = ui.mouse_x, ui.mouse_y
+    if mx < x or my < y or mx >= x + w or my >= y + h then return end
+    local Z = C.CZ
+    Z.pos[1], Z.pos[2], Z.size[1], Z.size[2] = x, y, w, h
+    imgui.SetNextWindowPos(Z.pos, ImGuiCond_Always)
+    imgui.SetNextWindowSize(Z.size, ImGuiCond_Always)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, C.FC.zero)
+    if imgui.Begin(id, true, C.FC.flags) then
+        if imgui.InvisibleButton(id .. '_b', Z.size) then
+            if type(cmd) == 'function' then cmd() else AshitaCore:GetChatManager():QueueCommand(-1, cmd) end
+        end
+        if tip and imgui.IsItemHovered() then imgui.SetTooltip(tip) end
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+end
+-- the focus target, dropped once you are in another zone
+function C.focus_live()
+    local F = C.F
+    if F.sid == nil then return false end
+    local z = mgr.party and mgr.party:GetMemberZone(0) or 0
+    if z ~= 0 and F.zone ~= nil and z ~= F.zone then F.sid, F.idx, F.zone = nil, 0, nil; return false end
+    return true
+end
+-- on this frame: the self bar (Panels > Self bar) / focus target (Panels > Focus target, and one picked)
+function C.shown(k)
+    if k == 'selfbar' then return cfg.selfbar_on == true end
+    if k == 'focus' then return cfg.focus_on == true and C.focus_live() end
+    return true
+end
+-- each one's height in the stack: the self bar with your box under it, the focus panel with its mob's debuff row
+function C.own_h(k)
+    if k == 'selfbar' then
+        return (rcache.h_selfbar or 40) + ((SELF_L.b or SELF_L.d or SELF_L.r) and rcache.h_selfj or 0)
+    end
+    return (rcache.h_focus or 32) + (C.F.db and (rcache.h_debuff_focus or 0) or 0) + (C.F.pb and (rcache.h_focus_b or 0) or 0)
+end
+C.OWN = { 'selfbar', 'focus' }
+-- the self bar in the stack: under the target panel (render), not in the extra panels' stack
+function C.under() return C.shown('selfbar') and not split_on('selfbar') end
+function C.stack_h()
+    local h = 0
+    for _, k in ipairs(C.OWN) do
+        if C.shown(k) and not split_on(k) and k ~= 'selfbar' then h = h + C.own_h(k) + DEBUFF_GAP end
+    end
+    return h
+end
+C.DRAW_OWN = { selfbar = function (x, y) return C.draw_selfbar(x, y) end, focus = function (x, y) return C.draw_focus(x, y) end }
+function C.stack_own(px)
+    for _, k in ipairs(C.OWN) do
+        if C.shown(k) then
+            if split_on(k) then
+                local sx, sy = split_pos(k)
+                push_w(k)
+                C.DRAW_OWN[k](sx, sy)
+                pop_w()
+            elseif k ~= 'selfbar' then
+                local h = C.own_h(k) + DEBUFF_GAP
+                local y = SL.slot(h)
+                C.DRAW_OWN[k](px, SL.down and (y + DEBUFF_GAP) or y)
+                SL.advance(h)
+            end
+        end
+    end
+end
+
 function M.render(preview, odyssey)
     if not is_game_active() then return end
     pop_w() -- a detached panel's width left swapped in by an error last frame
@@ -2617,7 +3243,8 @@ function M.render(preview, odyssey)
     -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
-    local selfs = self_list(preview, test) -- your debuffs on the target bar (Timers > Debuffs > Show as), or nil
+    local self_h = self_list(preview, test) -- your rows on the target bar (Timers > Show as), 0: none
+    if cfg.selfbar_on == true then self_h = 0 end -- (in the self bar instead: C.draw_selfbar)
     -- a window attached under the bar (the hotbar) stays put: the bar sits on it, bottom edge pinned (snap.pin)
     do -- (its drag handle goes along)
         local pin = snap.pin('bar')
@@ -2632,7 +3259,7 @@ function M.render(preview, odyssey)
             + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)
             + (split_on('menu') and 0 or rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
-            + (sheol_row and rcache.h_sheol or 0) + (selfs and (rcache.h_self + 2 * DEBUFF_GAP) or 0)
+            + (sheol_row and rcache.h_sheol or 0) + ((self_h > 0) and (self_h + DEBUFF_GAP) or 0) + C.stack_h()
             + ((rcache.strip_side == 'up' and os.clock() - (rcache.strip_at or -1) < 0.25) and (rcache.strip_h + DEBUFF_GAP) or 0)
         down = cfg.pos_y < tallest
     end
@@ -2640,7 +3267,17 @@ function M.render(preview, odyssey)
     -- the panel's was (a bar sitting on the hotbar stays clear of it). top0: the target panel's top this frame.
     -- self_up: your row above the target panel (Debuffs tab > Your row; Auto: the other side from the mob's row)
     local self_up = (cfg.self_side == 'above') or ((cfg.self_side == 'auto') and (below or down))
-    rcache.lift = (selfs and not (self_up or down)) and (rcache.h_self + DEBUFF_GAP) or 0
+    -- One box for your rows, right under (or over) the target panel with nothing between: drawn on the panel's own
+    -- plate (begin_panel join_dn / join_up), no gap, so the two read as one box.
+    local self_j = (self_h > 0 and cfg.self_join ~= false and cfg.self_attach == true and main_data ~= nil)
+    if self_j then
+        local mob_side_up = not (below or down)
+        if C.db_row(main_data) and (mob_side_up == (self_up and true or false)) then self_j = false end
+        if self_up and down then self_j = false end
+    end
+    rcache.lift = (self_h > 0 and not (self_up or down)) and (self_h - (self_j and DEBUFF_GAP or 0)) or 0
+    if C.under() and not down then rcache.lift = rcache.lift + C.own_h('selfbar') + DEBUFF_GAP end
+    if sheol_row and cfg.sheol_join ~= false and not down then rcache.lift = rcache.lift + rcache.h_sheol end
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
     rcache.h_below = 0
@@ -2668,10 +3305,25 @@ function M.render(preview, odyssey)
             if not (below or down) then rcache.join_up = rcache.h_debuff
             elseif not (prop and y - rcache.h_sc - DEBUFF_GAP < 0) then rcache.join_dn = rcache.h_debuff end
         end
+        -- the skillchain panel goes on the same side as your box: it sits between, so no join
+        if self_j and prop then
+            local sc_up = y - rcache.h_sc - DEBUFF_GAP >= 0
+            if sc_up == (self_up and true or false) then self_j = false end
+        end
+        if self_j then
+            if self_up then rcache.join_up = rcache.join_up + rcache.h_selfj
+            else rcache.join_dn = rcache.join_dn + rcache.h_selfj end
+        end
+        if sheol_row and cfg.sheol_join ~= false then rcache.join_dn = rcache.join_dn + rcache.h_sheol end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
         if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
         if mh and mh > 0 then rcache.h_main, rcache.h_main_ok = mh + npc_pad, true end
+        -- Odyssey resistances right under the mob's bar, on the panel's plate (join_dn above)
+        if sheol_row and cfg.sheol_join ~= false then
+            rcache.h_sheol = ab.sheol_draw(px, top0 + rcache.h_main, sheol_row, main_data, force_blue, true) or rcache.h_sheol
+            rcache.h_below = rcache.h_below + rcache.h_sheol
+        end
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
         -- panel under it instead, before the debuff row).
         if prop then
@@ -2680,9 +3332,9 @@ function M.render(preview, odyssey)
                 rcache.h_sc = draw_sc_panel('##thud_sc', px, y, bw, prop, step, left) or rcache.h_sc
                 y = y - DEBUFF_GAP
             else
-                rcache.h_sc = draw_sc_panel('##thud_sc', px, y + rcache.h_main + DEBUFF_GAP, bw, prop, step, left)
-                    or rcache.h_sc
-                rcache.h_below = rcache.h_sc + 2 * DEBUFF_GAP
+                rcache.h_sc = draw_sc_panel('##thud_sc', px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP, bw,
+                    prop, step, left) or rcache.h_sc
+                rcache.h_below = rcache.h_below + rcache.h_sc + 2 * DEBUFF_GAP
             end
         end
         if C.db_row(main_data) then
@@ -2700,15 +3352,53 @@ function M.render(preview, odyssey)
     -- Your debuffs: above or below the target panel (self_up), past the mob's row when it is on the same side, a
     -- gap from it; with nothing targeted in the same slot. Above while stacking down with no room above (a bar at
     -- the screen's top): under it instead, after the mob's row.
-    if selfs then
-        local sy = ((y >= top0) and (y - DEBUFF_GAP) or y) - rcache.h_self -- (y >= top0: nothing above it yet)
-        if self_up and not (down and sy < 0) then
-            draw_self_row(selfs, px, sy)
-            y = sy - DEBUFF_GAP
+    -- Buffs nearest the panel, then debuffs, then recasts, on the one side.
+    if self_h > 0 then
+        local sy = (y >= top0) and (y - DEBUFF_GAP) or y -- (y >= top0: nothing above it yet)
+        if cfg.self_join ~= false then
+            if self_j and self_up then
+                sy = y - rcache.h_selfj -- (y: the panel's top, nothing over it)
+                draw_self_box(px, sy, true)
+                y = sy - DEBUFF_GAP
+            elseif self_j then
+                draw_self_box(px, top0 + rcache.h_main + rcache.h_below, true)
+                rcache.h_below = rcache.h_below + rcache.h_selfj
+            elseif self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
+                sy = sy - rcache.h_selfj
+                draw_self_box(px, sy)
+                y = sy - DEBUFF_GAP
+            else
+                draw_self_box(px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+                rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_selfj
+            end
+        elseif self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
+            for i = 1, #SELF_ROWS do
+                local e = SELF_ROWS[i]
+                local l = SELF_L[e.k]
+                if l then
+                    sy = sy - rcache[e.h]
+                    draw_self_row(e, l, px, sy)
+                    y = sy - DEBUFF_GAP
+                    sy = y
+                end
+            end
         else
-            draw_self_row(selfs, px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
-            rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache.h_self
+            for i = 1, #SELF_ROWS do
+                local e = SELF_ROWS[i]
+                local l = SELF_L[e.k]
+                if l then
+                    draw_self_row(e, l, px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+                    rcache.h_below = rcache.h_below + DEBUFF_GAP + rcache[e.h]
+                end
+            end
         end
+    end
+
+    -- the self bar right under the target panel (the panel lifted to make room: so it sits where the panel did, on
+    -- the hotbar, the target panel on top of it)
+    if C.under() then
+        C.draw_selfbar(px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP)
+        rcache.h_below = rcache.h_below + DEBUFF_GAP + C.own_h('selfbar')
     end
 
     -- AAEV's strip: over the panel and its rows (side 'up', the up stack goes on over it), else under them (the down
@@ -2734,13 +3424,14 @@ function M.render(preview, odyssey)
     -- (SL, above M.render: closures made here each frame were garbage and a bytecode the JIT cannot compile.)
     SL.down, SL.y, SL.dy = down, y, dy
 
+    C.stack_own(px) -- the self bar and the focus target, nearest the target panel (always up: no jumping)
     if ab_amount then
         local ah = ab.draw(px, SL.slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, main_data, main_blue)
         if ah and ah > 0 then rcache.h_absorb = ah end
         SL.advance(rcache.h_absorb)
     end
 
-    if sheol_row then
+    if sheol_row and cfg.sheol_join == false then
         local sh = ab.sheol_draw(px, SL.slot(rcache.h_sheol), sheol_row, main_data, main_blue)
         if sh and sh > 0 then rcache.h_sheol = sh end
         SL.advance(rcache.h_sheol)

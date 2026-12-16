@@ -42,7 +42,7 @@ local COPY_PARTS = {
     { 'zonelines', 'ZoneLines##cp_zonelines', { true }, 'zonelines.lua: its options and per-line adjustments.' },
 };
 
-local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, gc_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, q = { '' }, place = { } };
+local G = { open = { false }, page = 'home', aaev_page = 1, chat_page = 1, gc_page = 1, timers_page = 1, bar_page = 1, zl_page = 1, gu_page = 1, q = { '' }, place = { } };
 
 local WARN = { 1.0, 0.45, 0.40, 1.0 };
 local BIG  = 16384;
@@ -111,7 +111,7 @@ local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_textur
     panel_border_col = true, panel_border_w = true, panel_round = true, panel_stripe = true, panel_fx_bar = true,
     panel_fx_party = true, panel_fx_hotbar = true, panel_fx_timers = true, panel_fx_aaev = true, panel_fx_pool = true, panel_fx_sortie = true,
     panel_fx_minimap = true, panel_fx_gui = true, panel_fx_goomchat = true, panel_fx_vclock = true, panel_fx_equip = true };
--- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Home > Game UI, Look): the target bar's
+-- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Game UI page, Look): the target bar's
 -- reset leaves them alone
 local function not_bar_page(k)
     return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil
@@ -125,10 +125,16 @@ end
 local STACK_ITEMS = { { 'auto', 'Auto' }, { 'up', 'Up' }, { 'down', 'Down' } };
 -- the extra panels: key, name, its on/off setting (nil: shows when there is something to show)
 local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-target' }, { 'cast', 'Cast bar' },
-    { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' } };
+    { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' },
+    { 'selfbar', 'Self bar', 'selfbar_on', 'You like a party list row: name, job, HP / MP / TP, with your buffs, debuffs '
+        .. 'and recasts (You & focus tab) under it instead of on the target panel. Pairs with Party list > Hide your own row.' },
+    { 'focus', 'Focus target', 'focus_on', 'One player or mob you pick, like the target panel (HP, name, distance, '
+        .. 'debuffs). /mui focus: your target (again: drop it). /mui focus <name>: the nearest one called that. '
+        .. '/mui focus clear. Dropped when you change zones. Out of range: party / alliance HP still updates, a mob shows its last HP.' } };
 
 -- Target bar page: its tabs (the strip under the page's search box, like Timers)
-local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Mob info', 'Position' };
+-- (dev 12-16: Panels + Position as Layout, Mob info under Target)
+local BAR_TABS = { 'Layout', 'Target', 'Debuffs', 'You & focus' };
 
 -- Panels: a row per panel, Show and Detach; detached, its X / Y / Width boxes on that row (the next line if it is
 -- too narrow)
@@ -150,6 +156,7 @@ local function tab_tb_panels(c, bar)
         local x0 = imgui.GetCursorPosX();
         if (d[3] ~= nil) then
             check(c, 'bar', d[2] .. '##thud_show_' .. k, d[3]);
+            if (d[4] ~= nil) then W.hover(d[4]); end
         else
             imgui.AlignTextToFramePadding();
             imgui.Text(d[2]);
@@ -163,10 +170,20 @@ local function tab_tb_panels(c, bar)
             end
             bar.force_handle();
         end);
-        W.hover('Its own place and width, out of the stack. Unlock the position (Position tab) to drag it by its own handle.');
+        W.hover('Its own place and width, out of the stack. Untick Lock position (below) to drag it by its own handle.');
+        if (k == 'selfbar') then
+            -- the party list's own Hide your own row, here too (dev 12-15)
+            local P = package.loaded['modules/party'];
+            if (P ~= nil and P.hide_self ~= nil) then
+                imgui.SameLine(0, fs * 1.2);
+                local v = { P.hide_self() };
+                if (imgui.Checkbox('Hide me in party list##thud_hideself', v)) then P.set_hide_self(v[1]); end
+                W.hover('Party list > Hide your own row: leave yourself out of the party list while the self bar shows you.');
+            end
+        end
         if (c['split_' .. k]) then
             if (c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 40 * i; end
-            if (wide) then imgui.SameLine(x0 + dcol); else imgui.SetCursorPosX(x0 + fs * 1.5); end
+            if (wide and k ~= 'selfbar') then imgui.SameLine(x0 + dcol); else imgui.SetCursorPosX(x0 + fs * 1.5); end   -- selfbar: Hide me is there
             for j, b in ipairs({ { 'X', '_x', -8192, 16384 }, { 'Y', '_y', -8192, 16384 }, { 'Width', '_w', 0, 800 } }) do
                 if (j > 1) then imgui.SameLine(0, fs * 0.6); end
                 imgui.AlignTextToFramePadding();
@@ -216,6 +233,7 @@ end
 
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
 local SELF_SIDE_ITEMS = { { 'auto', 'Auto' }, { 'above', 'Above' }, { 'below', 'Below' } };
+local SELF_TAG_ITEMS = { { 'self', 'Self' }, { 'kinds', 'Each group' }, { 'off', 'Off' } };
 local COL_ITEMS = { { 'theme', 'Theme' }, { 'own', 'Own' } };
 local COL_ITEMS_P = { { 'panel', 'Panel' }, { 'theme', 'Theme' }, { 'own', 'Own' } };
 -- a debuff row's colour: the theme's (def: its rgb 0-255, the Look page's preset) or the player's own (a picker)
@@ -253,7 +271,7 @@ local function tab_tb_debuffs(c, bar)
     local x = label_col('Mob\'s row', 'Your row', 'Icon size', 'Colour');
     local pick = W.choice_row('Mob\'s row', SIDE_ITEMS, (c.debuffs_below == true) and 'below' or 'above', 'thud_dbside', x);
     if (pick ~= nil) then c.debuffs_below = (pick == 'below'); settings.save('bar'); end
-    W.hover('Above or below the target panel. Extra panels stacking down (Panels tab) puts it below either way.');
+    W.hover('Above or below the target panel. Extra panels stacking down (Layout tab) puts it below either way.');
     slider(c, 'bar', 'Icon size##thud_dbsz', 'debuff_icon', 12, 32, '%.0f', true);
     W.hover('For both rows: the mob\'s and yours. Each row is one line at the bar\'s width: past what fits, '
         .. 'the icons get smaller. Hover an icon for its name and time.');
@@ -267,27 +285,128 @@ local function tab_tb_debuffs(c, bar)
         W.hover('The mob\'s row and its target panel drawn as one box: one background, stripe and frame.');
     end
 
-    W.section('Your debuffs');
-    local v = { c.timers_dmode == 'tbar' };
-    if (imgui.Checkbox('Show your debuffs on the target bar##thud_self', v)) then
-        c.timers_dmode = v[1] and 'tbar' or 'bar';
-        if (v[1]) then c.timers_debuff = true; end
+    imgui.TextDisabled('Your own buffs, debuffs and recasts, the self bar and the focus target: You & focus tab.');
+end
+
+-- You & focus: the self bar, your own buffs / debuffs / recasts, and the focus target, in one place
+local function you_detach(c, bar, k)
+    imgui.SameLine();
+    check(c, 'bar', 'Detach##thud_ysplit_' .. k, 'split_' .. k, function ()
+        if (c['split_' .. k] and c[k .. '_x'] == nil) then c[k .. '_x'], c[k .. '_y'] = c.pos_x, c.pos_y - 60; end
+        bar.force_handle();
+    end);
+    W.hover('Its own place, out of the stack: untick Lock position (Layout tab) and drag its handle. Layout tab: X / Y / Width.');
+end
+-- You & focus > Your buffs, debuffs and recasts: a row each, Off / Own box / Target bar, and a jump to its Timers tab.
+-- { label, Timers tab, mode key, its own box's default mode, on/off key (nil: no Off) }. Own box puts back the own
+-- mode it had before Target bar (this session), else the default.
+local YOU_WHERE = { { 'Buffs', 1, 'timers_bmode', 'list' }, { 'Debuffs', 2, 'timers_dmode', 'bar', 'timers_debuff' },
+    { 'Recasts', 3, 'timers_rcmode', 'list', 'timers_rc' }, prev = { } };
+local function you_where(c, r, i, x)
+    local mode, onk = c[r[3]] or r[4], r[5];
+    local cur = (onk ~= nil and c[onk] == false) and 'off' or ((mode == 'tbar') and 'tbar' or 'own');
+    local items = (onk ~= nil) and { { 'off', 'Off' }, { 'own', 'Own box' }, { 'tbar', 'Target bar' } }
+        or { { 'own', 'Own box' }, { 'tbar', 'Target bar' } };
+    local pick = W.choice_row(r[1], items, cur, 'thud_where' .. i, x);
+    W.hover(('Your %s. Own box: meebTimers\' box, set up on Timers > %s. Target bar: a row by the target panel '
+        .. '(under the self bar when it is on), laid out below.'):format(r[1]:lower(), r[1]));
+    if (pick ~= nil and pick ~= cur) then
+        if (mode ~= 'tbar') then YOU_WHERE.prev[r[3]] = mode; end
+        if (pick == 'off') then c[onk] = false;
+        else
+            if (onk ~= nil) then c[onk] = true; end
+            c[r[3]] = (pick == 'tbar') and 'tbar' or (YOU_WHERE.prev[r[3]] or r[4]);
+        end
         settings.save('bar');
     end
-    W.hover('Their own row, in their own colour, by the target panel. '
-        .. 'It stays when nothing is targeted. Off: back to their own strip (Timers > Debuffs).');
-    local sp = W.choice_row('Your row', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
-    if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
-    W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
-        .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
-    row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
-        'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
-        .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
-    check(c, 'bar', 'Frame in the debuff colour##thud_selfframe', 'debuff_self_frame');
-    W.hover('A frame round the whole row in the debuff colour (Timers > Debuffs, red by default), so it reads as '
-        .. 'debuffs on you. The icons have their own frames either way.');
-    if (v[1] and c.timers_on == false) then
-        imgui.TextDisabled('meebTimers is off (Timers page): this row needs it on.');
+    imgui.SameLine(0, imgui.GetFontSize());
+    if (imgui.SmallButton('Timers >##thud_wgo' .. i)) then G.page, G.timers_page = 'timers', r[2]; end
+    W.hover('Timers > ' .. r[1] .. ': that box\'s size, colours and which ones show.');
+    return (onk == nil or c[onk] ~= false) and c[r[3]] == 'tbar';
+end
+local function tab_tb_you(c, bar)
+    local tv = { bar.test == true };
+    if (imgui.Checkbox('Test mode##thud_ytest', tv)) then bar.test = tv[1]; end
+    W.hover('Sample rows on your box, to see the layout. Turns off when you leave this page.');
+    W.section('Self bar', 'You like a party list row: name, job, HP / MP / TP, your box under it.');
+    check(c, 'bar', 'Self bar##thud_yshow_selfbar', 'selfbar_on');
+    W.hover('On top of the target panel in the stack, your buffs / debuffs / recasts box under it (turn those on below). '
+        .. 'Pairs with Party list > Hide your own row.');
+    if (c.selfbar_on == true) then
+        you_detach(c, bar, 'selfbar');
+        check(c, 'bar', 'Your name##thud_sbname', 'selfbar_name');
+        W.hover('Your name on the top line, the job at its right end. Off: the job at the start instead.');
+        imgui.AlignTextToFramePadding();
+        imgui.Text('Buttons');
+        W.hover('Small buttons on the self bar\'s top line, each off until you tick it.');
+        imgui.SameLine();
+        check(c, 'bar', 'Gear##thud_sbgear', 'selfbar_btn_gear');
+        W.hover('Opens / closes meeb Equipment.');
+        imgui.SameLine();
+        check(c, 'bar', 'Bags##thud_sbbags', 'selfbar_btn_bags');
+        W.hover('Opens / closes meeb Bags.');
+        check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
+        W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
+        check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');
+        W.hover('HP, MP and TP numbers drawn inside their bars: one row shorter. Off: numbers over the bars.');
+        slider(c, 'bar', 'Box rows##thud_selfrows', 'self_rows', 1, 4, '%.0f', true);
+        W.hover('Most lines your box takes. More icons than fit: smaller icons, and the frame shows the time left.');
+        local P = package.loaded['modules/party'];
+        if (P ~= nil and P.hide_self ~= nil) then
+            local hv = { P.hide_self() };
+            if (imgui.Checkbox('Hide me in party list##thud_yhideself', hv)) then P.set_hide_self(hv[1]); end
+            W.hover('Party list > Hide your own row: leave yourself out of the party list while the self bar shows you.');
+            imgui.SameLine(0, imgui.GetFontSize());
+            if (imgui.SmallButton('Party list >##thud_ygoparty')) then G.page = 'party'; end
+            W.hover('The party list\'s own settings.');
+        end
+    end
+    W.section('Your buffs, debuffs and recasts', 'Where each shows: Off, its own box (meebTimers) or on the target bar. '
+        .. 'Timers > opens that box\'s own settings.');
+    local x = label_col('Labels', 'Your rows', 'Colour', 'Recasts');
+    local any = false;
+    for i, r in ipairs(YOU_WHERE) do
+        if (you_where(c, r, i, x)) then any = true; end
+    end
+    if (c.timers_on == false) then
+        imgui.TextDisabled('meebTimers is off (Timers page): these need it on.');
+    end
+    if (not any) then
+        imgui.TextDisabled('Put one on the target bar for its layout here.');
+    else
+        W.section('On the target bar');
+        check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
+        W.hover('Your buffs, debuffs and recasts in one box: buffs, '
+            .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');
+        check(c, 'bar', 'Join your box to the target box##thud_selfattach', 'self_attach');
+        W.hover('On: your box sits on the target panel\'s own plate. Off: a box of its own with a gap, so it never reads as '
+            .. 'the target\'s buffs.');
+        local tg = c.self_tag; if (tg == true or tg == nil) then tg = 'self'; elseif (tg == false) then tg = 'off'; end
+        local tv = W.choice_row('Labels', SELF_TAG_ITEMS, tg, 'thud_selftag', x);
+        if (tv ~= nil) then c.self_tag = tv; settings.save('bar'); end
+        W.hover('Self: one Self at the start of your box. Each group: Buffs, Debuffs and Recasts before their icons. Off: none.');
+        local sp = W.choice_row('Your rows', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
+        if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
+        W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
+            .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
+        row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
+            'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
+            .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
+        check(c, 'bar', 'Frame in the debuff colour##thud_selfframe', 'debuff_self_frame');
+        W.hover('A frame round the whole row in the debuff colour (Timers > Debuffs, red by default), so it reads as '
+            .. 'debuffs on you. The icons have their own frames either way.');
+    end
+
+    W.section('Focus target', 'One player or mob you pick, like the target panel.');
+    check(c, 'bar', 'Focus target##thud_yshow_focus', 'focus_on');
+    W.hover('/mui focus: your current target (again: drop it). /mui focus <name>: the nearest one called that. '
+        .. '/mui focus clear. Click the panel to target it. Dropped when you change zones.');
+    if (c.focus_on == true) then
+        you_detach(c, bar, 'focus');
+        check(c, 'bar', 'Party member\'s buffs and debuffs##thud_fbuffs', 'focus_buffs');
+        W.hover('Focus on someone in your party: their buffs and debuffs under the panel, as the party list has them. '
+            .. 'The game sends these for your own party only, not the alliance.');
+        imgui.TextDisabled('Pick: target it, then /mui focus (or bind it: /bind ^f /mui focus).');
     end
 end
 
@@ -302,6 +421,16 @@ local function tab_tb_mobinfo(c)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.hover('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
+    check(c, 'bar', 'Odyssey resistances##thud_sheol', 'show_sheol');
+    W.hover('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
+        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
+        .. 'Joke lands, red: it cannot). '
+        .. 'Community-sourced data, not exact.');
+    if (c.show_sheol ~= false) then
+        imgui.SameLine();
+        check(c, 'bar', 'Under the mob\'s bar##thud_sheol_join', 'sheol_join');
+        W.hover('On the target panel, right under the HP bar. Off: its own panel in the stack.');
+    end
 end
 
 local function tab_tb_position(c, bar)
@@ -338,8 +467,9 @@ end
 
 local function page_bar(c, bar)
     local i = G.bar_page;
-    if (i == 2) then tab_tb_target(c, bar); elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_mobinfo(c);
-    elseif (i == 5) then tab_tb_position(c, bar); else tab_tb_panels(c, bar); end
+    if (i == 2) then tab_tb_target(c, bar); tab_tb_mobinfo(c);
+    elseif (i == 3) then tab_tb_debuffs(c, bar); elseif (i == 4) then tab_tb_you(c, bar);
+    else G.bar_page = 1; tab_tb_panels(c, bar); tab_tb_position(c, bar); end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -391,11 +521,7 @@ local function page_content(c, m)
         .. 'radar (outside Sortie) and a sample treasure pool (pool empty; its buttons send nothing).');
     imgui.PopTextWrapPos();
     W.section('Odyssey (Sheol)');
-    check(c, 'bar', 'Odyssey resistances', 'show_sheol');
-    W.hover('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
-        .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
-        .. 'Joke lands, red: it cannot). '
-        .. 'Community-sourced data, not exact.');
+    imgui.TextDisabled('Odyssey resistances: Target bar > Target > Mob info.');
     if (m ~= nil) then
         check(m, 'minimap', 'Sheol floor pictures on the minimap##gui_map_sheol', 'sheol');
         W.hover('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with MeebUI), conflux and translocator labels '
@@ -817,9 +943,13 @@ local function page_party(party, c)
     party.draw_options();
 end
 
--- Game UI (on Home): hide the game's own frames, and the meeb clock / equipment window that replace some of them
-local function page_gameui(c)
-    W.section('Game UI', 'Hide the game\'s own frames (this character). Same as Ashita\'s hideparty: '
+-- Game UI page (its own Home tile, dev 12-16: it was a long scroll at the foot of Home): tabs Hide game frames,
+-- meeb clock, and meeb menus (alpha builds only, G.alpha)
+local function gu_tabs()
+    return (G.alpha == true) and { 'Hide game frames', 'meeb clock', 'meeb menus' } or { 'Hide game frames', 'meeb clock' };
+end
+local function gu_hide(c)
+    W.section('Hide the game\'s frames', 'This character only. Same as Ashita\'s hideparty: '
         .. 'unload hideparty if you use these, it keeps showing them.');
     if (not hidegame.available()) then
         imgui.TextColored(WARN, 'Not found in this client: these do nothing.');
@@ -857,6 +987,12 @@ local function page_gameui(c)
     if (hidegame.compass_state() == false) then
         imgui.TextColored(WARN, 'Compass: not found in this client, or another addon already changed it, does nothing.');
     end
+    if (G.alpha == true) then
+        imgui.Dummy({ 0, fs * 0.3 });
+        imgui.TextDisabled('The game\'s menus (Commands, Equipment, Status ...): meeb menus tab.');
+    end
+end
+local function gu_clock(c)
     W.section('meeb clock', 'Vana\'diel time, day of the week and weather, in place of the game\'s compass and clock.');
     check(c, 'bar', 'meeb clock##gui_vclock', 'show_vclock');
     W.hover('Drag it anywhere. Weather is read when you zone and when it changes. /meebui clock');
@@ -896,73 +1032,83 @@ local function page_gameui(c)
     check(c, 'bar', 'One line##gui_vclock_one', 'vclock_one_line');
     W.hover('Time, day and weather side by side. Off: three lines.');
     slider(c, 'bar', 'Text size##vclock_fs', 'vclock_fs', 50, 300, '%.0f%%', true);
-    if (G.alpha ~= true) then return; end -- the meeb menus: alpha builds only (meebui.lua ALPHA_BUILD)
-    W.section('meeb equipment', 'Opens in place of the game\'s Equipment menu (Commands > Equipment).');
-    check(c, 'bar', 'meeb equipment window##gui_equip', 'equip_replace');
-    W.hover('Click a slot, then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter '
-        .. 'move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui equip');
-    slider(c, 'bar', 'Text size##equip_fs', 'equip_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Status', 'Opens in place of the game\'s status page (main menu > Status).');
-    check(c, 'bar', 'meeb Status page##gui_stat', 'stat_replace');
-    W.hover('Your character page drawn where the game\'s is, while the game\'s Status menu is open. Escape closes it as '
-        .. 'usual. /meebui status opens it by itself.');
-    slider(c, 'bar', 'Text size##stat_fs', 'stat_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Items', 'Opens in place of the game\'s Items window and a shop\'s buy list.');
-    check(c, 'bar', 'meeb Items and shop list##gui_items', 'items_replace');
-    W.hover('The same rows, lit by the game\'s cursor, with the item\'s description. The game keeps the keys. '
-        .. 'If its rows don\'t match the game\'s, the game\'s window stays and the counts are named in chat. /meebui items');
-    slider(c, 'bar', 'Text size##items_fs', 'items_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Yes/No', 'Opens in place of the game\'s yes/no questions (shop buy / sell, merits, raise and others).');
-    check(c, 'bar', 'meeb Yes/No##gui_yesno', 'yesno_replace');
-    W.hover('The game\'s question with Yes and No, lit by the game\'s cursor. The game keeps the keys. A click picks '
-        .. 'Yes or No, except on shop questions, where only the keys do. /meebui yesno');
-    slider(c, 'bar', 'Text size##yesno_fs', 'yesno_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Choices', 'Opens in place of the list an NPC shows when it asks you to choose.');
-    check(c, 'bar', 'meeb Choices##gui_choice', 'choice_replace');
-    W.hover('The question and every option, lit by the game\'s cursor. The game keeps the keys. A click on a row moves '
-        .. 'the game\'s cursor there; a click on the lit row picks it. If the list can\'t be read whole, the game\'s stays. '
-        .. '/meebui choice');
-    slider(c, 'bar', 'Text size##choice_fs', 'choice_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Commands menu', 'Opens in place of the game\'s command menu (the menu on the left).');
-    check(c, 'bar', 'meeb Commands menu##gui_cmd', 'cmd_replace');
-    W.hover('Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
-        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual. /meebui cmd');
-    slider(c, 'bar', 'Text size##cmd_fs', 'cmd_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Magic / Abilities list', 'Opens in place of the game\'s spell and ability lists.');
-    check(c, 'bar', 'meeb Magic / Abilities list##gui_list', 'list_replace');
-    W.hover('The game\'s own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; '
-        .. 'a click sends the row\'s command. Escape closes it as usual. /meebui list');
-    slider(c, 'bar', 'Text size##list_fs', 'list_fs', 50, 300, '%.0f%%', true);
-    W.section('meeb Key items', 'Opens in place of the game\'s key item window.');
-    check(c, 'bar', 'meeb Key items##gui_ki', 'ki_replace');
-    W.hover('Every key item you have, by name, with a Find box; a click shows its description. Read only: nothing is '
-        .. 'sent. Escape closes it as usual. /meebui ki (/meebui ki open: without the game\'s window)');
-    slider(c, 'bar', 'Text size##ki_fs', 'ki_fs', 50, 300, '%.0f%%', true);
-    do   -- where a picked key item's description shows (aryl 12-15)
+end
+-- meeb menus: a row each, its switch, text size and command. { key, name, text size key, command, what it does }
+local GU_MENUS = {
+    { 'cmd_replace', 'Commands', 'cmd_fs', '/mui cmd', 'In place of the game\'s command menu (the menu on the left). '
+        .. 'Magic, Abilities, Trust and Items list what you can use; a click sends the same command the game would. '
+        .. 'Arrows / numpad and Enter move and pick here (the pad: the crossbar\'s library buttons). Escape closes it as usual.' },
+    { 'main_replace', 'Main menu', 'main_fs', '/mui main', 'Beside the game\'s main menu, which it hides: its two '
+        .. 'command pages, rows in order. Keys and pad still move the game\'s hidden menu, and this one follows it; Enter '
+        .. 'opens the row as usual. The Status, Magic, Synthesis, Abilities, Search and Region Info lists show beside it.' },
+    { 'list_replace', 'Magic / Abilities list', 'list_fs', '/mui list', 'In place of the game\'s spell and ability lists: '
+        .. 'its own rows in its order. Keys and pad still move the game\'s hidden list, and this one follows it; a click '
+        .. 'sends the row\'s command.' },
+    { 'equip_replace', 'Equipment', 'equip_fs', '/mui equip', 'In place of the game\'s Equipment menu. Click a slot, '
+        .. 'then an item to wear it; right click a slot to take it off. Arrows / numpad and Enter move and pick here.' },
+    { 'stat_replace', 'Status', 'stat_fs', '/mui status', 'Your character page drawn where the game\'s is, while the '
+        .. 'game\'s Status menu is open.' },
+    { 'items_replace', 'Items and shop list', 'items_fs', '/mui items', 'In place of the game\'s Items window and a '
+        .. 'shop\'s buy list: the same rows, lit by the game\'s cursor, with the item\'s description. The game keeps the keys.' },
+    { 'ki_replace', 'Key items', 'ki_fs', '/mui ki', 'Every key item you have, by name, with a Find box; a click shows '
+        .. 'its description. Read only. /mui ki open: without the game\'s window.' },
+    { 'yesno_replace', 'Yes / No', 'yesno_fs', '/mui yesno', 'In place of the game\'s yes/no questions (shop buy / sell, '
+        .. 'merits, raise ...). A click picks Yes or No, except on shop questions, where only the keys do.' },
+    { 'choice_replace', 'NPC choices', 'choice_fs', '/mui choice', 'In place of the list an NPC shows when it asks you '
+        .. 'to choose. A click on a row moves the game\'s cursor there; a click on the lit row picks it.' },
+};
+local function gu_menus(c)
+    W.section('meeb menus', 'Drawn in place of the game\'s own menus while they are open. The game keeps its keys; '
+        .. 'Escape closes them as usual. Hover a name for what it does.');
+    local fs = imgui.GetFontSize();
+    if (imgui.BeginTable('##gu_menus', 3, ImGuiTableFlags_SizingFixedFit)) then
+        imgui.TableSetupColumn('Menu');
+        imgui.TableSetupColumn('Text size');
+        imgui.TableSetupColumn('Command');
+        imgui.TableHeadersRow();
+        for _, m in ipairs(GU_MENUS) do
+            imgui.TableNextRow();
+            imgui.TableNextColumn();
+            check(c, 'bar', m[2] .. '##gui_gum_' .. m[1], m[1]);
+            W.hover(m[5]);
+            imgui.TableNextColumn();
+            if (c[m[1]] == true) then
+                slider(c, 'bar', '##gui_gumfs_' .. m[3], m[3], 50, 300, '%.0f%%', true);
+            else
+                imgui.TextDisabled('-');
+            end
+            imgui.TableNextColumn();
+            imgui.AlignTextToFramePadding();
+            imgui.TextDisabled(m[4]);
+        end
+        imgui.EndTable();
+    end
+    if (c.ki_replace == true) then   -- where a picked key item's description shows (aryl 12-15)
         local cur = c.ki_desc or 'below';
-        imgui.SetNextItemWidth(160);
-        if (imgui.BeginCombo('Description##gui_ki_desc', cur)) then
+        imgui.AlignTextToFramePadding();
+        imgui.Text('Key item description');
+        imgui.SameLine();
+        imgui.SetNextItemWidth(fs * 7);
+        if (imgui.BeginCombo('##gui_ki_desc', cur)) then
             for _, v in ipairs({ 'below', 'above', 'left', 'right', 'detached' }) do
                 if (imgui.Selectable(v .. '##gui_kid_' .. v, v == cur)) then c.ki_desc = v; settings.save('bar'); end
             end
             imgui.EndCombo();
         end
         W.hover('Where a picked key item\'s description shows: under, over or beside the list, or detached in a window '
-            .. 'of its own that you drag where you like. /meebui ki desc <side>');
+            .. 'of its own that you drag where you like. /mui ki desc <side>');
     end
-    W.section('meeb main menu', 'Opens beside the game\'s main menu, which it hides.');
-    check(c, 'bar', 'meeb main menu##gui_main', 'main_replace');
-    W.hover('The game\'s two command pages, their rows in order. Keys and pad still move the game\'s hidden menu, and '
-        .. 'this one follows it; Enter opens the row as usual. The Status, Magic, Synthesis, Abilities, Search and Region '
-        .. 'Info lists show beside it the same way. A click does nothing yet. /meebui main');
-    slider(c, 'bar', 'Text size##main_fs', 'main_fs', 50, 300, '%.0f%%', true);
-    W.section('Game menus above meebChat', 'The game puts its menus just above its own chat log.');
+    W.section('With meebChat');
     check(c, 'bar', 'Lift game menus above meebChat##gui_lift', 'lift_menus');
     W.hover('A game menu or prompt in the lower half of the screen that meebChat covers (NPC choices, shop prompts, '
         .. 'spell lists...) moves up to just above meebChat, and goes back when it closes. Keys and clicks stay the '
-        .. 'game\'s. /meebui lift');
+        .. 'game\'s. /mui lift');
     check(c, 'bar', 'Hide the game\'s treasure pool window##gui_poolhide', 'pool_hide_native');
-    W.hover('MeebUI\'s treasure pool shows in its place. /meebui poolhide');
+    W.hover('MeebUI\'s treasure pool shows in its place. /mui poolhide');
+end
+local function page_gameui(c)
+    local i = G.gu_page;
+    if (i == 2) then gu_clock(c); elseif (i == 3 and G.alpha == true) then gu_menus(c); else G.gu_page = 1; gu_hide(c); end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -988,7 +1134,7 @@ local function page_map(c)
         .. 'so its letters read. None: the map only.');
     check(c, 'minimap', 'N E S W letters##gui_map_compass', 'compass');
     W.hover('North at the top (the map is north-up), at the middle of each side, inside the grid edge. '
-        .. 'With these, the game\'s compass can be hidden (Home > Game UI).');
+        .. 'With these, the game\'s compass can be hidden (Game UI page).');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.hover('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
@@ -1335,7 +1481,13 @@ end
 
 local function tab_tm_buffs(c)
     W.section('Buff bars');
-    local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview');
+    local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview', true);
+    if (c.timers_bmode == 'tbar') then
+        imgui.TextWrapped('Your buffs get their own row on the target bar, with your debuffs: buffs nearest the panel, '
+            .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
+        if (imgui.Button('Target bar > You & focus##tm_go_tbtimers_bmode')) then G.page, G.bar_page = 'bar', 4; end
+        return;
+    end
     if (row) then
         slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
@@ -1384,7 +1536,7 @@ local function tab_tm_debuffs(c)
         imgui.TextWrapped('Your debuffs get their own row on the target bar, in their own colour, by the target '
             .. 'panel. It stays when nothing is targeted. Icon size, which side each row goes, and both rows\' '
             .. 'colours:');
-        if (imgui.Button('Target bar > Debuffs##tm_go_tbdeb')) then G.page, G.bar_page = 'bar', 3; end
+        if (imgui.Button('Target bar > You & focus##tm_go_tbdeb')) then G.page, G.bar_page = 'bar', 4; end
         return;
     end
     if (row) then
@@ -1409,7 +1561,13 @@ local function tab_tm_recasts(c)
     W.hover('Your abilities on recast, soonest first, with a bar that fills back up. READY in its Flash colour when one '
         .. 'comes back. Off: the sample still shows on this page.');
     if (c.timers_rc == false) then imgui.SameLine(); imgui.TextDisabled('off: the sample shows only on this page'); end
-    local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview');
+    local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview', true);
+    if (c.timers_rcmode == 'tbar') then
+        imgui.TextWrapped('Your recasts get their own row on the target bar, with your debuffs: buffs nearest the panel, '
+            .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
+        if (imgui.Button('Target bar > You & focus##tm_go_tbtimers_rcmode')) then G.page, G.bar_page = 'bar', 4; end
+        return;
+    end
     if (row) then
         slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
         W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
@@ -1479,6 +1637,7 @@ end
 
 local PAGES = {
     { 'look',   'Look' },
+    { 'gameui', 'Game UI' },
     { 'party',  'Party list' },
     { 'bar',    'Target bar' },
     { 'hotbar', 'Hotbars' },
@@ -1499,16 +1658,17 @@ local PAGES = {
     { 'zonelines', 'ZoneLines' },
     { 'jobchange', 'Job Change' },
     { 'shorthand', 'Shorthand' },
+    { 'cmds', 'Commands' },
 };
 -- what each page is, one line (Home's tiles)
 local BLURB = {
-    look = 'Colours, panels, size', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
+    look = 'Colours, panels, size', gameui = 'Hide game frames, meeb menus', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
     hotbar = 'Macro and action bars', timers = 'Your buffs and recasts', ring = 'A ring under your target',
     cursor = 'A cursor over your target', geo = 'Rings for GEO bubbles', map = 'A map of the zone',
     content = 'Content helpers', aaev = 'Auto-attack chart', chat = 'Battle messages, filtered',
     roe = 'RoE objective profiles', vanish = 'Hide other players', autojoin = 'Answers party invites',
     tourist = 'Zone pictures on zoning', hivemind = 'Relays tells between alts', goomchat = 'Chat window with tabs', zonelines = 'Zone exits in the world',
-    jobchange = 'Change jobs at a moogle', shorthand = 'Shorthand names, commands',
+    jobchange = 'Change jobs at a moogle', cmds = 'Every slash command', shorthand = 'Shorthand names, commands',
 };
 -- On / Off for the pages that have a switch (the others have none: no badge)
 local function bar_on(k) return function (c) return c.bar[k] == true; end; end
@@ -1596,6 +1756,9 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     imgui.PopItemWidth();
     W.hover('Go straight to another page.');
     imgui.SameLine();
+    if (imgui.Button('Commands##gui_cmdsbtn')) then G.page, G.q[1] = 'cmds', ''; end
+    W.hover('Every slash command, by module, with a Find box.');
+    imgui.SameLine();
     imgui.PushItemWidth(-1);
     if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_find', 'Search every option', G.q, 48);
     else imgui.InputText('##gui_find', G.q, 48); end
@@ -1608,6 +1771,7 @@ local function top_strip(aaev, aaev_on, chat_on, party)
     elseif (G.page == 'goomchat') then tabs, cur, key = GC_TABS, G.gc_page, 'gc_page';
     elseif (G.page == 'timers') then tabs, cur, key = timers.TABS, G.timers_page, 'timers_page';
     elseif (G.page == 'bar') then tabs, cur, key = BAR_TABS, G.bar_page, 'bar_page';
+    elseif (G.page == 'gameui') then tabs, cur, key = gu_tabs(), G.gu_page, 'gu_page';
     elseif (G.page == 'zonelines' and G.zonelines ~= nil and G.zonelines.tabs ~= nil) then
         tabs, cur, key = G.zonelines.tabs(), G.zl_page, 'zl_page';
     end
@@ -1669,9 +1833,51 @@ local function cmds_of(page)
     end
     return out;
 end
+-- Commands page (the Commands button above every page, dev 12-16): docs/commands.md, a section each, with a Find box
+G.cmd_q = { '' };
+local function page_cmds()
+    local fs = imgui.GetFontSize();
+    imgui.SetNextItemWidth(fs * 16);
+    if (imgui.InputTextWithHint ~= nil) then imgui.InputTextWithHint('##gui_cmdq', 'Find a command', G.cmd_q, 48);
+    else imgui.InputText('##gui_cmdq', G.cmd_q, 48); end
+    W.hover('Part of a command or of what it does (e.g. move, clock, hide).');
+    imgui.SameLine();
+    imgui.TextDisabled('/mui and /meebui are the same.');
+    local q = (G.cmd_q[1] or ''):lower();
+    local list = cmds();
+    if (#list == 0) then imgui.TextDisabled('docs/commands.md not found.'); return; end
+    local shown = 0;
+    for si, sec in ipairs(list) do
+        local rows = { };
+        for _, r in ipairs(sec[2]) do
+            if (q == '' or r[1]:lower():find(q, 1, true) or r[2]:lower():find(q, 1, true)) then rows[#rows + 1] = r; end
+        end
+        if (#rows > 0) then
+            shown = shown + #rows;
+            if (q ~= '' and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); end
+            if (imgui.CollapsingHeader(('%s  (%d)##gui_cmds_%d'):format(sec[1], #rows, si))) then
+                if (imgui.BeginTable('##gui_cmdt_' .. si, 2, bit.bor(ImGuiTableFlags_SizingFixedFit, ImGuiTableFlags_RowBg or 0))) then
+                    imgui.TableSetupColumn('c', ImGuiTableColumnFlags_WidthFixed or 0);
+                    imgui.TableSetupColumn('d', ImGuiTableColumnFlags_WidthStretch or 0);
+                    for ri, r in ipairs(rows) do
+                        imgui.TableNextRow();
+                        imgui.TableNextColumn();
+                        imgui.TextColored(W.accent(), r[1]);
+                        if (imgui.IsItemClicked()) then imgui.SetClipboardText(r[1]); end
+                        W.hover('Click to copy.');
+                        imgui.TableNextColumn();
+                        imgui.TextWrapped(r[2]);
+                    end
+                    imgui.EndTable();
+                end
+            end
+        end
+    end
+    if (shown == 0) then imgui.TextDisabled('Nothing matches.'); end
+end
 -- Home: pages with no tile (Battle log is in meebChat; Job Change has no settings worth a tile; Shorthand is the
 -- button at the top right), and tiles that hold two pages side by side
-local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true };
+local NO_TILE = { chat = true, jobchange = true, shorthand = true, tourist = true, cmds = true };
 -- Home tiles for another addon's settings (not MeebUI pages): a click runs its command, which opens them there.
 -- MeebSwap's /meeb grid: its Gear grid page in MeebSwap settings (needs MeebSwap loaded; without it the game says so).
 local OUTSIDE = { { 'gcgrid', 'Gear grid', 'MeebSwap worn-gear window', '/meeb grid settings' } };
@@ -1814,11 +2020,32 @@ local function page_home(cfg, party)
         DL.AddText(dl, { x + pad, y + fs * 1.45 }, col_dim, o[3]);
         DL.AddText(dl, { x + pad, y + fs * 2.5 }, col_cmd, o[4]);
         if (DL.PushClipRect and DL.PopClipRect) then DL.PopClipRect(dl); end
-        if (hov) then imgui.SetTooltip('Opens MeebSwap settings on this page (' .. o[4] .. ').'); end
-        if (hit) then AshitaCore:GetChatManager():QueueCommand(-1, o[4]); end
+        if (hov) then imgui.SetTooltip('Quick settings here; All settings opens MeebSwap\'s page (' .. o[4] .. ').'); end
+        if (hit) then imgui.OpenPopup('##gui_grid_pop'); end
+    end
+    -- the gear grid's quick settings: each button runs /meeb grid <word> (MeebSwap says the result in chat)
+    if (imgui.BeginPopup('##gui_grid_pop')) then
+        local function run(w) AshitaCore:GetChatManager():QueueCommand(-1, '/meeb grid ' .. w); end
+        local function row(label, items)
+            imgui.TextDisabled(label);
+            for _, it in ipairs(items) do
+                imgui.SameLine(it == items[1] and fs * 6 or 0);
+                if (imgui.SmallButton(it[1] .. '##gp_' .. it[2])) then run(it[2]); end
+            end
+        end
+        imgui.TextColored(W.accent(), 'MeebSwap gear grid');
+        row('Grid', { { 'Show', 'on' }, { 'Hide', 'off' } });
+        row('Position', { { 'Lock', 'lock on' }, { 'Unlock', 'lock off' } });
+        row('Background', { { 'On', 'bg on' }, { 'Off', 'bg off' } });
+        row('Size', { { 'Auto', 'scale auto' }, { '0.75x', 'scale 0.75' }, { '1x', 'scale 1' }, { '1.25x', 'scale 1.25' }, { '1.5x', 'scale 1.5' }, { '2x', 'scale 2' } });
+        row('Opacity', { { '40%', 'alpha 0.4' }, { '60%', 'alpha 0.6' }, { '80%', 'alpha 0.8' }, { '100%', 'alpha 1' } });
+        if (imgui.SmallButton('Reset spot, size, opacity##gp_reset')) then run('reset'); end
+        imgui.SameLine();
+        if (imgui.SmallButton('All settings##gp_all')) then run('settings'); imgui.CloseCurrentPopup(); end
+        W.hover('Opens MeebSwap\'s set editor on its Gear grid page.');
+        imgui.EndPopup();
     end
     imgui.Dummy({ 0, fs * 0.2 });
-    page_gameui(cfg.bar);
     W.section('Share settings', 'All of MeebUI\'s settings, or one module\'s, as a text to paste on another character '
         .. 'or send to a friend.');
     require('modules/setshare').ui('home_share');
@@ -1830,7 +2057,7 @@ local function page_name(id, sub)
     for _, p in ipairs(PAGES) do
         if (p[1] == id) then
             local names = (id == 'chat') and chatpage.TABS or (id == 'timers') and timers.TABS
-                or (id == 'bar') and BAR_TABS or G.aaev_names;
+                or (id == 'bar') and BAR_TABS or (id == 'gameui') and gu_tabs() or G.aaev_names;
             return (sub ~= nil) and (p[2] .. ' > ' .. (names[sub] or '')) or p[2];
         end
     end
@@ -1851,6 +2078,7 @@ local function find_results(party)
                     if (r[3] == 'chat') then G.chat_page = r[4];
                     elseif (r[3] == 'timers') then G.timers_page = r[4];
                     elseif (r[3] == 'bar') then G.bar_page = r[4];
+                    elseif (r[3] == 'gameui') then G.gu_page = r[4];
                     else G.aaev_page = r[4]; end
                 end
                 if (r[5] ~= nil) then W.jump(r[5]); end
@@ -1862,6 +2090,11 @@ local function find_results(party)
 end
 
 function G.toggle() G.open[1] = not G.open[1]; end
+-- open settings on a page and one of its tabs (key: 'bar_page', 'timers_page' ...), from other modules' pages
+function G.go(page, key, i)
+    G.page, G.open[1], G.q[1] = page, true, '';
+    if (key ~= nil) then G[key] = i; end
+end
 function G.open_window() G.open[1] = true; end
 -- a page's own command (/ajoin, /bmod...): opens its page, or closes settings when that page is already open
 function G.show_page(name)
@@ -1891,6 +2124,24 @@ local function welcome(cfg, ring, aaev, party)
         imgui.TextDisabled('All of it (and much more) is in the settings: /meebui (or /mui).');
         imgui.PopTextWrapPos();
         imgui.EndGroup();
+
+        -- the commands, with the goom-era ones they replace (those are gone: an old key bind needs the new word)
+        W.section('Commands');
+        for _, r in ipairs({
+            { '/mui', 'MeebUI settings (was /goomui)' },
+            { '/mui move', 'move MeebUI\'s windows' },
+            { '/mchat', 'meebChat settings (was /gchat)' },
+            { '/mb help', 'every MeebSwap command (was /gc...)' },
+            { '/mb edit', 'set editor (was /gcedit)' },
+            { '/mbu <item>', 'use an enchanted item (was /gce)' },
+        }) do
+            imgui.TextColored(W.accent(), r[1]);
+            imgui.SameLine(fs * 7);
+            imgui.TextDisabled(r[2]);
+        end
+        imgui.PushTextWrapPos(0);
+        imgui.TextDisabled('The old /goomui, /gchat and /gc... commands are gone: change any bind or macro that uses them.');
+        imgui.PopTextWrapPos();
 
         W.section('Colours');
         local order, cur = theme.PRESET_ORDER, 1;
@@ -1930,8 +2181,18 @@ local function welcome(cfg, ring, aaev, party)
         check(bar_cfg, 'bar', 'Odyssey resistances on the target bar##wl_sheol', 'show_sheol');
         check(bar_cfg, 'bar', 'Sortie radar##wl_sortie', 'show_sortie');
         check(bar_cfg, 'bar', 'Treasure pool window##wl_pool', 'show_pool');
+        if (G.hotbar ~= nil and G.hotbar.layout_kind ~= nil) then
+            W.section('Bars');
+            local k = G.hotbar.layout_kind();
+            for _, c in ipairs({ { 'hotbar', 'Hotbar (keyboard)' }, { 'crossbar', 'Crossbar (controller)' }, { 'both', 'Both' } }) do
+                if (W.choice(c[2], k == c[1], 'wl_kind_' .. c[1])) then G.hotbar.set_layout_kind(c[1]); end
+                imgui.SameLine();
+            end
+            imgui.NewLine();
+            W.hover('The other kind is turned off, not deleted: tick it back on any time on the Hotbars page.');
+        end
         if (imgui.Button('Set up hotbars##wl_hb')) then G.show_page('hotbar'); end
-        W.hover('Opens the Hotbars page: turn each bar on, bind its slots, or import your macros.');
+        W.hover('Opens the Hotbars page: bind each bar\'s slots, or import your macros.');
 
         W.section('Size and place');
         imgui.TextDisabled('Text size:');
@@ -2035,6 +2296,8 @@ function G.render(cfg, bar, ring, aaev, party)
         if (#(G.q[1] or '') >= 2) then find_results(party);
         elseif (p == 'home') then page_home(cfg, party);
         elseif (p == 'look') then page_look();
+        elseif (p == 'gameui') then page_gameui(bar_cfg);
+        elseif (p == 'cmds') then page_cmds();
         elseif (p == 'party') then page_party(party, bar_cfg);
         elseif (p == 'bar') then page_bar(bar_cfg, bar);
         elseif (p == 'content') then page_content(bar_cfg, cfg.map);
