@@ -125,7 +125,12 @@ end
 local STACK_ITEMS = { { 'auto', 'Auto' }, { 'up', 'Up' }, { 'down', 'Down' } };
 -- the extra panels: key, name, its on/off setting (nil: shows when there is something to show)
 local SPLIT_ITEMS = { { 'pet', 'Own pet HP bar', 'show_pet' }, { 'sub', 'Sub-target' }, { 'cast', 'Cast bar' },
-    { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' } };
+    { 'ja', 'JA flash bar', 'show_jabar' }, { 'menu', 'Menu recast info', 'show_menuinfo' },
+    { 'selfbar', 'Self bar', 'selfbar_on', 'You like a party list row: name, job, HP / MP / TP, with your buffs, debuffs '
+        .. 'and recasts (Debuffs tab) under it instead of on the target panel. Pairs with Party list > Hide your own row.' },
+    { 'focus', 'Focus target', 'focus_on', 'One player or mob you pick, like the target panel (HP, name, distance, '
+        .. 'debuffs). /mui focus: your target (again: drop it). /mui focus <name>: the nearest one called that. '
+        .. '/mui focus clear. Not saved.' } };
 
 -- Target bar page: its tabs (the strip under the page's search box, like Timers)
 local BAR_TABS = { 'Panels', 'Target', 'Debuffs', 'Mob info', 'Position' };
@@ -150,6 +155,7 @@ local function tab_tb_panels(c, bar)
         local x0 = imgui.GetCursorPosX();
         if (d[3] ~= nil) then
             check(c, 'bar', d[2] .. '##thud_show_' .. k, d[3]);
+            if (d[4] ~= nil) then W.hover(d[4]); end
         else
             imgui.AlignTextToFramePadding();
             imgui.Text(d[2]);
@@ -292,46 +298,6 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
         .. 'box (Timers > Recasts).');
-    check(c, 'bar', 'Self bar: you in a window of your own##thud_selfbar', 'split_selfbar', function ()
-        bar.force_handle();
-    end);
-    W.hover('Your name, job and HP / MP / TP like a party list row, with the rows above (buffs, debuffs, recasts) '
-        .. 'in one box under it, not on the target bar. Move it with Move windows or X / Y. '
-        .. 'Pairs with Party list > Hide your own row.');
-    if (c.split_selfbar and c.selfbar_x ~= nil) then
-        local fs = imgui.GetFontSize();
-        imgui.SetCursorPosX(imgui.GetCursorPosX() + fs * 1.5);
-        for j, b in ipairs({ { 'X', 'selfbar_x', -8192, 16384 }, { 'Y', 'selfbar_y', -8192, 16384 }, { 'Width', 'selfbar_w', 0, 800 } }) do
-            if (j > 1) then imgui.SameLine(0, fs * 0.6); end
-            imgui.AlignTextToFramePadding();
-            imgui.Text(b[1]);
-            imgui.SameLine(0, fs * 0.3);
-            if (edit_int(c, bar.defaults, '##thud_sb' .. b[2], b[2], b[3], b[4])) then
-                if (j < 3) then bar.force_handle(); end
-                settings.save('bar');
-            end
-            if (j == 3) then W.hover('0: the target bar\'s width. Else 100 - 800.'); end
-        end
-    end
-    check(c, 'bar', 'Focus target##thud_focus', 'split_focus', function () bar.force_handle(); end);
-    W.hover('One player or mob you pick, on a panel of its own like the target bar\'s (HP, name, distance, the mob\'s '
-        .. 'debuffs). /mui focus: your target (again: drop it). /mui focus <name>: the nearest one called that. '
-        .. '/mui focus clear. Kept until you drop it or unload, not saved.');
-    if (c.split_focus and c.focus_x ~= nil) then
-        local fs = imgui.GetFontSize();
-        imgui.SetCursorPosX(imgui.GetCursorPosX() + fs * 1.5);
-        for j, b in ipairs({ { 'X', 'focus_x', -8192, 16384 }, { 'Y', 'focus_y', -8192, 16384 }, { 'Width', 'focus_w', 0, 800 } }) do
-            if (j > 1) then imgui.SameLine(0, fs * 0.6); end
-            imgui.AlignTextToFramePadding();
-            imgui.Text(b[1]);
-            imgui.SameLine(0, fs * 0.3);
-            if (edit_int(c, bar.defaults, '##thud_fo' .. b[2], b[2], b[3], b[4])) then
-                if (j < 3) then bar.force_handle(); end
-                settings.save('bar');
-            end
-            if (j == 3) then W.hover('0: the target bar\'s width. Else 100 - 800.'); end
-        end
-    end
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
     W.hover('Your buffs, debuffs and recasts in one box: buffs, '
         .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');

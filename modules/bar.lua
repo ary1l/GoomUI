@@ -1264,7 +1264,7 @@ local function draw_drag_handles()
     if (cfg.locked or snap.held()) and not snap.all then return end -- (Move windows unlocks them too; Lock all locks)
     draw_drag_handle('main', 'pos_x', 'pos_y', rcache.bh, 'MeebUI - drag to move  -  re-check Lock when done')
     for _, k in ipairs(SPLIT) do
-        if split_on(k) then
+        if split_on(k) and C.shown(k) then
             draw_drag_handle(k, k .. '_x', k .. '_y', split_h(k), 'MeebUI ' .. SPLIT_NAME[k] .. ' - drag to move')
         end
     end
@@ -1284,6 +1284,13 @@ end
 -- table (the lib saves it by reference).
 function M.set_cfg(t)
     cfg = t
+    -- (alpha 8f4fc92 / f04054e had split_selfbar / split_focus as the on switch: now selfbar_on / focus_on, and split_
+    -- detaches them from the stack like the other extra panels)
+    for _, k in ipairs({ 'selfbar', 'focus' }) do
+        if t[k .. '_on'] == nil and t['split_' .. k] == true then
+            t[k .. '_on'], t['split_' .. k], t[k .. '_x'], t[k .. '_y'] = true, false, nil, nil
+        end
+    end
     update_rcache()
     force_handle = true
 end
@@ -2028,6 +2035,9 @@ local function draw_self_box(px, top, joined)
             local x = 0
             if B then
                 local rows = per and math.ceil(#B / per) or 1
+                -- at most cfg.self_rows rows (2): more icons a row instead, smaller, their times shown by their frames
+                local maxr = math.max(1, tonumber(cfg.self_rows) or 2)
+                if rows > maxr then per = math.ceil(#B / maxr); rows = maxr end
                 add('b', 1, 0, wb, tdb, rows, per); x = wb + sg
             end
             if D then add('d', 1, x, wd, tdb); x = x + wd + sg end
@@ -2654,7 +2664,7 @@ function SL.advance(h)
     if SL.down then SL.dy = SL.dy + h end
 end
 
--- Self bar (Target bar > Panels > Self bar: cfg.split_selfbar): you, in a window of your own like a party list row
+-- Self bar (Target bar > Panels > Self bar: cfg.selfbar_on; in the stack, or Detach: split_selfbar): you, like a party list row
 -- (name and job, then HP / MP / TP bars with their numbers), your buffs / debuffs / recasts (Timers > Show as: On
 -- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
 -- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
@@ -2667,12 +2677,6 @@ function C.sb_job(id)
     end
     return s
 end
--- first spot: beside the target bar (left, else right when there is no room), top edges level
-function C.sb_spot()
-    local x = cfg.pos_x - rcache.win_w - theme.px(20)
-    if x < 0 then x = cfg.pos_x + rcache.win_w + theme.px(20) end
-    return math.floor(x), cfg.pos_y
-end
 function C.sb_tp_col(tp)
     if tp >= 3000 then return theme.U.TP_MAX elseif tp >= 1000 then return theme.U.TP_RDY end
     return theme.U.TP
@@ -2683,12 +2687,9 @@ function C.sb_num(dl, x, y, col, n)
     v_p1[1], v_p1[2] = x, y
     DL.AddText(dl, v_p1, col, s)
 end
-function C.draw_selfbar()
+function C.draw_selfbar(sx, sy)
     local party = mgr.party
     if not party then return end
-    if cfg.selfbar_x == nil then cfg.selfbar_x, cfg.selfbar_y = C.sb_spot() end
-    local sx, sy = split_pos('selfbar')
-    push_w('selfbar')
     local has = SELF_L.b or SELF_L.d or SELF_L.r
     local ju, jd = rcache.join_up, rcache.join_dn
     rcache.join_up, rcache.join_dn = 0, has and rcache.h_selfj or 0
@@ -2749,7 +2750,6 @@ function C.draw_selfbar()
     if win_h and win_h > 0 then rcache.h_selfbar = win_h end
     if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true) end
     rcache.join_up, rcache.join_dn = ju, jd
-    pop_w()
 end
 
 -- Focus target (Target bar > Debuffs > Focus target: cfg.split_focus, off by default): one player or mob you pick with
@@ -2774,8 +2774,8 @@ end
 -- /mui focus [clear | name]: returns the chat line
 function M.focus(arg)
     local F = C.F
-    if cfg.split_focus ~= true then
-        return 'Focus target is off: turn it on in Settings > Target bar > Debuffs > Focus target.'
+    if cfg.focus_on ~= true then
+        return 'Focus target is off: turn it on in Settings > Target bar > Panels > Focus target.'
     end
     local entity, targ = mgr.entity, mgr.targ
     if not entity then return 'No target data yet.' end
@@ -2809,13 +2809,9 @@ function M.focus(arg)
     F.cache = {}
     return 'Focus target: ' .. F.name .. '. /mui focus again on it (or /mui focus clear) to drop it.'
 end
-function C.draw_focus()
+function C.draw_focus(fx, fy)
     local F, entity = C.F, mgr.entity
     if not entity then return end
-    if cfg.focus_x == nil then
-        local x = C.sb_spot()
-        cfg.focus_x, cfg.focus_y = x, math.floor(cfg.pos_y - rcache.h_main - theme.px(30))
-    end
     local idx = C.focus_idx(entity, os.clock())
     local data = (idx ~= 0) and parse_target_data(idx, F.cache, false, entity, mgr.targ) or nil
     if data then
@@ -2826,15 +2822,52 @@ function C.draw_focus()
         g.name_color = C.DEAD_TXT
         data = g
     end
-    local fx, fy = split_pos('focus')
-    push_w('focus')
     local h = draw_bar(data, '##thud_focus', fx, fy, rcache.bh, true, false, nil, rcache.bw, cfg.show_distance,
         cfg.show_height)
     if h and h > 0 then rcache.h_focus = h end
-    if data ~= F.gone and C.db_row(data) then
+    F.db = (data ~= F.gone) and C.db_row(data) or false
+    if F.db then
         draw_debuff_row(data, fx, fy + (rcache.h_focus or 0), rcache.bw, '##thud_focus_db', 'h_debuff_focus', false)
     end
-    pop_w()
+end
+-- on this frame: the self bar (Panels > Self bar) / focus target (Panels > Focus target, and one picked)
+function C.shown(k)
+    if k == 'selfbar' then return cfg.selfbar_on == true end
+    if k == 'focus' then return cfg.focus_on == true and C.F.sid ~= nil end
+    return true
+end
+-- each one's height in the stack: the self bar with your box under it, the focus panel with its mob's debuff row
+function C.own_h(k)
+    if k == 'selfbar' then
+        return (rcache.h_selfbar or 40) + ((SELF_L.b or SELF_L.d or SELF_L.r) and rcache.h_selfj or 0)
+    end
+    return (rcache.h_focus or 32) + (C.F.db and (rcache.h_debuff_focus or 0) or 0)
+end
+C.OWN = { 'selfbar', 'focus' }
+function C.stack_h()
+    local h = 0
+    for _, k in ipairs(C.OWN) do
+        if C.shown(k) and not split_on(k) then h = h + C.own_h(k) + DEBUFF_GAP end
+    end
+    return h
+end
+C.DRAW_OWN = { selfbar = function (x, y) return C.draw_selfbar(x, y) end, focus = function (x, y) return C.draw_focus(x, y) end }
+function C.stack_own(px)
+    for _, k in ipairs(C.OWN) do
+        if C.shown(k) then
+            if split_on(k) then
+                local sx, sy = split_pos(k)
+                push_w(k)
+                C.DRAW_OWN[k](sx, sy)
+                pop_w()
+            else
+                local h = C.own_h(k) + DEBUFF_GAP
+                local y = SL.slot(h)
+                C.DRAW_OWN[k](px, SL.down and (y + DEBUFF_GAP) or y)
+                SL.advance(h)
+            end
+        end
+    end
 end
 
 function M.render(preview, odyssey)
@@ -2976,7 +3009,7 @@ function M.render(preview, odyssey)
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
     local self_h = self_list(preview, test) -- your rows on the target bar (Timers > Show as), 0: none
-    if split_on('selfbar') then self_h = 0 end -- (in the self bar instead: C.draw_selfbar)
+    if cfg.selfbar_on == true then self_h = 0 end -- (in the self bar instead: C.draw_selfbar)
     -- a window attached under the bar (the hotbar) stays put: the bar sits on it, bottom edge pinned (snap.pin)
     do -- (its drag handle goes along)
         local pin = snap.pin('bar')
@@ -2991,7 +3024,7 @@ function M.render(preview, odyssey)
             + (split_on('sub') and 0 or (rcache.h_sub + rcache.h_debuff_sub + DEBUFF_GAP))
             + (split_on('cast') and 0 or rcache.h_cast) + (split_on('ja') and 0 or rcache.h_ja)
             + (split_on('menu') and 0 or rcache.h_menu) + (ab_amount and rcache.h_absorb or 0)
-            + (sheol_row and rcache.h_sheol or 0) + ((self_h > 0) and (self_h + DEBUFF_GAP) or 0)
+            + (sheol_row and rcache.h_sheol or 0) + ((self_h > 0) and (self_h + DEBUFF_GAP) or 0) + C.stack_h()
             + ((rcache.strip_side == 'up' and os.clock() - (rcache.strip_at or -1) < 0.25) and (rcache.strip_h + DEBUFF_GAP) or 0)
         down = cfg.pos_y < tallest
     end
@@ -3141,6 +3174,7 @@ function M.render(preview, odyssey)
     -- (SL, above M.render: closures made here each frame were garbage and a bytecode the JIT cannot compile.)
     SL.down, SL.y, SL.dy = down, y, dy
 
+    C.stack_own(px) -- the self bar and the focus target, nearest the target panel (always up: no jumping)
     if ab_amount then
         local ah = ab.draw(px, SL.slot(rcache.h_absorb), ab_amount, ab_ago, ab_ws, main_data, main_blue)
         if ah and ah > 0 then rcache.h_absorb = ah end
@@ -3255,8 +3289,6 @@ function M.render(preview, odyssey)
         end
     end
 
-    if split_on('selfbar') then C.draw_selfbar() end
-    if split_on('focus') and C.F.sid then C.draw_focus() end
     draw_drag_handles() -- (none while locked)
 end
 

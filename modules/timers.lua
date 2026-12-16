@@ -1096,6 +1096,33 @@ end
 function M.self_gap(times_on) return times_on and theme.px(7) or 4; end
 -- how wide n icons are drawn at full size
 function M.self_w(n, size, times_on) local g = M.self_gap(times_on); return math.max(0, n * (size + g) - g); end
+-- an icon's frame as a timer: a dim full frame, then `frac` of it in col, clockwise from the top centre
+local FRAME_DIM = 0x50FFFFFF;
+function M.frame_left(dl, x, y, s, frac, col)
+    local x1, y1, x2, y2 = x - 1, y - 1, x + s + 1, y + s + 1;
+    V1[1], V1[2], V2[1], V2[2] = x1, y1, x2, y2;
+    DL.AddRect(dl, V1, V2, FRAME_DIM, 0, 0, 1);
+    local w = x2 - x1;
+    local left = frac * 4 * w;
+    -- the five runs from the top centre: right half of the top, right side, bottom, left side, left half of the top
+    local runs = M.FRAME_RUNS;
+    runs[1][1], runs[1][2], runs[1][3], runs[1][4] = x1 + w / 2, y1, x2, y1;
+    runs[2][1], runs[2][2], runs[2][3], runs[2][4] = x2, y1, x2, y2;
+    runs[3][1], runs[3][2], runs[3][3], runs[3][4] = x2, y2, x1, y2;
+    runs[4][1], runs[4][2], runs[4][3], runs[4][4] = x1, y2, x1, y1;
+    runs[5][1], runs[5][2], runs[5][3], runs[5][4] = x1, y1, x1 + w / 2, y1;
+    for i = 1, 5 do
+        if (left <= 0) then break; end
+        local r = runs[i];
+        local len = math.abs(r[3] - r[1]) + math.abs(r[4] - r[2]);
+        local f = (left >= len) and 1 or (left / len);
+        V1[1], V1[2] = r[1], r[2];
+        V2[1], V2[2] = r[1] + (r[3] - r[1]) * f, r[2] + (r[4] - r[2]) * f;
+        DL.AddLine(dl, V1, V2, col, 2);
+        left = left - len;
+    end
+end
+M.FRAME_RUNS = { {}, {}, {}, {}, {} };
 function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
     kind = kind or 'd';
     ui = ui or require('modules/ui');
@@ -1157,13 +1184,18 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
             local a = 1;
             if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
             local fc = M.accent(kind);
-            if (fc ~= nil) then
+            if (s < size and left ~= nil and r.full and r.full > 0) then
+                -- shrunk to fit: no room for the time under it, so the frame shows it, running down clockwise from
+                -- the top (the warning colour its last 10 s)
+                M.frame_left(dl, x, y, s, math.min(1, left / r.full), (left <= 10) and theme.scale_alpha(C.warn, a)
+                    or (fc or C.txt));
+            elseif (fc ~= nil) then
                 V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
                 DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
             end
             if (left ~= nil) then t, tcol, tip = fmts(left), (left <= 10) and C.warn or C.txt, fmt(left); end
         end
-        if (times_on and t ~= nil and t ~= '') then
+        if (times_on and s >= size and t ~= nil and t ~= '') then
             local tw = imgui.CalcTextSize(t) or 0;
             if (tw <= step + gap) then
                 theme.text_outlined(dl, x + (s - tw) / 2, y0 + size + 1, tcol, t);
