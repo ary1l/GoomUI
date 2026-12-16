@@ -58,14 +58,13 @@ local PEEK = { ['level   '] = true };
 -- Status list pages not drawn meeb yet (the dev's probes 12-15): while one is open, meeb Status stands aside and the
 -- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
 local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
-    ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true,
-    ['profile '] = true };   -- Profile (130,48-382,226 in the dev's probe 12-16: nation, race, home point, ranks...)
+    ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true };
 local OTHER_MEEB = { };   -- lists meeb draws itself and hides the game's (mainwin SOLO); Trust Ascension off 12-16
 local oout = {};
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }
 local PAGES = { joblevel = 'Job Levels', masterle = 'Master Levels', btlskill = 'Combat Skills', mgcskill = 'Magic Skills',
-    trdskill = 'Craft Skills' };
+    trdskill = 'Craft Skills', ['profile '] = 'Profile' };   -- Profile: the dev's probe 12-16 (130,48-382,226)
 -- crafts: GetCraftSkill index 0 = Fishing (Ashita sdk ffxi/player.h craftskills_t order; sruon/captain fishmon uses 0),
 -- ranks 0-15 (LandSandBoat scripts/enum/craft_rank.lua)
 local CRAFTS = { 'Fishing', 'Woodworking', 'Smithing', 'Goldsmithing', 'Clothcraft', 'Leathercraft', 'Bonecraft',
@@ -86,6 +85,17 @@ local MAGIC = { { 32, 'Divine' }, { 33, 'Healing' }, { 34, 'Enhancing' }, { 35, 
 local BLUE = { 0.55, 0.75, 1, 1 };
 local hidden = false;
 local mastery = nil;   -- mastery rank from 0x001B (M.packet_in)
+local mon = nil;       -- Monstrosity { rank, prestige } from 0x0063 type 3 (M.packet_in)
+-- Profile values (dev's screenshot 12-16 of the game's page: Nation, Race, Home Point, Rank + Rank Points, Mastery
+-- Rank, Mentor, Monstrosity Gladiator Rank, Prestige):
+--   IPlayer GetNation / GetRank / GetRankPoints / GetHomepoint (zone id; 0x0061 BindZoneNo), Ashita sdk Ashita.h
+--   race: IEntity GetRace; ids LandSandBoat scripts/enum/race.lua (1 Hume M .. 8 Galka)
+--   Monstrosity: atom0s XiPackets world/server/0x0063 type 0x03, data at +0x08: flags u32 +0x04 (rank = (flags >> 2)
+--   & 3: Gla, CG, HCG as listed there), prestige u32 +0x0C (& 0xFFFF). Shown once the server sends it (login, zone).
+--   Rank points: the raw value; how full the game's bar is per rank is not checked, so no bar.
+--   Mentor flag colour: left out (0x001B mastery_rank above 10 picks the flag; not checked which colour is which).
+local RACES = { 'Hume (M)', 'Hume (F)', 'Elvaan (M)', 'Elvaan (F)', 'Tarutaru (M)', 'Tarutaru (F)', 'Mithra', 'Galka' };
+local MON_RANK = { [0] = 'Gladiator', 'Champion Gladiator', 'High Champion Gladiator' };
 local V1, V2 = { 0, 0 }, { 0, 0 };
 
 local mm = AshitaCore:GetMemoryManager();
@@ -170,10 +180,33 @@ local function skill_rows(pl, list)
     return rows;
 end
 
+local function profile_body(pl)
+    local nat = call(pl, 'GetNation');
+    local rows = {};
+    rows[#rows + 1] = { 'Nation', NATION[nat] or '?', NATION_COL[nat] };
+    local party = mm:GetParty();
+    local ti = party and call(party, 'GetMemberTargetIndex', 0) or nil;
+    local race = (ti ~= nil) and call(mm:GetEntity(), 'GetRace', ti) or nil;
+    rows[#rows + 1] = { 'Race', RACES[race] or '?' };
+    local hp = call(pl, 'GetHomepoint');
+    rows[#rows + 1] = { 'Home point', (hp ~= nil and hp ~= 0) and (rm:GetString('zones.names', hp) or ('Zone ' .. hp)) or '?' };
+    rows[#rows + 1] = { 'Rank', call(pl, 'GetRank') or 0, NATION_COL[nat] };
+    rows[#rows + 1] = { 'Rank points', call(pl, 'GetRankPoints') or 0 };
+    rows[#rows + 1] = { 'Mastery rank', mastery or '?' };
+    U.stat_grid('##mst_profile', nil, rows, 1, imgui.CalcTextSize('Gladiator rank'));
+    rows = {
+        { 'Gladiator rank', mon and (MON_RANK[mon[1]] or '?') or '?' },
+        { 'Prestige', mon and mon[2] or '?' },
+    };
+    U.stat_grid('##mst_mons', 'Monstrosity', rows, 1, imgui.CalcTextSize('Gladiator rank'));
+    if (mastery == nil or mon == nil) then imgui.TextDisabled('? shows after your next zone.'); end
+end
+
 local function page_body(pl, id)
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
     local rows = {};
-    if (id == 'joblevel' or id == 'masterle') then
+    if (id == 'profile ') then profile_body(pl); return;
+    elseif (id == 'joblevel' or id == 'masterle') then
         local flags = call(pl, 'GetJobMasterFlags') or 0;
         for j = 1, 22 do
             local name = rm:GetString('jobs.names', j) or abbr(j);
@@ -317,6 +350,16 @@ function M.set_cfg(t) cfg = t; end
 -- atom0s XiPackets world/server/0x001B). No Ashita getter, so it shows once the server sends 0x001B (login, zone,
 -- job change).
 function M.packet_in(e)
+    if (e.id == 0x063) then
+        local d = e.data;
+        if (d ~= nil and #d >= 0x18 and (d:byte(5) + d:byte(6) * 256) == 0x03) then
+            local fl = d:byte(0x0C + 1);
+            local pr = d:byte(0x14 + 1) + d:byte(0x14 + 2) * 256;
+            mon = { bit.band(bit.rshift(fl, 2), 3), pr };
+        end
+        return;
+    end
+    if (e.id ~= 0x01B) then return; end
     local b = e.data and e.data:byte(0x66 + 1);
     if (b ~= nil) then
         if (b > 10) then b = ((b - 1) % 10) + 1; end
