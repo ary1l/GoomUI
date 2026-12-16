@@ -1856,6 +1856,24 @@ local function welcome(cfg, ring, aaev, party)
         imgui.PopTextWrapPos();
         imgui.EndGroup();
 
+        -- the commands, with the goom-era ones they replace (those are gone: an old key bind needs the new word)
+        W.section('Commands');
+        for _, r in ipairs({
+            { '/mui', 'MeebUI settings (was /goomui)' },
+            { '/mui move', 'move MeebUI\'s windows' },
+            { '/mchat', 'meebChat settings (was /gchat)' },
+            { '/mb help', 'every MeebSwap command (was /gc...)' },
+            { '/mb edit', 'set editor (was /gcedit)' },
+            { '/mbu <item>', 'use an enchanted item (was /gce)' },
+        }) do
+            imgui.TextColored(W.accent(), r[1]);
+            imgui.SameLine(fs * 7);
+            imgui.TextDisabled(r[2]);
+        end
+        imgui.PushTextWrapPos(0);
+        imgui.TextDisabled('The old /goomui, /gchat and /gc... commands are gone: change any bind or macro that uses them.');
+        imgui.PopTextWrapPos();
+
         W.section('Colours');
         local order, cur = theme.PRESET_ORDER, 1;
         for i, n in ipairs(order) do if (n == theme.current) then cur = i; end end
