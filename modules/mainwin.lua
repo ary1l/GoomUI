@@ -69,6 +69,31 @@ local function in_mog()
     local okz, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
     return okz and z == 280;
 end
+-- The game's cursor (+0x4C) holds a row's element number, which is not its place on screen in some menus: the
+-- client's menu layouts (ROM/119/51.DAT, 'menu    <id>' chunks; element number at +0x12, y at +0x04, read with
+-- XiView's stock copy, handoff/menu-dat-layout.md 12-16) put Synthesis at element 10 though it shows 5th, so Trade
+-- read 7 and Communication 9 (the dev's trace 12-15). NUMS[id][row] = the element shown at that row, top to bottom.
+-- Rows not listed here are read by where the game draws its buttons (ui.lua game_window_vrow), else as the cursor.
+local NUMS = {
+    menuwind     = { 1, 2, 3, 4, 10, 5, 6, 7, 8, 9, 11, 12 },
+    socialme     = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 9, 11, 12 },
+    ['statcom2'] = { 1, 2, 12, 3, 4, 5, 6, 10, 11, 9, 7, 8, 13 },   -- why the keys skipped Craft Skl. and Currencies 2
+    ['abimenu '] = { 1, 2, 3, 4, 6, 5 },                           -- Mount 6, Pet Command 5
+};
+-- The lit row and a row -> element map for game_pick (raw), for the open window id with nrows rows. The map is nil
+-- when neither the table nor the buttons gave one (then the caller reads the cursor as before).
+local function lit_row(id, nrows)
+    local nums = NUMS[id];
+    if (nums ~= nil and #nums == nrows) then
+        local okc, c = pcall(U.game_window_cursor, id);
+        local cur = nil;
+        if (okc and c ~= nil) then for i, e in ipairs(nums) do if (e == c) then cur = i; break; end end end
+        return cur, nums;
+    end
+    local okv, vr, vmap = pcall(U.game_window_vrow, id, nrows);
+    if (okv and vmap ~= nil) then return vr, vmap; end
+    return nil, nil;
+end
 -- The Status list can open as 'statcom2' too: same 13 rows, but its count +0x58 reads 14 and its cursor is one
 -- ahead (the dev's trace 12-16: cursor 6 opened Currencies, the 7th row), so off = 1 maps meeb's rows to the game's.
 SUBS['statcom2'] = { SUBS['statcom '][1], SUBS['statcom '][2], off = 1 };
@@ -133,10 +158,8 @@ local function draw()
         local rows = PAGES[id] or PAGES.menuwind;
         -- the lit row by where the game draws its buttons (ui.lua game_window_vrow): the cursor holds a button
         -- number, which drifted from the row on Trade / Communication (dev 12-15). Else the raw cursor, as before.
-        local okv, vr, vmap = pcall(U.game_window_vrow, id, #rows);
-        local cur;
-        if (okv and vmap ~= nil) then cur = vr;
-        else
+        local cur, vmap = lit_row(id, #rows);
+        if (vmap == nil) then
             vmap = nil;
             local okc, c = pcall(U.game_window_row, id);
             cur = okc and c or nil;
@@ -180,10 +203,8 @@ local function draw_sub(sid)
         -- by where the game draws its buttons (as the main menu above): the Status list skipped Craft Skl. and
         -- Currencies 2 on the keys (dev 12-16), which a fixed offset can't follow. Else the raw cursor less 'off'.
         local off = sub.off or 0;
-        local okv, vr, vmap = pcall(U.game_window_vrow, sid, #sub[2]);
-        local cur;
-        if (okv and vmap ~= nil) then cur = vr;
-        else
+        local cur, vmap = lit_row(sid, #sub[2]);
+        if (vmap == nil) then
             vmap = nil;
             local okc, c = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
             cur = (okc and c ~= nil) and (c - off) or nil;
@@ -371,9 +392,10 @@ function M.render()
             local tid = sid or out[1];
             local nr = (SUBS[tid] and #SUBS[tid][2]) or (PAGES[tid] and #PAGES[tid]) or 0;
             local okv, vr, vm = pcall(U.game_window_vrow, tid, nr);
-            local line = ('%s %s | vis %d %d | status %d | focus %s | row %s | list %s %s %s | vrow %s%s'):fmt(tid,
+            local lr = lit_row(tid, nr);
+            local line = ('%s %s | vis %d %d | status %d | focus %s | row %s | list %s %s %s | lit %s | vrow %s%s'):fmt(tid,
                 table.concat(t, ' '), r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10),
-                okf and f or '?', okr and tostring(row) or '?', okl and tostring(pg) or '?', tostring(top), tostring(cnt),
+                okf and f or '?', okr and tostring(row) or '?', okl and tostring(pg) or '?', tostring(top), tostring(cnt), tostring(lr),
                 okv and tostring(vr) or '?', (okv and vm == nil) and ' (buttons not ' .. nr .. ' in a column)' or '');
             if (line ~= last) then last = line; print('meeb main: ' .. line); end
         end

@@ -431,7 +431,8 @@ end
 
 -- The row the game's cursor is on, counted the way the rows show on screen (top to bottom), for a window of nrows
 -- rows in one column: the buttons that share the most common left edge (page arrows and the like sit elsewhere),
--- sorted by their top. Only when exactly nrows of them are found, so a list that isn't what we expect falls back to
+-- and if that is more than nrows, those of the most common height; sorted by their top. Only when exactly nrows of
+-- them are found, so a list that isn't what we expect falls back to
 -- the raw cursor (caller). Returns the row (nil when the cursor is on none of them) and a table row -> button
 -- number (for game_pick raw); nil, nil when the buttons don't read as nrows rows.
 local VB, VCOL, VMAP = {}, {}, {};
@@ -445,9 +446,25 @@ function U.game_window_vrow(id, nrows)
         for j = 1, n do if (math.abs(VB[j][2] - VB[i][2]) <= 2) then c = c + 1; end end
         if (c > bestc) then bestx, bestc = VB[i][2], c; end
     end
-    if (bestc ~= nrows) then return nil, nil; end
+    if (bestc < nrows) then return nil, nil; end
     for i = #VCOL, 1, -1 do VCOL[i] = nil; end
     for i = 1, n do if (math.abs(VB[i][2] - bestx) <= 2) then VCOL[#VCOL + 1] = VB[i]; end end
+    if (#VCOL > nrows) then
+        -- more buttons in the column than rows (statcom2 counts 14 for 13 rows, the main menu 15 for 12): keep the
+        -- ones of the most common height, as rows share one size; a title, an arrow or an empty slot rarely does
+        local besth, hc = nil, 0;
+        for i = 1, #VCOL do
+            local c = 0;
+            for j = 1, #VCOL do if (math.abs(VCOL[j][5] - VCOL[i][5]) <= 1) then c = c + 1; end end
+            if (c > hc) then besth, hc = VCOL[i][5], c; end
+        end
+        if (hc ~= nrows or besth <= 0) then return nil, nil; end
+        local k = 0;
+        for i = 1, #VCOL do
+            if (math.abs(VCOL[i][5] - besth) <= 1) then k = k + 1; VCOL[k] = VCOL[i]; end
+        end
+        for i = #VCOL, k + 1, -1 do VCOL[i] = nil; end
+    end
     table.sort(VCOL, function (a, b) return a[3] < b[3]; end);
     local row = nil;
     for i = 1, #VCOL do
