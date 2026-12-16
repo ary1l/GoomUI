@@ -150,7 +150,7 @@ local function pct(v) return math.max(0, math.min(100, tonumber(v) or 100)) / 10
 -- a dot in the day's colour, the time, and the weather as its storm status icon(s), one or two for single / double
 -- weather (Windower Resources buffs.lua 178-185; a dot in its colour if the icon isn't loaded; nothing for weather
 -- with no element), in a small tab at the map's left; day and weather in words on hover. Otherwise as wide as the map:
--- dot, time, the day's name in its colour (element only when narrow), weather icons on the right.
+-- dot, time, the day's full name in its colour (the strip grows past the map when it needs to), weather icons on the right.
 -- Background and frame: the map's colours or the player's own (vclock_bg / vclock_frame), each with an opacity.
 local function docked(mv, COL, t1, d, w, mon, day)
     local lh = imgui.GetTextLineHeight();
@@ -163,6 +163,10 @@ local function docked(mv, COL, t1, d, w, mon, day)
     if (icons) then
         W_ = theme.px(5) + 2 * r + theme.px(4) + imgui.CalcTextSize(t1) + theme.px(5) + n * sz + math.max(0, n - 1) * theme.px(1) + ((n > 0) and theme.px(4) or 0);
         W_ = math.min(math.ceil(W_), mv.w);
+    else   -- the full day name always: the strip grows past the map's width when it needs to
+        local need = theme.px(5) + 2 * r + theme.px(4) + imgui.CalcTextSize(t1) + theme.px(6) + imgui.CalcTextSize(d[1])
+            + theme.px(4) + n * sz + math.max(0, n - 1) * theme.px(1) + theme.px(4);
+        W_ = math.max(W_, math.ceil(need));
     end
     local x = mv.x;
     local y = (cfg.vclock_map_top == true) and (mv.y - H + 1) or (mv.y + mv.w - 1);
@@ -201,10 +205,7 @@ local function docked(mv, COL, t1, d, w, mon, day)
         local tx = cx + r + theme.px(4);
         tx = tx + line(dl, tx, y + pad, WHITE, t1) + theme.px(6);
         if (not icons) then
-            local room = ix - theme.px(4) - tx;
-            local name = d[1];
-            if (imgui.CalcTextSize(name) > room) then name = d[2]; end
-            if (imgui.CalcTextSize(name) <= room) then line(dl, tx, y + pad, dc, name); end
+            line(dl, tx, y + pad, dc, d[1]);
         end
         local mx, my = imgui.GetMousePos();
         if (mx >= x and mx <= x + W_ and my >= y and my <= y + H) then
