@@ -497,4 +497,7 @@ function M.command(arg)
     return 'meeb equipment window ' .. (cfg.equip_replace and 'on: it takes the place of the game\'s Equipment menu.' or 'off.');
 end
 
+-- shared with meeb Check (modules/checkwin.lua)
+M.icon, M.GRID, M.NAMES = icon, GRID, NAMES;
+
 return M;

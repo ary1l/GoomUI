@@ -133,6 +133,7 @@ local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day
 local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Home > Game UI)
 local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Party list > Game UI)
 local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Home > Game UI)
+local checkwin = require('modules/checkwin'); -- meeb Check window (alpha, with the meeb main menu)
 local mainwin = require('modules/mainwin'); -- meeb main menu in place of the game's (Home > Game UI)
 local bagwin = require('modules/bagwin');   -- meeb Bags: what is in each bag, read only (/meebui bag)
 local statwin = require('modules/statwin');   -- meeb Status: your character's page, read only (/meebui status)
@@ -290,6 +291,7 @@ local function adopt_bar(s)
     listwin.set_cfg(s);    -- and the meeb Magic / Abilities list's
     kiwin.set_cfg(s);      -- and meeb Key items'
     mainwin.set_cfg(s);    -- and the meeb main menu's
+    checkwin.set_cfg(s);   -- and meeb Check's
     menulift.set_cfg(s);   -- game menus above meebChat (alpha)
     poolhide.set_cfg(s);   -- the game's treasure pool window hidden (alpha)
     bagwin.set_cfg(s);     -- and meeb Bags'
@@ -623,6 +625,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(mainwin.restore);  -- and its main menu
+    pcall(checkwin.restore); -- and its Check window
     pcall(menulift.restore); -- the game's menus back where it had them
     pcall(poolhide.restore); -- the game's treasure pool window shows again
     pcall(nomacro.move_off, true);  -- the game's code back as it was
@@ -668,6 +671,7 @@ local PACKET_IN = {
     { 'meeb clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
+    { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
 };
 local PACKET_OUT = {
     { 'Target bar', function (e) bar.packet_out(e); end },
@@ -760,6 +764,7 @@ if (ALPHA_BUILD) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_list_draw', guard('meeb list', function () listwin.render(); end));
     ashita.events.register('d3d_present', 'thud_ki_draw', guard('meeb Key items', function () kiwin.render(); end));
     ashita.events.register('d3d_present', 'thud_main_draw', guard('meeb main menu', function () mainwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_check_draw', guard('meeb Check', function () checkwin.render(); end));
     menulift.set_chat(goomchat);
     ashita.events.register('d3d_present', 'thud_lift_draw', guard('meeb menu lift', function () menulift.render(); end));
     ashita.events.register('d3d_present', 'thud_poolhide_draw', guard('meeb pool hide', function () poolhide.render(); end));
