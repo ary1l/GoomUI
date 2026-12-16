@@ -68,9 +68,9 @@ local function in_mog()
     local okz, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
     return okz and z == 280;
 end
--- The Status list can open as 'statcom2' too (the dev's probe 12-15: same 13 rows, cursor 1 = Profile, 2 = Job
--- Levels, count +0x58 reads 14): same rows as 'statcom '.
-SUBS['statcom2'] = SUBS['statcom '];
+-- The Status list can open as 'statcom2' too: same 13 rows, but its count +0x58 reads 14 and its cursor is one
+-- ahead (the dev's trace 12-16: cursor 6 opened Currencies, the 7th row), so off = 1 maps meeb's rows to the game's.
+SUBS['statcom2'] = { SUBS['statcom '][1], SUBS['statcom '][2], off = 1 };
 local WANT = { menuwind = true, socialme = true };
 local SUBW = {};
 for k in pairs(SUBS) do SUBW[k] = true; end
@@ -166,7 +166,8 @@ local function draw_sub(sid)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'cmd');
         imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, sub[1]);
         local okc, cur = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
-        cur = okc and cur or nil;
+        local off = sub.off or 0;
+        cur = (okc and cur ~= nil) and (cur - off) or nil;
         local okf, f = pcall(U.focus_id);
         local here = okf and f == sid;   -- a window opened from it has the keys: its row shows dim
         for i, name in ipairs(sub[2]) do
@@ -174,7 +175,7 @@ local function draw_sub(sid)
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 }) and not snap.all) then
-                pcall(U.game_pick, sid, i);   -- picks the row in the game, as Enter on it (ui.lua game_pick)
+                pcall(U.game_pick, sid, i + off);   -- picks the row in the game, as Enter on it (ui.lua game_pick)
             end
             if (dim) then imgui.PopStyleColor(1); end
         end
