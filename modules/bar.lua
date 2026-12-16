@@ -111,6 +111,9 @@ local default_cfg = T{
     sortie_idx    = T{},     -- NM / Bitzer target index overrides, '<sector>_<nm|bitzer>' = n (/meebui sortie index)
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
+    self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
+    self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
+                              -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
@@ -1940,6 +1943,20 @@ end
 -- debuffs on a line of their own under the buffs; a frame in the debuff colour while a debuff is on you.
 local SELF_LN = { {}, {}, {} } -- lines this frame: a, b (left, after a divider), r (recasts on the right), lw, h
 local DIVIDER = 0x55FFFFFF
+-- (kept on SELF_LN: the main chunk is at LuaJIT's 200-local limit)
+SELF_LN.tag_col = theme.u32(170, 178, 186)
+SELF_LN.kind_txt = { b = 'Buffs', d = 'Debuffs', r = 'Recasts' }
+-- one group of your box: its name first when 'kinds' (in its accent colour), then the icons
+SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds)
+    if kinds then
+        local t = SELF_LN.kind_txt[k]
+        v_p1[1], v_p1[2] = x, y + math.floor((size - imgui.GetFontSize()) / 2)
+        DL.AddText(dl, v_p1, timers_mod.accent(k), t)
+        local kw = text_w(t) + theme.px(5)
+        x, w = x + kw, w - kw
+    end
+    timers_mod.draw_self_row(dl, SELF_L[k], x, y, w, size, times_on, k)
+end
 -- joined: drawn on the target panel's own plate (rcache.join_dn / join_up), so no plate of its own
 local function draw_self_box(px, top, joined)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
@@ -1950,12 +1967,24 @@ local function draw_self_box(px, top, joined)
         imgui.SetCursorPosX(imgui.GetCursorPosX() + rcache.bar_dx - DEBUFF_PAD[1])
         local x0, y0 = imgui.GetCursorScreenPos()
         local w = rcache.bw
+        -- labels so the box never reads as the target's (cfg.self_tag): 'Self' once at the start (the rows start
+        -- after it), or each group's own name before it ('kinds': counted in that group's width)
+        local tag = cfg.self_tag
+        if tag == true or tag == nil then tag = 'self' elseif tag == false then tag = 'off' end
+        local tag_w = 0
+        if tag == 'self' then tag_w = text_w('Self') + theme.px(8) end
+        local tx, ty = x0, y0
+        x0, w = x0 + tag_w, w - tag_w
+        local kinds = (tag == 'kinds')
+        local kb = kinds and (text_w(SELF_LN.kind_txt.b) + theme.px(5)) or 0
+        local kd = kinds and (text_w(SELF_LN.kind_txt.d) + theme.px(5)) or 0
+        local kr = kinds and (text_w(SELF_LN.kind_txt.r) + theme.px(5)) or 0
         local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
         local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
         local sep = theme.px(14)
-        local wb = B and timers_mod.self_w(#B, size, tdb) or 0
-        local wd = D and timers_mod.self_w(#D, size, tdb) or 0
-        local wr = R and timers_mod.self_w(#R, size, true) or 0
+        local wb = B and (timers_mod.self_w(#B, size, tdb) + kb) or 0
+        local wd = D and (timers_mod.self_w(#D, size, tdb) + kd) or 0
+        local wr = R and (timers_mod.self_w(#R, size, true) + kr) or 0
         -- buffs, then your debuffs after a divider on the same line when both fit (else a line each); recasts on the
         -- right of the first line with room, else a line of their own
         local n = 0
@@ -1984,23 +2013,29 @@ local function draw_self_box(px, top, joined)
         v_size[1], v_size[2] = w, math.max(size, th)
         imgui.Dummy(v_size)
         if dl then
+            if tag_w > 0 then
+                v_p1[1], v_p1[2] = tx, ty + math.floor((size - imgui.GetFontSize()) / 2)
+                DL.AddText(dl, v_p1, SELF_LN.tag_col, 'Self')
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = tx + tag_w - theme.px(4), ty + 2, tx + tag_w - theme.px(4) + 1, ty + size - 2
+                DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
+            end
             local y = y0
             for i = 1, n do
                 local e = SELF_LN[i]
                 local alone = (e.b == nil and not e.r)
                 local wa = (e.a == 'b') and wb or ((e.a == 'd') and wd or wr)
-                timers_mod.draw_self_row(dl, SELF_L[e.a], x0, y, alone and w or wa, size, (e.a == 'r') or tdb, e.a)
+                SELF_LN.group(dl, e.a, x0, y, alone and w or wa, size, (e.a == 'r') or tdb, kinds)
                 if e.b then
                     local dx = x0 + wa + sep / 2
                     v_p1[1], v_p1[2], v_p2[1], v_p2[2] = dx, y + 2, dx + 1, y + size - 2
                     DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
-                    timers_mod.draw_self_row(dl, SELF_L[e.b], x0 + wa + sep, y, wd, size, tdb, e.b)
+                    SELF_LN.group(dl, e.b, x0 + wa + sep, y, wd, size, tdb, kinds)
                 end
                 if e.r then
                     local rx = x0 + w - wr
                     v_p1[1], v_p1[2], v_p2[1], v_p2[2] = rx - sep / 2, y + 2, rx - sep / 2 + 1, y + size - 2
                     DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
-                    timers_mod.draw_self_row(dl, SELF_L.r, rx, y, wr, size, true, 'r')
+                    SELF_LN.group(dl, 'r', rx, y, wr, size, true, kinds)
                 end
                 y = y + e.h + lgap
             end
@@ -2739,7 +2774,7 @@ function M.render(preview, odyssey)
     local self_up = (cfg.self_side == 'above') or ((cfg.self_side == 'auto') and (below or down))
     -- One box for your rows, right under (or over) the target panel with nothing between: drawn on the panel's own
     -- plate (begin_panel join_dn / join_up), no gap, so the two read as one box.
-    local self_j = (self_h > 0 and cfg.self_join ~= false and main_data ~= nil)
+    local self_j = (self_h > 0 and cfg.self_join ~= false and cfg.self_attach == true and main_data ~= nil)
     if self_j then
         local mob_side_up = not (below or down)
         if C.db_row(main_data) and (mob_side_up == (self_up and true or false)) then self_j = false end

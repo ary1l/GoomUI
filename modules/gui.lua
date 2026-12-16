@@ -216,6 +216,7 @@ end
 
 local SIDE_ITEMS = { { 'above', 'Above' }, { 'below', 'Below' } };
 local SELF_SIDE_ITEMS = { { 'auto', 'Auto' }, { 'above', 'Above' }, { 'below', 'Below' } };
+local SELF_TAG_ITEMS = { { 'self', 'Self' }, { 'kinds', 'Each group' }, { 'off', 'Off' } };
 local COL_ITEMS = { { 'theme', 'Theme' }, { 'own', 'Own' } };
 local COL_ITEMS_P = { { 'panel', 'Panel' }, { 'theme', 'Theme' }, { 'own', 'Own' } };
 -- a debuff row's colour: the theme's (def: its rgb 0-255, the Look page's preset) or the player's own (a picker)
@@ -292,8 +293,15 @@ local function tab_tb_debuffs(c, bar)
     W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
         .. 'box (Timers > Recasts).');
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
-    W.hover('Your buffs, debuffs and recasts in one box, joined to the target panel when nothing sits between: buffs, '
+    W.hover('Your buffs, debuffs and recasts in one box: buffs, '
         .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');
+    check(c, 'bar', 'Join your box to the target box##thud_selfattach', 'self_attach');
+    W.hover('On: your box sits on the target panel\'s own plate. Off: a box of its own with a gap, so it never reads as '
+        .. 'the target\'s buffs.');
+    local tg = c.self_tag; if (tg == true or tg == nil) then tg = 'self'; elseif (tg == false) then tg = 'off'; end
+    local tv = W.choice_row('Labels', SELF_TAG_ITEMS, tg, 'thud_selftag', x);
+    if (tv ~= nil) then c.self_tag = tv; settings.save('bar'); end
+    W.hover('Self: one Self at the start of your box. Each group: Buffs, Debuffs and Recasts before their icons. Off: none.');
     local sp = W.choice_row('Your rows', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
     if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
     W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
