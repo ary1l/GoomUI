@@ -308,8 +308,15 @@ local function tab_tb_you(c, bar)
         you_detach(c, bar, 'selfbar');
         check(c, 'bar', 'Your name##thud_sbname', 'selfbar_name');
         W.hover('Your name on the top line, the job at its right end. Off: the job at the start instead.');
-        check(c, 'bar', 'Gear and Bags buttons##thud_sbgear', 'selfbar_gear');
-        W.hover('Gear and Bags buttons on the top line: open / close meeb Equipment and meeb Bags.');
+        imgui.AlignTextToFramePadding();
+        imgui.Text('Buttons');
+        W.hover('Small buttons on the self bar\'s top line, each off until you tick it.');
+        imgui.SameLine();
+        check(c, 'bar', 'Gear##thud_sbgear', 'selfbar_btn_gear');
+        W.hover('Opens / closes meeb Equipment.');
+        imgui.SameLine();
+        check(c, 'bar', 'Bags##thud_sbbags', 'selfbar_btn_bags');
+        W.hover('Opens / closes meeb Bags.');
         check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
         W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
         check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');

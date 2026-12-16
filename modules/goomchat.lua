@@ -920,6 +920,18 @@ local function input_wn()
     if (n ~= nil and WIN[n] ~= nil and cur_tab(n) ~= nil) then return n; end
     return rect_wn;
 end
+-- every meebChat window on screen this frame, as { x, y, w, h } (for meeb menus to keep clear of them, dev 12-16)
+local RECTS = {};
+function M.rects()
+    for i = #RECTS, 1, -1 do RECTS[i] = nil; end
+    if (not on or hidden or cfg == nil) then return RECTS; end
+    for _, ws in ipairs(WIN) do
+        if (ws.placed and cfg[ws.x] ~= nil and cfg[ws.w] ~= nil) then
+            RECTS[#RECTS + 1] = { cfg[ws.x], cfg[ws.y], cfg[ws.w], cfg[ws.h] };
+        end
+    end
+    return RECTS;
+end
 function M.rect()
     if (not on or hidden or cfg == nil) then return nil; end
     if (rect_wn == nil or WIN[rect_wn] == nil or not WIN[rect_wn].placed) then pick_anchor(); end

@@ -115,7 +115,8 @@ local default_cfg = T{
     selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
     self_rows     = 2,
     selfbar_name  = false,
-    selfbar_gear  = true,     -- the self bar: a Gear button (the meeb Equipment window)    -- the self bar: your name on its top line (off: the job there, room for more)        -- most lines in your box (more icons: smaller)
+    selfbar_btn_gear = false, -- the self bar: a Gear button (meeb Equipment); opt in (dev 12-16)
+    selfbar_btn_bags = false, -- the self bar: a Bags button (meeb Bags); opt in
     selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
     focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
@@ -2777,13 +2778,13 @@ function C.draw_selfbar(sx, sy)
         gm.w, gm.h = text_w('Gear') + theme.px(10), imgui.GetFontSize() + theme.px(2)
         gm.x = lx + bw - gm.w - (named and jw or 0)
         gm.y = ly + math.floor((imgui.GetTextLineHeight() - gm.h) / 2)
-        gm.on = cfg.selfbar_gear ~= false
+        gm.on = cfg.selfbar_btn_gear == true
         if gm.on and dl then C.sb_btn(dl, gm, 'Gear') end
-        -- Bags, left of Gear (same setting)
+        -- Bags, left of Gear (or in its place when Gear is off); each button its own opt-in
         local bg = C.SB.b
         bg.w, bg.h = text_w('Bags') + theme.px(10), gm.h
-        bg.x, bg.y = gm.x - theme.px(4) - bg.w, gm.y
-        bg.on = gm.on
+        bg.x, bg.y = gm.on and (gm.x - theme.px(4) - bg.w) or (gm.x + gm.w - bg.w), gm.y
+        bg.on = cfg.selfbar_btn_bags == true
         if bg.on and dl then C.sb_btn(dl, bg, 'Bags') end
         if named then imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw)) end
         if job ~= '' then
