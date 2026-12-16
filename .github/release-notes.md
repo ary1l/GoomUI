@@ -1,3 +1,26 @@
+## MeebUI 0.99.10
+
+Your bag space on the Bags button, an opt-in points tracker and network bar, and a lot of work on the experimental meeb menus.
+
+**New**
+- Self bar: the Bags button's frame fills as your inventory fills (amber at 90%, red when full), and its tooltip lists used / max for each bag you carry. Your name is gone from the bar; "Your job" shows or hides your jobs and levels.
+- Points tracker (opt-in, `/mui points`): EXP, capacity, limit and exemplar points per hour and in total, plus job points and merits earned. `/mui points reset` starts over.
+- Network bar (opt-in, `/mui netbar`): your connection and data in / out per second. At zero, Meeble covers its head.
+- Hide the game's Network box (opt-in, `/mui nethide`).
+- Records of Eminence: 56 more objective names, and the list fills after a zone or any objective change, even with RoE off.
+- **Experimental meeb menus:**
+  - A see-through look with the theme's mascot and an icon on every main menu row.
+  - Status: Profile and Currencies pages drawn meeb, an EXP bar (limit and capacity points at 99), Item level shows 119, Mastery rank.
+  - Magic list and Commands show MP cost; hovering a row says what a click does.
+  - Items: right-click a row for Use (self), Use (target), its description or meeb Bags.
+  - NPC choices and Yes / No in the meeb look, with who's asking.
+  - A meeb frame round the game's trade window and the lists meeb leaves to the game (Trust Ascension, Merit Points, Job Points, Unity). Game UI > meeb menus turns each off.
+  - Commands and the Magic list move off meebChat instead of under it.
+
+**Fixed**
+- Main menu, Status and Abilities light the row the game has selected.
+- An Enter that picks in a meeb menu no longer also acts on the game's menu.
+
 ## MeebUI 0.99.9
 
 A self bar, a focus target, meeb menus and a Commands page. meebChat and the meeb menus are experimental: both are off until you turn them on.
