@@ -4,7 +4,7 @@ addon.author   = 'aryl';
 -- both in dev / alpha builds; release.yml and check.yml stop a release where they differ.)
 addon.version  = '0.99.9';
 addon.desc     = 'goomui is MeebUI now: /addon load meebui';
-addon.link     = 'https://github.com/ary1l/goomui';
+addon.link     = 'https://github.com/ary1l/meebui';
 
 -- goomui is MeebUI now (addons\meebui\meebui.lua). This file is for the setups still loading goomui:
 -- * the GoomSuite app from before MeebUI puts an update in only when the zip has goomui.lua, so it puts MeebUI's files

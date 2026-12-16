@@ -9,7 +9,7 @@ local ALPHA_BUILD = false;
 -- the meeb menus ship in releases from 0.99.9, marked experimental (dev 12-16); false puts them back to alpha only
 local MEEB_MENUS = true;
 addon.desc    = 'Party list + target/cast/JA/menu bars + ground rings + GEO bubbles + optional AAEV, one look. Per-character settings.';
-addon.link    = 'https://github.com/ary1l/goomui';
+addon.link    = 'https://github.com/ary1l/meebui';
 
 -- MeebUI was goomui (to 0.99.1): its settings carry over once. config\addons\goomui\ is copied into
 -- config\addons\meebui\, over what is there (its crash\ and backup\ left out; each MeebUI file it replaces kept first
