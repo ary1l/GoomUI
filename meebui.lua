@@ -160,6 +160,7 @@ local tourist  = require('modules/tourist');  -- Tourist: the next zone's pictur
 local zonelines = require('modules/zonelines'); -- ZoneLines: zone exits, warps and ship times (SQLCommit's addon; off until turned on)
 local jobchange = require('modules/jobchange'); -- Job Change: /jc at a moogle (Sammeh and Akaden's JobChange)
 local shorthand = require('modules/shorthand'); -- Shorthand page: edits Thorny's Shorthand plugin's settings file
+local netbar = require('modules/netbar'); -- meeb Network bar (alpha builds only, /meebui netbar)
 local poolhide = require('modules/poolhide'); -- the game's treasure pool window hidden (alpha builds only, /meebui poolhide)
 local menulift = require('modules/menulift'); -- game menus above meebChat (alpha builds only, /meebui lift)
 local goomchat = require('modules/goomchat'); -- meebChat: MeebUI's own chat window in place of the game's log (alpha; off until turned on)
@@ -297,6 +298,7 @@ local function adopt_bar(s)
     mainwin.set_cfg(s);    -- and the meeb main menu's
     checkwin.set_cfg(s);   -- and meeb Check's
     menulift.set_cfg(s);   -- game menus above meebChat (alpha)
+    netbar.set_cfg(s);
     poolhide.set_cfg(s);   -- the game's treasure pool window hidden (alpha)
     bagwin.set_cfg(s);     -- and meeb Bags'
     statwin.set_cfg(s);    -- and meeb Status'
@@ -719,10 +721,12 @@ local PACKET_IN = {
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
     { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
     { 'meeb Status',   function (e) if (e.id == 0x01B) then statwin.packet_in(e); end end },
+    { 'meeb Network bar', function (e) netbar.packet_in(e); end },
 };
 local PACKET_OUT = {
     { 'Target bar', function (e) bar.packet_out(e); end },
     { 'Rings',      function (e) ring.packet_out(e); end },
+    { 'meeb Network bar', function (e) netbar.packet_out(e); end },
 };
 local function packet_handler(list, kind)
     local off = {};
@@ -814,6 +818,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_check_draw', guard('meeb Check', function () checkwin.render(); end));
     menulift.set_chat(goomchat);
     ashita.events.register('d3d_present', 'thud_lift_draw', guard('meeb menu lift', function () menulift.render(); end));
+    ashita.events.register('d3d_present', 'thud_netbar_draw', guard('meeb Network bar', function () netbar.render(); end));
     ashita.events.register('d3d_present', 'thud_poolhide_draw', guard('meeb pool hide', function () poolhide.render(); end));
     ashita.events.register('d3d_present', 'thud_bag_draw', guard('meeb Bags', function () bagwin.render(); end));
     ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
@@ -935,6 +940,7 @@ local HELP = {
     '/meebui lift                    the game\'s menus that meebChat covers move up above it (on/off)',
     '/meebui poolhide                hide the game\'s treasure pool window while MeebUI\'s shows (on/off)',
     '/meebui nethide                 hide the game\'s Network box at the top right (on/off)',
+    '/meebui netbar [probe]          meeb Network bar: R from the game, packet bytes in / out (on/off; probe: values near R)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
     '/meebui look shape soft|flat|glass | texture none|segmented|striped|quarters|scanline|fade | frame [on|off]',
     '/meebui look panel tinted|dark|clear|framed | opacity <0.25-2>',
@@ -958,7 +964,7 @@ local HELP = {
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
-local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true };
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true, netbar = true };
 if (not (ALPHA_BUILD or MEEB_MENUS)) then
     for i = #HELP, 1, -1 do
         local w = HELP[i]:match('^/meebui (%a+)');
@@ -1058,6 +1064,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'nethide') then
         local m = poolhide.net_command();
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'netbar') then
+        local m = netbar.command(args[3] and args[3]:lower() or nil, say);
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);

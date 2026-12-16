@@ -1,0 +1,150 @@
+--[[
+* MeebUI: meeb Network bar (alpha builds only, off by default, /meebui netbar). A small box in place of the game's
+* Network box (hide that one with /meebui nethide).
+*
+* Sources:
+*   game box ...... two arrows, a %, S (send) and R (receive); green at 100%, red as packets drop (bg-wiki
+*                   Draft:Network). Window 'netstat ' (XIUI+ native_hud_options.hpp "Network frame, S/R, and arrows";
+*                   XIUI+ only hides it, it reads no numbers).
+*   R ............. FancyChat (ariel-logos/FancyChat, GPL-3.0) R0 warning: pattern 8935????????81C6????????56E8 in
+*                   FFXiMain.dll; +0x02 = address of the connection object pointer, +0x08 = offset of R in it. The
+*                   pointer is 0 until zone-in finishes. R 0 = R0 (nothing coming in).
+*   S and % ....... not found yet. /meebui netbar probe prints the values around R so dev can match them to the game box.
+*   in / out ...... MeebUI's own count of game packet bytes per second (Ashita packet_in / packet_out, e.size). Not the
+*                   game's S / R numbers.
+* Untested in game.
+--]]
+
+local imgui    = require('imgui');
+local settings = require('settings');
+local bit      = require('bit');
+local theme    = require('modules/theme');
+local snap     = require('modules/snap');
+
+local M = {};
+local SIG = '8935????????81C6????????56E8';
+
+local cfg = nil;
+local base, off, tried = nil, nil, -100;
+local bin, bout, rin, rout, tick = 0, 0, 0, 0, 0;
+local r0_since = nil;
+local placed, moved = false, false;
+local p_open = { true };
+
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground);
+local PANEL_BG = theme.u32(14, 12, 6, 150);
+local WHITE    = theme.u32(255, 255, 255);
+local DIM      = theme.u32(170, 170, 180);
+local GREEN    = theme.u32(120, 220, 120);
+local RED      = theme.u32(240, 90, 90);
+
+local function resolve()
+    if (base ~= nil or os.clock() - tried < 10) then return base ~= nil; end
+    tried = os.clock();
+    local a = ashita.memory.find('FFXiMain.dll', 0, SIG, 0, 0);
+    if (a == nil or a == 0) then return false; end
+    base, off = ashita.memory.read_uint32(a + 0x02), ashita.memory.read_uint32(a + 0x08);
+    if (base == 0 or off == nil or off > 0x10000) then base, off = nil, nil; return false; end
+    return true;
+end
+
+-- the connection object, or nil (not found / not zoned in yet)
+local function obj()
+    if (not resolve()) then return nil; end
+    local z = ashita.memory.read_uint32(base);
+    if (z == nil or z == 0) then return nil; end
+    return z;
+end
+
+function M.r_value()
+    local z = obj();
+    return z and ashita.memory.read_uint32(z + off) or nil;
+end
+
+function M.packet_in(e) bin = bin + (tonumber(e.size) or 0); end
+function M.packet_out(e) bout = bout + (tonumber(e.size) or 0); end
+
+local function rate(n)
+    if (n >= 1024) then return ('%.1fk'):format(n / 1024); end
+    return tostring(math.floor(n));
+end
+
+function M.render()
+    if (cfg == nil or cfg.net_bar ~= true) then placed = false; return; end
+    local now = os.clock();
+    if (now - tick >= 1) then
+        local dt = (tick > 0) and (now - tick) or 1;
+        rin, rout, bin, bout, tick = bin / dt, bout / dt, 0, 0, now;
+    end
+    local mm = AshitaCore:GetMemoryManager();
+    local pl = mm and mm:GetPlayer();
+    if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
+    local r = M.r_value();
+    if (r == 0) then r0_since = r0_since or now; else r0_since = nil; end
+    local bad = (r0_since ~= nil and now - r0_since >= 3);
+
+    if (not placed) then
+        local x, y = cfg.net_x, cfg.net_y;
+        if (x == nil or x < 0) then
+            local io = imgui.GetIO();
+            x, y = math.floor(io.DisplaySize.x - theme.px(170)), theme.px(4);
+        end
+        imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
+        placed = true;
+    end
+    snap.pre('netbar', true);
+    local flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
+    p_open[1] = true;
+    if (imgui.Begin('##meebui_netbar', p_open, flags)) then
+        snap.post('netbar', true);
+        local wx, wy = imgui.GetWindowPos();
+        local pad, gap = theme.px(6), theme.px(8);
+        local t1 = (r == nil) and 'R ?' or ('R %d'):format(r);
+        local t2 = ('in %s/s'):format(rate(rin));
+        local t3 = ('out %s/s'):format(rate(rout));
+        local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
+        local lh = imgui.GetTextLineHeight();
+        imgui.Dummy({ w1 + w2 + w3 + gap * 2 + pad * 2, lh + pad * 2 });
+        local dl = imgui.GetWindowDrawList();
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'netbar');
+        local x, y = wx + pad, wy + (wh - lh) / 2;
+        theme.text_outlined(dl, x, y, (r == nil) and DIM or (bad and RED or GREEN), t1); x = x + w1 + gap;
+        theme.text_outlined(dl, x, y, WHITE, t2); x = x + w2 + gap;
+        theme.text_outlined(dl, x, y, WHITE, t3);
+        if (imgui.IsWindowHovered()) then
+            imgui.SetTooltip((r == nil) and 'R: not read (not zoned in yet, or the game\'s value was not found)'
+                or ('R %d from the game%s.\nin / out: game packet bytes per second MeebUI counts.'):format(r,
+                    bad and ' (0 for 3 s or more: nothing coming in)' or ''));
+        end
+        local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
+        if (nx ~= cfg.net_x or ny ~= cfg.net_y) then cfg.net_x, cfg.net_y, moved = nx, ny, true; end
+        if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
+    end
+    imgui.End();
+end
+
+function M.set_cfg(t) cfg = t; placed = false; end
+
+-- /meebui netbar [probe]
+function M.command(arg, say)
+    if (cfg == nil) then return nil; end
+    if (arg == 'probe') then
+        base, tried = nil, -100;
+        local z = obj();
+        if (z == nil) then return 'meeb Network bar: the game\'s connection value was not found (zoned in?).'; end
+        say(('netbar probe: object %08X, R at +%X. Offset from R: uint32 / float'):format(z, off));
+        for d = -0x20, 0x20, 4 do
+            local u = ashita.memory.read_uint32(z + off + d);
+            local f = ashita.memory.read_float(z + off + d);
+            say(('  %s%02X  %10u  %g'):format(d < 0 and '-' or '+', math.abs(d), u or 0, f or 0));
+        end
+        return 'Compare with the game box\'s %, S and R (/mui nethide off to see it).';
+    end
+    cfg.net_bar = (cfg.net_bar ~= true);
+    pcall(settings.save, 'bar');
+    return 'meeb Network bar ' .. (cfg.net_bar and 'on.' or 'off.');
+end
+
+return M;

@@ -174,6 +174,8 @@ local default_cfg = T{
     main_replace       = false, -- meeb main menu in place of the game's main menu (modules/mainwin.lua)
     main_fs = 100,              -- its text size, % of MeebUI's
     pool_hide_native   = false, -- the game's treasure pool window hidden (modules/poolhide.lua, alpha)
+    net_bar            = false, -- meeb Network bar (modules/netbar.lua, alpha)
+    net_x = -1, net_y = -1,     -- its spot (-1: top right)
     net_hide_native    = false, -- the game's Network box (top right) hidden (modules/poolhide.lua, alpha)
     lift_menus         = false, -- the game's menus that meebChat covers move up above it (modules/menulift.lua, alpha)
     bag_fs = 100,               -- meeb Bags text size, % of MeebUI's (modules/bagwin.lua)

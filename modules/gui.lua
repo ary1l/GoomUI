@@ -1115,6 +1115,9 @@ local function gu_menus(c)
     W.hover('MeebUI\'s treasure pool shows in its place. /mui poolhide');
     check(c, 'bar', 'Hide the game\'s Network box##gui_nethide', 'net_hide_native');
     W.hover('The connection box at the top right (arrows, %, S and R). /mui nethide');
+    check(c, 'bar', 'meeb Network bar##gui_netbar', 'net_bar');
+    W.hover('A small box with R from the game (red when it stays 0) and the packet bytes in / out per second that '
+        .. 'MeebUI counts. Drag it where you like. /mui netbar');
 end
 local function page_gameui(c)
     local i = G.gu_page;
