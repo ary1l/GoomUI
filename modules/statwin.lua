@@ -121,8 +121,9 @@ local function body(pl)
     rows[#rows + 1] = { 'Job', ('%s%d'):format(abbr(mj), ml) .. ((sj ~= 0) and ('/%s%d'):format(abbr(sj), sl) or '') };
     local master = call(pl, 'GetJobMasterLevel', mj) or 0;
     if (master > 0) then rows[#rows + 1] = { 'Master level', master }; end
+    -- 0x0061 ilvl: the client adds 99 when it is 1 or more (atom0s XiPackets); seen 12-16: 20 here, ILv 119 in game
     local il = call(pl, 'GetItemLevel') or 0;
-    if (il > 0) then rows[#rows + 1] = { 'Item level', il }; end
+    if (il > 0) then rows[#rows + 1] = { 'Item level', il + 99 }; end
     rows[#rows + 1] = { 'HP', call(pl, 'GetHPMax') or 0 };
     rows[#rows + 1] = { 'MP', call(pl, 'GetMPMax') or 0 };
     if (ml < 99 or call(pl, 'GetIsLimitModeEnabled') ~= true) then
