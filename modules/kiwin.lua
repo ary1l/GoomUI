@@ -219,7 +219,7 @@ function M.render()
     was_open = true;
     pcall(U.game_windows_vis, WANT, 0);
     pcall(U.game_windows_cursor, WANT, 0);
-    pcall(U.help_bar, 'ki', true);   -- the top help bar too, as meeb Commands (Tyler 12-15: it stayed up)
+    pcall(U.help_bar, 'ki', true);   -- the top help bar too, as meeb Commands (dev 12-15: it stayed up)
     M.free = false;
     draw(true);
 end

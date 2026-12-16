@@ -48,7 +48,7 @@ local M = { };
 -- channels and tabs
 ----------------------------------------------------------------------------------------------------
 -- key, name, chip letter, chip colour (rgb), text colour (rgb)
--- text colours (col 5): Tyler's picks from in-game testing (Dec 14), the defaults from here on
+-- text colours (col 5): dev's picks from in-game testing (Dec 14), the defaults from here on
 M.CHANNELS = {
     { 'say',    'Say',          'S', { 217, 221, 225 }, { 255, 255, 255 } },
     { 'shout',  'Shout / Yell', 'Y', { 240, 163,  90 }, { 255, 205,  75 } },
@@ -687,7 +687,7 @@ local function draw_tabs(dl, x, y, fs, wn)
     return h;
 end
 
--- Action glyphs: line art on a 16 x 16 grid, drawn with the draw list (no font needed). Picked by Tyler 13 Dec:
+-- Action glyphs: line art on a 16 x 16 grid, drawn with the draw list (no font needed). Picked by dev 13 Dec:
 -- WS crossed blades, ranged bow, crit crescent, offensive magic slash with sparks, other magic star, heal plus.
 local GLYPH = {
     melee  = { 230, 230, 230, { { 3, 13, 13, 3 } } },

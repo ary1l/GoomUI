@@ -1,7 +1,7 @@
 --[[
 * MeebUI Tourist: a picture of the zone you are going to, while it loads. The Tourist addon: original Windower addon
 * Copyright (c) 2025/2026 Bryenne - Sylph [DragonGuard], github.com/Bryenne-Sylph/tourist (zoning lookup improved
-* by Kenshi); Ashita v4 port by Tyler, made with the author's permission on condition of credit (FFXIAH forum thread
+* by Kenshi); Ashita v4 port by dev, made with the author's permission on condition of credit (FFXIAH forum thread
 * 58775). modules/tourist_zonelines.lua and modules/tourist_subtitles.lua are the original data, unchanged, under
 * the original author's terms (their headers). Off until turned on (Settings > Tourist; key tourist_on in bar.lua).
 *
@@ -392,7 +392,7 @@ end
 
 function TR.page()
     local fs = imgui.GetFontSize();
-    W.section('Tourist', 'Tourist (Bryenne\'s addon, Ashita port by Tyler) inside MeebUI: a picture of the zone you '
+    W.section('Tourist', 'Tourist (Bryenne\'s addon, Ashita port by dev) inside MeebUI: a picture of the zone you '
         .. 'are going to, while it loads. Unload the tourist addon when this is on.');
     local v = { bar_cfg ~= nil and bar_cfg.tourist_on == true };
     if (imgui.Checkbox('Use Tourist##tr_on', v) and bar_cfg ~= nil) then

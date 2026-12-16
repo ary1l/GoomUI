@@ -13,7 +13,7 @@
 *   window names .. 'playermo' (the command menu) from onimitch/ffxi-ashita-minimapcontrol defines.lua
 *                   (command = 'playermo'); found through GitHub code search 12-14. The windows that open with it
 *                   are learnt as modules/equipwin.lua does (named once in chat) and hidden with it.
-*   entries ....... Tyler's screenshots 12-14: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
+*   entries ....... dev's screenshots 12-14: engaged: Switch Target, Magic, Abilities, Trust, Items, Disengage,
 *                   Check; not engaged: Chat, Magic, Abilities, Trust, Items ...
 *   commands ...... /attack <t> (Attack, everquest.allakhazam.com wiki "Attack (FFXI Command)": no subcommand toggles
 *                   auto-attack on the selected target), /attackoff (wiki "Attackoff (FFXI Command)"), /check <t>,

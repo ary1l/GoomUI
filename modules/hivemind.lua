@@ -1,6 +1,6 @@
 --[[
 * MeebUI Hivemind: relays tells and linkshell chat between your characters on this PC (the Hivemind addon,
-* Copyright (c) 2026 Broguypal, BSD 3-Clause, github.com/Broguypal/Addons; Ashita v4 port by Tyler; its notice is at
+* Copyright (c) 2026 Broguypal, BSD 3-Clause, github.com/Broguypal/Addons; Ashita v4 port by dev; its notice is at
 * the end of this header), inside MeebUI. Off until turned on (Settings > Hivemind; key hivemind_on in bar.lua).
 *
 *   settings ..... config/addons/meebui/<Name>_<id>/hivemind.lua (alias 'hivemind'). The first time, the character's

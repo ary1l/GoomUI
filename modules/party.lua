@@ -1765,7 +1765,7 @@ local function plateFill(i, x, y, w, h)
 end
 
 -- After MeebUI loads (a new version reloaded included), texts built in the first seconds can come out blank and stay
--- so until a font change rebuilds them all (Tyler 12-14: gone after reloading MeebUI, back on picking a font). Cause
+-- so until a font change rebuilds them all (dev 12-14: gone after reloading MeebUI, back on picking a font). Cause
 -- inside the gdifonts DLL not found; the same full rebuild a font change does runs on its own 3 s and 10 s after the
 -- renderer starts (a few textures a frame, serveTexts).
 local function settleTexts()
