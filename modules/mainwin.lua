@@ -297,6 +297,14 @@ local function solo_render()
         local x, y = math.floor(fx * d.x), math.floor(fy * d.y);
         local pr = sub.parent and found[sub.parent] and solo_rect[sub.parent];
         if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2]; end
+        -- off the screen's right edge (Trust Ascension's list sits at the game's right edge, dev 12-16): left of
+        -- meeb's menus instead (the main menu and the open list left of it), else just inside the edge
+        local sw = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
+        if (x + sw > d.x) then
+            local g = theme.px(6);
+            local lx = (main_rect[3] > 0) and (main_rect[1] - g - (main_rect.sub_w or 0) - g - sw) or -1;
+            x = (lx >= 0) and lx or math.max(0, d.x - sw - g);
+        end
         -- the game puts these at the log's top-left: keep them above meebChat, not under it
         local okc, cx, cy, cw = pcall(function () return require('modules/goomchat').rect(); end);
         local w = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);

@@ -57,6 +57,7 @@ local PEEK = { ['level   '] = true };
 -- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
 local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
     ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true };
+local OTHER_MEEB = { ['fe_main '] = true };   -- Trust Ascension: meeb draws its list and hides the game's
 local oout = {};
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }
@@ -258,6 +259,9 @@ function M.render()
         if (native) then
             local okO, nO = pcall(U.game_windows, OTHER, oout, false, false);   -- false: only while shown
             if (okO and nO > 0) then native = false; end
+            -- meeb's own lists for these hide the game's (modules/mainwin.lua SOLO): open counts there
+            local okM, nM = pcall(U.game_windows, OTHER_MEEB, oout, false, true);
+            if (okM and nM > 0) then native = false; end
         end
     end
     if (native) then pcall(U.game_windows_vis, PWANT, 0); pcall(U.game_windows_vis, PEEK, 0); hidden = true;
