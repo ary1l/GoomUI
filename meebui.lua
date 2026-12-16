@@ -927,7 +927,6 @@ local HELP = {
     '/meebui cmd                     meeb Commands menu on/off (in place of the game\'s command menu)',
     '/meebui cmd open                meeb Commands menu without the game\'s (again: close it)',
     '/meebui cmd reset               meeb Commands menu back where the game\'s menu opens',
-    '/meebui cmd quickswitch         meeb Commands: one-click Switch to your target while you fight (on/off)',
     '/meebui equip                   meeb equipment window on/off (in place of the game\'s Equipment menu)',
     '/meebui equip reset             meeb equipment window back where the game\'s menu opens',
     '/meebui list                    meeb Magic / Abilities list on/off (in place of the game\'s lists)',

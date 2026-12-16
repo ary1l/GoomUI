@@ -1088,10 +1088,6 @@ local function gu_menus(c)
         end
         imgui.EndTable();
     end
-    check(c, 'bar', 'Commands: one-click Switch to your target##gui_cmd_qswitch', 'cmd_quick_switch');
-    W.hover('While you fight: meeb Commands also shows "Switch to <your target>" when you have a monster targeted. A '
-        .. 'click switches your attack to it at once, with the game\'s own switch. Switch Target (the game\'s target '
-        .. 'arrow) stays. /mui cmd quickswitch.');
     W.section('Look', 'Every meeb menu at once.');
     slider(c, 'bar', 'Panel opacity##gui_menu_op', 'menu_op', 10, 100, '%.0f%%', true);
     W.hover('How see-through the meeb menus are. The Look page\'s Panels options (colour, border, corners) apply too.');

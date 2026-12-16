@@ -157,7 +157,6 @@ local default_cfg = T{
     vclock_frame_op = 100,      -- strip frame opacity %
     vclock_icons = true,        -- strip: day dot, time and weather icons, day / weather in words on hover
     cmd_replace        = false, -- meeb Commands menu in place of the game's command menu (modules/cmdmenu.lua)
-    cmd_quick_switch   = false, -- meeb Commands, engaged: a 'Switch to <your target>' row, one click (alpha, untested)
     cmd_fs = 100,               -- its text size, % of MeebUI's
     equip_replace      = false, -- meeb equipment window in place of the game's Equipment menu (modules/equipwin.lua)
     equip_fs = 100,             -- its text size, % of MeebUI's

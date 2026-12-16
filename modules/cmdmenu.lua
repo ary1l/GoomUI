@@ -527,34 +527,6 @@ local function my_tp()
     return ok and tonumber(tp) or 0;
 end
 -- the game's row 'row' of 'n' (n: the rows its menu should have now); else said in chat
--- One-click switch (cfg.cmd_quick_switch, off by default): your current target, when it is a monster, gets the
--- game's own switch: GP_CLI_COMMAND_ACTION 0x001A, ActionID 0x0F "Change Target", ActionBuf all 0, size 0x1C
--- (atom0s XiPackets world/client/0x001A), UniqueNo / ActIndex = the new target. Monster: spawn flags bit 0x10
--- (Ashita IEntity:GetSpawnFlags). Sending it for the mob you already fight changes nothing.
-local function quick_target()
-    local ok, r = pcall(function ()
-        local tg = mm:GetTarget();
-        local idx = tg:GetTargetIndex(tg:GetIsSubTargetActive());
-        if ((idx or 0) == 0 or idx >= 0x400) then return nil; end
-        local ent = mm:GetEntity();
-        if (bit.band(ent:GetSpawnFlags(idx) or 0, 0x10) == 0) then return nil; end
-        if ((ent:GetHPPercent(idx) or 0) == 0) then return nil; end
-        local nm = ent:GetName(idx);
-        local id = ent:GetServerId(idx);
-        if (nm == nil or id == nil or id == 0) then return nil; end
-        return { id = id, index = idx, name = nm };
-    end);
-    return ok and r or nil;
-end
-local function switch_to(q)
-    local head = bit.bor(0x1A, bit.lshift(0x1C / 4, 9));
-    local b = { bit.band(head, 0xFF), bit.rshift(head, 8), 0x00, 0x00 };
-    for k = 0, 3 do b[#b + 1] = bit.band(bit.rshift(q.id, 8 * k), 0xFF); end
-    b[#b + 1], b[#b + 2] = bit.band(q.index, 0xFF), bit.rshift(q.index, 8);
-    b[#b + 1], b[#b + 2] = 0x0F, 0x00;                 -- ActionID 0x0F Change Target
-    for _ = 1, 16 do b[#b + 1] = 0x00; end             -- ActionBuf[4]
-    AshitaCore:GetPacketManager():AddOutgoingPacket(0x1A, b);
-end
 local function native_row(name, row, n)
     return function ()
         local cur, have = U.game_window_cursor('playermo');
@@ -575,8 +547,6 @@ local function entries()
         local pool = pool_any();
         local n = 7 + (pool and 1 or 0);
         t[#t + 1] = { 'Switch Target', native_row('Switch Target', 1, n) };
-        local qs = (cfg ~= nil and cfg.cmd_quick_switch == true) and quick_target() or nil;
-        if (qs ~= nil) then t[#t + 1] = { 'Switch to ' .. qs.name, function () switch_to(qs); end }; end
         t[#t + 1] = { 'Magic', 'ma' };
         t[#t + 1] = { 'Abilities', 'ab' };
         t[#t + 1] = { 'Trust', 'trust' };
@@ -849,11 +819,6 @@ function M.command(arg, arg2)
         local okf, f = pcall(U.focus_id);
         print('  focus: ' .. ((okf and f ~= '') and f or 'none'));
         return nil;
-    end
-    if (arg == 'quickswitch') then
-        cfg.cmd_quick_switch = (cfg.cmd_quick_switch ~= true);
-        pcall(settings.save, 'bar');
-        return 'meeb Commands one-click Switch to your target ' .. (cfg.cmd_quick_switch and 'on.' or 'off.');
     end
     if (arg == 'reset') then
         cfg.cmd_x, cfg.cmd_y = nil, nil;
