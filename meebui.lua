@@ -489,7 +489,7 @@ end
 local SPOT_CFG = {};
 local function is_spot(k)
     if (type(k) ~= 'string') then return false; end
-    return k == 'x' or k == 'y' or k:match('_d?[xy]$') ~= nil or k:match('Start[XY]$') ~= nil or k:match('^StripFree[XY]$') ~= nil;
+    return k == 'x' or k == 'y' or k:match("^[xy]%d$") ~= nil or k:match('_d?[xy]$') ~= nil or k:match('Start[XY]$') ~= nil or k:match('^StripFree[XY]$') ~= nil;
 end
 local function reset_table(t, d)
     if (type(t) ~= 'table') then return 0; end
@@ -536,6 +536,7 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
         aaev = function () return cfg.aaev; end, minimap = function () return cfg.map; end },
         { bar = adopt_bar, ring = adopt_ring, aaev = adopt_aaev, minimap = adopt_map });
     zonelines.set_cfg(settings.load(zonelines.defaults, 'zonelines'));   -- (before the bar: it starts ZoneLines)
+    starter.apply('goomchat', goomchat.defaults);   -- (its spots and sizes on this screen; no starter data for it)
     SPOT_CFG.goomchat = settings.load(goomchat.defaults, 'goomchat');
     goomchat.set_cfg(SPOT_CFG.goomchat);   -- (before the bar: it starts meebChat)
     adopt_bar(settings.load(bar.defaults, 'bar'));

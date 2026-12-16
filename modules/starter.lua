@@ -43,7 +43,8 @@ local SKIP = {
 
 -- Saved even where they equal MeebUI's defaults: they are scaled to the screen, the defaults are not.
 local ALWAYS = {
-    bar      = { 'pos_x', 'pos_y', 'pool_x', 'pool_y', 'sortie_x', 'sortie_y', 'ui_scale' },
+    bar      = { 'pos_x', 'pos_y', 'pool_x', 'pool_y', 'sortie_x', 'sortie_y', 'timers_x', 'timers_y', 'vclock_x',
+                 'vclock_y', 'ui_scale' },
     aaev     = { 'ChartStartX', 'ChartStartY', 'PetChartStartX', 'PetChartStartY', 'StripX', 'StripW', 'StripH',
                  'StripBottom' },
     settings = { 'party', 'alliance1', 'alliance2' },
@@ -58,6 +59,8 @@ local WINDOWS = {
         { 'pos_x', 'pos_y', function (s, u) return (num(s.bar_width, 400) + 16) * u, 32 * u; end },  -- target panel
         { 'pool_x', 'pool_y', function (s, u) return 300, 120 * u; end },        -- treasure pool (pool.lua WIDTH)
         { 'sortie_x', 'sortie_y', function (s, u) return 230 * u + 16, 80 * u; end }, -- Sortie radar
+        { 'timers_x', 'timers_y', function (s, u) return (num(s.timers_w, 200) + 16) * u, 240 * u; end }, -- buff list
+        { 'vclock_x', 'vclock_y', function (s, u) return 180 * u, 28 * u; end },  -- Vana'diel clock
     },
     aaev = {
         { 'ChartStartX', 'ChartStartY', function (s, u)
@@ -235,6 +238,53 @@ local function scale(alias, d, s, f)
     end
 end
 
+-- MeebUI's own defaults (spots in the modules, not from a starter) are laid out on a 1920x1080 screen. On any other
+-- (1440p, 4K, ultrawide) they are scaled as a starter is: the UI scale goes with the screen's height, windows keep
+-- to their side of the screen and stay on it.
+local REF = { w = 1920, h = 1080 };
+local function ref()
+    local W1, H1 = num(scaling.window.w, 0), num(scaling.window.h, 0);
+    if (W1 <= 0 or H1 <= 0) then return nil; end
+    return W1, H1, max(0.5, min(3, H1 / REF.h));
+end
+-- A default spot x, y (top-left corner of a window w x h at UI scale 1, on the 1920x1080 screen) on this screen.
+function M.fit(x, y, w, h)
+    local W1, H1, k = ref();
+    if (k == nil) then return x, y; end
+    return place(x, side(x + w / 2, REF.w, W1, k), k, w, REF.w, W1),
+        place(y, side(y + h / 2, REF.h, H1, k), k, h, REF.h, H1);
+end
+-- The UI scale MeebUI starts at on this screen (1 on a 1080-high one).
+function M.fit_scale() local _, _, k = ref(); return k or 1; end
+
+-- Every default spot of alias the starter s (nil: none) does not set: from MeebUI's own (p) to this screen.
+local CHAT_WINS = { '', '2', '3', '4' };
+local function fit_rest(alias, d, s, p)
+    local W1, H1, k = ref();
+    if (k == nil) then return; end
+    if (alias == 'bar' and not (s ~= nil and type(s.ui_scale) == 'number')) then d.ui_scale = k; end
+    for _, w in ipairs(WINDOWS[alias] or { }) do
+        local xk, yk = w[1], w[2];
+        local set = (s ~= nil and type(s[xk]) == 'number' and type(s[yk]) == 'number');
+        if (not set and type(p[xk]) == 'number' and type(p[yk]) == 'number') then
+            local ww, wh = w[3](p, 1);
+            d[xk], d[yk] = M.fit(p[xk], p[yk], ww, wh);
+        end
+    end
+    if (alias == 'goomchat' and type(p.x) == 'number' and type(p.w) == 'number') then
+        -- meebChat's windows move as one, by window 1's side; their sizes go with the UI scale
+        local ox, oy = side(p.x + p.w / 2, REF.w, W1, k), side(p.y + p.h / 2, REF.h, H1, k);
+        for _, n in ipairs(CHAT_WINS) do
+            local xk, yk, wk, hk = 'x' .. n, 'y' .. n, 'w' .. n, 'h' .. n;
+            local x, y, w, h = p[xk], p[yk], p[wk], p[hk];
+            if (type(x) == 'number' and type(y) == 'number' and type(w) == 'number' and type(h) == 'number') then
+                d[xk], d[yk] = place(x, ox, k, w, REF.w, W1), place(y, oy, k, h, REF.h, H1);
+                d[wk], d[hk] = floor(w * k + 0.5), floor(h * k + 0.5);
+            end
+        end
+    end
+end
+
 -------------------------------------------------------------------------------
 -- the starter file
 -------------------------------------------------------------------------------
@@ -283,10 +333,13 @@ function M.apply(alias, d)
     if (pristine[alias] == nil) then pristine[alias] = copy(d); end
     defs[alias] = d;
     if (not loaded) then load_data(); end
-    if (data == nil or type(data[alias]) ~= 'table') then return; end
+    local s = (data ~= nil and type(data[alias]) == 'table') and data[alias] or nil;
     local ok, err = pcall(function ()
-        overlay(d, data[alias], SKIP[alias]);
-        scale(alias, d, data[alias], factors(data));
+        if (s ~= nil) then
+            overlay(d, s, SKIP[alias]);
+            scale(alias, d, s, factors(data));
+        end
+        fit_rest(alias, d, s, pristine[alias]);
     end);
     if (not ok) then
         restore(alias);

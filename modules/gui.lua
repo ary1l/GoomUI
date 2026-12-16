@@ -1840,7 +1840,7 @@ local function page_home(cfg, party)
         row('Grid', { { 'Show', 'on' }, { 'Hide', 'off' } });
         row('Position', { { 'Lock', 'lock on' }, { 'Unlock', 'lock off' } });
         row('Background', { { 'On', 'bg on' }, { 'Off', 'bg off' } });
-        row('Size', { { '0.75x', 'scale 0.75' }, { '1x', 'scale 1' }, { '1.25x', 'scale 1.25' }, { '1.5x', 'scale 1.5' }, { '2x', 'scale 2' } });
+        row('Size', { { 'Auto', 'scale auto' }, { '0.75x', 'scale 0.75' }, { '1x', 'scale 1' }, { '1.25x', 'scale 1.25' }, { '1.5x', 'scale 1.5' }, { '2x', 'scale 2' } });
         row('Opacity', { { '40%', 'alpha 0.4' }, { '60%', 'alpha 0.6' }, { '80%', 'alpha 0.8' }, { '100%', 'alpha 1' } });
         if (imgui.SmallButton('Reset spot, size, opacity##gp_reset')) then run('reset'); end
         imgui.SameLine();
