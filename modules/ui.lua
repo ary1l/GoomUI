@@ -393,6 +393,71 @@ function U.game_window_row(id)
     return cur;
 end
 
+-- The buttons a game window draws, read from its draw list (CTkMenuCtrlData +0x14 m_DrawShapes, a CTkObList: node +0
+-- next, +0x10 object, +0x14 removed). Each draw object starts with int16 m_RecKind: 0 frame, 1 button, 2 cursor.
+-- Button (CTkDrawCtrlButton): +0x10 status, +0x2A x, +0x2C y, +0x2E width, +0x30 height (menu pixels), +0x3A its
+-- number on the page (what the cursor +0x4C holds). Cursor (CTkDrawCtrlCursol): +0x20 x, +0x22 y.
+-- sruon/Ashita4-MenuManager include/menumanager/raw/tk_draw_ctrl_*.h and src/window_objects.cpp (MIT).
+-- out[i] = { no, x, y, w, h, status } (tables reused). Returns the count, the cursor's x and y (nil if none) and the
+-- cursor number (+0x4C); nil when the window isn't open.
+local BTN = {};
+function U.game_window_buttons(id, out)
+    local win = U.game_window_addr(id);
+    if (win == nil) then return nil; end
+    out = out or BTN;
+    local node, n, seen, cx, cy = rd32(win + 0x14), 0, 0, nil, nil;
+    while (node ~= nil and node >= 0x10000 and seen < 64) do
+        seen = seen + 1;
+        local ob = rd32(node + 0x10);
+        if (rd8(node + 0x14) == 0 and ob ~= nil and ob >= 0x10000) then
+            local kind = rd16(ob);
+            if (kind == 1) then
+                n = n + 1;
+                local e = out[n] or {};
+                out[n] = e;
+                e[1], e[2], e[3], e[4], e[5], e[6] = rd16(ob + 0x3A), rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E),
+                    rd16(ob + 0x30), rd32(ob + 0x10);
+            elseif (kind == 2) then
+                cx, cy = rd16(ob + 0x20), rd16(ob + 0x22);
+            end
+        end
+        local nxt = rd32(node);
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    for i = n + 1, #out do out[i] = nil; end
+    return n, cx, cy, rd16(win + 0x4C);
+end
+
+-- The row the game's cursor is on, counted the way the rows show on screen (top to bottom), for a window of nrows
+-- rows in one column: the buttons that share the most common left edge (page arrows and the like sit elsewhere),
+-- sorted by their top. Only when exactly nrows of them are found, so a list that isn't what we expect falls back to
+-- the raw cursor (caller). Returns the row (nil when the cursor is on none of them) and a table row -> button
+-- number (for game_pick raw); nil, nil when the buttons don't read as nrows rows.
+local VB, VCOL, VMAP = {}, {}, {};
+function U.game_window_vrow(id, nrows)
+    local n, _, _, cur = U.game_window_buttons(id, VB);
+    if (n == nil or n < nrows) then return nil, nil; end
+    -- the most common left edge (within 2 px)
+    local bestx, bestc = nil, 0;
+    for i = 1, n do
+        local c = 0;
+        for j = 1, n do if (math.abs(VB[j][2] - VB[i][2]) <= 2) then c = c + 1; end end
+        if (c > bestc) then bestx, bestc = VB[i][2], c; end
+    end
+    if (bestc ~= nrows) then return nil, nil; end
+    for i = #VCOL, 1, -1 do VCOL[i] = nil; end
+    for i = 1, n do if (math.abs(VB[i][2] - bestx) <= 2) then VCOL[#VCOL + 1] = VB[i]; end end
+    table.sort(VCOL, function (a, b) return a[3] < b[3]; end);
+    local row = nil;
+    for i = 1, #VCOL do
+        VMAP[i] = VCOL[i][1];
+        if (VCOL[i][1] == cur) then row = i; end
+    end
+    for i = #VCOL + 1, #VMAP do VMAP[i] = nil; end
+    return row, VMAP;
+end
+
 -- Turn the menu cursor (the game's pointing arrow) of open game windows on or off by name: CTkMenuCtrlData
 -- m_EnableCursolDraw at +0x62 (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT; the game clears it itself while
 -- a text field has focus). The window's visibility bytes above don't stop the cursor drawing. v: 0 off, 1 on.

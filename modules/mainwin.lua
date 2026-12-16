@@ -131,8 +131,16 @@ local function draw()
         ML.title('Menu');
         local id = out[1];
         local rows = PAGES[id] or PAGES.menuwind;
-        local okc, cur = pcall(U.game_window_row, id);
-        cur = okc and cur or nil;
+        -- the lit row by where the game draws its buttons (ui.lua game_window_vrow): the cursor holds a button
+        -- number, which drifted from the row on Trade / Communication (dev 12-15). Else the raw cursor, as before.
+        local okv, vr, vmap = pcall(U.game_window_vrow, id, #rows);
+        local cur;
+        if (okv and vmap ~= nil) then cur = vr;
+        else
+            vmap = nil;
+            local okc, c = pcall(U.game_window_row, id);
+            cur = okc and c or nil;
+        end
         local okf, f = pcall(U.focus_id);
         local here = okf and f == id;   -- a submenu or window opened from it has the keys: its row shows dim
         local mog = (id == 'menuwind') and in_mog();
@@ -145,7 +153,8 @@ local function draw()
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w - iw, 0 })
                     and here and not snap.all) then
                 -- as meeb Choices: a click moves the game's cursor to the row; a click on the lit row picks it (Enter)
-                pcall(U.game_pick, id, i, false, on and 'ok' or 'move');
+                if (vmap ~= nil) then pcall(U.game_pick, id, vmap[i], true, on and 'ok' or 'move');
+                else pcall(U.game_pick, id, i, false, on and 'ok' or 'move'); end
             end
             if (dim) then imgui.PopStyleColor(1); end
         end
@@ -168,9 +177,17 @@ local function draw_sub(sid)
         main_rect.sub_w = ww;   -- (last frame's width places it next frame)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
         ML.title(sub[1]);
-        local okc, cur = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
+        -- by where the game draws its buttons (as the main menu above): the Status list skipped Craft Skl. and
+        -- Currencies 2 on the keys (dev 12-16), which a fixed offset can't follow. Else the raw cursor less 'off'.
         local off = sub.off or 0;
-        cur = (okc and cur ~= nil) and (cur - off) or nil;
+        local okv, vr, vmap = pcall(U.game_window_vrow, sid, #sub[2]);
+        local cur;
+        if (okv and vmap ~= nil) then cur = vr;
+        else
+            vmap = nil;
+            local okc, c = pcall(U.game_window_row, sid);   -- (plus its scroll: Search has 17 rows)
+            cur = (okc and c ~= nil) and (c - off) or nil;
+        end
         local okf, f = pcall(U.focus_id);
         local here = okf and f == sid;   -- a window opened from it has the keys: its row shows dim
         for i, name in ipairs(sub[2]) do
@@ -178,7 +195,8 @@ local function draw_sub(sid)
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 }) and not snap.all) then
-                pcall(U.game_pick, sid, i + off);   -- picks the row in the game, as Enter on it (ui.lua game_pick)
+                -- picks the row in the game, as Enter on it (ui.lua game_pick)
+                if (vmap ~= nil) then pcall(U.game_pick, sid, vmap[i], true); else pcall(U.game_pick, sid, i + off); end
             end
             if (dim) then imgui.PopStyleColor(1); end
         end
@@ -349,9 +367,14 @@ function M.render()
             local okf, f = pcall(U.focus_id);
             local okr, row = pcall(U.game_window_row, sid or out[1]);
             local okl, pg, top, cnt = pcall(U.game_window_list, sid or out[1]);
-            local line = ('%s %s | vis %d %d | status %d | focus %s | row %s | list %s %s %s'):fmt(sid or out[1],
+            -- the row by the buttons' places (game_window_vrow) and which button the cursor is on: settles the drift
+            local tid = sid or out[1];
+            local nr = (SUBS[tid] and #SUBS[tid][2]) or (PAGES[tid] and #PAGES[tid]) or 0;
+            local okv, vr, vm = pcall(U.game_window_vrow, tid, nr);
+            local line = ('%s %s | vis %d %d | status %d | focus %s | row %s | list %s %s %s | vrow %s%s'):fmt(tid,
                 table.concat(t, ' '), r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10),
-                okf and f or '?', okr and tostring(row) or '?', okl and tostring(pg) or '?', tostring(top), tostring(cnt));
+                okf and f or '?', okr and tostring(row) or '?', okl and tostring(pg) or '?', tostring(top), tostring(cnt),
+                okv and tostring(vr) or '?', (okv and vm == nil) and ' (buttons not ' .. nr .. ' in a column)' or '');
             if (line ~= last) then last = line; print('meeb main: ' .. line); end
         end
     end
@@ -450,6 +473,22 @@ function M.command(arg)
     if (arg == 'trace') then
         trace, last = not trace, nil;
         return 'meeb main menu trace ' .. (trace and 'on: a chat line each time the game\'s main menu changes.' or 'off.');
+    end
+    if (arg == 'buttons') then   -- every button of the open main menu and its list: number, place, size, status
+        local any = false;
+        for _, id in ipairs({ out[1], sout[1] }) do
+            local bt = {};
+            local okb, n, cx, cy, cur = pcall(U.game_window_buttons, id, bt);
+            if (id ~= nil and okb and n ~= nil) then
+                any = true;
+                print(('meeb main: %s %d buttons, cursor %s at %s,%s'):fmt(id, n, tostring(cur), tostring(cx), tostring(cy)));
+                for i, b in ipairs(bt) do
+                    print(('  %d: no %d at %d,%d size %dx%d status %d'):fmt(i, b[1], b[2], b[3], b[4], b[5], b[6]));
+                end
+            end
+        end
+        return any and 'meeb main: buttons listed above (in the order the game keeps them).'
+            or 'meeb main: open the game\'s main menu (and a list like Status) first.';
     end
     if (arg == 'move') then
         cfg.main_move = not move_on();
