@@ -292,6 +292,27 @@ local function tab_tb_debuffs(c, bar)
     end
     W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
         .. 'box (Timers > Recasts).');
+    check(c, 'bar', 'Self bar: you in a window of your own##thud_selfbar', 'split_selfbar', function ()
+        bar.force_handle();
+    end);
+    W.hover('Your name, job and HP / MP / TP like a party list row, with the rows above (buffs, debuffs, recasts) '
+        .. 'in one box under it, not on the target bar. Move it with Move windows or X / Y. '
+        .. 'Pairs with Party list > Hide your own row.');
+    if (c.split_selfbar and c.selfbar_x ~= nil) then
+        local fs = imgui.GetFontSize();
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + fs * 1.5);
+        for j, b in ipairs({ { 'X', 'selfbar_x', -8192, 16384 }, { 'Y', 'selfbar_y', -8192, 16384 }, { 'Width', 'selfbar_w', 0, 800 } }) do
+            if (j > 1) then imgui.SameLine(0, fs * 0.6); end
+            imgui.AlignTextToFramePadding();
+            imgui.Text(b[1]);
+            imgui.SameLine(0, fs * 0.3);
+            if (edit_int(c, bar.defaults, '##thud_sb' .. b[2], b[2], b[3], b[4])) then
+                if (j < 3) then bar.force_handle(); end
+                settings.save('bar');
+            end
+            if (j == 3) then W.hover('0: the target bar\'s width. Else 100 - 800.'); end
+        end
+    end
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
     W.hover('Your buffs, debuffs and recasts in one box: buffs, '
         .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');

@@ -1020,10 +1020,10 @@ end
 -- Each panel's rect is a snap target (snap.lua): the target bar's stacked panels as one group (moved together, not
 -- snapped to each other), a detached panel with its own (the sub-target's debuff row goes with it).
 local SPLIT_OF = { ['##thud_pet'] = 'pet', ['##thud_sub'] = 'sub', ['##thud_debuff_sub'] = 'sub', ['##thud_cast'] = 'cast',
-    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu' }
+    ['##thud_ja'] = 'ja', ['##thud_menu'] = 'menu', ['##thud_selfbar'] = 'selfbar', ['##thud_selfj'] = 'selfbar' }
 local SNAP_ID = setmetatable({}, { __index = function (t, k) local v = 'bar' .. k; rawset(t, k, v); return v end })
 local function snap_group(k)
-    if k ~= nil and cfg['split_' .. k] == true and not cfg.single_bar then return 'bar_' .. k end
+    if k ~= nil and cfg['split_' .. k] == true and (k == 'selfbar' or not cfg.single_bar) then return 'bar_' .. k end
     return 'bar'
 end
 
@@ -1046,7 +1046,9 @@ local function begin_panel(win_id, px, py, panel_col, accent)
     -- One box (Debuffs > One box with the panel): the main panel's plate, stripe and frame also cover the mob's
     -- debuff row right above (rcache.join_up) or under it (join_dn); that row draws no plate (panel_col false).
     local wy0 = wy
-    if win_id == '##thud_main' then wy, wh = wy - (rcache.join_up or 0), wh + (rcache.join_up or 0) + (rcache.join_dn or 0) end
+    -- (the self bar's plate covers your box under it the same way: C.draw_selfbar)
+    local joins = (win_id == '##thud_main' or win_id == '##thud_selfbar')
+    if joins then wy, wh = wy - (rcache.join_up or 0), wh + (rcache.join_up or 0) + (rcache.join_dn or 0) end
     if dl and panel_col ~= false then
         -- The stripe and frame sit on the window edges, outside imgui's own clip rect (half the padding /
         -- the border): clip to the whole window rect instead, kept on the screen. PushClipRect(.., false)
@@ -1087,7 +1089,7 @@ local function begin_panel(win_id, px, py, panel_col, accent)
         end
         if clipped then pcall(dl.PopClipRect, dl) end
     end
-    return true, dl, wh - (wy0 - wy) - ((win_id == '##thud_main') and (rcache.join_dn or 0) or 0)
+    return true, dl, wh - (wy0 - wy) - (joins and (rcache.join_dn or 0) or 0)
 end
 
 local function draw_menu_panel(px, py)
@@ -1147,13 +1149,14 @@ end
 local function save_cfg() pcall(settings.save, 'bar') end
 
 -- Detachable extra panels (cfg.split_<k>), their names on the drag handle and their last drawn heights.
-local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu' }
-local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu' }
+-- selfbar: the self bar (C.draw_selfbar), a window of its own; it shows with Single bar too
+local SPLIT = { 'pet', 'sub', 'cast', 'ja', 'menu', 'selfbar' }
+local SPLIT_NAME = { pet = 'pet', sub = 'sub-target', cast = 'cast', ja = 'JA', menu = 'menu', selfbar = 'self bar' }
 local function split_h(k)
     if k == 'pet' then return pet.bar_h end
     return rcache['h_' .. k] or 24
 end
-local function split_on(k) return cfg['split_' .. k] == true and not cfg.single_bar end
+local function split_on(k) return cfg['split_' .. k] == true and (k == 'selfbar' or not cfg.single_bar) end
 local function split_pos(k)
     return tonumber(cfg[k .. '_x']) or cfg.pos_x, tonumber(cfg[k .. '_y']) or cfg.pos_y
 end
@@ -2650,6 +2653,104 @@ function SL.advance(h)
     if SL.down then SL.dy = SL.dy + h end
 end
 
+-- Self bar (Target bar > Panels > Self bar: cfg.split_selfbar): you, in a window of your own like a party list row
+-- (name and job, then HP / MP / TP bars with their numbers), your buffs / debuffs / recasts (Timers > Show as: On
+-- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
+-- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
+C.SB = { jobs = {}, num = {} }
+function C.sb_job(id)
+    local s = C.SB.jobs[id]
+    if s == nil then
+        s = AshitaCore:GetResourceManager():GetString('jobs.names_abbr', id) or ''
+        C.SB.jobs[id] = s
+    end
+    return s
+end
+-- first spot: beside the target bar (left, else right when there is no room), top edges level
+function C.sb_spot()
+    local x = cfg.pos_x - rcache.win_w - theme.px(20)
+    if x < 0 then x = cfg.pos_x + rcache.win_w + theme.px(20) end
+    return math.floor(x), cfg.pos_y
+end
+function C.sb_tp_col(tp)
+    if tp >= 3000 then return theme.U.TP_MAX elseif tp >= 1000 then return theme.U.TP_RDY end
+    return theme.U.TP
+end
+function C.sb_num(dl, x, y, col, n)
+    local s = C.SB.num[n]
+    if s == nil then s = tostring(n); C.SB.num[n] = s end
+    v_p1[1], v_p1[2] = x, y
+    DL.AddText(dl, v_p1, col, s)
+end
+function C.draw_selfbar()
+    local party = mgr.party
+    if not party then return end
+    if cfg.selfbar_x == nil then cfg.selfbar_x, cfg.selfbar_y = C.sb_spot() end
+    local sx, sy = split_pos('selfbar')
+    push_w('selfbar')
+    local has = SELF_L.b or SELF_L.d or SELF_L.r
+    local ju, jd = rcache.join_up, rcache.join_dn
+    rcache.join_up, rcache.join_dn = 0, has and rcache.h_selfj or 0
+    local opened, dl, win_h = begin_panel('##thud_selfbar', sx, sy, C.PANEL_PC, C.ACC_PC)
+    if opened then
+        crumb.sub('target bar: self bar')
+        local bw = rcache.bw
+        local base = imgui.GetCursorPosX()
+        imgui.SetCursorPosX(base + PANEL_PADDING)
+        imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
+        -- name, then main / sub job and levels at the right end
+        local mj, ml = party:GetMemberMainJob(0) or 0, party:GetMemberMainJobLevel(0) or 0
+        local sj, sl = party:GetMemberSubJob(0) or 0, party:GetMemberSubJobLevel(0) or 0
+        local job = ''
+        if mj > 0 and ml > 0 then
+            job = C.sb_job(mj) .. ml
+            if sj > 0 and sl > 0 then job = job .. '/' .. C.sb_job(sj) .. sl end
+        end
+        local jw = (job ~= '') and (text_w(job) + SP) or 0
+        imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw))
+        if job ~= '' then
+            imgui.SameLine(base + PANEL_PADDING + bw - text_w(job))
+            imgui.TextColored(theme.TXT_LABEL, job)
+        end
+        -- the numbers over their bars, side by side: HP, MP (jobs with none: left out), TP
+        local hp, hpp = party:GetMemberHP(0) or 0, party:GetMemberHPPercent(0) or 0
+        local mp, mpp = party:GetMemberMP(0) or 0, party:GetMemberMPPercent(0) or 0
+        local tp = party:GetMemberTP(0) or 0
+        local fh, gap, bh = imgui.GetFontSize(), theme.px(2), rcache.bh
+        local cx, cy = imgui.GetCursorScreenPos()
+        cx = cx + PANEL_PADDING
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
+        v_size[1], v_size[2] = bw, fh + gap + bh
+        imgui.Dummy(v_size)
+        if dl then
+            local has_mp = (mp > 0 or mpp > 0)
+            local g = theme.px(6)
+            local n = has_mp and 3 or 2
+            local w = math.floor((bw - (n - 1) * g) / n)
+            local by = cy + fh + gap
+            local p = math.max(0, math.min(100, hpp))
+            local hc = (hp == 0) and C.BAR_DEAD or HP_COLOR_LUT[p]
+            C.sb_num(dl, cx, cy, hc, hp)
+            theme.bar(dl, cx, by, w, bh, p / 100, hc)
+            local x = cx + w + g
+            if has_mp then
+                C.sb_num(dl, x, cy, theme.U.MP, mp)
+                theme.bar(dl, x, by, w, bh, math.max(0, math.min(100, mpp)) / 100, theme.U.MP)
+                x = x + w + g
+            end
+            local tc = C.sb_tp_col(tp)
+            C.sb_num(dl, x, cy, tc, tp)
+            theme.bar(dl, x, by, bw - (x - cx), bh, math.min(tp, 3000) / 3000, tc)
+        end
+        crumb.back()
+    end
+    imgui.End()
+    if win_h and win_h > 0 then rcache.h_selfbar = win_h end
+    if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true) end
+    rcache.join_up, rcache.join_dn = ju, jd
+    pop_w()
+end
+
 function M.render(preview, odyssey)
     if not is_game_active() then return end
     pop_w() -- a detached panel's width left swapped in by an error last frame
@@ -2789,6 +2890,7 @@ function M.render(preview, odyssey)
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
     local self_h = self_list(preview, test) -- your rows on the target bar (Timers > Show as), 0: none
+    if split_on('selfbar') then self_h = 0 end -- (in the self bar instead: C.draw_selfbar)
     -- a window attached under the bar (the hotbar) stays put: the bar sits on it, bottom edge pinned (snap.pin)
     do -- (its drag handle goes along)
         local pin = snap.pin('bar')
@@ -3067,6 +3169,7 @@ function M.render(preview, odyssey)
         end
     end
 
+    if split_on('selfbar') then C.draw_selfbar() end
     draw_drag_handles() -- (none while locked)
 end
 
