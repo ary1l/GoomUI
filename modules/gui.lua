@@ -583,6 +583,13 @@ local function page_look()
     local fs = imgui.GetFontSize();
     local fh = imgui.GetFrameHeight();
 
+    W.section('Window spots', 'Lost a window off screen? Every MeebUI window, the hotbars, the party list and the '
+        .. 'MeebSwap gear grid go back where a new install puts them, then MeebUI reloads. Sizes and every other setting '
+        .. 'stay. In game: /meebui resetspots');
+    if (W.confirm('Reset all window spots', 'gui_spots_reset')) then
+        AshitaCore:GetChatManager():QueueCommand(-1, '/meebui resetspots');
+    end
+
     W.section('Colour preset', 'Bar colours of the target bar, party list and AAEV (and this window\'s accent). '
         .. 'Panel tints, stripes and text stay the same. AAEV keeps its own colours when its Layout > MeebUI colours '
         .. 'is off. In game: /meebui look next | prev | <preset>');

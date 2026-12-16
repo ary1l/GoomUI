@@ -482,6 +482,44 @@ local function starter_command(a)
     end
 end
 
+-- /meebui resetspots (Settings > General > Reset all window spots): every MeebUI window back where a new install puts
+-- it, the MeebSwap gear grid too (/meeb grid reset), then a reload so each window is placed again. Sizes, looks and
+-- every other setting stay. A spot is a key named x / y or ending _x _y _dx _dy (offsets from what a window is
+-- attached to) or StartX / StartY / StripFreeX / StripFreeY (AAEV); nested tables (the ring's hide boxes) are left.
+local SPOT_CFG = {};
+local function is_spot(k)
+    if (type(k) ~= 'string') then return false; end
+    return k == 'x' or k == 'y' or k:match('_d?[xy]$') ~= nil or k:match('Start[XY]$') ~= nil or k:match('^StripFree[XY]$') ~= nil;
+end
+local function reset_table(t, d)
+    if (type(t) ~= 'table') then return 0; end
+    local n, keys = 0, {};
+    for k in pairs(t) do if (is_spot(k)) then keys[#keys + 1] = k; end end
+    if (type(d) == 'table') then for k in pairs(d) do if (is_spot(k) and t[k] == nil) then keys[#keys + 1] = k; end end end
+    for _, k in ipairs(keys) do
+        local dv = (type(d) == 'table') and d[k] or nil;
+        if (type(dv) ~= 'table' and type(t[k]) ~= 'table') then
+            if (t[k] ~= dv) then n = n + 1; end
+            t[k] = dv;
+        end
+    end
+    return n;
+end
+local function reset_spots()
+    reset_table(cfg.bar, bar.defaults);
+    if (cfg.bar ~= nil) then cfg.bar.snap_links = {}; end -- (windows attached to each other: let go, as on a new install)
+    reset_table(cfg.ring, ring.defaults);
+    reset_table(cfg.aaev, aaev.defaults);
+    reset_table(cfg.map, minimap.defaults);
+    reset_table(SPOT_CFG.goomchat, goomchat.defaults);
+    for _, a in ipairs({ 'bar', 'ring', 'aaev', 'minimap', 'goomchat' }) do pcall(settings.save, a); end
+    pcall(hotbar.reset_spots);
+    -- (the party lists: party.command('resetspots') ran first, from the command handler)
+    AshitaCore:GetChatManager():QueueCommand(-1, '/meeb grid reset');
+    say('Every MeebUI window is back where it starts, the MeebSwap gear grid too. MeebUI reloads now.');
+    AshitaCore:GetChatManager():QueueCommand(-1, '/addon reload meebui');
+end
+
 ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     local crashed = crumb.report();
     if (crashed ~= nil) then
@@ -498,7 +536,8 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
         aaev = function () return cfg.aaev; end, minimap = function () return cfg.map; end },
         { bar = adopt_bar, ring = adopt_ring, aaev = adopt_aaev, minimap = adopt_map });
     zonelines.set_cfg(settings.load(zonelines.defaults, 'zonelines'));   -- (before the bar: it starts ZoneLines)
-    goomchat.set_cfg(settings.load(goomchat.defaults, 'goomchat'));   -- (before the bar: it starts meebChat)
+    SPOT_CFG.goomchat = settings.load(goomchat.defaults, 'goomchat');
+    goomchat.set_cfg(SPOT_CFG.goomchat);   -- (before the bar: it starts meebChat)
     adopt_bar(settings.load(bar.defaults, 'bar'));
     adopt_ring(settings.load(ring.defaults, 'ring'));
     adopt_aaev(settings.load(aaev.defaults, 'aaev'));
@@ -897,6 +936,7 @@ local HELP = {
     '/meebui map zoom <1-8> | size <120-600> | edges map|off | floors|drawn|art|sheol on|off | lock',
     '/meebui applyall                copy this character\'s settings (not hotbars) to every character folder',
     '/meebui starter [save|apply]    settings new characters start with: show / save this character\'s / put on this one',
+    '/meebui resetspots              every MeebUI window (and the MeebSwap gear grid) back where it starts',
     '/meebui scale <0.5-3>           UI scale: text + sizes of every MeebUI window (small / high-DPI screens)',
     '/meebui ring                    ring status',
     '/meebui ring on|off|arrow|runes|fade|flip',
@@ -941,6 +981,8 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         gui.toggle();
     elseif (party.command(sub)) then
         return;
+    elseif (sub == 'resetspots') then
+        reset_spots();
     elseif (sub == 'ja0') then
         nomacro.move_command(args[3]);
     elseif (sub == 'move' or sub == 'layout') then
