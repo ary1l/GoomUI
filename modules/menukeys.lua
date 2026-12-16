@@ -132,16 +132,27 @@ end
 -- arrow / Enter reached its hidden menu that way (aryl 12-14: the hidden Abilities submenu opened and its cursor moved
 -- while meeb Commands had the keys). So while a meeb menu has the keys, those keys read as up to the game there too.
 -- key_state: e.data_raw is the writable 256-byte array, one byte per DIK code (Ashita's example addon).
+-- A key cleared here stays cleared until it is let go, even when the meeb menu closes on that press (Enter that picks
+-- and closes): otherwise the game sees it still down the next frame, as a press on its own menu (XIUI+ input rule:
+-- own a key through its release, docs/reference/input.md, keyboard_suppression.hpp).
 local ffi = require('ffi');
+local owned = {};   -- DIK code -> true: cleared in the state array and not yet let go
 ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
-    if (e.data_raw == nil or next(claims) == nil) then return; end
+    if (e.data_raw == nil) then return; end
+    local k = ffi.cast('uint8_t*', e.data_raw);
+    if (next(owned) ~= nil) then
+        for code in pairs(owned) do
+            if (k[code] == 0) then owned[code] = nil; else k[code] = 0; end
+        end
+    end
+    if (next(claims) == nil) then return; end
     local o = owner();
     if (o == nil) then return; end
     local t = typing();
-    local k = ffi.cast('uint8_t*', e.data_raw);
     for code, cmd in pairs(KEYS) do
         if (k[code] ~= 0 and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
             k[code] = 0;
+            owned[code] = true;
         end
     end
 end);
