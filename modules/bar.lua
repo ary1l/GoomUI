@@ -1938,11 +1938,12 @@ local function self_list(preview, test)
 end
 -- One box for them all (cfg.self_join): buffs on the left of a line and recasts on its right when both fit, your
 -- debuffs on a line of their own under the buffs; a frame in the debuff colour while a debuff is on you.
-local SELF_LN = { {}, {}, {} } -- lines this frame: { left kind, right kind }
-local function draw_self_box(px, top)
+local SELF_LN = { {}, {}, {} } -- lines this frame: a, b (left, after a divider), r (recasts on the right), lw, h
+local DIVIDER = 0x55FFFFFF
+-- joined: drawn on the target panel's own plate (rcache.join_dn / join_up), so no plate of its own
+local function draw_self_box(px, top, joined)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
-    local rc = C.row_colors('self')
-    local opened, dl, win_h = begin_panel('##thud_selfj', px, top, rc.panel, rc.acc)
+    local opened, dl, win_h = begin_panel('##thud_selfj', px, top, (not joined) and C.PANEL_BG or false, nil)
     if opened then
         crumb.sub('target bar: your timers')
         local size = rcache.icon or 18
@@ -1952,50 +1953,56 @@ local function draw_self_box(px, top)
         local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
         local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
         local sep = theme.px(14)
-        local n = 0
+        local wb = B and timers_mod.self_w(#B, size, tdb) or 0
+        local wd = D and timers_mod.self_w(#D, size, tdb) or 0
         local wr = R and timers_mod.self_w(#R, size, true) or 0
-        if B then
-            n = n + 1; SELF_LN[n][1] = 'b'
-            local wb = timers_mod.self_w(#B, size, tdb)
-            if R and wb + sep + wr <= w then SELF_LN[n][2] = 'r'; R = nil else SELF_LN[n][2] = nil end
+        -- buffs, then your debuffs after a divider on the same line when both fit (else a line each); recasts on the
+        -- right of the first line with room, else a line of their own
+        local n = 0
+        if B and D and wb + sep + wd <= w then
+            n = 1; SELF_LN[1].a, SELF_LN[1].b, SELF_LN[1].lw = 'b', 'd', wb + sep + wd
+        else
+            if B then n = n + 1; SELF_LN[n].a, SELF_LN[n].b, SELF_LN[n].lw = 'b', nil, wb end
+            if D then n = n + 1; SELF_LN[n].a, SELF_LN[n].b, SELF_LN[n].lw = 'd', nil, wd end
         end
-        if D then
-            n = n + 1; SELF_LN[n][1] = 'd'
-            local wd = timers_mod.self_w(#D, size, tdb)
-            if R and wd + sep + wr <= w then SELF_LN[n][2] = 'r'; R = nil else SELF_LN[n][2] = nil end
+        for i = 1, 3 do SELF_LN[i].r = nil end
+        if R then
+            local put = false
+            for i = 1, n do
+                if not put and SELF_LN[i].lw + sep + wr <= w then SELF_LN[i].r = true; put = true end
+            end
+            if not put then n = n + 1; SELF_LN[n].a, SELF_LN[n].b, SELF_LN[n].lw = 'r', nil, wr end
         end
-        if R then n = n + 1; SELF_LN[n][1], SELF_LN[n][2] = 'r', nil end
         local lgap = 3
         local th = 0
         for i = 1, n do
-            local lk, rk = SELF_LN[i][1], SELF_LN[i][2]
-            SELF_LN[i].lt = (lk == 'r') or tdb
-            SELF_LN[i].h = timers_mod.self_row_h(0, w, size, SELF_LN[i].lt or (rk ~= nil))
-            th = th + SELF_LN[i].h + ((i < n) and lgap or 0)
+            local e = SELF_LN[i]
+            local t = (e.a == 'r') or tdb or (e.r == true)
+            e.h = timers_mod.self_row_h(0, w, size, t)
+            th = th + e.h + ((i < n) and lgap or 0)
         end
         v_size[1], v_size[2] = w, math.max(size, th)
         imgui.Dummy(v_size)
         if dl then
-            -- the wash first, the icons over it
-            local wx, wy = imgui.GetWindowPos()
-            local ww, wh = imgui.GetWindowSize()
-            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx, wy, wx + ww, wy + wh
-            DL.AddRectFilled(dl, v_p1, v_p2, rc.wash, 3.0)
-            local fc = (D and cfg.debuff_self_frame ~= false) and timers_mod.accent('d') or nil
-            if fc then
-                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = wx + 0.5, wy + 0.5, wx + ww - 0.5, wy + wh - 0.5
-                DL.AddRect(dl, v_p1, v_p2, fc, 3.0, 0, 1.5)
-            end
             local y = y0
             for i = 1, n do
-                local lk, rk = SELF_LN[i][1], SELF_LN[i][2]
-                local lw = w
-                if rk then
-                    lw = w - wr - sep
-                    timers_mod.draw_self_row(dl, SELF_L[rk], x0 + w - wr, y, wr, size, true, rk)
+                local e = SELF_LN[i]
+                local alone = (e.b == nil and not e.r)
+                local wa = (e.a == 'b') and wb or ((e.a == 'd') and wd or wr)
+                timers_mod.draw_self_row(dl, SELF_L[e.a], x0, y, alone and w or wa, size, (e.a == 'r') or tdb, e.a)
+                if e.b then
+                    local dx = x0 + wa + sep / 2
+                    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = dx, y + 2, dx + 1, y + size - 2
+                    DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
+                    timers_mod.draw_self_row(dl, SELF_L[e.b], x0 + wa + sep, y, wd, size, tdb, e.b)
                 end
-                timers_mod.draw_self_row(dl, SELF_L[lk], x0, y, lw, size, SELF_LN[i].lt, lk)
-                y = y + SELF_LN[i].h + lgap
+                if e.r then
+                    local rx = x0 + w - wr
+                    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = rx - sep / 2, y + 2, rx - sep / 2 + 1, y + size - 2
+                    DL.AddRectFilled(dl, v_p1, v_p2, DIVIDER)
+                    timers_mod.draw_self_row(dl, SELF_L.r, rx, y, wr, size, true, 'r')
+                end
+                y = y + e.h + lgap
             end
         end
         crumb.back()
@@ -2730,7 +2737,15 @@ function M.render(preview, odyssey)
     -- the panel's was (a bar sitting on the hotbar stays clear of it). top0: the target panel's top this frame.
     -- self_up: your row above the target panel (Debuffs tab > Your row; Auto: the other side from the mob's row)
     local self_up = (cfg.self_side == 'above') or ((cfg.self_side == 'auto') and (below or down))
-    rcache.lift = (self_h > 0 and not (self_up or down)) and self_h or 0
+    -- One box for your rows, right under (or over) the target panel with nothing between: drawn on the panel's own
+    -- plate (begin_panel join_dn / join_up), no gap, so the two read as one box.
+    local self_j = (self_h > 0 and cfg.self_join ~= false and main_data ~= nil)
+    if self_j then
+        local mob_side_up = not (below or down)
+        if C.db_row(main_data) and (mob_side_up == (self_up and true or false)) then self_j = false end
+        if self_up and down then self_j = false end
+    end
+    rcache.lift = (self_h > 0 and not (self_up or down)) and (self_h - (self_j and DEBUFF_GAP or 0)) or 0
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
     rcache.h_below = 0
@@ -2757,6 +2772,15 @@ function M.render(preview, odyssey)
         if cfg.debuff_join ~= false and cfg.debuff_mob_col == 'panel' and C.db_row(main_data) then
             if not (below or down) then rcache.join_up = rcache.h_debuff
             elseif not (prop and y - rcache.h_sc - DEBUFF_GAP < 0) then rcache.join_dn = rcache.h_debuff end
+        end
+        -- the skillchain panel goes on the same side as your box: it sits between, so no join
+        if self_j and prop then
+            local sc_up = y - rcache.h_sc - DEBUFF_GAP >= 0
+            if sc_up == (self_up and true or false) then self_j = false end
+        end
+        if self_j then
+            if self_up then rcache.join_up = rcache.join_up + rcache.h_selfj
+            else rcache.join_dn = rcache.join_dn + rcache.h_selfj end
         end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
@@ -2794,7 +2818,14 @@ function M.render(preview, odyssey)
     if self_h > 0 then
         local sy = (y >= top0) and (y - DEBUFF_GAP) or y -- (y >= top0: nothing above it yet)
         if cfg.self_join ~= false then
-            if self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
+            if self_j and self_up then
+                sy = y - rcache.h_selfj -- (y: the panel's top, nothing over it)
+                draw_self_box(px, sy, true)
+                y = sy - DEBUFF_GAP
+            elseif self_j then
+                draw_self_box(px, top0 + rcache.h_main, true)
+                rcache.h_below = rcache.h_below + rcache.h_selfj
+            elseif self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
                 sy = sy - rcache.h_selfj
                 draw_self_box(px, sy)
                 y = sy - DEBUFF_GAP

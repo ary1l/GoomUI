@@ -292,8 +292,8 @@ local function tab_tb_debuffs(c, bar)
     W.hover('A row of your recasts (the hotbar pictures, dimmed until back), past your debuffs. Off: back to their own '
         .. 'box (Timers > Recasts).');
     check(c, 'bar', 'One box for your rows##thud_selfjoin', 'self_join');
-    W.hover('Your buffs, debuffs and recasts in one box: buffs on the left and recasts on the right of one line '
-        .. 'when both fit, your debuffs on a line under the buffs. Off: a box each.');
+    W.hover('Your buffs, debuffs and recasts in one box, joined to the target panel when nothing sits between: buffs, '
+        .. 'then your debuffs after a divider, recasts on the right, a line each only when they do not fit. Off: a box each.');
     local sp = W.choice_row('Your rows', SELF_SIDE_ITEMS, c.self_side or 'below', 'thud_selfside', x);
     if (sp ~= nil) then c.self_side = sp; settings.save('bar'); end
     W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '

@@ -1117,6 +1117,13 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
                 theme.text_outlined(dl, x + (s - nw) / 2, y + (s - imgui.GetFontSize()) / 2, back and C.txt or C.dim, nm);
             end
             local bh = theme.px(3);
+            if (not back) then   -- a frame in the recast colour (Timers > Recasts, blue by default): they read as a group
+                local fc = M.accent('r');
+                if (fc ~= nil) then
+                    V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
+                    DL.AddRect(dl, V1, V2, fc, 3, 0, 2);
+                end
+            end
             if (back) then
                 V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
                 DL.AddRect(dl, V1, V2, theme.scale_alpha(C.ready, math.max(0.5, 1 - (now - r.back) / 0.6)), 3, 0, 2);
