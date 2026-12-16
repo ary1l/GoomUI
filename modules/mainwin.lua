@@ -341,8 +341,11 @@ function M.render()
             local t = {};
             for o = 0x44, 0x5E, 2 do t[#t + 1] = ('%X=%d'):fmt(o, r16(win + o)); end
             local okf, f = pcall(U.focus_id);
-            local line = ('%s %s | vis %d %d | status %d | focus %s'):fmt(sid or out[1], table.concat(t, ' '),
-                r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10), okf and f or '?');
+            local okr, row = pcall(U.game_window_row, sid or out[1]);
+            local okl, pg, top, cnt = pcall(U.game_window_list, sid or out[1]);
+            local line = ('%s %s | vis %d %d | status %d | focus %s | row %s | list %s %s %s'):fmt(sid or out[1],
+                table.concat(t, ' '), r8(win + 0x69), r8(win + 0x6A), ashita.memory.read_uint32(win + 0x10),
+                okf and f or '?', okr and tostring(row) or '?', okl and tostring(pg) or '?', tostring(top), tostring(cnt));
             if (line ~= last) then last = line; print('meeb main: ' .. line); end
         end
     end
