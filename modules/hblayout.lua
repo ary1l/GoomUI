@@ -13,7 +13,7 @@ local L = {};   -- put on hotbar's M by init
 
 -- Copy hotbar layout to all characters: this file's bars and look over every other <Name>_<id> folder's hotbar.lua;
 -- each keeps its own binds and macros. Logged-in boxes reload it on their 2 s disk check.
-function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpick.lua), nil = all
+function L.layout_apply_all(targets, actions)   -- targets: folder -> true (modules/boxpick.lua), nil = all; actions: theirs replaced too
     H.save();
     local S = H.store();
     local path = settings.settings_path();
@@ -35,8 +35,10 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
             end
             theirs = theirs or { };
             local t = H.deep_copy(S);   -- (was parse_text(ser_text(S)): no "return", so it read nil and the copy failed)
-            t.binds, t.macros = theirs.binds or { }, theirs.macros or { };
-            t.next_macro = theirs.next_macro or 1;
+            if (not actions) then   -- (with actions: this character's binds and macros, as S has them)
+                t.binds, t.macros = theirs.binds or { }, theirs.macros or { };
+                t.next_macro = theirs.next_macro or 1;
+            end
             t.next_id = math.max(S.next_id or 2, theirs.next_id or 2);
             local out = { '-- MeebUI hotbars (written by MeebUI; edit in game: /meebui > Hotbars)\nreturn ' };
             H.ser(t, '', out);
@@ -46,7 +48,8 @@ function L.layout_apply_all(targets)   -- targets: folder -> true (modules/boxpi
         end
         ::next_dir::
     end
-    print(chat.header(addon.name):append(chat.message(('Hotbar layout copied from %s to %d character(s).'):fmt(src, n))));
+    print(chat.header(addon.name):append(chat.message(((actions and 'Hotbars, actions and macros' or 'Hotbar layout')
+        .. ' copied from %s to %d character(s).'):fmt(src, n))));
 end
 
 -- Saved job layouts: one shared file per main job (config/addons/meebui/hotbar_jobs/<JOB>.lua) with that job's

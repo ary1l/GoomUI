@@ -17,6 +17,7 @@ function P.init(h, m) H, M = h, m; end
 local function save() H.save(); end
 local function rebind() H.rebind(); end
 local hb_confirm_all, hb_confirm_load = false, false;
+local hb_all_actions = { false };   -- Copy hotbar layout: also every job's actions and the macros (not saved: ticked each time)
 local hb_import_msg = nil;   -- the last import's result
 local sh = { pick = 1, msg = nil, P = nil, R = nil, drop = { false }, files = nil, at = 0 };   -- Share with friends
 -- a share read (P, the line, R): its preview, or why it could not be read
@@ -221,14 +222,18 @@ local function page_all_chars()
     W.section('All characters');
     imgui.TextDisabled('Copy hotbar layout to:');
     local nbox = boxpick.draw('hb');
+    imgui.Checkbox('With every job\'s actions and macros##hb_all_act', hb_all_actions);
+    W.hover('Also copy what is on the bars, for every job, and the macros they use. The ticked characters\' own actions '
+        .. 'and macros are replaced. Off: only the bars and their look go, and each keeps its own actions.');
     if (not hb_confirm_all) then
-        if (nbox > 0 and imgui.Button(('Copy hotbar layout to %d character(s)##hb_all'):fmt(nbox))) then hb_confirm_all = true; end
+        if (nbox > 0 and imgui.Button(((hb_all_actions[1] and 'Copy hotbars and actions to %d character(s)' or 'Copy hotbar layout to %d character(s)') .. '##hb_all'):fmt(nbox))) then hb_confirm_all = true; end
         W.hover('Bars (size, place, rows, columns, scale, keys, crossbar) and the Look options above go to the ticked '
             .. 'characters\' folders in config/addons/meebui/. Their actions and macros stay their own. Logged-in boxes '
             .. 'pick it up within 2 s. The ticks are shared with Settings > All characters.');
     else
-        imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, ('Replace the bars of %d character(s) with these?'):fmt(nbox));
-        if (imgui.Button('Yes, copy##hb_all_yes')) then hb_confirm_all = false; M.layout_apply_all((boxpick.targets())); end
+        imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, (hb_all_actions[1] and 'Replace the bars, actions and macros of %d character(s) with these?'
+            or 'Replace the bars of %d character(s) with these?'):fmt(nbox));
+        if (imgui.Button('Yes, copy##hb_all_yes')) then hb_confirm_all = false; M.layout_apply_all((boxpick.targets()), hb_all_actions[1]); end
         imgui.SameLine();
         if (imgui.Button('Cancel##hb_all_no')) then hb_confirm_all = false; end
     end
