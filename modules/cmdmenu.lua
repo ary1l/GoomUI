@@ -51,7 +51,7 @@ local HIDE = { ['playermo'] = true };
 local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- never: the chat windows
 local base, ids, told, out = {}, {}, {}, {};
 local cfg = nil;
-local cat = nil;          -- 'ma', 'ja', 'ws', 'trust', 'item'
+local cat = nil;          -- 'ma', 'ab', 'ja', 'ws', 'trust', 'item'
 local filter = { '' };
 local was_open = false;
 local opened_at = 0;      -- os.clock() when the game's menu opened
@@ -147,6 +147,9 @@ local KINDS = { { 1, 'White Magic' }, { 2, 'Black Magic' }, { 5, 'Songs' }, { 4,
     { 6, 'Blue Magic' }, { 7, 'Geomancy' } };
 local function kind_of(c) return tonumber((c or ''):match('^ma(%d)$')); end
 local function is_magic(c) return c == 'ma' or kind_of(c) ~= nil; end
+-- Abilities opens its kinds first, as the game's (dev's screenshot 12-16: Job Abil., Weapon Ski., Ranged Atk., Mount,
+-- Pet Command): 'ab' is that list, 'ja' / 'ws' its lists. Mount and Pet Command are left to the game's menu for now.
+local function is_ability(c) return c == 'ab' or c == 'ja' or c == 'ws'; end
 
 -- Spells only an item makes castable (MeebSwap gcinclude.SpellItems: Dispelga, Impact, Honor March, Aria of Passion).
 -- MeebSwap puts the item on as you cast, so they are listed while the item is carried (any equippable bag), not only
@@ -193,6 +196,20 @@ local function build(c)
     view.key, view.t = key, now;
     local list, pl, h = {}, mm:GetPlayer(), hotbar();
     if (pl == nil) then view.list = list; return list; end
+    if (c == 'ab') then
+        for _, k in ipairs({ { 'Job Abilities', 'ja' }, { 'Weapon Skills', 'ws' } }) do
+            local n = 0;
+            for _, e in ipairs(all_of(k[2])) do if (pl:HasAbility(e.id)) then n = n + 1; end end
+            if (n > 0 and (q == '' or k[1]:lower():find(q, 1, true))) then
+                list[#list + 1] = { name = k[1], low = k[1]:lower(), kind = 'kind', cat = k[2], n = n, what = 'ability' };
+            end
+        end
+        if (q == '' or ('ranged attack'):find(q, 1, true)) then
+            list[#list + 1] = { name = 'Ranged Attack', low = 'ranged attack', kind = 'act', cmd = '/ra <t>' };
+        end
+        view.list = list;
+        return list;
+    end
     if (c == 'item') then
         local inv, seen = mm:GetInventory(), {};
         for _, b in ipairs({ 0, 3 }) do
@@ -250,18 +267,24 @@ local function build(c)
 end
 
 local function use(e)
-    if (e.kind == 'kind') then   -- Magic's kinds: open that kind's spells, keys on its first row
+    if (e.kind == 'kind') then   -- Magic's / Abilities' kinds: open that kind's list, keys on its first row
         cat, filter[1], view.key = e.cat, '', nil;
         kb.col, kb.lrow, kb.scroll = 'right', 1, true;
         return;
     end
+    if (e.kind == 'act') then send(e.cmd); return; end
     local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item' })[e.kind];
     if (cmd == nil) then return; end
     send(('%s "%s" %s'):format(cmd, e.name, target_of(e.res)));
 end
 
 local function tip(e)
-    if (e.kind == 'kind') then imgui.SetTooltip(('%s: %d spell%s'):format(e.name, e.n or 0, e.n == 1 and '' or 's')); return; end
+    if (e.kind == 'kind') then
+        local w = e.what or 'spell';
+        imgui.SetTooltip(('%s: %d %s'):format(e.name, e.n or 0, (e.n == 1) and w or ((w == 'ability') and 'abilities' or (w .. 's'))));
+        return;
+    end
+    if (e.kind == 'act') then imgui.SetTooltip(e.name .. '\n' .. e.cmd); return; end
     local r = e.res;
     local s = e.name;
     if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP %d'):format(r.ManaCost); end
@@ -286,6 +309,12 @@ local function draw_list(c, w, h)
         imgui.InputTextWithHint('##gcmd_find', 'Find...', filter, 64);
         if (imgui.IsItemActive() == true) then kb.find, kb.wait = true, false;   -- typing (keys or a click into it)
         elseif (not kb.wait) then kb.find = false; end                         -- clicked out of it
+    end
+    if (c == 'ja' or c == 'ws') then
+        if (imgui.SmallButton(((c == 'ja') and '< Job Abilities' or '< Weapon Skills') .. '##gcmd_abk')) then
+            cat, filter[1], view.key = 'ab', '', nil;
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Back to the kinds of abilities (Escape / Back)'); end
     end
     local kd = kind_of(c);
     if (kd ~= nil) then
@@ -365,8 +394,8 @@ end
 
 -- the left column: { label, action }; action: a list kind, or a function
 -- Engaged, in the game's own order (dev's screenshots 12-14 and 12-16): Switch Target, Magic, Abilities, Trust,
--- Items, Disengage, Treasure (pool not empty), Check. Weapon Skills: the game lists none under 1000 TP (12-16 shot at
--- 748 TP); where it goes at 1000+ is not seen yet, so after Abilities for now. Equipment: not on the game's engaged
+-- Items, Disengage, Treasure (pool not empty), Check; the same at any TP (dev 12-16), so weapon skills are in
+-- Abilities (after the job abilities). Equipment: not on the game's engaged
 -- list, so only when not engaged. Switch Target and Treasure pick the game's own row (no text command found).
 local function pool_any()
     local ok, inv = pcall(function () return mm:GetInventory(); end);
@@ -400,12 +429,11 @@ local function entries()
         end };
     end
     if (engaged()) then
-        local ws, pool = my_tp() >= 1000, pool_any();
-        local n = 7 + (ws and 1 or 0) + (pool and 1 or 0);
+        local pool = pool_any();
+        local n = 7 + (pool and 1 or 0);
         t[#t + 1] = { 'Switch Target', native_row('Switch Target', 1, n) };
         t[#t + 1] = { 'Magic', 'ma' };
-        t[#t + 1] = { 'Abilities', 'ja' };
-        if (ws) then t[#t + 1] = { 'Weapon Skills', 'ws' }; end
+        t[#t + 1] = { 'Abilities', 'ab' };
         t[#t + 1] = { 'Trust', 'trust' };
         t[#t + 1] = { 'Items', 'item' };
         t[#t + 1] = { 'Disengage', function () send('/attackoff'); end };
@@ -415,8 +443,7 @@ local function entries()
     end
     if (has_target()) then t[#t + 1] = { 'Attack', function () send('/attack <t>'); end }; end
     t[#t + 1] = { 'Magic', 'ma' };
-    t[#t + 1] = { 'Abilities', 'ja' };
-    t[#t + 1] = { 'Weapon Skills', 'ws' };
+    t[#t + 1] = { 'Abilities', 'ab' };
     t[#t + 1] = { 'Trust', 'trust' };
     t[#t + 1] = { 'Items', 'item' };
     equip();
@@ -465,6 +492,12 @@ local function keys(ents)
             elseif (list ~= nil) then kb.col = 'right'; end
         elseif (c == 'left') then
             kb.col = 'left';
+        elseif (c == 'back' and (cat == 'ja' or cat == 'ws')) then
+            -- an ability kind's list: back to Abilities' kinds, on that kind's row
+            local was = cat;
+            cat, filter[1], view.key = 'ab', '', nil;
+            kb.col, kb.lrow, kb.scroll = 'right', 1, true;
+            for r, e2 in ipairs(build('ab')) do if (e2.cat == was) then kb.lrow = r; end end
         elseif (c == 'back' and kind_of(cat) ~= nil) then
             -- a kind's spells: back to Magic's kinds, on that kind's row
             local was = cat;
@@ -541,7 +574,7 @@ local function draw(native)
             local key = kb.on and kb.col == 'left' and kb.row == i;
             -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
             -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
-            local open = type(act) == 'string' and (cat == act or (act == 'ma' and is_magic(cat)));
+            local open = type(act) == 'string' and (cat == act or (act == 'ma' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
             local dim = kb.on and not key and open;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
             if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
