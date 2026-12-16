@@ -125,6 +125,7 @@ local default_cfg = T{
     show_th       = true,    -- TH pill on a mob's name line (modules/mobmarks.lua)
     show_sc       = true,    -- skillchain + burst window panel right above the target panel (modules/mobmarks.lua)
     show_absorb   = true,    -- Absorb-TP row above your target mob's debuff row (modules/absorb.lua)
+    sheol_join    = true,    -- the Odyssey row right under the target panel, on its plate (dev 12-16); off: its own panel in the stack
     show_sheol    = true,    -- Odyssey resistance row (Nostos / Agon mobs) after the Absorb-TP row (modules/sheol.lua)
     stack         = 'auto',  -- extra panels (pet, sub-target, cast, JA, menu): 'up' above the target panel, 'down'
                              -- under it, 'auto' up unless they would not all fit above the bar
@@ -2207,9 +2208,9 @@ ab.get, ab.draw = absorb.get, draw_absorb_row
 -- Weapon labels shorten (Sl / Pi / Bl) when the long ones do not fit. In the target panel's colours, after Absorb-TP.
 ab.sheol = require('modules/sheol').get
 ab.sheol_short = { 'Sl', 'Pi', 'Bl' }
-function ab.sheol_draw(px, py, s, data, force_blue)
+function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the target panel's plate, none of its own
     local panel_col, accent = panel_colors(data, force_blue)
-    local opened, dl, win_h = begin_panel('##thud_sheol', px, py, panel_col, accent)
+    local opened, dl, win_h = begin_panel('##thud_sheol', px, py, (not joined) and panel_col or false, accent)
     if opened then
         local bw = rcache.bw
         local base = imgui.GetCursorPosX() + PANEL_PADDING
@@ -3276,6 +3277,7 @@ function M.render(preview, odyssey)
     end
     rcache.lift = (self_h > 0 and not (self_up or down)) and (self_h - (self_j and DEBUFF_GAP or 0)) or 0
     if C.under() and not down then rcache.lift = rcache.lift + C.own_h('selfbar') + DEBUFF_GAP end
+    if sheol_row and cfg.sheol_join ~= false and not down then rcache.lift = rcache.lift + rcache.h_sheol end
     local top0 = cfg.pos_y - rcache.lift
     local y = top0
     rcache.h_below = 0
@@ -3312,10 +3314,16 @@ function M.render(preview, odyssey)
             if self_up then rcache.join_up = rcache.join_up + rcache.h_selfj
             else rcache.join_dn = rcache.join_dn + rcache.h_selfj end
         end
+        if sheol_row and cfg.sheol_join ~= false then rcache.join_dn = rcache.join_dn + rcache.h_sheol end
         local mh, npc_pad = draw_bar(main_data, '##thud_main', px, y,
             bh, false, force_blue, menu_shown, bw, cfg.show_distance, cfg.show_height)
         if npc_pad and npc_pad > 0 then rcache.npc_pad = npc_pad end
         if mh and mh > 0 then rcache.h_main, rcache.h_main_ok = mh + npc_pad, true end
+        -- Odyssey resistances right under the mob's bar, on the panel's plate (join_dn above)
+        if sheol_row and cfg.sheol_join ~= false then
+            rcache.h_sheol = ab.sheol_draw(px, top0 + rcache.h_main, sheol_row, main_data, force_blue, true) or rcache.h_sheol
+            rcache.h_below = rcache.h_below + rcache.h_sheol
+        end
         -- Skillchain burst window: its own panel right above the target panel (above the screen top: first
         -- panel under it instead, before the debuff row).
         if prop then
@@ -3324,9 +3332,9 @@ function M.render(preview, odyssey)
                 rcache.h_sc = draw_sc_panel('##thud_sc', px, y, bw, prop, step, left) or rcache.h_sc
                 y = y - DEBUFF_GAP
             else
-                rcache.h_sc = draw_sc_panel('##thud_sc', px, y + rcache.h_main + DEBUFF_GAP, bw, prop, step, left)
-                    or rcache.h_sc
-                rcache.h_below = rcache.h_sc + 2 * DEBUFF_GAP
+                rcache.h_sc = draw_sc_panel('##thud_sc', px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP, bw,
+                    prop, step, left) or rcache.h_sc
+                rcache.h_below = rcache.h_below + rcache.h_sc + 2 * DEBUFF_GAP
             end
         end
         if C.db_row(main_data) then
@@ -3353,7 +3361,7 @@ function M.render(preview, odyssey)
                 draw_self_box(px, sy, true)
                 y = sy - DEBUFF_GAP
             elseif self_j then
-                draw_self_box(px, top0 + rcache.h_main, true)
+                draw_self_box(px, top0 + rcache.h_main + rcache.h_below, true)
                 rcache.h_below = rcache.h_below + rcache.h_selfj
             elseif self_up and not (down and sy - (self_h - DEBUFF_GAP) < 0) then
                 sy = sy - rcache.h_selfj
@@ -3423,7 +3431,7 @@ function M.render(preview, odyssey)
         SL.advance(rcache.h_absorb)
     end
 
-    if sheol_row then
+    if sheol_row and cfg.sheol_join == false then
         local sh = ab.sheol_draw(px, SL.slot(rcache.h_sheol), sheol_row, main_data, main_blue)
         if sh and sh > 0 then rcache.h_sheol = sh end
         SL.advance(rcache.h_sheol)

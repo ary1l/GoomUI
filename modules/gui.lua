@@ -491,6 +491,11 @@ local function page_content(c, m)
         .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
         .. 'Joke lands, red: it cannot). '
         .. 'Community-sourced data, not exact.');
+    if (c.show_sheol ~= false) then
+        imgui.SameLine();
+        check(c, 'bar', 'Under the mob\'s bar##thud_sheol_join', 'sheol_join');
+        W.hover('On the target panel, right under the HP bar. Off: its own panel in the stack.');
+    end
     if (m ~= nil) then
         check(m, 'minimap', 'Sheol floor pictures on the minimap##gui_map_sheol', 'sheol');
         W.hover('Sheol A / B / C: sheolhelper\'s floor pictures (shipped with MeebUI), conflux and translocator labels '
