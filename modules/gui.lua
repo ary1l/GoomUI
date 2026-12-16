@@ -296,8 +296,10 @@ local function tab_tb_you(c, bar)
         .. 'Pairs with Party list > Hide your own row.');
     if (c.selfbar_on == true) then
         you_detach(c, bar, 'selfbar');
+        check(c, 'bar', 'Your name##thud_sbname', 'selfbar_name');
+        W.hover('Your name on the top line, the job at its right end. Off: the job at the start instead.');
         check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
-        W.hover('The theme\'s mascot at the start of your box. Off: no label there.');
+        W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
         check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');
         W.hover('HP, MP and TP numbers drawn inside their bars: one row shorter. Off: numbers over the bars.');
         slider(c, 'bar', 'Box rows##thud_selfrows', 'self_rows', 1, 4, '%.0f', true);

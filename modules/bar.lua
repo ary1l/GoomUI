@@ -112,10 +112,11 @@ local default_cfg = T{
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
-    selfbar_meeble = true,
-    self_rows     = 2,        -- most lines in your box (more icons: smaller)
+    selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
+    self_rows     = 2,
+    selfbar_name  = false,    -- the self bar: your name on its top line (off: the job there, room for more)        -- most lines in your box (more icons: smaller)
     selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
-    focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
+    focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
                               -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
     self_side     = 'below',  -- your debuff row on the target bar: 'auto' (the other side from the mob's), 'above', 'below'
@@ -2086,6 +2087,8 @@ local function draw_self_box(px, top, joined, own)
         if dl then
             if mid then
                 local my = ty + math.floor((th - mh) / 2)
+                local m = C.SB.m
+                m.on, m.x, m.y, m.w, m.h = true, tx, my, mw, mh
                 v_p1[1], v_p1[2], v_p2[1], v_p2[2] = tx, my, tx + mw, my + mh
                 DL.AddImage(dl, mid, v_p1, v_p2, C.UV0, C.UV1, 0xFFFFFFFF)
             elseif tag_w > 0 then
@@ -2697,7 +2700,7 @@ end
 -- (name and job, then HP / MP / TP bars with their numbers), your buffs / debuffs / recasts (Timers > Show as: On
 -- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
 -- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
-C.SB = { jobs = {}, num = {} }
+C.SB = { jobs = {}, num = {}, m = { on = false, x = 0, y = 0, w = 0, h = 0 } }
 C.UV0, C.UV1 = { 0, 0 }, { 1, 1 }
 function C.sb_job(id)
     local s = C.SB.jobs[id]
@@ -2726,6 +2729,7 @@ end
 function C.draw_selfbar(sx, sy)
     local party = mgr.party
     if not party then return end
+    C.SB.m.on = false
     local has = SELF_L.b or SELF_L.d or SELF_L.r
     local ju, jd = rcache.join_up, rcache.join_dn
     rcache.join_up, rcache.join_dn = 0, has and rcache.h_selfj or 0
@@ -2745,10 +2749,12 @@ function C.draw_selfbar(sx, sy)
             if sj > 0 and sl > 0 then job = job .. '/' .. C.sb_job(sj) .. sl end
         end
         local jw = (job ~= '') and (text_w(job) + SP) or 0
-        imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw))
+        local named = cfg.selfbar_name == true
+        if named then imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw)) end
         if job ~= '' then
-            -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim
-            imgui.SameLine(base + PANEL_PADDING + bw - text_w(job))
+            -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
+            -- right end after your name, else at the start of the line
+            if named then imgui.SameLine(base + PANEL_PADDING + bw - text_w(job)) end
             local ma = C.sb_job(mj) .. ml
             imgui.TextColored(theme.JOB_F4[C.sb_job(mj)] or theme.TXT_LABEL, ma)
             if #job > #ma then
@@ -2798,6 +2804,9 @@ function C.draw_selfbar(sx, sy)
     imgui.End()
     if win_h and win_h > 0 then rcache.h_selfbar = win_h end
     if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true, true) end
+    -- the mascot is a button: MeebSwap's set editor
+    local m = C.SB.m
+    if has and m.on then C.click_zone(m.x, m.y, m.w, m.h, '##thud_mascot', '/meeb edit', 'Set editor (/meeb edit)') end
     rcache.join_up, rcache.join_dn = ju, jd
 end
 
@@ -2980,6 +2989,25 @@ function C.focus_click()
         if imgui.InvisibleButton('##thud_fc', FC.size) and C.F.sid then
             AshitaCore:GetChatManager():QueueCommand(-1, '/target ' .. tostring(C.F.sid))
         end
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+end
+-- A click spot over something drawn (the self bar's mascot): an invisible button window while the mouse is on it, so
+-- the click is ours and not the game's; none in Move windows. cmd runs on a click, tip shows on hover.
+C.CZ = { pos = { 0, 0 }, size = { 0, 0 } }
+function C.click_zone(x, y, w, h, id, cmd, tip)
+    if snap.all or ui.mouse_x == nil then return end
+    local mx, my = ui.mouse_x, ui.mouse_y
+    if mx < x or my < y or mx >= x + w or my >= y + h then return end
+    local Z = C.CZ
+    Z.pos[1], Z.pos[2], Z.size[1], Z.size[2] = x, y, w, h
+    imgui.SetNextWindowPos(Z.pos, ImGuiCond_Always)
+    imgui.SetNextWindowSize(Z.size, ImGuiCond_Always)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, C.FC.zero)
+    if imgui.Begin(id, true, C.FC.flags) then
+        if imgui.InvisibleButton(id .. '_b', Z.size) then AshitaCore:GetChatManager():QueueCommand(-1, cmd) end
+        if tip and imgui.IsItemHovered() then imgui.SetTooltip(tip) end
     end
     imgui.End()
     imgui.PopStyleVar(1)
