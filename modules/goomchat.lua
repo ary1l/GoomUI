@@ -305,6 +305,12 @@ M.pieces = pieces;
 ----------------------------------------------------------------------------------------------------
 local lines = { };          -- { t, ch, p (pieces), plain, via, lay (layout cache) }
 local first, last = 1, 0;   -- lines[first .. last]
+-- An NPC line (modes 150/151) that ends in 0x7F 0x31..0x37 waits for Enter or a click before the event goes on; with a
+-- third byte 0x01..0x06 it goes on by itself after that many seconds (onimitch/ffxi-balloon-ashitav4 defines.lua
+-- PROMPT_CHARS / auto_prompt_chars_pattern). The game marks the wait in its own log, which meebChat hides, so meebChat
+-- shows "Enter to continue" instead. npc_wait: the line's channel while it waits; cleared by Enter, a click, the
+-- event's reply (0x05B out), its end (0x052 in) or a zone change (0x00B in), as Balloon closes its balloon.
+local npc_wait = nil;
 local seen = { };           -- tab index -> last line number seen (unread counts)
 local last_add = 0;         -- os.clock() of the newest line (fade)
 
@@ -375,6 +381,7 @@ function M.running() return on; end
 -- at 0x08 (zero-padded). The line itself comes a moment later through text_in.
 local tell_from = nil;
 local function chat_in(e)
+    if (e.id == 0x0052 or e.id == 0x000B) then npc_wait = nil; return; end
     if (e.id ~= 0x0017 or e.size < 0x17) then return; end
     if (e.data:byte(0x04 + 1) ~= 0x03) then return; end
     local nm = e.data:sub(0x08 + 1, 0x08 + 15):match('^[^%z]*') or '';
@@ -388,6 +395,9 @@ local function text_in(e)
     if (msg == nil or msg == '') then msg = e.message or ''; end
     if (#msg == 0 or #msg > 4096) then return; end
     if (log_takes(mode, e.message or msg)) then return; end
+    if (mode == 150 or mode == 151) then
+        npc_wait = ((e.message or msg):match('\127[\49-\55]$') ~= nil) and channel_of(mode) or nil;
+    end
     if (mode < 20 or mode > 212) then
         local ok, at = pcall(function () return AshitaCore:GetChatManager():ParseAutoTranslate(msg, true); end);
         if (ok and type(at) == 'string') then msg = at; end
@@ -444,6 +454,7 @@ local KIND = { [0x00] = { 'say', 'Say' }, [0x01] = { 'shout', 'Shout' }, [0x04] 
     [0x22] = { 'system', 'Assist (J)' }, [0x23] = { 'system', 'Assist (E)' } };
 local def_kind, last_slash = nil, 0;
 local function chat_out(e)
+    if (e.id == 0x005B) then npc_wait = nil; return; end
     if (e.id ~= 0x00B5 or e.injected or e.size < 0x06) then return; end
     if (os.clock() - last_slash < 0.5) then return; end   -- a /p, /l ... line: says nothing about the mode
     local k = e.data:byte(0x04 + 1);
@@ -512,6 +523,7 @@ local function paste()
 end
 ashita.events.register('key_data', 'goomui_goomchat_keydata', function (e)
     if (e.key == 0x4E and on and cfg ~= nil and cfg.hide_window == true) then e.blocked = true; last_add = os.clock(); end
+    if ((e.key == 0x1C or e.key == 0x9C) and e.down) then npc_wait = nil; end   -- Enter / numpad Enter: the game goes on
     if (e.key == 0x2F and e.down and on) then
         local okk, ctl = pcall(function () return bit.band(ffi.load('user32').GetKeyState(0x11), 0x8000) ~= 0; end);
         if (okk and ctl) then
@@ -858,6 +870,16 @@ local function draw_body(dl, x, y, w, h, fs, wn)
             ws.scroll = math.max(0, ws.scroll + (wheel > 0 and 3 or -3));
             if (i < first and by > y and wheel > 0) then ws.scroll = math.max(0, ws.scroll - 3); end  -- top reached
         end
+    end
+    if (npc_wait ~= nil and not more_below and in_tab(tab, npc_wait)) then   -- the NPC waits: say so, softly pulsing
+        local label = 'Enter to continue';
+        local pw = tw(label) + fs;
+        local px, py = x + w - pw - theme.px(4), y + h - fs - theme.px(8);
+        local a = 0.65 + 0.35 * math.sin(os.clock() * 4);
+        V1[1], V1[2], V2[1], V2[2] = px, py, px + pw, py + fs + theme.px(6);
+        DL.AddRectFilled(dl, V1, V2, theme.scale_alpha(A(ACC), a), fs);
+        V1[1], V1[2] = px + fs / 2, py + theme.px(3);
+        DL.AddText(dl, V1, A(ACC_TXT), label);
     end
     if (more_below) then
         local label = 'newer lines below';
@@ -1406,6 +1428,7 @@ function M.render()
     reply_tick();
     log_window(cfg.hide_window == true);   -- each frame while on: the game shows them again on its own
     inline_window(cfg.input_bar ~= false and not hidden);
+    if (npc_wait ~= nil and imgui.IsMouseClicked(0)) then npc_wait = nil; end   -- a click goes on too
     if (hidden) then return; end
     -- typing in the game's input line shows meebChat again when it has gone idle
     local cm = AshitaCore:GetChatManager();
