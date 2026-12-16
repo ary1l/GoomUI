@@ -183,8 +183,7 @@ local default_cfg = T{
     points_x = -1, points_y = -1, -- its spot (-1: top right)
     conq_on            = false, -- meeb Conquest (modules/conqwin.lua), opt in
     conq_x = -1, conq_y = -1,   -- its spot (-1: right side)
-    stpick_on          = false, -- meeb Switch Target pick (modules/stpick.lua): the arrow's enemy, opt in
-    stpick_x = -1, stpick_y = -1, -- its spot (-1: top centre)
+    mode_frames        = false, -- target bar: a frame colour per mode (MF below), opt in
     net_hide_native    = false, -- the game's Network box (top right) hidden (modules/poolhide.lua, alpha)
     lift_menus         = false, -- the game's menus that meebChat covers move up above it (modules/menulift.lua, alpha)
     bag_fs = 100,               -- meeb Bags text size, % of MeebUI's (modules/bagwin.lua)
@@ -1072,6 +1071,16 @@ local function snap_group(k)
     return 'bar'
 end
 
+-- Mode frames (cfg.mode_frames, off by default; dev 12-16): the sub-target and focus panels get a frame in a colour
+-- per mode, so a Switch Target pick, any other pick (spell, ability, item, <st>) and the focus target can be told
+-- apart without a label. Colours are the active theme's roles (theme.P); change them in MF.FRAME.
+local MF = { FRAME = { switch = 'hp_25', pick = 'mp', focus = 'tp_max' }, W = 2, stpick = require('modules/stpick') }
+function MF.mode(win_id)
+    if win_id == '##thud_focus' then return 'focus' end
+    if win_id == '##thud_sub' then return MF.stpick.active() and 'switch' or 'pick' end
+    return nil
+end
+
 local function begin_panel(win_id, px, py, panel_col, accent)
     v_pos[1], v_pos[2] = px, py
     imgui.SetNextWindowPos(v_pos, ImGuiCond_Always)
@@ -1131,6 +1140,16 @@ local function begin_panel(win_id, px, py, panel_col, accent)
             v_p1[1], v_p1[2] = wx, wy + 2
             v_p2[1], v_p2[2] = wx + theme.px(5), wy + wh - 2
             DL.AddRectFilled(dl, v_p1, v_p2, accent)
+        end
+        if cfg.mode_frames == true then
+            local mode = MF.mode(win_id)
+            local role = mode and theme.P[MF.FRAME[mode]]
+            if role then
+                local h = MF.W / 2
+                v_p1[1], v_p1[2] = wx + h, wy + h
+                v_p2[1], v_p2[2] = wx + ww - h, wy + wh - h
+                DL.AddRect(dl, v_p1, v_p2, theme.u32(role[1], role[2], role[3], 235), theme.panel_round or 4.0, 0, MF.W)
+            end
         end
         if clipped then pcall(dl.PopClipRect, dl) end
     end

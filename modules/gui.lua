@@ -1131,9 +1131,10 @@ local function gu_menus(c)
     check(c, 'bar', 'meeb Points tracker##gui_points', 'points_on');
     W.hover('EXP, capacity, limit and exemplar points per hour (last 10 minutes) and totals, plus job points and '
         .. 'merits earned. Capped gains still count. Drag it where you like. /mui points, /mui points reset');
-    check(c, 'bar', 'meeb Switch Target pick##gui_stpick', 'stpick_on');
-    W.hover('After Switch Target in meeb Commands, shows the enemy the game\'s arrow is on: name, HP % and distance. '
-        .. 'Read only: the game\'s arrow and keys still do the switch. /mui stpick');
+    check(c, 'bar', 'Target bar: frame colour per mode##gui_modeframes', 'mode_frames');
+    W.hover('The sub-target and focus panels get a coloured frame: Switch Target from meeb Commands in your theme\'s '
+        .. 'low-HP orange, any other pick (spell, ability, item) in its MP blue, the focus target in its TP-max gold. '
+        .. '/mui modeframes');
     check(c, 'bar', 'meeb Conquest##gui_conq', 'conq_on');
     W.hover('Who holds each conquest region, days to the tally, your conquest points and the nations\' standing, from '
         .. 'the game\'s last conquest update. Read only. /mui conquest');
