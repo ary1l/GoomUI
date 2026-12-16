@@ -1084,48 +1084,32 @@ local ui;
 -- times_on (Target bar > Debuffs > Timers under icons): the small time text's height added under the line
 local SMALL_T = 0.72;
 function M.self_row_h(n, width, size, times_on)
-    return size; -- the time sits on the icon's corner (not under it), so a row is the icon's height
+    if (not times_on) then return size; end -- one line, always (draw_self_row shrinks the icons instead)
+    local fp = theme.font_push(SMALL_T);
+    local h = imgui.GetFontSize();
+    theme.font_pop(fp);
+    return size + h;
 end
--- kind: 'd' your debuffs (default), 'b' buffs, 'r' recasts (the hotbar's picture, dimmed while on recast)
--- Each icon: a thin bar along its bottom in the group's colour (drains as a buff / debuff runs out, fills back as a
--- recast comes back), the time on its bottom-right corner, a frame only for its last 10 s (pulsing) or once a
--- recast is back. Buffs: a wider gap where the kind changes (songs, rolls, magic...: the list is sorted by kind).
-function M.self_gap(times_on) return theme.px(4); end
-local function kind_gap() return theme.px(8); end
--- how wide a list (or n icons) is drawn at full size, the gaps between kinds of buff counted
-function M.self_w(n, size, times_on, kind)
-    local g = M.self_gap(times_on);
-    local list = (type(n) == 'table') and n or nil;
-    local c = list and #list or n;
-    local w = math.max(0, c * (size + g) - g);
-    if (list ~= nil and kind == 'b') then
-        for i = 2, c do if (list[i].kind ~= list[i - 1].kind) then w = w + kind_gap(); end end
-    end
-    return w;
-end
+-- kind: 'd' your debuffs (default), 'b' buffs, 'r' recasts (the hotbar's picture, dimmed while on recast, a bar along
+-- its bottom that fills back up, a green frame once it is back)
+-- the space between icons: wider with times under them, so '14m' and '57m' do not run together
+function M.self_gap(times_on) return times_on and theme.px(7) or 4; end
+-- how wide n icons are drawn at full size
+function M.self_w(n, size, times_on) local g = M.self_gap(times_on); return math.max(0, n * (size + g) - g); end
 function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
     kind = kind or 'd';
     ui = ui or require('modules/ui');
     -- one line at `width`, never taller: icons only, `size` px until they no longer fit, then smaller (centred in
     -- the line); name and exact time on hover
     local now, n, gap = os.clock(), #list, M.self_gap(times_on);
-    local full_w = M.self_w(list, size, times_on, kind);
-    local s, kg = size, (kind == 'b') and kind_gap() or 0;
-    if (full_w > width) then
-        s = math.max(6, math.floor((width + gap) / n) - gap);
-        kg = math.min(kg, math.max(0, math.floor((width - M.self_w(n, s, times_on)) / math.max(1, n))));
-    end
+    local s = size;
+    if (n * (size + gap) - gap > width) then s = math.max(6, math.floor((width + gap) / n) - gap); end
+    local step = s + gap;
     local y = y0 + math.floor((size - s) / 2);
     local fp = times_on and theme.font_push(SMALL_T) or false;
     local th = times_on and imgui.GetFontSize() or 0;
-    local acc = M.accent(kind) or C.rc;
-    local bh = theme.px(3);
-    local x = x0;
     for i, r in ipairs(list) do
-        if (i > 1) then
-            x = x + s + gap;
-            if (kind == 'b' and r.kind ~= list[i - 1].kind) then x = x + kg; end
-        end
+        local x = x0 + (i - 1) * step;
         if (x + s > x0 + width + 0.5) then break; end -- (past 6 px icons: the rest left off)
         local left = r.endt and math.max(0, r.endt - now) or nil;
         local t, tcol, tip = nil, nil, nil;
@@ -1136,6 +1120,14 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
                 local nm = short(r.name, s - 2);
                 local nw = imgui.CalcTextSize(nm) or 0;
                 theme.text_outlined(dl, x + (s - nw) / 2, y + (s - imgui.GetFontSize()) / 2, back and C.txt or C.dim, nm);
+            end
+            local bh = theme.px(3);
+            if (not back) then   -- a frame in the recast colour (Timers > Recasts, blue by default): they read as a group
+                local fc = M.accent('r');
+                if (fc ~= nil) then
+                    V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
+                    DL.AddRect(dl, V1, V2, fc, 3, 0, 2);
+                end
             end
             if (back) then
                 V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
@@ -1149,7 +1141,7 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
                     t, tip = fmts(nxt), ('%d/%d  %s'):fmt(av, mx, fmt(nxt));
                 elseif (left ~= nil) then
                     local frac = (r.full and r.full > 0) and (1 - math.min(1, left / r.full)) or 0;
-                    if (frac > 0) then rect(dl, x, y + s - bh, x + s * frac, y + s, acc); end
+                    if (frac > 0) then rect(dl, x, y + s - bh, x + s * frac, y + s, C.rc); end
                     t, tip = fmts(left), fmt(left);
                 end
                 tcol = C.txt;
@@ -1160,27 +1152,24 @@ function M.draw_self_row(dl, list, x0, y0, width, size, times_on, kind)
                 V1[1], V1[2], V2[1], V2[2] = x, y, x + s, y + s;
                 DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
             end
-            -- time bar along the bottom in the box's colour (Timers > Buffs / Debuffs), draining; a cycled buff
-            -- (kept up a few seconds a time) shows full and steady
-            if (left ~= nil) then
-                local frac = (r.cycle or not (r.full and r.full > 0)) and 1 or math.min(1, left / r.full);
-                rect(dl, x, y + s - bh, x + s, y + s, C.track);
-                if (frac > 0) then rect(dl, x, y + s - bh, x + s * frac, y + s, acc); end
-            end
-            -- a frame only for its last 10 s, pulsing, as on the strip
-            if (left ~= nil and left <= 10 and not r.cycle) then
-                local a = 0.45 + 0.55 * math.abs(math.sin(now * 5));
+            -- a frame on each icon in the box's colour (Timers > Debuffs / Buffs), like the party list's;
+            -- its last 10 s it pulses, as on the strip
+            local a = 1;
+            if (left ~= nil and left <= 10) then a = 0.45 + 0.55 * math.abs(math.sin(now * 5)); end
+            local fc = M.accent(kind);
+            if (fc ~= nil) then
                 V1[1], V1[2], V2[1], V2[2] = x - 1, y - 1, x + s + 1, y + s + 1;
-                DL.AddRect(dl, V1, V2, theme.scale_alpha(acc, a), 3, 0, 2);
+                DL.AddRect(dl, V1, V2, theme.scale_alpha(fc, a), 3, 0, 2);
             end
             if (left ~= nil) then t, tcol, tip = fmts(left), (left <= 10) and C.warn or C.txt, fmt(left); end
         end
-        -- the time on the icon's bottom-right corner, just over the bar (may run left past a small icon's edge)
         if (times_on and t ~= nil and t ~= '') then
             local tw = imgui.CalcTextSize(t) or 0;
-            theme.text_outlined(dl, x + s - tw, y + s - bh - th + 1, tcol, t);
+            if (tw <= step + gap) then
+                theme.text_outlined(dl, x + (s - tw) / 2, y0 + size + 1, tcol, t);
+            end
         end
-        if (ui.mouse_x ~= nil and ui.mouse_x >= x - gap / 2 and ui.mouse_x < x + s + gap / 2 and ui.mouse_y >= y0 and ui.mouse_y < y0 + size) then
+        if (ui.mouse_x ~= nil and ui.mouse_x >= x - gap / 2 and ui.mouse_x < x + s + gap / 2 and ui.mouse_y >= y0 and ui.mouse_y < y0 + size + th) then
             local nm = (kind == 'r') and (r.name or '') or name_of(r.id);
             imgui.SetTooltip(((((tip and tip ~= '') and (nm .. '  ' .. tip) or nm)):gsub('%%', '%%%%')));
         end

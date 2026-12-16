@@ -1982,9 +1982,9 @@ local function draw_self_box(px, top, joined)
         local tdb = cfg.debuff_times ~= false -- (a recast's time is the point of it: always on)
         local B, D, R = SELF_L.b, SELF_L.d, SELF_L.r
         local sep = theme.px(14)
-        local wb = B and (timers_mod.self_w(B, size, tdb, 'b') + kb) or 0
-        local wd = D and (timers_mod.self_w(D, size, tdb, 'd') + kd) or 0
-        local wr = R and (timers_mod.self_w(R, size, true, 'r') + kr) or 0
+        local wb = B and (timers_mod.self_w(#B, size, tdb) + kb) or 0
+        local wd = D and (timers_mod.self_w(#D, size, tdb) + kd) or 0
+        local wr = R and (timers_mod.self_w(#R, size, true) + kr) or 0
         -- buffs, then your debuffs after a divider on the same line when both fit (else a line each); recasts on the
         -- right of the first line with room, else a line of their own
         local n = 0
