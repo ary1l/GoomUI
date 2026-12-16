@@ -41,7 +41,7 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
 local COVER    = theme.u32(14, 12, 6, 250);
-local SWANT = { ['statcom '] = true };   -- the game's Status menu (its list)
+local SWANT = { ['statcom '] = true, ['statcom2'] = true };   -- the game's Status menu (its list; 'statcom2' in the dev's probe 12-15)
 local PWANT = { ['persona '] = true };   -- its character status page
 local sout, pout = {}, {};
 local hidden = false;

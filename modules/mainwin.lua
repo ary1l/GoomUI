@@ -68,6 +68,9 @@ local function in_mog()
     local okz, z = pcall(function () return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0); end);
     return okz and z == 280;
 end
+-- The Status list can open as 'statcom2' too (the dev's probe 12-15: same 13 rows, cursor 1 = Profile, 2 = Job
+-- Levels, count +0x58 reads 14): same rows as 'statcom '.
+SUBS['statcom2'] = SUBS['statcom '];
 local WANT = { menuwind = true, socialme = true };
 local SUBW = {};
 for k in pairs(SUBS) do SUBW[k] = true; end
