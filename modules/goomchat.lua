@@ -355,7 +355,10 @@ local function push(ch, p, plain, via, g)
     end
     -- the same line again within 3 s: one line with [x2], [x3] at the end
     local prev = lines[last];
-    if (prev ~= nil and prev.ch == ch and prev.plain0 == plain and os.time() - prev.t <= 3) then
+    -- a battle log line that already ends in its own swing count ('... [x2]') stays a line of its own: a second
+    -- [x2] after it read as one count (dev 12-16: '2 shadows absorbed by ... [x2] [x2]')
+    if (prev ~= nil and prev.ch == ch and prev.plain0 == plain and os.time() - prev.t <= 3
+        and plain:find('%[x%d+%]%s*$') == nil) then
         prev.rep = (prev.rep or 1) + 1;
         local np = { };
         for k = 1, #prev.p0 do np[k] = prev.p0[k]; end
