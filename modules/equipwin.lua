@@ -37,6 +37,8 @@ local M = {};
 local NAMES = { 'Main', 'Sub', 'Range', 'Ammo', 'Head', 'Body', 'Hands', 'Legs', 'Feet', 'Neck', 'Waist',
     'Ear 1', 'Ear 2', 'Ring 1', 'Ring 2', 'Back' };                    -- [slot + 1]
 local GRID = { 0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8 }; -- the game's 4 x 4 layout, row by row
+local SLOT_TAG = { 'Main', 'Sub', 'Rng', 'Ammo', 'Head', 'Body', 'Hand', 'Legs', 'Feet', 'Neck', 'Wst', 'Ear', 'Ear',
+    'Ring', 'Ring', 'Back' };                                           -- [slot + 1], an empty slot's label
 local BAGS = { 0, 8, 10, 11, 12, 13, 14, 15, 16 };
 local BAG_NAME = { [0] = 'Inventory', [8] = 'Wardrobe', [10] = 'Wardrobe 2', [11] = 'Wardrobe 3', [12] = 'Wardrobe 4',
     [13] = 'Wardrobe 5', [14] = 'Wardrobe 6', [15] = 'Wardrobe 7', [16] = 'Wardrobe 8' };
@@ -69,7 +71,7 @@ local kb = { on = false, col = 'grid', k = 1, lrow = 1, scroll = false, find = f
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
-local PANEL_BG = theme.u32(14, 12, 6, 170);
+local PANEL_BG = theme.u32(14, 12, 6, 238);   -- near solid: the world no longer shows through the text (dev 12-16)
 local COVER    = theme.u32(14, 12, 6, 250);
 local SLOT_BG  = theme.u32(40, 40, 46, 200);
 local SLOT_SEL = theme.u32(255, 210, 90, 255);
@@ -216,7 +218,9 @@ local function draw_grid(inv, sz, gap)
             V1[1], V1[2], V2[1], V2[2] = x + 2, y + 2, x + sz - 2, y + sz - 2;
             DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
         else
-            theme.text_outlined(dl, x + 3, y + 2, DIM, NAMES[slot + 1]:sub(1, 4));
+            local t = SLOT_TAG[slot + 1];
+            local tw = imgui.CalcTextSize(t) or 0;
+            theme.text_outlined(dl, x + math.floor((sz - tw) / 2), y + math.floor((sz - imgui.GetFontSize()) / 2), DIM, t);
         end
         local key = kb.on and kb.col == 'grid' and kb.k == k;
         if (sel == slot or hov or key) then
@@ -335,9 +339,6 @@ local function stats(pl)
     local rm = AshitaCore:GetResourceManager();
     local party = AshitaCore:GetMemoryManager():GetParty();
     local function ab(id) return (id and id ~= 0) and (rm:GetString('jobs.names_abbr', id) or '?') or nil; end
-    imgui.TextColored(GOLD, party and party:GetMemberName(0) or '');
-    local title = U.title_name(pl);
-    if (title ~= nil) then imgui.TextDisabled(title); end
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
     local rows = { { 'Job', ('%s%d'):format(ab(mj) or '?', call(pl, 'GetMainJobLevel') or 0)
         .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or '') } };
@@ -346,7 +347,7 @@ local function stats(pl)
         rows[#rows + 1] = { 'MP', ('%d/%d'):format(call(party, 'GetMemberMP', 0) or 0, call(pl, 'GetMPMax') or 0) };
         rows[#rows + 1] = { 'TP', call(party, 'GetMemberTP', 0) or 0 };
     end
-    U.stat_grid('##meq_core', nil, rows, 1, imgui.CalcTextSize('Defense'));
+    U.stat_grid('##meq_core', nil, rows, 2, imgui.CalcTextSize('Defense'));
     rows = {};
     for i, st in ipairs(STATS) do   -- base, then gear and buffs in green (red when lowered)
         local b, m = call(pl, 'GetStat', i - 1) or 0, call(pl, 'GetStatModifier', i - 1) or 0;
@@ -355,8 +356,10 @@ local function stats(pl)
     end
     rows[#rows + 1] = { 'Attack', call(pl, 'GetAttack') or 0 };
     rows[#rows + 1] = { 'Defense', call(pl, 'GetDefense') or 0 };
-    U.stat_grid('##meq_attr', 'Attributes', rows, 1, imgui.CalcTextSize('Defense'));
-    rows = {};
+    U.stat_grid('##meq_attr', 'Attributes', rows, 2, imgui.CalcTextSize('Defense'));
+end
+local function resists(pl)
+    local rows = {};
     for i, r in ipairs(RESIST) do rows[#rows + 1] = { r, call(pl, 'GetResist', i - 1) or 0 }; end
     U.stat_grid('##meq_res', 'Resistances', rows, 2);
 end
@@ -465,12 +468,24 @@ local function gear_totals()
                 end
             end
         end
+        -- Main <x> and Sub <x> with the same value: one line, '<x>' (condensed, dev 12-16)
+        local val, drop = {}, {};
+        for _, r in ipairs(rows) do val[r[1]] = r[2]; end
+        for _, r in ipairs(rows) do
+            local rest = r[1]:match('^Main (.+)$');
+            if (rest ~= nil and val['Sub ' .. rest] ~= nil and val['Sub ' .. rest] == r[2]) then
+                r[1] = rest; drop['Sub ' .. rest] = true;
+            end
+        end
+        local kept = {};
+        for _, r in ipairs(rows) do if (not drop[r[1]]) then kept[#kept + 1] = r; end end
+        rows = kept;
         gear.flat = rows;
     end
     U.stat_grid('##meq_gear', nil, rows, 4);
 end
 local function info(w)
-    if (focus == nil) then imgui.TextDisabled('(point at an item)'); return; end
+    if (focus == nil) then return; end
     imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
     imgui.TextColored(GOLD, name_of(focus));
     local d = desc(focus);
@@ -554,21 +569,28 @@ draw = function (native)
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, PANEL_BG, 'equip');
         local sz, gap = theme.px(40), theme.px(4);
-        imgui.TextColored({ 0.85, 0.75, 0.45, 1 }, 'Equipment');
-        imgui.SameLine();
-        imgui.TextDisabled('(click a slot; right click takes it off)');
+        -- one header line: Equipment, your name and title; the how-to on hover
+        local party = mm:GetParty();
+        imgui.TextColored(GOLD, 'Equipment');
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Click a slot to pick its gear; right click takes it off.'); end
+        imgui.SameLine(0, theme.px(10));
+        imgui.TextColored(GOLD, party and party:GetMemberName(0) or '');
+        local title = U.title_name(pl);
+        if (title ~= nil) then imgui.SameLine(); imgui.TextDisabled(title); end
         if (not native) then
             imgui.SameLine();
             if (imgui.SmallButton('Close##geq_close')) then M.free = false; end
         end
         focus, focus_hov = nil, false;
-        local sw = theme.px(140);
-        imgui.BeginGroup();   -- the game's layout: stats | grid (item info under it) | the slot's list
-        imgui.BeginGroup(); imgui.Dummy({ sw, 0 }); stats(pl); imgui.EndGroup();
-        imgui.SameLine(0, theme.px(10));
+        local sw = 4 * (sz + gap) - gap;
+        imgui.BeginGroup();   -- the grid (resistances under it) | job, HP / MP / TP and attributes | the slot's list
         imgui.BeginGroup();
         draw_grid(inv, sz, gap);
+        imgui.Dummy({ 0, theme.px(2) });
+        resists(pl);
         imgui.EndGroup();
+        imgui.SameLine(0, theme.px(12));
+        imgui.BeginGroup(); stats(pl); imgui.EndGroup();
         if (sel ~= nil) then
             imgui.SameLine();
             imgui.BeginGroup();
@@ -578,8 +600,10 @@ draw = function (native)
         imgui.EndGroup();
         imgui.Separator();
         gear_totals();
-        imgui.Separator();
-        info(sw + theme.px(10) + 4 * (sz + gap) - gap + ((sel ~= nil) and theme.px(260) or 0));
+        if (focus ~= nil) then
+            imgui.Separator();
+            info(sw * 2 + ((sel ~= nil) and theme.px(260) or 0));
+        end
     end
     imgui.End();
     theme.font_pop(fp);

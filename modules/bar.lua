@@ -114,7 +114,8 @@ local default_cfg = T{
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
     selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
     self_rows     = 2,
-    selfbar_name  = false,    -- the self bar: your name on its top line (off: the job there, room for more)        -- most lines in your box (more icons: smaller)
+    selfbar_name  = false,
+    selfbar_gear  = true,     -- the self bar: a Gear button (the meeb Equipment window)    -- the self bar: your name on its top line (off: the job there, room for more)        -- most lines in your box (more icons: smaller)
     selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
     focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
@@ -2700,7 +2701,12 @@ end
 -- (name and job, then HP / MP / TP bars with their numbers), your buffs / debuffs / recasts (Timers > Show as: On
 -- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
 -- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
-C.SB = { jobs = {}, num = {}, m = { on = false, x = 0, y = 0, w = 0, h = 0 } }
+C.SB = { jobs = {}, num = {}, m = { on = false, x = 0, y = 0, w = 0, h = 0 }, g = { on = false, x = 0, y = 0, w = 0, h = 0 } }
+-- the self bar's Gear button: the meeb Equipment window, open / closed (as the meeb Commands menu's Equipment)
+function C.sb_gear()
+    local ok, ew = pcall(require, 'modules/equipwin')
+    if ok and type(ew) == 'table' then ew.free = not ew.free end
+end
 C.UV0, C.UV1 = { 0, 0 }, { 1, 1 }
 function C.sb_job(id)
     local s = C.SB.jobs[id]
@@ -2750,6 +2756,21 @@ function C.draw_selfbar(sx, sy)
         end
         local jw = (job ~= '') and (text_w(job) + SP) or 0
         local named = cfg.selfbar_name == true
+        -- a Gear button at the line's right end (left of the job when your name is on): the meeb Equipment window
+        local lx, ly = imgui.GetCursorScreenPos()
+        local gm = C.SB.g
+        gm.w, gm.h = text_w('Gear') + theme.px(10), imgui.GetFontSize() + theme.px(2)
+        gm.x = lx + bw - gm.w - (named and jw or 0)
+        gm.y = ly + math.floor((imgui.GetTextLineHeight() - gm.h) / 2)
+        gm.on = cfg.selfbar_gear ~= false
+        if gm.on and dl then
+            local hov = ui.mouse_x ~= nil and ui.mouse_x >= gm.x and ui.mouse_x < gm.x + gm.w and ui.mouse_y >= gm.y
+                and ui.mouse_y < gm.y + gm.h
+            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = gm.x, gm.y, gm.x + gm.w, gm.y + gm.h
+            DL.AddRectFilled(dl, v_p1, v_p2, hov and 0x55FFFFFF or 0x26FFFFFF, theme.px(3))
+            v_p1[1], v_p1[2] = gm.x + theme.px(5), gm.y + theme.px(1)
+            DL.AddText(dl, v_p1, hov and 0xFFFFFFFF or SELF_LN.tag_col, 'Gear')
+        end
         if named then imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw)) end
         if job ~= '' then
             -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
@@ -2807,6 +2828,8 @@ function C.draw_selfbar(sx, sy)
     -- the mascot is a button: MeebSwap's set editor
     local m = C.SB.m
     if has and m.on then C.click_zone(m.x, m.y, m.w, m.h, '##thud_mascot', '/meeb edit', 'Set editor (/meeb edit)') end
+    local g = C.SB.g
+    if opened and g.on then C.click_zone(g.x, g.y, g.w, g.h, '##thud_sbgear', C.sb_gear, 'Equipment') end
     rcache.join_up, rcache.join_dn = ju, jd
 end
 
@@ -3006,7 +3029,9 @@ function C.click_zone(x, y, w, h, id, cmd, tip)
     imgui.SetNextWindowSize(Z.size, ImGuiCond_Always)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, C.FC.zero)
     if imgui.Begin(id, true, C.FC.flags) then
-        if imgui.InvisibleButton(id .. '_b', Z.size) then AshitaCore:GetChatManager():QueueCommand(-1, cmd) end
+        if imgui.InvisibleButton(id .. '_b', Z.size) then
+            if type(cmd) == 'function' then cmd() else AshitaCore:GetChatManager():QueueCommand(-1, cmd) end
+        end
         if tip and imgui.IsItemHovered() then imgui.SetTooltip(tip) end
     end
     imgui.End()
