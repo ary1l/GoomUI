@@ -362,7 +362,7 @@ local function stats(pl)
 end
 
 -- The worn gear's totals, as the set editor's Stats tab (MeebSwap common/gcwornstats.lua, by its stats.Build): asked
--- for with hud\<Name>.want (os.time()) about every second while this window is drawn; read from hud\<Name>.gear
+-- for with hud\<Name>.want (os.time()) about every second while this window is drawn; read from hud\<Name>.stats
 -- ("group\tname\ttext" lines) twice a second. No MeebSwap folder: a line saying so.
 local gear = { ask = 0, read = 0, groups = nil, none = false, augs = {} };   -- augs: worn piece id -> lines
 local function gear_dir() return AshitaCore:GetInstallPath() .. 'config\\addons\\luashitacast\\meebswap\\hud\\'; end
@@ -379,7 +379,7 @@ local function gear_poll()
     end
     if (now >= gear.read) then
         gear.read = now + 0.5;
-        local f = io.open(gear_dir() .. name .. '.gear', 'r');
+        local f = io.open(gear_dir() .. name .. '.stats', 'r');   -- (.gear is MeebSwap gcgear.lua's own)
         if (f == nil) then gear.groups = nil; return; end
         local groups, by = {}, {};
         gear.items, gear.err, gear.augs = nil, nil, {};
