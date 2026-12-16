@@ -5,6 +5,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 **New**
 - Self bar: the Bags button's frame fills as your inventory fills (amber at 90%, red when full), and its tooltip lists used / max for each bag you carry. Your name is gone from the bar; "Your job" shows or hides your jobs and levels.
 - Points tracker (opt-in, `/mui points`): EXP, capacity, limit and exemplar points per hour and in total, plus job points and merits earned. `/mui points reset` starts over.
+- Conquest panel (opt-in, `/mui conquest`): who holds each region, days to the tally, your conquest points and the nations' standing, from the game's last conquest update.
 - Network bar (opt-in, `/mui netbar`): your connection and data in / out per second. At zero, Meeble covers its head.
 - Hide the game's Network box (opt-in, `/mui nethide`).
 - Records of Eminence: 56 more objective names, and the list fills after a zone or any objective change, even with RoE off.
