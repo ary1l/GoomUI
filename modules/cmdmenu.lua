@@ -259,6 +259,25 @@ local function has_target()
     return ok and (idx or 0) ~= 0;
 end
 
+-- another player targeted: entity index 0x400 .. 0x6FF is a player (below: NPCs and monsters, above: pets and trusts),
+-- and not you
+local function pc_target()
+    local ok, idx, me = pcall(function ()
+        local tg = mm:GetTarget();
+        return tg:GetTargetIndex(tg:GetIsSubTargetActive()), mm:GetParty():GetMemberTargetIndex(0);
+    end);
+    return ok and idx ~= nil and idx >= 0x400 and idx < 0x700 and idx ~= me;
+end
+-- Trade: the game's own command menu row, picked as its keys would (no packet). With a player targeted it reads
+-- Chat, Magic, Abilities, Trust, Items, Trade, Check (dev's screenshot 12-15), so Trade is row 6 of 7; any other
+-- row count is not picked and is said in chat, so the row can be checked.
+local function trade()
+    local cur, n = U.game_window_cursor('playermo');
+    if (n == 7 and U.game_pick('playermo', 6, true)) then return; end
+    print(('meeb Trade: the game\'s command menu has %s rows here (7 expected); use the game\'s menu for this trade '
+        .. 'and tell the dev.'):format(tostring(n)));
+end
+
 -- the left column: { label, action }; action: a list kind, or a function
 local function entries()
     local t = {};
@@ -276,6 +295,7 @@ local function entries()
         local ok, ew = pcall(require, 'modules/equipwin');
         if (ok) then ew.free = not ew.free; equip_ours = ew.free; end
     end };
+    if (pc_target()) then t[#t + 1] = { 'Trade', trade }; end
     if (has_target()) then t[#t + 1] = { 'Check', function () send('/check <t>'); end }; end
     return t;
 end
