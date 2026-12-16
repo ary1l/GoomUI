@@ -1735,6 +1735,7 @@ local function mascot(h)
     return true;
 end
 G.mascot = mascot;
+G.png = png;   -- a picture from modules/art as { tex, id } (meeb Network bar's R0 Meeble), nil when it can't be made
 -- the mascot's texture id and picture size (meebChat's faint corner picture); nil when there is no picture
 function G.mascot_tex()
     local m = MASCOT[theme.current] or MASCOT.meeble;

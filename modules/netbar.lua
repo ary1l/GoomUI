@@ -12,6 +12,8 @@
 *   S and % ....... not found yet. /meebui netbar probe prints the values around R so dev can match them to the game box.
 *                   The box's draw function fills 4 uint16 from an object each frame (docs/network-box.md, from XIUI+'s
 *                   hide pattern), so the probe also splits each uint32 into its two uint16.
+*   R0 picture .... modules/art/meeble_r0.png (238x187, dev's Meeble covering its head, 299cac3): shown alone, no text,
+*                   while R has been 0 for 3 s (dev 12-16: "meeble covering its head no text r0").
 *   in / out ...... MeebUI's own count of game packet bytes per second (Ashita packet_in / packet_out, e.size). Not the
 *                   game's S / R numbers.
 * Untested in game.
@@ -40,6 +42,16 @@ local WHITE    = theme.u32(255, 255, 255);
 local DIM      = theme.u32(170, 170, 180);
 local GREEN    = theme.u32(120, 220, 120);
 local RED      = theme.u32(240, 90, 90);
+local R0_PNG, R0_W, R0_H = 'meeble_r0.png', 238, 187;
+local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+
+-- the R0 Meeble's texture, or nil (no picture / gui not loaded)
+local function r0_tex()
+    local G = package.loaded['modules/gui'];
+    if (G == nil or G.png == nil) then return nil; end
+    local ok, t = pcall(G.png, R0_PNG);
+    return ok and t or nil;
+end
 
 local function resolve()
     if (base ~= nil or os.clock() - tried < 10) then return base ~= nil; end
@@ -107,14 +119,26 @@ function M.render()
         local t3 = ('out %s/s'):format(rate(rout));
         local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
         local lh = imgui.GetTextLineHeight();
-        imgui.Dummy({ w1 + w2 + w3 + gap * 2 + pad * 2, lh + pad * 2 });
+        local pic = bad and r0_tex() or nil;
+        local ph = math.floor(lh * 2.5 + 0.5);
+        local pw = math.floor(ph * R0_W / R0_H + 0.5);
+        if (pic ~= nil) then imgui.Dummy({ pw + pad * 2, ph + pad * 2 });
+        else imgui.Dummy({ w1 + w2 + w3 + gap * 2 + pad * 2, lh + pad * 2 }); end
         local dl = imgui.GetWindowDrawList();
         local ww, wh = imgui.GetWindowSize();
         theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'netbar');
-        local x, y = wx + pad, wy + (wh - lh) / 2;
-        theme.text_outlined(dl, x, y, (r == nil) and DIM or (bad and RED or GREEN), t1); x = x + w1 + gap;
-        theme.text_outlined(dl, x, y, WHITE, t2); x = x + w2 + gap;
-        theme.text_outlined(dl, x, y, WHITE, t3);
+        if (pic ~= nil) then   -- R0: the Meeble alone
+            V1[1], V1[2] = wx + (ww - pw) / 2, wy + (wh - ph) / 2;
+            V2[1], V2[2] = V1[1] + pw, V1[2] + ph;
+            theme.DL.AddImage(dl, pic.id, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            t1, t2, t3 = nil, nil, nil;
+        end
+        if (t1 ~= nil) then
+            local x, y = wx + pad, wy + (wh - lh) / 2;
+            theme.text_outlined(dl, x, y, (r == nil) and DIM or (bad and RED or GREEN), t1); x = x + w1 + gap;
+            theme.text_outlined(dl, x, y, WHITE, t2); x = x + w2 + gap;
+            theme.text_outlined(dl, x, y, WHITE, t3);
+        end
         if (imgui.IsWindowHovered()) then
             imgui.SetTooltip((r == nil) and 'R: not read (not zoned in yet, or the game\'s value was not found)'
                 or ('R %d from the game%s.\nin / out: game packet bytes per second MeebUI counts.'):format(r,
