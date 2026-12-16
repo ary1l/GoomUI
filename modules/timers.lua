@@ -32,6 +32,11 @@ M.KINDS = { { 'song', 'Songs' }, { 'roll', 'Rolls' }, { 'sp', 'SP abilities' }, 
 
 local KIND = {};
 for k, ids in pairs(DATA) do for _, id in ipairs(ids) do KIND[id] = k; end end
+-- Debuffs as the party list has them (modules/debuffs.lua), so the two agree on what is a debuff on you
+do
+    local ok, D = pcall(require, 'modules/debuffs');
+    if (ok and type(D) == 'table') then for id in pairs(D) do KIND[id] = 'debuff'; end end
+end
 local ORDER = { sp = 1, roll = 2, song = 3, ja = 4, magic = 5, other = 6 };
 
 local cfg = nil;
