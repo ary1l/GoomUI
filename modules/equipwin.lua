@@ -353,9 +353,16 @@ local function stats(pl)
     end
     imgui.Text(('Attack %d'):format(call(pl, 'GetAttack') or 0));
     imgui.Text(('Defense %d'):format(call(pl, 'GetDefense') or 0));
+    -- two columns; the second starts past the widest first-column line (a fixed spot ran 'Light 15Dark 15' together)
+    local rs, col = {}, 0;
     for i, r in ipairs(RESIST) do
-        imgui.TextDisabled(('%s %d'):format(r, call(pl, 'GetResist', i - 1) or 0));
-        if (i % 2 == 1) then imgui.SameLine(theme.px(70)); end
+        rs[i] = ('%s %d'):format(r, call(pl, 'GetResist', i - 1) or 0);
+        if (i % 2 == 1) then col = math.max(col, (imgui.CalcTextSize(rs[i]))); end
+    end
+    local x0 = imgui.GetCursorPosX();
+    for i, t in ipairs(rs) do
+        imgui.TextDisabled(t);
+        if (i % 2 == 1) then imgui.SameLine(x0 + col + theme.px(12)); end
     end
 end
 local function info(w)
