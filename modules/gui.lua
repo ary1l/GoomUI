@@ -1135,6 +1135,9 @@ local function gu_menus(c)
     check(c, 'bar', 'meeb Points tracker##gui_points', 'points_on');
     W.hover('EXP, capacity, limit and exemplar points per hour (last 10 minutes) and totals, plus job points and '
         .. 'merits earned. Capped gains still count. Drag it where you like. /mui points, /mui points reset');
+    check(c, 'bar', 'meeb Conquest##gui_conq', 'conq_on');
+    W.hover('Who holds each conquest region, days to the tally, your conquest points and the nations\' standing, from '
+        .. 'the game\'s last conquest update. Read only. /mui conquest');
 end
 local function page_gameui(c)
     local i = G.gu_page;
