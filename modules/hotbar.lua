@@ -694,6 +694,7 @@ local function icon_dir()
     return dir_pick.dir;
 end
 H.icon_dir = icon_dir;
+H.shipped_icon_dir = shipped_icon_dir;
 
 local function tex_from_file(rel)
     local e = tex[rel];
