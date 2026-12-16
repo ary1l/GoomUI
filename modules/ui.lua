@@ -506,7 +506,12 @@ function U.stat_grid(id, group, rows, pairs, minw)
         imgui.PushStyleColor(ImGuiCol_TableRowBg, { 0, 0, 0, 0 });
         imgui.PushStyleColor(ImGuiCol_TableRowBgAlt, { 1, 1, 1, 0.045 });
     end
-    if (imgui.BeginTable(id, pairs * 2, bit.bor(ImGuiTableFlags_RowBg or 0, ImGuiTableFlags_SizingFixedFit))) then
+    -- an outer width of its own: with none a table takes all the room there is, and in an auto-sizing window that
+    -- grows the window every frame (seen in game 12-16: meeb Equipment ran off the screen)
+    local cell = (imgui.GetStyle and imgui.GetStyle().CellPadding) or nil;
+    local px = (type(cell) == 'table') and (cell.x or cell[1]) or 4;
+    if (imgui.BeginTable(id, pairs * 2, bit.bor(ImGuiTableFlags_RowBg or 0, ImGuiTableFlags_SizingFixedFit),
+            { pairs * (nw + vw + px * 4), 0 })) then
         for _ = 1, pairs do
             imgui.TableSetupColumn('n', ImGuiTableColumnFlags_WidthFixed, nw);
             imgui.TableSetupColumn('v', ImGuiTableColumnFlags_WidthFixed, vw);

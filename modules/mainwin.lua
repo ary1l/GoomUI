@@ -86,7 +86,8 @@ local trace, last = false, nil;
 -- /meebui main move (testing, off by default, not saved): moves the game's main menu frame past the right edge of the
 -- screen, as its visibility bytes don't hide it (aryl 12-14). moved_w[win] = { l, t, r, b, nx, ny } as the game had it
 -- (nx, ny: its left / top as a share of the screen, for meeb's place).
-local move_on, moved_w = false, {};   -- /meebui main trace: the game window's raw fields in chat, on every change
+local move_on, moved_w = false, {};
+local sub_moved = nil;   -- the open list moved off screen (M.render)   -- /meebui main trace: the game window's raw fields in chat, on every change
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -312,6 +313,10 @@ function M.render()
     solo_render();
     local ok, n = pcall(U.game_windows, WANT, out, false, true);   -- true: still open while we hide it
     if (not ok or n == 0) then
+        if (sub_moved ~= nil) then   -- closed with the menu: nothing to write back to
+            for win, m in pairs(moved_w) do if (m.id == sub_moved) then moved_w[win] = nil; end end
+            sub_moved = nil;
+        end
         if (was_open) then M.restore(); end
         return;
     end
@@ -336,12 +341,15 @@ function M.render()
     if (move_on) then
         M.move_one(out[1], out[2], out[3]);
         if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); end
-    elseif (sid ~= nil) then
-        -- a list opened from this one (Status > Trust Ascension, dev 12-15) has the keys: the game then draws this
-        -- list though it is hidden (vis 0 in the trace), under the new one: moved off screen as /mui main move does
-        local okf, f = pcall(U.focus_id);
-        if (okf and f ~= nil and f ~= sid and f ~= out[1]) then M.move_one(sid, sout[2], sout[3]);
-        elseif (okf and f == sid) then M.unmove_id(sid); end   -- back on it (window still open): put it back now
+    else
+        -- the open list (Status, ...): the game draws it even hidden (dev 12-15/16: under Trust Ascension, and its
+        -- buttons beside meeb's), so it goes off screen as /mui main move does. A list that closed: its window is
+        -- gone, so it is only forgotten (nothing written back).
+        if (sub_moved ~= nil and sub_moved ~= sid) then
+            for win, m in pairs(moved_w) do if (m.id == sub_moved) then moved_w[win] = nil; end end
+            sub_moved = nil;
+        end
+        if (sid ~= nil) then M.move_one(sid, sout[2], sout[3]); sub_moved = sid; end
     end
     draw();
     if (sid ~= nil) then draw_sub(sid); end
@@ -406,6 +414,7 @@ end
 
 function M.restore()
     unmove();
+    sub_moved = nil;
     solo_restore();
     if (was_open) then pcall(U.game_windows_vis, ALL, 1); pcall(U.game_windows_cursor, ALL, 1); was_open = false; end
     pcall(U.help_bar, 'main', false);

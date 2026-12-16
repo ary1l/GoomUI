@@ -382,9 +382,13 @@ local function gear_poll()
         local f = io.open(gear_dir() .. name .. '.gear', 'r');
         if (f == nil) then gear.groups = nil; return; end
         local groups, by = {}, {};
+        gear.items, gear.err = nil, nil;
         for line in (f:read('*a') or ''):gmatch('[^\n]+') do
-            local g, n, t = line:match('^([^\t]*)\t([^\t]*)\t([^\t]*)$');
-            if (g ~= nil) then
+            local g, n, t = line:match('^([^\t]*)\t([^\t]*)\t([^\t\r]*)');
+            local mk, mv = line:match('^#(%a+)\t([^\r]*)');
+            if (mk == 'items') then gear.items = tonumber(mv);
+            elseif (mk == 'err') then gear.err = mv;
+            elseif (g ~= nil) then
                 if (by[g] == nil) then by[g] = { name = g, rows = {} }; groups[#groups + 1] = by[g]; end
                 local rows = by[g].rows;
                 rows[#rows + 1] = { n, t };
@@ -399,7 +403,12 @@ local function gear_totals()
     imgui.TextColored(GOLD, 'Gear totals');
     if (gear.none) then imgui.SameLine(); imgui.TextDisabled('(needs MeebSwap)'); return; end
     if (gear.groups == nil) then imgui.SameLine(); imgui.TextDisabled('(working them out)'); return; end
-    if (#gear.groups == 0) then imgui.SameLine(); imgui.TextDisabled('(no listed bonuses)'); return; end
+    if (gear.err ~= nil) then imgui.SameLine(); imgui.TextColored({ 0.95, 0.45, 0.4, 1 }, 'MeebSwap: ' .. gear.err); return; end
+    if (#gear.groups == 0) then
+        imgui.SameLine();
+        imgui.TextDisabled(('(no listed bonuses; MeebSwap read %s pieces)'):format(tostring(gear.items or '?')));
+        return;
+    end
     imgui.SameLine(); imgui.TextDisabled('(as the set editor\'s Stats tab)');
     for i, g in ipairs(gear.groups) do U.stat_grid('##meq_gear' .. i, g.name, g.rows, 3); end
 end
