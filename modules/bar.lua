@@ -2701,11 +2701,26 @@ end
 -- (name and job, then HP / MP / TP bars with their numbers), your buffs / debuffs / recasts (Timers > Show as: On
 -- target bar) in one box on its own plate under it, never on the target bar. Pairs with the party list's Hide your
 -- own row. Spot: selfbar_x / selfbar_y, width selfbar_w (0: the target bar's).
-C.SB = { jobs = {}, num = {}, m = { on = false, x = 0, y = 0, w = 0, h = 0 }, g = { on = false, x = 0, y = 0, w = 0, h = 0 } }
+C.SB = { jobs = {}, num = {}, m = { on = false, x = 0, y = 0, w = 0, h = 0 }, g = { on = false, x = 0, y = 0, w = 0, h = 0 },
+    b = { on = false, x = 0, y = 0, w = 0, h = 0 } }
 -- the self bar's Gear button: the meeb Equipment window, open / closed (as the meeb Commands menu's Equipment)
 function C.sb_gear()
     local ok, ew = pcall(require, 'modules/equipwin')
     if ok and type(ew) == 'table' then ew.free = not ew.free end
+end
+-- its Bags button (dev 12-16): meeb Bags, open / closed (as /meebui bag)
+function C.sb_bags()
+    local ok, bw = pcall(require, 'modules/bagwin')
+    if ok and type(bw) == 'table' and bw.command then pcall(bw.command, nil) end
+end
+-- one of the self bar's small buttons (Gear, Bags) at z.x / z.y, z.w by z.h
+function C.sb_btn(dl, z, label)
+    local hov = ui.mouse_x ~= nil and ui.mouse_x >= z.x and ui.mouse_x < z.x + z.w and ui.mouse_y >= z.y
+        and ui.mouse_y < z.y + z.h
+    v_p1[1], v_p1[2], v_p2[1], v_p2[2] = z.x, z.y, z.x + z.w, z.y + z.h
+    DL.AddRectFilled(dl, v_p1, v_p2, hov and 0x55FFFFFF or 0x26FFFFFF, theme.px(3))
+    v_p1[1], v_p1[2] = z.x + theme.px(5), z.y + theme.px(1)
+    DL.AddText(dl, v_p1, hov and 0xFFFFFFFF or SELF_LN.tag_col, label)
 end
 C.UV0, C.UV1 = { 0, 0 }, { 1, 1 }
 function C.sb_job(id)
@@ -2763,14 +2778,13 @@ function C.draw_selfbar(sx, sy)
         gm.x = lx + bw - gm.w - (named and jw or 0)
         gm.y = ly + math.floor((imgui.GetTextLineHeight() - gm.h) / 2)
         gm.on = cfg.selfbar_gear ~= false
-        if gm.on and dl then
-            local hov = ui.mouse_x ~= nil and ui.mouse_x >= gm.x and ui.mouse_x < gm.x + gm.w and ui.mouse_y >= gm.y
-                and ui.mouse_y < gm.y + gm.h
-            v_p1[1], v_p1[2], v_p2[1], v_p2[2] = gm.x, gm.y, gm.x + gm.w, gm.y + gm.h
-            DL.AddRectFilled(dl, v_p1, v_p2, hov and 0x55FFFFFF or 0x26FFFFFF, theme.px(3))
-            v_p1[1], v_p1[2] = gm.x + theme.px(5), gm.y + theme.px(1)
-            DL.AddText(dl, v_p1, hov and 0xFFFFFFFF or SELF_LN.tag_col, 'Gear')
-        end
+        if gm.on and dl then C.sb_btn(dl, gm, 'Gear') end
+        -- Bags, left of Gear (same setting)
+        local bg = C.SB.b
+        bg.w, bg.h = text_w('Bags') + theme.px(10), gm.h
+        bg.x, bg.y = gm.x - theme.px(4) - bg.w, gm.y
+        bg.on = gm.on
+        if bg.on and dl then C.sb_btn(dl, bg, 'Bags') end
         if named then imgui.TextColored(C.PC_PARTY, fit_text(party:GetMemberName(0) or '', bw - jw)) end
         if job ~= '' then
             -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
@@ -2830,6 +2844,8 @@ function C.draw_selfbar(sx, sy)
     if has and m.on then C.click_zone(m.x, m.y, m.w, m.h, '##thud_mascot', '/meeb edit', 'Set editor (/meeb edit)') end
     local g = C.SB.g
     if opened and g.on then C.click_zone(g.x, g.y, g.w, g.h, '##thud_sbgear', C.sb_gear, 'Equipment') end
+    local b = C.SB.b
+    if opened and b.on then C.click_zone(b.x, b.y, b.w, b.h, '##thud_sbbags', C.sb_bags, 'Bags') end
     rcache.join_up, rcache.join_dn = ju, jd
 end
 

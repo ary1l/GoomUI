@@ -335,17 +335,28 @@ local function call(o, f, ...)
     local ok, v = pcall(o[f], o, ...);
     return ok and v or nil;
 end
+-- a theme colour (ImGui u32, ABGR) as floats, for the HP / MP / TP rows (in the theme's colours, dev 12-16)
+local function f4(u)
+    if (u == nil) then return nil; end
+    return { bit.band(u, 0xFF) / 255, bit.band(bit.rshift(u, 8), 0xFF) / 255, bit.band(bit.rshift(u, 16), 0xFF) / 255, 1 };
+end
 local function stats(pl)
     local rm = AshitaCore:GetResourceManager();
     local party = AshitaCore:GetMemoryManager():GetParty();
     local function ab(id) return (id and id ~= 0) and (rm:GetString('jobs.names_abbr', id) or '?') or nil; end
     local mj, sj = call(pl, 'GetMainJob') or 0, call(pl, 'GetSubJob') or 0;
     local rows = { { 'Job', ('%s%d'):format(ab(mj) or '?', call(pl, 'GetMainJobLevel') or 0)
-        .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or '') } };
+        .. ((sj ~= 0) and ('/%s%d'):format(ab(sj), call(pl, 'GetSubJobLevel') or 0) or ''),
+        theme.JOB_F4 and theme.JOB_F4[ab(mj) or ''] or nil } };   -- in the main job's colour, as the self bar
     if (party ~= nil) then
-        rows[#rows + 1] = { 'HP', ('%d/%d'):format(call(party, 'GetMemberHP', 0) or 0, call(pl, 'GetHPMax') or 0) };
-        rows[#rows + 1] = { 'MP', ('%d/%d'):format(call(party, 'GetMemberMP', 0) or 0, call(pl, 'GetMPMax') or 0) };
-        rows[#rows + 1] = { 'TP', call(party, 'GetMemberTP', 0) or 0 };
+        local hpp = math.max(0, math.min(100, call(party, 'GetMemberHPPercent', 0) or 100));
+        local tp = call(party, 'GetMemberTP', 0) or 0;
+        local tpc = (tp >= 3000) and theme.U.TP_MAX or ((tp >= 1000) and theme.U.TP_RDY or theme.U.TP);
+        rows[#rows + 1] = { 'HP', ('%d/%d'):format(call(party, 'GetMemberHP', 0) or 0, call(pl, 'GetHPMax') or 0),
+            f4(theme.HP_U32 and theme.HP_U32[hpp]) };
+        rows[#rows + 1] = { 'MP', ('%d/%d'):format(call(party, 'GetMemberMP', 0) or 0, call(pl, 'GetMPMax') or 0),
+            f4(theme.U.MP) };
+        rows[#rows + 1] = { 'TP', tp, f4(tpc) };
     end
     U.stat_grid('##meq_core', nil, rows, 2, imgui.CalcTextSize('Defense'));
     rows = {};
@@ -578,8 +589,12 @@ draw = function (native)
         imgui.TextColored(GOLD, party and party:GetMemberName(0) or '');
         local title = U.title_name(pl);
         if (title ~= nil) then imgui.SameLine(); imgui.TextDisabled(title); end
-        if (not native) then
-            imgui.SameLine();
+        if (not native) then   -- at the window's top right (dev 12-16)
+            local st = imgui.GetStyle();
+            local fpx = (type(st.FramePadding) == 'table') and (st.FramePadding.x or st.FramePadding[1]) or 4;
+            local wpx = (type(st.WindowPadding) == 'table') and (st.WindowPadding.x or st.WindowPadding[1]) or 8;
+            local bw = imgui.CalcTextSize('Close') + fpx * 2;
+            imgui.SameLine(math.max(imgui.GetCursorPosX(), ww - wpx - bw));
             if (imgui.SmallButton('Close##geq_close')) then M.free = false; end
         end
         focus, focus_hov = nil, false;

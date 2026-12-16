@@ -308,7 +308,7 @@ local function tab_tb_you(c, bar)
         you_detach(c, bar, 'selfbar');
         check(c, 'bar', 'Your name##thud_sbname', 'selfbar_name');
         W.hover('Your name on the top line, the job at its right end. Off: the job at the start instead.');
-        check(c, 'bar', 'Gear button##thud_sbgear', 'selfbar_gear');
+        check(c, 'bar', 'Gear and Bags buttons##thud_sbgear', 'selfbar_gear');
         W.hover('A Gear button on the top line: opens / closes the meeb Equipment window.');
         check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
         W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
