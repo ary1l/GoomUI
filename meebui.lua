@@ -797,7 +797,7 @@ local PACKET_IN = {
     { 'meeb Status',   function (e) if (e.id == 0x01B or e.id == 0x063 or e.id == 0x113 or e.id == 0x118) then statwin.packet_in(e); end end },
     { 'meeb Network bar', function (e) netbar.packet_in(e); end },
     { 'meeb Points',   function (e) if (e.id == 0x02D) then points.packet_in(e); end end },
-    { 'meeb Conquest', function (e) if (e.id == 0x05E) then conqwin.packet_in(e); end end },
+    { 'meeb Conquest', function (e) if (e.id == 0x05E or e.id == 0x071) then conqwin.packet_in(e); end end },
     { 'meeb party invite', function (e) if (e.id == 0x0DC and (ALPHA_BUILD or MEEB_MENUS)) then invitewin.packet_in(e); end end },
 };
 local PACKET_OUT = {

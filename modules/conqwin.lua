@@ -27,19 +27,11 @@ local theme    = require('modules/theme');
 local snap     = require('modules/snap');
 local okU, U   = pcall(require, 'modules/ui');
 
--- Shown only while the game's own Conquest view is open (Menu > Region Info > Conquest; aryl 12-17: it stayed up
+-- Shown only while the game's own Conquest view is open (Menu > Region Info > Conquest; dev 12-17: it stayed up
 -- over Status > Job Points). Its windows, from the client's window table (docs/native-window-ids.md, XIUI+):
 -- 'conquer1' Conquest Map, 'conq6sta' Conquest Status, 'conq3pts' Conquest Points. Any of them open counts, hidden
 -- by MeebUI too (any_vis), so hiding the game's boxes later keeps this one up. Which of the three the game opens
 -- first is not checked in game.
-local CONQ_WINS = { conquer1 = true, conq6sta = true, conq3pts = true };
-local conq_out = {};
-local function game_conquest_open()
-    if (not okU or U.game_windows == nil) then return false; end
-    local ok, n = pcall(U.game_windows, CONQ_WINS, conq_out, false, true);
-    return ok and (n or 0) > 0;
-end
-
 local M = {};
 
 local REGIONS = { 'Ronfaure', 'Zulkheim', 'Norvallen', 'Gustaberg', 'Derfland', 'Sarutabaruta', 'Kolshushu',
@@ -65,7 +57,67 @@ local COL = { theme.u32(235, 90, 90), theme.u32(100, 150, 245), theme.u32(110, 2
 local function u16(d, o) return d:byte(o + 1) + d:byte(o + 2) * 256; end
 local function u32(d, o) return u16(d, o) + u16(d, o + 2) * 65536; end
 
+-- Campaign (0x071 mode 2) and Colonization (0x071 mode 3), from atom0s XiPackets world/server/0x0071 (bitfields low
+-- bit first). Offsets with the 4-byte header.
+--   mode 2: 0x09 ZoneOffset (0 or 13), 0x0C Allied Notes (int32), 0x10 zones held (5 bits each: S, B, W, Bm),
+--           0x14 7 nations x u32 (Reconnaissance 4 bits, 14 unused, Morale 7, Prosperity 7: S, B, W, Orc, Quadav,
+--           Yagudo, Dark Kindred), 0x30 13 zones x 12 bytes (u32: 1 unused, Owner 3, Fortifications 10,
+--           Resources 10, Heroism 8; 4 influence bytes S B W Bm (x 0.4); u32: max Fortifications 10, max Resources 10).
+--   mode 3: 0x10 coalition ranks (4 bits each: Pioneers, Peacekeepers, Couriers, Scouts, Inventors, Mummers),
+--           0x14 9 zones x u32 (the first unused; Colonization rate 7 bits, bivouacs 3, max bivouacs 3),
+--           0x38 Bayld (int32).
+local CAMP_ZONES = { 'Southern San d\'Oria', 'East Ronfaure', 'Jugner Forest', 'Vunkerl Inlet', 'Batallia Downs',
+    'La Vaule', 'The Eldieme Necropolis', 'Bastok Markets', 'North Gustaberg', 'Grauberg', 'Pashhow Marshlands',
+    'Rolanberry Fields', 'Beadeaux', 'Crawlers\' Nest', 'Windurst Waters', 'West Sarutabaruta', 'Fort Karugo-Narugo',
+    'Meriphataud Mountains', 'Sauromugue Champaign', 'Castle Oztroja', 'Garlaige Citadel', 'Beaucedine Glacier',
+    'Xarcabard', 'Castle Zvahl Baileys', 'Castle Zvahl Keep', 'Throne Room' };
+local CAMP_NATIONS = { 'San d\'Oria', 'Bastok', 'Windurst', 'Orcs', 'Quadav', 'Yagudo', 'Dark Kindred' };
+local COLO_ZONES = { 'Yahse Hunting Grounds', 'Ceizak Battlegrounds', 'Foret de Hennetiel', 'Yorcia Weald',
+    'Morimar Basalt Fields', 'Marjami Ravine', 'Kamihr Drifts', 'Ra\'Kaznar' };
+local COALITIONS = { 'Pioneers', 'Peacekeepers', 'Couriers', 'Scouts', 'Inventors', 'Mummers' };
+local camp = nil;   -- { notes, held = { s, b, w, bm }, nations = { { recon, morale, prosp } }, zones = { [1..26] = { owner, ... } } }
+local colo = nil;   -- { ranks = { [1..6] }, zones = { [1..8] = { rate, biv, max } }, bayld }
+
+local function bits(v, at, n) return bit.band(bit.rshift(v, at), bit.lshift(1, n) - 1); end
+
+local function packet_071(d)
+    local mode = d:byte(0x04 + 1);
+    if (mode == 2 and #d >= 0xCC) then
+        local function i32(o) local v = u32(d, o); if (v >= 0x80000000) then v = v - 0x100000000; end return v; end
+        camp = camp or { zones = {} };
+        camp.notes = i32(0x0C);
+        local h = u32(d, 0x10);
+        camp.held = { bits(h, 0, 5), bits(h, 5, 5), bits(h, 10, 5), bits(h, 15, 5) };
+        camp.nations = {};
+        for n = 1, 7 do
+            local v = u32(d, 0x14 + 4 * (n - 1));
+            camp.nations[n] = { bits(v, 0, 4), bits(v, 18, 7), bits(v, 25, 7) };
+        end
+        local off = d:byte(0x09 + 1);
+        if (off == 0 or off == 13) then
+            for i = 0, 12 do
+                local o = 0x30 + 12 * i;
+                local a, m = u32(d, o), u32(d, o + 8);
+                camp.zones[off + i + 1] = { owner = bits(a, 1, 3), fort = bits(a, 4, 10), res = bits(a, 14, 10),
+                    hero = bits(a, 24, 8), fort_max = bits(m, 0, 10), res_max = bits(m, 10, 10) };
+            end
+        end
+    elseif (mode == 3 and #d >= 0x3C) then
+        local t = { ranks = {}, zones = {} };
+        local r = u32(d, 0x10);
+        for i = 1, 6 do t.ranks[i] = bits(r, 4 * (i - 1), 4); end
+        for i = 1, 8 do
+            local v = u32(d, 0x14 + 4 * i);   -- (the first entry unused)
+            t.zones[i] = { rate = bits(v, 0, 7), biv = bits(v, 7, 3), max = bits(v, 10, 3) };
+        end
+        local b = u32(d, 0x38);
+        t.bayld = (b >= 0x80000000) and (b - 0x100000000) or b;
+        colo = t;
+    end
+end
+
 function M.packet_in(e)
+    if (e.id == 0x071) then if (e.data ~= nil and #e.data > 0x05) then packet_071(e.data); end return; end
     if (e.id ~= 0x05E) then return; end
     local d = e.data;
     if (d == nil or #d < 0x98) then return; end
@@ -133,21 +185,89 @@ end
 -- still sees them), shown again when it goes. (dev's screenshot 12-17) The map ('conquer1') too (dev 12-17 22:54:
 -- "region info is fine to block it showing its map and just show the meebmenu"); whether the map heeds the
 -- visibility bytes is not checked in game yet.
-local DUP = { conq6sta = true, conq3pts = true, conquer1 = true };
-local dup_hidden = false;
-local function dup_vis(v)
+local function lines_camp()
+    local out = { { { 'Campaign', GOLD }, { ('  Allied Notes %d'):format(camp.notes or 0), DIM } } };
+    local h = camp.held;
+    local l = { { 'Areas held ', DIM } };
+    for n = 1, 4 do
+        l[#l + 1] = { ('%s %d'):format(SHORT[n], h[n] or 0), COL[n] };
+        if (n < 4) then l[#l + 1] = { '  ', DIM }; end
+    end
+    out[#out + 1] = l;
+    for n, nm in ipairs(CAMP_NATIONS) do
+        local v = camp.nations[n];
+        out[#out + 1] = { { nm, (n <= 3) and COL[n] or COL[4] }, { '\t', DIM },
+            { ('recon %d  morale %d  prosperity %d'):format(v[1], v[2], v[3]), WHITE } };
+    end
+    for i, nm in ipairs(CAMP_ZONES) do
+        local z = camp.zones[i];
+        if (z ~= nil) then
+            out[#out + 1] = { { nm, WHITE }, { '\t', DIM }, { NATIONS[z.owner] or 'none', COL[z.owner] or DIM },
+                { ('  fort %d/%d  res %d/%d  heroism %d%%'):format(z.fort, z.fort_max, z.res, z.res_max, z.hero), DIM } };
+        end
+    end
+    return out;
+end
+
+local function lines_colo()
+    local out = { { { 'Colonization', GOLD }, { ('  Bayld %d'):format(colo.bayld or 0), DIM } } };
+    local l = { { 'Coalition ranks ', DIM } };
+    for i, nm in ipairs(COALITIONS) do
+        l[#l + 1] = { ('%s %d'):format(nm, colo.ranks[i] or 0), WHITE };
+        if (i < #COALITIONS) then l[#l + 1] = { '  ', DIM }; end
+    end
+    out[#out + 1] = l;
+    for i, nm in ipairs(COLO_ZONES) do
+        local z = colo.zones[i];
+        out[#out + 1] = { { nm, WHITE }, { '\t', DIM },
+            { ('%d%%  bivouacs %d/%d'):format(z.rate, z.biv, z.max), (z.rate >= 100) and GOLD or WHITE } };
+    end
+    return out;
+end
+
+-- The Region Info pages: the game's windows that show each one (docs/native-window-ids.md; which of them a page opens
+-- is not checked in game), what to draw, and whether there is data yet. The first open one shows.
+local PAGES = {
+    { wins = { conquer1 = true, conq6sta = true, conq3pts = true }, lines = function () return lines(); end,
+      ready = function () return data ~= nil; end },
+    { wins = { campresu = true, campsan = true, camparea = true, allied = true }, lines = function () return lines_camp(); end,
+      ready = function () return camp ~= nil; end },
+    { wins = { coloresu = true, colorank = true, colopoin = true }, lines = function () return lines_colo(); end,
+      ready = function () return colo ~= nil; end },
+};
+
+local dup_hidden = nil;   -- the page whose game windows MeebUI hid
+local function dup_vis(page, v)
     if (not okU or U.game_windows_vis == nil) then return; end
-    if (v == 0 or dup_hidden) then pcall(U.game_windows_vis, DUP, v); end
-    dup_hidden = (v == 0);
+    if (v == 0) then
+        if (dup_hidden ~= nil and dup_hidden ~= page) then pcall(U.game_windows_vis, dup_hidden.wins, 1); end
+        pcall(U.game_windows_vis, page.wins, 0);
+        dup_hidden = page;
+    elseif (dup_hidden ~= nil) then
+        pcall(U.game_windows_vis, dup_hidden.wins, 1);
+        dup_hidden = nil;
+    end
+end
+local page_out = {};
+local function open_page()
+    if (not okU or U.game_windows == nil) then return nil; end
+    for _, pg in ipairs(PAGES) do
+        local ok, n = pcall(U.game_windows, pg.wins, page_out, false, true);
+        if (ok and (n or 0) > 0) then return pg; end
+    end
+    return nil;
 end
 
 function M.render()
-    if (cfg == nil or cfg.conq_on ~= true) then placed = false; if (dup_hidden) then dup_vis(1); end return; end
+    if (cfg == nil or cfg.conq_on ~= true) then placed = false; dup_vis(nil, 1); return; end
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
-    if (not game_conquest_open()) then dup_hidden = false; return; end
-    if (data ~= nil) then dup_vis(0); elseif (dup_hidden) then dup_vis(1); end
-    local ls = lines();
+    local pg = open_page();
+    if (pg == nil) then dup_hidden = nil; return; end
+    -- Campaign / Colonization before their first packet: the game's own page alone
+    if (pg ~= PAGES[1] and not pg.ready()) then dup_vis(nil, 1); return; end
+    if (pg.ready()) then dup_vis(pg, 0); else dup_vis(nil, 1); end
+    local ls = pg.lines();
     place();
     snap.pre('conq', true);
     local flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
@@ -160,7 +280,7 @@ function M.render()
         -- a tab ('\t') puts what follows in a second column
         local c1, w = 0, 0;
         for _, l in ipairs(ls) do
-            if (#l == 3 and l[2][1] == '\t') then c1 = math.max(c1, (imgui.CalcTextSize(l[1][1]))); end
+            if (#l >= 3 and l[2][1] == '\t') then c1 = math.max(c1, (imgui.CalcTextSize(l[1][1]))); end
         end
         for _, l in ipairs(ls) do
             local lw = 0;
@@ -189,8 +309,9 @@ function M.render()
         -- the help on the title line only, so it never covers the rows (dev 12-17)
         local mp = imgui.GetIO().MousePos;
         if (imgui.IsWindowHovered() and mp ~= nil and mp.y ~= nil and mp.y < wy + pad + lh) then
-            imgui.SetTooltip('Who holds each region, from the game\'s last conquest update.\nStanding: 1 is first.'
-                .. ' Here: the bars of the region you are in.\nThe game\'s Conquest Status and Points boxes hide while this shows.\n/mui conquest to close.');
+            imgui.SetTooltip((pg == PAGES[1]) and ('Who holds each region, from the game\'s last conquest update.\nStanding: 1 is first.'
+                .. ' Here: the bars of the region you are in.\nThe game\'s Conquest Status and Points boxes hide while this shows.\n/mui conquest to close.')
+                or 'From the game\'s last update of this map. The game\'s own boxes hide while this shows.\n/mui conquest to close.');
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg.conq_x or ny ~= cfg.conq_y) then cfg.conq_x, cfg.conq_y, moved = nx, ny, true; end
@@ -199,7 +320,7 @@ function M.render()
     imgui.End();
 end
 
-function M.restore() if (dup_hidden) then dup_vis(1); end end
+function M.restore() dup_vis(nil, 1); end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
