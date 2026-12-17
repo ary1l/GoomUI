@@ -554,8 +554,9 @@ draw = function (native)
     local d = imgui.GetIO().DisplaySize;
     -- The game still draws the menu's empty slot boxes after its window's visibility bytes are cleared (seen in game
     -- 12-14): a solid patch over the game's equipment window, under every ImGui window, so they don't show through
-    -- (or show at the game's spot when this window is moved away).
-    if (native) then
+    -- (or show at the game's spot when this window is moved away). Not needed while the meebhide plugin hides the
+    -- game's window outright (U.native_hide_on).
+    if (native and not (U.native_hide_on ~= nil and U.native_hide_on())) then
         local bl = imgui.GetBackgroundDrawList();
         V1[1], V1[2] = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
         V2[1], V2[2] = math.ceil(out[4] * d.x), math.ceil(out[5] * d.y);
