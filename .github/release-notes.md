@@ -1,6 +1,8 @@
 ## MeebUI next
 
 **New**
+- The game's Izzat gauge in Odyssey hides with its time count while the meeb timer panel shows.
+- meebChat: the mascot (when on) shows in every chat window, not just the first.
 - The content timer (Odyssey and the like) now has its own small panel you can drag anywhere, in place of the line in the meeb Commands title. `/mui timer` turns it on or off. It and the meeb Network bar now have the meeb menus' look (plate, mascot, title). The game's own count hides while the panel shows.
 - meeb Commands: with the game's keys on the chat log (numpad +), Enter and the other keys are the log's again, so Enter opens the full log as in the game.
 - Party list hover tips (buffs, crew recasts) use the meeb menus' see-through plate and border; the Look page's menu opacity sets how see-through.

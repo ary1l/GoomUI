@@ -122,7 +122,7 @@ M.defaults = T{
     bg = T{ 32, 34, 36, 220 },          -- background colour and opacity (0-255)
     fade = false, top = T{ 32, 34, 36, 0 },   -- fade: the background goes toward this colour/opacity at the top
     frame = T{ 77, 191, 204, 0 }, frame_w = 1, round = 4,   -- frame colour/opacity, thickness, corner rounding
-    mascot = false, mascot_a = 25,      -- the theme's mascot, faint, in window 1's bottom right corner
+    mascot = false, mascot_a = 25,      -- the theme's mascot, faint, in each window's bottom right corner (dev 12-17: all windows)
     dock_aaev = true,      -- AAEV's strip sits inside the bottom of meebChat's lowest window (room kept for it)
     input_bar = true,      -- while typing: meebChat's own bar shows what you type (the game still does the typing)
     input_win = 'auto',    -- the window the typing bar sits in: 'auto' = the lowest one, '1'-'4' = that window
@@ -1301,7 +1301,7 @@ local function render_win(wn)
             if (cfg.look_own) then plate(dl, wx, wy, wx + ww, pb, alpha);
             else theme.plate(dl, wx, wy, wx + ww, pb, theme.u32(32, 34, 36, 220), 'goomchat', alpha); end
         end
-        if (cfg.mascot and wn == 1) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
+        if (cfg.mascot) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
         local pad = theme.px(8);
         local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
         do   -- expand / back: a button at the tabs' right (an arrow up to expand, down to go back)
@@ -1661,7 +1661,7 @@ local function look_section()
         num('Frame thickness##gc_fw', 'frame_w', 0, 6, 1, 'Pixels.');
         num('Corner rounding##gc_round', 'round', 0, 20, 4, 'Pixels. 0: square corners.');
     end
-    check('Mascot in the corner##gc_mascot', 'mascot', 'The theme\'s mascot, faint, in window 1\'s bottom right corner.');
+    check('Mascot in the corner##gc_mascot', 'mascot', 'The theme\'s mascot, faint, in each window\'s bottom right corner.');
     if (cfg.mascot) then num('Mascot opacity %##gc_masa', 'mascot_a', 5, 100, 25, 'How faint it is.'); end
 end
 local place_buf = { };   -- Place and size: each box's text while typed

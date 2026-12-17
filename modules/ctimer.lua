@@ -70,18 +70,49 @@ local function place()
     placed = true;
 end
 
--- The game's own count (window 'cnttime ', dev's /mui cmd probe 12-17: top left, 16,47 to 144,71 at 2560x1080; under
--- 'gaugewin', the Izzat gauge, while that shows) is hidden while this panel shows, shown again when it goes. The gauge
--- is left as it is: this panel doesn't show its bars yet.
-local GAME = { ['cnttime '] = true };
+-- The game's own count (window 'cnttime ', dev's /mui cmd probe 12-17: top left, 16,47 to 144,71 at 2560x1080) and
+-- its Izzat gauge ('gaugewin', 16,48 to 144,92 while it shows) are hidden while this panel shows, shown again when it
+-- goes. The game still draws the gauge with its visibility bytes at 0 (dev's probe 12-17: gaugewin visible 0 0, the
+-- bar still on screen), as with comyn and menuwind (yesnowin.lua, mainwin.lua): so it also goes off screen to the right
+-- with the game's own move (U.game_window_move), and back to where the game had it. This panel doesn't show the bars.
+local GAME = { ['cnttime '] = true, ['gaugewin'] = true };
+local OFF = { 'gaugewin', 'cnttime ' };
 local game_hidden = false;
+local away = {};   -- away[id] = { win, x, y }: the game's own position (+0x52 / +0x54)
+local function move_off(U, id)
+    local win = U.game_window_addr(id);
+    if (win == nil) then away[id] = nil; return; end
+    local a = away[id];
+    if (a ~= nil and a[1] ~= win) then away[id], a = nil, nil; end   -- a new window: the old one is gone
+    local okr, rw = pcall(U.game_ref);
+    if (not okr or rw == nil) then return; end
+    local okp, x, y = pcall(U.game_window_pos, win);
+    if (not okp or x == nil) then return; end
+    if (a == nil) then
+        local okm, did = pcall(U.game_window_move, win, x + rw, y);
+        if (okm and did) then away[id] = { win, x, y }; end
+    elseif (x ~= a[2] + rw) then   -- the game put it back: keep its new place, move again
+        a[2], a[3] = x, y;
+        pcall(U.game_window_move, win, x + rw, y);
+    end
+end
+local function move_back(U, id)
+    local a = away[id];
+    if (a == nil) then return; end
+    away[id] = nil;
+    local okw, win = pcall(U.game_window_addr, id);
+    if (okw and win == a[1]) then pcall(U.game_window_move, win, a[2], a[3]); end   -- only a window still open
+end
 local function game_vis(v)
     local okU, U = pcall(require, 'modules/ui');
     if (not okU or U.game_windows_vis == nil) then return; end
     if (v == 0 or game_hidden) then pcall(U.game_windows_vis, GAME, v); end
+    for _, id in ipairs(OFF) do
+        if (v == 0) then pcall(move_off, U, id); else pcall(move_back, U, id); end
+    end
     game_hidden = (v == 0);
 end
-function M.restore() if (game_hidden) then game_vis(1); end end
+function M.restore() if (game_hidden or next(away) ~= nil) then game_vis(1); end end
 
 function M.render()
     if (cfg == nil or cfg.ctimer_on == false) then placed = false; M.restore(); return; end
