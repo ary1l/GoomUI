@@ -24,7 +24,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 - Treasure pool: more than 4 items show one line each (icon, name, top lot, time; Mine / Lot / Pass on the line under the mouse; who lotted on hover), so all 10 fit; with 4 or fewer, the full rows scroll instead of growing past 4 rows' height. The title gets its own line when it and the Mine all / Lot all / Pass all buttons don't fit on one.
 - Settings > Commands: group headers are a soft tint of the theme's accent instead of solid bars.
 - Settings > Timers: with buffs or recasts on the target bar, Kinds shown / Kinds tracked and the buff and ability lists still show (they were hidden, and the target bar page pointed back here).
-- meeb Inventory: looks for the game's own row order and follows it (it isn't the bag's slot order); chat says once whether it was found.
+- meeb Inventory: rows follow the game's sorted order (by item, as the game's Items list shows them), not the bag's slot order; checked against the game's selected item, with slot order as the fallback.
 - The points tracker and MeebSwap's gear grid no longer bounce every couple of seconds when one is placed beside or above the other or the target bar.
 - meeb Menu: the row whose list is open (Items while meeb Inventory is up) shows lit in the theme's accent instead of a faint grey.
 - meeb Inventory: when its lit row isn't the game's selected item, the game's own window stays (and both are named once in chat), so Enter never acts on an item meeb doesn't show. The game's item description box is hidden while meeb Inventory shows its own.
