@@ -21,6 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- Menu > Macros > Edit Macro: the game's macro book list opens beside meeb's menus instead of on top of meeb's Menu.
 - meeb Commands' monster pick closes the game's menu as it opens, as the game does for its own target arrow, so the arrow keys turn the camera again while picking. Tab / Shift+Tab, Enter and Escape still work for the pick.
 - meeb Commands' monster pick: Tab steps to the next monster and Shift+Tab back, as the game's Switch Target keys; the arrow keys stay with the game while it's up. It steps in a steady order (nearest first when it opens) instead of reshuffling each step.
 - Monster pick: the target bar says how to move on ("arrows: next" from meeb Commands, "click again: cast" from the Magic list).

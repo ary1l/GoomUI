@@ -416,7 +416,11 @@ local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['
     -- page 2's lists, all at the main menu's spot (dev's probes 12-17 on 1477): Missions, View House, Macros, Config,
     -- Communication, Bazaar. Rows not drawn meeb yet (the client's layout gives row counts, not labels).
     ['missionm'] = true, ['mogcont '] = true, ['mcrmenu '] = true, ['configwi'] = true, ['commenu '] = true, ['bazaar  '] = true,
-    ['cmbhwin '] = true };   -- Synthesis > History's Options box (XIUI+ id; dev 12-17: over meeb's Menu)
+    ['cmbhwin '] = true,   -- Synthesis > History's Options box (XIUI+ id; dev 12-17: over meeb's Menu)
+    -- Macros > Edit Macro's book list (dev's probe 12-17 on 1495: mcrselec 2432,48 to 2544,378, 20 rows, right over
+    -- meeb's Menu) and the next list after a book (mcrselop, 5 rows in the client's layout). Left to the game: the book
+    -- names are the player's own.
+    ['mcrselec'] = true, ['mcrselop'] = true };
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
