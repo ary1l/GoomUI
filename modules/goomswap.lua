@@ -135,4 +135,48 @@ function M.grid(snap)
     imgui.End();
 end
 
+--[[
+* A character with no job file of its own (LAC on, its character folder made, no <JOB>.lua): LuAshitacast says
+* "Profile not found" until something sets its DefaultProfile, and only a MeebSwap file loaded on that character did
+* (gcinclude, common\gcstart.lua). So, once per character and job a session, 10 s after login or a job change: when
+* MeebSwap is installed (common\gcstart.lua and examples\<JOB>.lua), LAC has been on this character (its settings.lua
+* in <Name>_<ID>\), there is no <Name>_<ID>\<JOB>.lua or <Name>_<JOB>.lua (LAC state.lua AutoLoadProfile's paths) and
+* no DefaultProfile in that settings.lua, MeebUI types /lac load common\gcstart: the job's example loads (its Save in
+* the editor writes the character's own <JOB>.lua) and gcinclude sets DefaultProfile, so later jobs load by themselves.
+--]]
+local K = { seen = nil, at = 0, done = {}, next = 0 };
+
+local function exists(p) local f = io.open(p, 'rb'); if (f == nil) then return false; end f:close(); return true; end
+
+local function lac_start_tick()
+    local now = os.clock();
+    if (now < K.next) then return; end
+    K.next = now + 1;
+    local party = AshitaCore:GetMemoryManager():GetParty();
+    if (party:GetMemberIsActive(0) ~= 1) then K.seen = nil; return; end
+    local name, id = party:GetMemberName(0), party:GetMemberServerId(0);
+    local job = AshitaCore:GetResourceManager():GetString('jobs.names_abbr', AshitaCore:GetMemoryManager():GetPlayer():GetMainJob());
+    if (type(job) == 'string') then job = job:gsub('%z.*$', ''); end
+    if (name == nil or name == '' or id == nil or id == 0 or type(job) ~= 'string' or job == '') then K.seen = nil; return; end
+    local key = ('%s_%u_%s'):format(name, id, job);
+    if (K.seen ~= key) then K.seen, K.at = key, now; return; end
+    if (K.done[key] or now - K.at < 10) then return; end
+    K.done[key] = true;
+    local lac = AshitaCore:GetInstallPath() .. 'config\\addons\\luashitacast\\';
+    local dir = ('%s%s_%u\\'):format(lac, name, id);
+    if (not exists(lac .. 'common\\gcstart.lua') or not exists(lac .. 'examples\\' .. job .. '.lua')) then return; end
+    if (exists(dir .. job .. '.lua') or exists(('%s%s_%s.lua'):format(lac, name, job))) then return; end
+    local f = io.open(dir .. 'settings.lua', 'rb');
+    if (f == nil) then return; end -- LAC was never on this character
+    local text = f:read('*a') or '';
+    f:close();
+    if (text:find('DefaultProfile', 1, true)) then return; end
+    AshitaCore:GetChatManager():QueueCommand(-1, '/lac load common\\gcstart');
+end
+
+ashita.events.register('d3d_present', 'meebui_lac_start', function ()
+    local ok = pcall(lac_start_tick);
+    if (not ok) then K.next = os.clock() + 30; end
+end);
+
 return M;
