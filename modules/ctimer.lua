@@ -27,12 +27,13 @@ local function u32(s, off) local a, b, c, d = s:byte(off + 1, off + 4); return a
 -- percent filled up to 100, 0 = greyed, more = no bar) and Name (16 bytes, first byte 0 = not shown). Entries are 20
 -- bytes apart, not XiPackets' 24 (its own note: six of 24 don't fit Data's 128): dev's dump in Limbus 12-17 had
 -- 'Temenos_Lv135' at +0 (Progress FFFFFFFF, no bar in game) and 'Uniq_Data0' at +40 (Progress 0x26), names empty
--- at +20/+60/+80/+100. Mode 0x1000 (Yorcia Skirmish) = Marchland / Stronghold score, progress and max.
+-- at +20/+60/+80/+100. A later Limbus dump came as Mode 0xFFFE (not in XiPackets) with the same entries, so it's read
+-- the same way. Mode 0x1000 (Yorcia Skirmish) = Marchland / Stronghold score, progress and max.
 -- bars = { { name, frac or nil (greyed / no bar), label } ... } or nil.
 local bars = nil;
 local function i32(d, off) local v = u32(d, off); return (v >= 0x80000000) and (v - 0x100000000) or v; end
 local function read_bars(mode, d)
-    if (mode == 0xFFFF) then
+    if (mode == 0xFFFF or mode == 0xFFFE) then
         local b = {};
         for k = 0, 5 do
             local o = 0x28 + k * 20;
