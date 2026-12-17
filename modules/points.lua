@@ -1,6 +1,6 @@
 --[[
 * MeebUI: meeb Points tracker (off by default, /meebui points). Experience, capacity, limit and exemplar points per
-* hour, plus job points and merit points earned, for this session.
+* hour on the window; totals, job points and merit points earned this session on hover (aryl 12-17).
 *
 * Sources:
 *   packet ........ 0x02D GP_SERV_BATTLE_MESSAGE2 (atom0s XiPackets world/server/0x002D): Data u32 at 0x10,
@@ -112,16 +112,16 @@ function M.render()
         local wx, wy = imgui.GetWindowPos();
         local pad, gap = theme.px(6), theme.px(10);
         local lh = imgui.GetTextLineHeight();
-        local c1, c2, c3 = 0, 0, 0;
+        -- the rate only on the window; totals, job points and merits on hover (aryl 12-17)
+        local c1, c2 = 0, 0;
         for _, l in ipairs(lines) do
             c1 = math.max(c1, (imgui.CalcTextSize(l[1])));
             c2 = math.max(c2, (imgui.CalcTextSize(l[2])));
-            c3 = math.max(c3, (imgui.CalcTextSize(l[3])));
         end
         local et = table.concat(extra, '  ');
-        local idle = (#lines == 0 and et == '') and 'Points: none yet' or nil;
-        local w = math.max(c1 + c2 + c3 + gap * 2, (imgui.CalcTextSize(idle or et)));
-        local nl = #lines + ((et ~= '' or idle) and 1 or 0);
+        local idle = (#lines == 0) and 'Points/h' or nil;
+        local w = math.max(c1 + c2 + gap, (imgui.CalcTextSize(idle or '')));
+        local nl = #lines + (idle and 1 or 0);
         imgui.Dummy({ w + pad * 2, nl * lh + pad * 2 });
         local dl = imgui.GetWindowDrawList();
         local ww, wh = imgui.GetWindowSize();
@@ -131,12 +131,15 @@ function M.render()
             local x = wx + pad;
             theme.text_outlined(dl, x, y, GOLD, l[1]);
             theme.text_outlined(dl, x + c1 + gap + c2 - imgui.CalcTextSize(l[2]), y, WHITE, l[2]);
-            theme.text_outlined(dl, x + c1 + c2 + gap * 2 + c3 - imgui.CalcTextSize(l[3]), y, DIM, l[3]);
             y = y + lh;
         end
-        if (idle or et ~= '') then theme.text_outlined(dl, wx + pad, y, DIM, idle or et); end
+        if (idle) then theme.text_outlined(dl, wx + pad, y, DIM, idle); end
         if (imgui.IsWindowHovered()) then
-            imgui.SetTooltip('Points per hour (last 10 minutes) and totals since login.\n'
+            local tl = {};
+            for _, l in ipairs(lines) do tl[#tl + 1] = ('%s  %s total'):format(l[1], l[3]); end
+            if (et ~= '') then tl[#tl + 1] = et; end
+            if (#tl == 0) then tl[1] = 'No points gained yet.'; end
+            imgui.SetTooltip(table.concat(tl, '\n') .. '\n\nPer hour: the last 10 minutes. Totals: since login.\n'
                 .. 'Every gain the game reports counts, capped or not.\n/mui points reset to start over.');
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
