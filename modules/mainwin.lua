@@ -299,20 +299,21 @@ local SOLO = {
     ['itmsortw'] = { 'Item Sorting', { 'Auto', 'Manual', 'Recycle Bin' } },
     ['sortyn  '] = { 'Commands', { 'Yes', 'No' }, alt = 3 },
     -- Party's lists (rows from dev's screenshots 12-16/12-17, ord from the client's layout 51.DAT as the windows
-    -- thread's notes give it; counts read with the title, so alt = rows + 1). Test only (/mui main nest) until dev
-    -- has checked the lit row against the game's: prty3's Member List read 1 where 51.DAT says 2, and prty8's order
-    -- isn't known (Lottery / Quartermaster from dev's shot 12-17 23:03). Greyed rows (Alliance...) drawn as the rest.
+    -- thread's notes give it; counts read with the title, so alt = rows + 1). Checked in game by dev 12-17 23:07 to
+    -- 23:08: prty3 Member List lit on cursor 2, Distribution on 3; prty8 Quartermaster on 2 and picking it set the
+    -- quartermaster. prty1 matched 4 reads. prty2 and prty7 stay test only (/mui main nest) until checked. Greyed rows
+    -- (Alliance...) drawn as the rest.
     ['prty1   '] = { 'Party', { 'Seek Party', 'Find Member', 'Request', 'View Request', 'Autogroup', 'Languages',
-        'Alarm Type' }, ord = { 1, 2, 5, 6, 3, 4, 7 }, alt = 8, test = true },
+        'Alarm Type' }, ord = { 1, 2, 5, 6, 3, 4, 7 }, alt = 8 },
     ['prty2   '] = { 'Party', { 'Member List', 'Request', 'View Request', 'Rearrange', 'Focus', 'Distribution',
         'Disband' }, ord = { 1, 6, 7, 4, 5, 2, 3 }, alt = 8, test = true },
     ['prty3   '] = { 'Party', { 'Find Member', 'Member List', 'Request', 'View Request', 'Distribution',
         'Chg. Leader', 'Rearrange', 'Focus', 'Rmv. Member', 'Disband', 'Alliance', 'Level Sync' },
-        ord = { 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8 }, alt = 13, test = true },
+        ord = { 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8 }, alt = 13 },
     ['prty7   '] = { 'Party', { 'Find Member', 'Member List', 'Request', 'View Request', 'Distribution',
         'Change Leader', 'Rearrange', 'Focus', 'Remove Member', 'Disband', 'Dissolve', 'Level Sync' },
         ord = { 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8 }, alt = 13, test = true },
-    ['prty8   '] = { 'Distribution', { 'Lottery', 'Quartermaster' }, alt = 3, parent = 'prty3   ', test = true },
+    ['prty8   '] = { 'Distribution', { 'Lottery', 'Quartermaster' }, alt = 3, parent = 'prty3   ' },
     -- Search Results' Options ('scoption', Member List or Search > Enter on a name; dev's probe 12-17 23:07: 2432,48 to
     -- 2544,138, count 6, cursor 1 on Tell). Rows 2 to 5 in the screenshot's order; test only until dev checks them.
     ['scoption'] = { 'Options', { 'Tell', 'Request', 'Cancel Request', 'Send Message', 'Invite' }, alt = 6, test = true },
