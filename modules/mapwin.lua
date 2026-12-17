@@ -66,7 +66,8 @@ function M.render()
     if (cfg == nil or cfg.mapw_on ~= true) then placed = false; if (hidden) then vis(1); end return; end
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
-    if (not game_map_open()) then hidden = false; placed = false; return; end
+    -- closed: 'hidden' is kept, so if the game reuses its window and meeb has no map next time, it is shown again
+    if (not game_map_open()) then placed = false; return; end
     local w = theme.px(tonumber(cfg.mapw_size) or 512);
     local pad, lh = theme.px(6), imgui.GetTextLineHeight();
     place(w + pad * 2);
