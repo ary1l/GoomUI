@@ -204,6 +204,9 @@ function M.render()
             elseif (rows == nil) then
                 give_back(id);
                 local k = ('%s:%d:%d'):format(id, count, title or 0);
+                -- the shop window with no matching merchant list is Bazaar > Set Prices (the game fills it with your
+                -- own items, no 0x03C; dev 12-17 on 1497 "... 30 rows, MeebUI found 0"): left to the game, no chat line
+                if (SHOP[id]) then told[k] = true; end
                 if (not told[k]) then
                     told[k] = true;
                     print(('[MeebUI] meeb Items: the game\'s %s list has %d rows, MeebUI found %d; the game\'s window stays.')

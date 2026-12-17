@@ -21,6 +21,8 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- Target bar: with nothing targeted, the spell or ability line from a hovered menu row sits right on the self bar, with no empty gap.
+- Menu > Bazaar > Set Prices: no more "meeb Items ... found 0" chat line; the game's list works as before.
 - meeb Commands' monster pick: the target bar shows just the action's name, without "Tab".
 - Menu > Macros > Edit Macro: the game's macro book list opens beside meeb's menus instead of on top of meeb's Menu.
 - meeb Commands' monster pick closes the game's menu as it opens, as the game does for its own target arrow, so the arrow keys turn the camera again while picking. Tab / Shift+Tab, Enter and Escape still work for the pick.

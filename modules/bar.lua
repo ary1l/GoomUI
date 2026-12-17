@@ -3657,6 +3657,10 @@ function M.render(preview, odyssey)
     if down and rcache.h_below > 0 then dy = dy + DEBUFF_GAP end
     -- y for the next extra panel of height h: SL.slot(h); after drawing it, SL.advance(h) moves the down stack past it.
     -- (SL, above M.render: closures made here each frame were garbage and a bytecode the JIT cannot compile.)
+    -- No target panel and nothing over its slot: the up stack starts at the slot's bottom, so the menu line (a spell
+    -- hovered in meeb Magic with nothing targeted) sits right on the self bar, not over an empty slot (dev 12-17 02:33Z
+    -- shot: ~50 px gap; the other agent's note). The panels above move up when a target comes, as the game's own line.
+    if main_data == nil and not down and y == top0 then y = top0 + rcache.h_main end
     SL.down, SL.y, SL.dy = down, y, dy
 
     C.stack_own(px) -- the self bar and the focus target, nearest the target panel (always up: no jumping)
