@@ -192,6 +192,11 @@ local function is_magic(c) return c == 'ma' or kind_of(c) ~= nil; end
 --             job abilities Windower Resources job_abilities.lua gives the /pet prefix, below 512 (the pet's own moves
 --             at 512+ sit under Blood Pact / Ready in the game), used as /pet "name" <target>. Left out of Job Abilities.
 local function is_ability(c) return c == 'ab' or c == 'ja' or c == 'ws' or c == 'mount' or c == 'pet'; end
+-- A spell kind's or an ability kind's list: shown alone, without the Commands column and with no Find box; Left /
+-- Right page through it (dev 12-17: as the game's own menu, which hides the command menu once a magic kind is open).
+-- Trust and Items keep the column and Find.
+local function solo_list(c) return kind_of(c) ~= nil or (is_ability(c) and c ~= 'ab'); end
+local function has_find(c) return c == 'trust' or c == 'item'; end
 local MOUNTS = { [0] = 'Chocobo', 'Raptor', 'Tiger', 'Crab', 'Red Crab', 'Bomb', 'Sheep', 'Morbol', 'Crawler', 'Fenrir',
     'Beetle', 'Moogle', 'Magic Pot', 'Tulfaire', 'Warmachine', 'Xzomit', 'Hippogryph', 'Spectral Chair', 'Spheroid',
     'Omega', 'Coeurl', 'Goobbue', 'Raaz', 'Levitus', 'Adamantoise', 'Dhalmel', 'Doll', 'Golden Bomb', 'Buffalo', 'Wivre',
@@ -443,7 +448,9 @@ M.item_menu = item_menu;   -- meeb Items rows use it too (modules/itemwin.lua)
 local function draw_list(c, w, h)
     -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the
     -- box is left out for one frame, so ImGui lets go of it (an active item not drawn in a frame is dropped).
-    if (kb.from_find) then
+    if (not has_find(c)) then
+        filter[1], kb.find, kb.to_find, kb.wait, kb.from_find = '', false, false, false, false;
+    elseif (kb.from_find) then
         kb.from_find, kb.find, kb.wait = false, false, false;
         imgui.Dummy({ w, imgui.GetFrameHeight() });
     else
@@ -485,6 +492,7 @@ local function draw_list(c, w, h)
     local rh = imgui.GetTextLineHeightWithSpacing();
     local pady, spy = st.WindowPadding.y or 8, st.ItemSpacing.y or 4;
     local nrows = math.max(1, math.floor((h - 2 * pady + spy) / rh));
+    kb.page = nrows;
     imgui.BeginChild('##gcmd_list', { w, nrows * rh - spy + 2 * pady }, BORDER);
     local h2 = hotbar();
     local sz = imgui.GetTextLineHeight();
@@ -695,13 +703,19 @@ local function keys(ents)
                 if (c == 'back') then filter[1] = ''; end
                 kb.from_find, kb.find, kb.col, kb.lrow, kb.scroll = true, false, 'right', 1, true;
             end
-        elseif (c == 'up' and kb.col == 'right' and kb.lrow == 1 and list ~= nil and not (qp and qp[i])) then
+        elseif (c == 'up' and kb.col == 'right' and kb.lrow == 1 and list ~= nil and has_find(cat) and not (qp and qp[i])) then
             kb.to_find = true;   -- keyboard Up on the list's first row: into Find
         elseif (c == 'up' or c == 'down') then
             local d = (c == 'up') and -1 or 1;
             -- wraps round, as the game's menus do (dev 12-15): Up on the first row goes to the last, Down on the last to the first
             if (kb.col == 'left') then kb.row = ((kb.row + d - 1) % math.max(#ents, 1)) + 1;
             else kb.lrow = ((kb.lrow + d - 1) % math.max(#list, 1)) + 1; kb.scroll = true; end
+        elseif ((c == 'left' or c == 'right') and solo_list(cat) and list ~= nil) then
+            -- a list shown alone: Left / Right a page up / down, as the game's lists (dev 12-17)
+            local pg = math.max(1, kb.page or 8);
+            kb.col = 'right';
+            kb.lrow = math.max(1, math.min(#list, kb.lrow + ((c == 'left') and -pg or pg)));
+            kb.scroll = true;
         elseif (c == 'right') then
             -- as the game's menu (dev 12-16): Right on an entry with a list (Magic, Abilities, ...) opens it and
             -- goes in; on one that only acts (Attack, Check, ...) it does nothing
@@ -788,6 +802,8 @@ local function draw(native)
         -- the left column: wide enough for its longest row with the '> ' cursor mark (aryl 12-17: "Switch Target"
         -- showed as "Switch T" at a bigger font)
         local ents = entries();
+        local solo = solo_list(cat);
+        if (solo) then kb.col = 'right'; end
         local bw = theme.px(110);
         local iwx = (ML.icons_on() and (math.floor(imgui.GetFontSize() + 0.5) + theme.px(4))) or 0;   -- as ML.icon
         for _, e in ipairs(ents) do
@@ -796,7 +812,7 @@ local function draw(native)
         end
         if (native) then keys(ents); end
         kb.row = math.max(1, math.min(#ents, kb.row));
-        for i, e in ipairs(ents) do
+        for i, e in ipairs(solo and {} or ents) do
             local act = e[2];
             local key = kb.on and kb.col == 'left' and kb.row == i;
             -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
@@ -816,7 +832,7 @@ local function draw(native)
         end
         imgui.EndGroup();
         if (cat ~= nil) then
-            imgui.SameLine();
+            if (not solo_list(cat)) then imgui.SameLine(); end
             imgui.BeginGroup();
             draw_list(cat, theme.px(240), theme.px(220));
             imgui.EndGroup();
