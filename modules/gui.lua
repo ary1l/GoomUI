@@ -1059,6 +1059,8 @@ local GU_MENUS = {
         .. 'its description. Read only. /mui ki open: without the game\'s window.' },
     { 'yesno_replace', 'Yes / No', 'yesno_fs', '/mui yesno', 'In place of the game\'s yes/no questions (shop buy / sell, '
         .. 'merits, raise ...). A click picks Yes or No, except on shop questions, where only the keys do.' },
+    { 'invite_replace', 'Party invites', 'invite_fs', '/mui invite', 'In place of the game\'s party and alliance '
+        .. 'invites: who asks, and Join / Decline. Invites Autojoin answers itself are left to it.' },
     { 'choice_replace', 'NPC choices', 'choice_fs', '/mui choice', 'In place of the list an NPC shows when it asks you '
         .. 'to choose. A click on a row moves the game\'s cursor there; a click on the lit row picks it.' },
 };

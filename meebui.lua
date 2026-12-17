@@ -142,6 +142,7 @@ local bagwin = require('modules/bagwin');   -- meeb Bags: what is in each bag, r
 local statwin = require('modules/statwin');   -- meeb Status: your character's page, read only (/meebui status)
 local itemwin = require('modules/itemwin');   -- meeb Items / shop list in place of the game's (alpha, /meebui items)
 local yesnowin = require('modules/yesnowin'); -- meeb Yes/No in place of the game's yes/no questions (alpha, /meebui yesno)
+local invitewin = require('modules/invitewin'); -- meeb party invite (alpha, /meebui invite)
 local choicewin = require('modules/choicewin'); -- meeb Choices in place of the game's NPC choice list (alpha, /meebui choice)
 local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Game UI page)
 local menulook = require('modules/menulook'); -- the meeb menus' shared look (panel opacity, mascot title, row icons)
@@ -327,6 +328,7 @@ local function adopt_bar(s)
     statwin.set_cfg(s);    -- and meeb Status'
     itemwin.set_cfg(s);    -- and meeb Items'
     yesnowin.set_cfg(s);   -- and meeb Yes/No's
+    invitewin.set_cfg(s);  -- meeb party invite's
     choicewin.set_cfg(s);  -- and meeb Choices'
     menulook.set_cfg(s);   -- and the meeb menus' look
     timers.set_cfg(s);     -- and meebTimers'
@@ -749,6 +751,7 @@ local PACKET_IN = {
     { 'meeb Network bar', function (e) netbar.packet_in(e); end },
     { 'meeb Points',   function (e) if (e.id == 0x02D) then points.packet_in(e); end end },
     { 'meeb Conquest', function (e) if (e.id == 0x05E) then conqwin.packet_in(e); end end },
+    { 'meeb party invite', function (e) if (e.id == 0x0DC and (ALPHA_BUILD or MEEB_MENUS)) then invitewin.packet_in(e); end end },
 };
 local PACKET_OUT = {
     { 'meeb Commands', function (e) cmdmenu.packet_out(e); end },   -- first: it may block a cast the others would count
@@ -857,6 +860,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
     ashita.events.register('d3d_present', 'thud_items_draw', guard('meeb Items', function () itemwin.render(); end));
     ashita.events.register('d3d_present', 'thud_yesno_draw', guard('meeb Yes/No', function () yesnowin.render(); end));
+    ashita.events.register('d3d_present', 'thud_invite_draw', guard('meeb party invite', function () invitewin.render(); end));
     ashita.events.register('d3d_present', 'thud_choice_draw', guard('meeb Choices', function () choicewin.render(); end));
 end
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
@@ -967,6 +971,7 @@ local HELP = {
     '/meebui items reset             meeb Items / shop list back where the game\'s windows open',
     '/meebui yesno                   meeb Yes/No on/off (in place of the game\'s yes/no questions)',
     '/meebui yesno reset             meeb Yes/No back where the game\'s box opens',
+    '/meebui invite                  meeb party invite on/off (in place of the game\'s party / alliance invites)',
     '/meebui choice                  meeb Choices on/off (in place of the game\'s NPC choice lists)',
     '/meebui choice reset            meeb Choices back where the game\'s list opens',
     '/meebui main move               meeb main menu: move the game\'s menu off screen (testing, not saved)',
@@ -1084,6 +1089,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'items') then
         local m = itemwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'invite') then
+        local m = invitewin.command();
         if (m ~= nil) then say(m); end
     elseif (sub == 'choice') then
         local m = choicewin.command(args[3] and args[3]:lower() or nil);

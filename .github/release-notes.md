@@ -1,3 +1,8 @@
+## MeebUI next
+
+**New**
+- meeb party invite (Game UI > meeb menus, off by default, `/mui invite`): party and alliance invites show as a meeb card with Join and Decline in place of the game's. Invites Autojoin answers itself are left to it.
+
 ## MeebUI 0.99.11
 
 **New**

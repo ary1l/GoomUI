@@ -64,6 +64,8 @@ local function answer(res)
         bit.band(head, 0xFF), bit.rshift(head, 8), 0x00, 0x00, res, 0x00, 0x00, 0x00 });
 end
 
+function A.answer(res) answer(res); end   -- (modules/invitewin.lua, meeb party invite)
+
 local function packet_in(e)
     if (e.id ~= 0x00DC or cfg == nil or standalone()) then return; end
     local name = struct.unpack('c16', e.data_modified, 0x0C + 1):gsub('%z.*$', '');
