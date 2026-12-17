@@ -85,7 +85,7 @@ end
 -- the grid bounced every ~2 s: when MeebSwap put the grid a few px off the sent spot (kept on screen, rounding), the
 -- spot was resent each time the 2 s hold ran out, and the grid's noted place flipped between the two).
 function G.send(x, y)
-    if (x == G.sx and y == G.sy and (os.clock() < G.till or (G.x == G.fx and G.y == G.fy))) then return; end
+    if (x == G.sx and y == G.sy and (os.clock() < G.till or (G.x ~= nil and G.x == G.fx and G.y == G.fy))) then return; end
     local f = io.open(G.path(G.name, '.gridpos'), 'w');
     if (f == nil) then return; end
     f:write(('%d\t%d\t%d'):format(x, y, os.time()));
