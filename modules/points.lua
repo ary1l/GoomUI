@@ -43,7 +43,12 @@ local WHITE    = theme.u32(255, 255, 255);
 local DIM      = theme.u32(170, 170, 180);
 local GOLD     = theme.u32(240, 210, 120);
 
-local function reset() tot, log, t0 = {}, {}, nil; end
+-- The rate is read every 5 s, not every frame: the span grows each second, so the number (and with it the
+-- window's auto-size) changed every frame and the box jumped (aryl 12-17 02:21: "bounce every couple of seconds").
+local shown, shown_t = {}, -1;
+local RATE_EVERY = 5;
+
+local function reset() tot, log, t0 = {}, {}, nil; shown_t = -1; end
 
 local function u16(d, o) return d:byte(o + 1) + d:byte(o + 2) * 256; end
 local function u32(d, o) return u16(d, o) + u16(d, o + 2) * 65536; end
@@ -61,6 +66,7 @@ function M.packet_in(e)
     if (k ~= 'jp' and k ~= 'mp') then
         t0 = t0 or now;
         log[#log + 1] = { now, k, n };
+        shown_t = -1;   -- a gain shows at once
     end
 end
 
@@ -75,7 +81,7 @@ end
 
 local function num(n)
     if (n >= 1000000) then return ('%.2fm'):format(n / 1000000); end
-    if (n >= 10000) then return ('%.1fk'):format(n / 1000); end
+    if (n >= 1000) then return ('%.1fk'):format(n / 1000); end
     return tostring(math.floor(n + 0.5));
 end
 
@@ -84,7 +90,9 @@ function M.render()
     local mm = AshitaCore:GetMemoryManager();
     local pl = mm and mm:GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
-    local rate = per_hour(os.time());
+    local now = os.time();
+    if (shown_t < 0 or now - shown_t >= RATE_EVERY or now < shown_t) then shown, shown_t = per_hour(now), now; end
+    local rate = shown;
     local lines = {};
     for _, r in ipairs(ROWS) do
         if (tot[r[1]] ~= nil) then
@@ -113,7 +121,8 @@ function M.render()
         local pad, gap = theme.px(6), theme.px(10);
         local lh = imgui.GetTextLineHeight();
         -- the rate only on the window; totals, job points and merits on hover (aryl 12-17)
-        local c1, c2 = 0, 0;
+        -- fixed rate column: as wide as the widest the format can be, so a new digit never resizes the box
+        local c1, c2 = 0, (imgui.CalcTextSize('888.8k/h'));
         for _, l in ipairs(lines) do
             c1 = math.max(c1, (imgui.CalcTextSize(l[1])));
             c2 = math.max(c2, (imgui.CalcTextSize(l[2])));
