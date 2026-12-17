@@ -5,6 +5,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(meebhide CXX)
 
+# Ashita's SDK (ErrorHandling.h) installs an SEH translator: it needs /EHa, not CMake's default /EHsc.
+string(REPLACE "/EHsc" "/EHa" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+
 set(ASHITA_SDK "" CACHE PATH "Ashita v4 plugin SDK folder (Ashita-v4beta/plugins/sdk)")
 if(NOT EXISTS "${ASHITA_SDK}/Ashita.h")
     message(FATAL_ERROR "ASHITA_SDK must point at the folder holding Ashita.h (Ashita-v4beta/plugins/sdk)")
