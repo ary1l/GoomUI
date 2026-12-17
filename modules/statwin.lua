@@ -340,7 +340,8 @@ local function currency_body()
     end
     local w = 2 * (nw + vw + fs * 1.8 + 16) + fs;
     local h = math.min(math.ceil(#cur.rows / 2), 18) * (imgui.GetTextLineHeightWithSpacing() + 2) + fs * 0.5;
-    if (imgui.BeginChild('##mst_cur', { w, h }, false)) then U.stat_grid('##mst_cur_g', nil, cur.rows, 2); end
+    -- no border: 0 on Ashita 4.3+ (child flags), false before (as choicewin); a bare false crashed on 4.3 (dev 12-17)
+    if (imgui.BeginChild('##mst_cur', { w, h }, ((ashita.interface_version or 0) >= 4.3) and 0 or false)) then U.stat_grid('##mst_cur_g', nil, cur.rows, 2); end
     imgui.EndChild();
 end
 
