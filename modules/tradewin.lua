@@ -31,8 +31,9 @@ local WANT = { ['handover'] = true, ['trade   '] = true, ['gift    '] = true, ['
 -- Labels: XIUI+ native_menu_windows.hpp (docs/native-window-ids.md); fe_main from the dev's 12-15 probe.
 local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Points', ['fp_cat2 '] = 'Alter Ego Points',
     ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity', ['link6   '] = 'Linkshell',
-    ['arealist'] = 'Search Area' };  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
+    ['arealist'] = 'Search Area', ['scresult'] = 'Search Results' };  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
 -- a native list's second window under the one with the tab: thinner frame, no tab (it would cover the window above).
+-- scresult: Search's results list (dev's 12-17 probe 16,48 to 382,296; rows are players, nothing stored).
 -- Linkshell (dev's 12-17 probe at 2560x1080): link6 16,48 to 382,104 (header, no rows), link5 16,106 to 382,296 (list, 10 rows).
 local NATIVE_SUB = { ['link5   '] = true };
 for k in pairs(NATIVE) do WANT[k] = true; end
