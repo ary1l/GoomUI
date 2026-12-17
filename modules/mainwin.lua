@@ -38,8 +38,9 @@ local snap  = require('modules/snap');
 
 local M = {};
 
--- the two command pages (Left / Right in the game switch them): page 2's id 'socialme' is from minimapcontrol's list,
--- not seen in a probe yet
+-- the two command pages (Left / Right in the game switch them): page 2's id 'socialme' (minimapcontrol's list) is
+-- confirmed by the dev's Help Desk probe 12-17 (cursor 8 on Help Desk, the 8th row; Help Desk's list 'faqsub' opens at
+-- the left, 16,48 to 382,296, clear of meeb's menus)
 local PAGES = {
     menuwind = { 'Status', 'Equipment', 'Magic', 'Items', 'Synthesis', 'Abilities', 'Party', 'Trade', 'Search',
         'Linkshell', 'Region Info', 'Map' },
