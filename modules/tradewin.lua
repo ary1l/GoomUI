@@ -45,7 +45,7 @@ local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Poi
 -- and alarm (Alarm Type); cmbhwin Synthesis History's Options box (XIUI+, not probed); abisortw the Emote list's sort box.
 local NATIVE_SUB = { ['link5   '] = true, ['link12  '] = true, ['sccompar'] = true, ['sccomite'] = true, ['sccomls '] = true,
     ['prty4   '] = true, ['prty5   '] = true, ['prty5us '] = true, ['prty5fr '] = true,
-    ['prty5de '] = true, ['alarm   '] = true, ['cmbhwin '] = true, ['abisortw'] = true };
+    ['prty5de '] = true, ['alarm   '] = true, ['cmbhwin '] = true, ['abisortw'] = true, ['scoption'] = true };  -- scoption: Search results' options box
 for k in pairs(NATIVE) do WANT[k] = true; end
 for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
