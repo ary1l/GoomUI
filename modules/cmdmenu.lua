@@ -80,6 +80,7 @@ local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
+local CF = require('modules/confirm');   -- self-only: Enter again to cast, as the game's menu
 local rm = AshitaCore:GetResourceManager();
 
 local mob_only = { id = nil, name = nil, until_t = 0 };   -- an enemy-only spell sent from the Magic list
@@ -104,7 +105,7 @@ local function target_of(res)
     if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
     -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
-    -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330
+    -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330; the confirm step is meeb's own (modules/confirm.lua)
     return '<me>';
 end
 
@@ -120,7 +121,7 @@ local function st_note(kind, res, tag)
 end
 
 local function tag_who(tag)
-    return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you' or 'the target you pick';
+    return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you (again to confirm)' or 'the target you pick';
 end
 
 local function hotbar() local ok, h = pcall(require, 'modules/hotbar'); return ok and h or nil; end
@@ -367,6 +368,8 @@ local function use(e)
     local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item', pet = '/pet' })[e.kind];
     if (cmd == nil) then return; end
     local tag = target_of(e.res);
+    if (tag == '<me>' and e.kind ~= 'item' and not CF.try(e.kind, e.res, e.name)) then return; end   -- armed: again casts
+    if (tag ~= '<me>') then CF.cancel(); end
     st_note(e.kind, e.res, tag);
     -- enemy-only spells (Targets 0x20 and none of 0x01-0x10): the pick is <stnpc>, which also lands on NPCs and
     -- objects, so the cast is held back in M.packet_out unless the picked target is a mob (dev 12-17)
@@ -667,7 +670,11 @@ local function keys(ents)
     if (q == nil) then return; end
     kb.on = true;
     for i, c in ipairs(q) do
+        -- an armed self-only pick (modules/confirm.lua): Enter casts it; any other key drops it, Escape only that
+        local dropped = false;
+        if (CF.armed() ~= nil and c ~= 'ok') then CF.cancel(); dropped = (c == 'back'); end
         local list = (cat ~= nil) and build(cat) or nil;
+        if (dropped) then c = nil; end
         if (list == nil) then kb.col = 'left'; end
         if (kb.find and list ~= nil) then   -- out of the Find box, to the list's first row (Escape also empties it)
             if (c == 'down' or c == 'ok' or c == 'back') then   -- (only these: an Up still queued stays in the box)
@@ -855,6 +862,7 @@ end
 
 function M.render()
     if (cfg == nil) then return; end
+    pcall(CF.tick);
     if (probe_at ~= nil and os.clock() >= probe_at) then probe_at = nil; pcall(M.command, 'probe'); end
     if (warmed < #WARM and not was_open and not M.free) then
         warmed = warmed + 1;
@@ -878,6 +886,7 @@ function M.render()
             if (okE) then ew.free = false; end
         end
         if (was_open) then equip_ours = false; end
+        if (was_open) then CF.cancel(); end   -- the menu closed: an armed self-only pick goes with it
         was_open = false;
         if (not M.free) then cat = nil; end
         kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find, kb.wait = false, 'left', 1, 1, false, false, false, false;

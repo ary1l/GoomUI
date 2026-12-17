@@ -51,6 +51,7 @@ local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
+local CF = require('modules/confirm');   -- self-only: Enter again to cast, as the game's menu
 
 -- Target tag: always a pick, as the game's own menus ask you to confirm the target (aryl 12-17, even self-only spells
 -- and with a monster targeted). Spell / ability Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self,
@@ -65,7 +66,7 @@ local function target_tag(res)
     if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
     -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
-    -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330
+    -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330; the confirm step is meeb's own (modules/confirm.lua)
     return '<me>';
 end
 
@@ -81,7 +82,7 @@ local function st_note(kind, res, tag)
 end
 
 local function tag_who(tag)
-    return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you' or 'the target you pick';
+    return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you (again to confirm)' or 'the target you pick';
 end
 local rm = AshitaCore:GetResourceManager();
 
@@ -109,6 +110,8 @@ local function use(e)
     end
     local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws' })[e.kind];
     local tag = target_tag(e.res);
+    if (tag == '<me>' and e.kind ~= 'item' and not CF.try(e.kind, e.res, e.name)) then return; end   -- armed: again casts
+    if (tag ~= '<me>') then CF.cancel(); end
     st_note(e.kind, e.res, tag);
     send(('%s "%s" %s'):format(cmd, e.name, tag));
 end
