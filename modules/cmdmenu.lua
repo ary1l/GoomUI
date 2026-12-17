@@ -49,7 +49,10 @@ local M = { free = false };
 
 local WANT = { ['playermo'] = true };
 local HIDE = { ['playermo'] = true };
-local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true };   -- never: the chat windows
+-- never: the chat windows, and the Treasure row's own windows (dev's trace 12-17: the pool list 'loot    ', 10 rows,
+-- was taken in and hidden under this menu; 'lootope ' its lot / pass actions, ids as modules/poolhide.lua)
+local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true,
+    ['loot    '] = true, ['lootope '] = true };
 local base, ids, told, out = {}, {}, {}, {};
 local cfg = nil;
 local cat = nil;          -- 'ma', 'ab', 'ja', 'ws', 'trust', 'item'

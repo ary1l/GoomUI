@@ -66,7 +66,7 @@ local BY_NAME = {
     ['Missions'] = 'omen_mission', ['Bazaar'] = 'bazaar_shop', ['Macros'] = 'macro_mirror',
     ['Help Desk'] = 'survival_guide', ['Communication'] = 'accept_invite', ['Shut Down'] = 'stop_pause',
     ['Attack'] = 'engage_all', ['Disengage'] = 'disengage', ['Trust'] = 'trust_squad', ['Check'] = 'check_target',
-    ['Switch Target'] = 'cycle_target', ['Mount'] = 'mount_all', ['Mog House'] = 'reload_ui',
+    ['Switch Target'] = 'cycle_target', ['Mount'] = 'mount_all', ['Mog House'] = 'reload_ui', ['Treasure'] = 'auto_loot',
     -- the main menu's other rows (dev 12-16: "fill in missing icons"), nearest picture in the same pack
     ['Synthesis'] = 'teleport_hp', ['Search'] = 'check_target', ['Region Info'] = 'unity_warp', ['Map'] = 'autorun',
     ['Quests'] = 'ambuscade', ['Key Items'] = 'limbus_raid', ['View House'] = 'reload_ui', ['Config'] = 'sync_actions',
