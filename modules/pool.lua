@@ -364,9 +364,11 @@ local function rect(dl, x1, y1, x2, y2, c, r)
     if (r) then DL.AddRectFilled(dl, V1, V2, c, r); else DL.AddRectFilled(dl, V1, V2, c); end
 end
 
+local clip = nil;   -- { y1, y2 } while drawing the scrolled item list: rows scrolled out of it aren't hovered
 local function hovering(x1, y1, x2, y2)
     if (not imgui.IsWindowHovered()) then return false; end
     local mx, my = imgui.GetMousePos();
+    if (clip ~= nil and (my < clip[1] or my >= clip[2])) then return false; end
     return mx >= x1 and mx < x2 and my >= y1 and my < y2;
 end
 
@@ -458,20 +460,9 @@ local function sorted_lots(h)
     return list;
 end
 
--- One item: icon | name ... [Mine] [Lot] [Pass] (or your lot / Passed), the draining bar and time left, then who lotted
--- (high to low: leader gold, you green), who passed, and how many still to act. Returns the y under it.
-local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
-    local h = r.h;
-    local fs = imgui.GetFontSize();
-    local isz = lh * 2 - theme.px(2);           -- icon: the name line and the bar line
-    local tx = x0 + isz + theme.px(6);           -- text column
-    local xr = x0 + W;
-    local sid = tostring(r.slot);
-
-    -- line 1, right to left: [Mine] [Lot] [Pass] (or your lot / Passed)
-    local bh = lh;
+-- [Mine] [Lot] [Pass] (or your lot / Passed), right to left from xr; returns the x left of them
+local function act_pills(dl, r, sid, y, bh, xr, ty)
     local bx = xr;
-    local ty = y + math.floor((lh - fs) / 2);
     if (r.my ~= 65535) then
         bx = bx - pill_w('Pass');
         if (pill(dl, '##meebui_pool_pass' .. sid, 'Pass', bx, y, bh, BTN.pass)) then pass(r.slot); end
@@ -495,6 +486,22 @@ local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
         theme.text_outlined(dl, bx, ty, (r.my == 65535) and U.pass or U.me, s);
         bx = bx - theme.px(8);
     end
+    return bx;
+end
+
+-- One item: icon | name ... [Mine] [Lot] [Pass] (or your lot / Passed), the draining bar and time left, then who lotted
+-- (high to low: leader gold, you green), who passed, and how many still to act. Returns the y under it.
+local function draw_row(dl, r, party, myName, myZone, x0, y, W, lh)
+    local h = r.h;
+    local fs = imgui.GetFontSize();
+    local isz = lh * 2 - theme.px(2);           -- icon: the name line and the bar line
+    local tx = x0 + isz + theme.px(6);           -- text column
+    local xr = x0 + W;
+    local sid = tostring(r.slot);
+
+    -- line 1, right to left: [Mine] [Lot] [Pass] (or your lot / Passed)
+    local ty = y + math.floor((lh - fs) / 2);
+    local bx = act_pills(dl, r, sid, y, lh, xr, ty);
 
     -- icon (two lines tall) and name
     local ic = icon(h.item);
@@ -654,6 +661,66 @@ local function draw_title(dl, n, x0, y, W, lh)
     return y + lh;
 end
 
+-- One item on one line, for a pool of more than FULL_ROWS items (dev 12-17: "like 4 max ... a consolidated view that
+-- fits 10 items (max per game)"): icon | name ... top lot | time left | [Mine] [Lot] [Pass], a thin draining line under
+-- it; who lotted and passed on hover.
+local FULL_ROWS = 4;
+local full_h = 0;   -- the full rows' height last frame
+local NOBORDER = ((ashita.interface_version or 0) >= 4.3) and 0 or false;   -- BeginChild's border argument (as choicewin)
+local function draw_row_compact(dl, r, myName, x0, y, W, lh)
+    local h = r.h;
+    local fs = imgui.GetFontSize();
+    local isz = lh - theme.px(2);
+    local tx = x0 + isz + theme.px(6);
+    local xr = x0 + W;
+    local ty = y + math.floor((lh - fs) / 2);
+    local bx = act_pills(dl, r, tostring(r.slot), y, lh, xr, ty);
+    local left = (h.seen ~= nil) and math.max(0, POOL_SECS - (now() - h.seen)) or nil;
+    if (left ~= nil) then
+        local t = ('%d:%02d'):fmt(math.floor(left / 60), math.floor(left % 60));
+        bx = bx - imgui.CalcTextSize(t);
+        theme.text_outlined(dl, bx, ty, (left < 60) and U.urgent or U.timer, t);
+        bx = bx - theme.px(8);
+        local f = left / POOL_SECS;
+        if (f > 0) then rect(dl, tx, y + lh - theme.px(1), tx + (xr - tx) * f, y + lh + theme.px(1), (left < 60) and U.urgent or ACCENT); end
+    end
+    local lots = sorted_lots(h);
+    local top = lots[1];
+    local ts = nil;
+    if (top ~= nil) then ts = ('%s %d'):fmt(top.name, top.lot);
+    elseif (r.lead ~= '' and r.leadLot > 0) then ts = ('%s %d'):fmt(r.lead, r.leadLot); end
+    if (ts ~= nil and r.my == 0) then   -- (your own lot already shows as Lotted N)
+        local room = math.max(theme.px(20), (bx - tx) * 0.45);
+        ts = fit(ts, room);
+        bx = bx - imgui.CalcTextSize(ts);
+        theme.text_outlined(dl, bx, ty, (top ~= nil and top.name == myName) and U.me or U.lead, ts);
+        bx = bx - theme.px(8);
+    end
+    local ic = icon(h.item);
+    if (ic ~= nil) then
+        V1[1], V1[2], V2[1], V2[2] = x0, y + theme.px(1), x0 + isz, y + theme.px(1) + isz;
+        DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+    else
+        rect(dl, x0, y + theme.px(1), x0 + isz, y + theme.px(1) + isz, TRACK, theme.px(3));
+    end
+    local name = item_name(h.item);
+    theme.text_outlined(dl, tx, ty, U.item, fit(name, math.max(theme.px(20), bx - tx)));
+    if (hovering(x0, y, bx, y + lh)) then
+        local parts = { name };
+        if (#lots > 0) then
+            local l = {};
+            for i = 1, #lots do l[i] = ('%s %d'):fmt(lots[i].name, lots[i].lot); end
+            parts[#parts + 1] = 'Lots: ' .. table.concat(l, ', ');
+        end
+        local ps = {};
+        for _, nm in pairs(h.pass) do ps[#ps + 1] = nm; end
+        if (#ps > 0) then table.sort(ps); parts[#parts + 1] = 'Passed: ' .. table.concat(ps, ', '); end
+        if (#parts == 1) then parts[2] = 'No lots yet'; end
+        tip = table.concat(parts, '\n');
+    end
+    return y + lh + theme.px(2);
+end
+
 -- the whole window's content from the cursor: title, items, free slots; reserves its size with a Dummy
 local function draw_body(dl, n, party, myName, myZone)
     local W = WIDTH - theme.px(16);
@@ -663,9 +730,34 @@ local function draw_body(dl, n, party, myName, myZone)
     y = y + theme.px(3);
     rect(dl, x0, y, x0 + W, y + 1, SEP);
     y = y + theme.px(5);
-    for i = 1, n do
-        if (i > 1) then rect(dl, x0 + theme.px(4), y - theme.px(3), x0 + W - theme.px(4), y - theme.px(2), SEP); end
-        y = draw_row(dl, rows[i], party, myName, myZone, x0, y, W, lh) + theme.px(6);
+    if (n > FULL_ROWS) then
+        for i = 1, n do y = draw_row_compact(dl, rows[i], myName, x0, y, W, lh) + theme.px(2); end
+    else
+        -- the full rows scroll past FULL_ROWS rows' worth of height instead of growing (dev 12-17: "scrollbar if
+        -- needed for expanded treasure view"); last frame's height sizes the box
+        local cap = FULL_ROWS * (lh * 3 + theme.px(6));
+        local ch = math.max(lh, math.min(full_h, cap));
+        local sb = (full_h > cap) and theme.px(14) or 0;   -- room for the scrollbar
+        V1[1], V1[2] = x0, y;
+        imgui.SetCursorScreenPos(V1);
+        if (imgui.BeginChild('##meebui_pool_items', { W, ch }, NOBORDER)) then
+            local cdl = imgui.GetWindowDrawList();
+            local cx, cy = imgui.GetCursorScreenPos();
+            clip = { y, y + ch };
+            local yy = cy;
+            for i = 1, n do
+                if (i > 1) then rect(cdl, cx + theme.px(4), yy - theme.px(3), cx + W - sb - theme.px(4), yy - theme.px(2), SEP); end
+                yy = draw_row(cdl, rows[i], party, myName, myZone, cx, yy, W - sb, lh) + theme.px(6);
+            end
+            clip = nil;
+            full_h = yy - cy;
+            V1[1], V1[2] = cx, cy;
+            imgui.SetCursorScreenPos(V1);
+            imgui.Dummy({ W - sb, math.max(1, full_h) });
+        end
+        imgui.EndChild();
+        clip = nil;
+        y = y + ch;
     end
     y = draw_free(dl, party, myZone, x0, y, W, lh);
     V1[1], V1[2] = x0, y0;
