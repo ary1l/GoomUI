@@ -75,8 +75,12 @@ end
 -- goes. The game still draws the gauge with its visibility bytes at 0 (dev's probe 12-17: gaugewin visible 0 0, the
 -- bar still on screen), as with comyn and menuwind (yesnowin.lua, mainwin.lua): so it also goes off screen to the right
 -- with the game's own move (U.game_window_move), and back to where the game had it. This panel doesn't show the bars.
-local GAME = { ['cnttime '] = true, ['gaugewin'] = true };
-local OFF = { 'gaugewin', 'cnttime ' };
+local GAME = { ['cnttime '] = true };
+local OFF = { 'cnttime ' };
+-- The content gauges at the top left go off screen whenever they are open, timer or not (cfg.ctimer_gauges, on by
+-- default; /mui timer gauges): 'gaugewin' (Odyssey's Izzat) and 'titlewin' (Limbus' Temenos level and data, dev's
+-- test 12-17: /mui timer moveoff titlewin took it away). MeebUI doesn't show what they show.
+local GAUGES = { 'gaugewin', 'titlewin' };
 local game_hidden = false;
 local away = {};   -- away[id] = { win, x, y }: the game's own position (+0x52 / +0x54)
 local function move_off(U, id)
@@ -112,9 +116,18 @@ local function game_vis(v)
     end
     game_hidden = (v == 0);
 end
-function M.restore() if (game_hidden or away['gaugewin'] ~= nil or away['cnttime '] ~= nil) then game_vis(1); end end
+function M.restore() if (game_hidden or away['cnttime '] ~= nil) then game_vis(1); end end
+local function gauges()
+    local okU, U = pcall(require, 'modules/ui');
+    if (not okU or U.game_window_move == nil) then return; end
+    local on = (cfg ~= nil and cfg.ctimer_gauges ~= false);
+    for _, id in ipairs(GAUGES) do
+        if (on) then pcall(move_off, U, id); elseif (away[id] ~= nil) then pcall(move_back, U, id); end
+    end
+end
 
 function M.render()
+    pcall(gauges);
     if (cfg == nil or cfg.ctimer_on == false) then placed = false; M.restore(); return; end
     local tt, warn = M.text();
     if (tt == nil) then M.restore(); return; end
@@ -165,16 +178,21 @@ function M.moveoff(id)
     test_off[id] = true;
     return 'moveoff: ' .. id .. ' moved off screen. Same command again puts it back.';
 end
-function M.restore_tests()
+function M.restore_tests()   -- (unload) every window moved off: back where the game had it
     local okU, U = pcall(require, 'modules/ui');
     if (not okU) then return; end
-    for id in pairs(test_off) do pcall(move_back, U, id); end
+    for id in pairs(away) do pcall(move_back, U, id); end
     test_off = {};
 end
 
 function M.command(a, id)
     if (a == 'moveoff') then return M.moveoff(id); end
     if (cfg == nil) then return nil; end
+    if (a == 'gauges') then
+        cfg.ctimer_gauges = (cfg.ctimer_gauges == false);
+        pcall(settings.save, 'bar');
+        return 'the game\'s content gauges (Izzat, Limbus) ' .. (cfg.ctimer_gauges and 'hidden.' or 'shown.');
+    end
     cfg.ctimer_on = (cfg.ctimer_on == false);
     pcall(settings.save, 'bar');
     return 'meeb content timer ' .. (cfg.ctimer_on and 'on.' or 'off.');

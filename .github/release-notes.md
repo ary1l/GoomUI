@@ -3,7 +3,7 @@
 **New**
 - meebChat: the game's auto-translate list now moves beside the chat windows instead of meebChat cutting itself short around it.
 - meebChat: tabs and the expand button now show only while your mouse is over a window, drawn over the top lines, so the log gets the whole height (Tabs only on mouse-over, on by default). A new tell still shows its tab.
-- The game's Izzat gauge in Odyssey hides with its time count while the meeb timer panel shows.
+- The game's content gauges at the top left (Odyssey's Izzat, Limbus' Temenos level and data) stay hidden. `/mui timer gauges` shows them again.
 - meebChat: the mascot (when on) shows in every chat window, not just the first.
 - The content timer (Odyssey and the like) now has its own small panel you can drag anywhere, in place of the line in the meeb Commands title. `/mui timer` turns it on or off. It and the meeb Network bar now have the meeb menus' look (plate, mascot, title). The game's own count hides while the panel shows.
 - meeb Commands: with the game's keys on the chat log (numpad +), Enter and the other keys are the log's again, so Enter opens the full log as in the game.
