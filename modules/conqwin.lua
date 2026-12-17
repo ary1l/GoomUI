@@ -302,7 +302,9 @@ function M.render()
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
     local pg = open_page();
-    if (pg == nil) then dup_hidden = nil; return; end
+    -- closed: dup_hidden is kept, so turning meeb Conquest off (or a page with no data) shows the game's again even
+    -- if the game reuses its windows on the next open
+    if (pg == nil) then return; end
     -- Campaign / Colonization before their first packet: the game's own page alone
     if (pg ~= PAGES[1] and not pg.ready()) then dup_vis(nil, 1); return; end
     if (pg.ready()) then dup_vis(pg, 0); else dup_vis(nil, 1); end
