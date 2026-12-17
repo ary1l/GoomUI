@@ -52,7 +52,8 @@ local SUBS = {
         'Currencies', 'Currencies 2', 'Unity', 'Play Time', 'Merit Points', 'Job Points', 'Trust Ascension' } },
     ['mgcmenu '] = { 'Magic Spells', { 'White Magic', 'Black Magic', 'Songs', 'Ninjutsu', 'Summoning', 'Blue Magic',
         'Geomancy', 'Trust' } },
-    ['tskill1 '] = { 'Synthesis', { 'Crystal Synthesis', 'History' } },
+    -- the list is 'cmbmenu ' (dev's probe 12-17: cursor 1 of 2); 'tskill1 ' (the id list's 'Synthesis Menu') never opened
+    ['cmbmenu '] = { 'Synthesis', { 'Crystal Synthesis', 'History' } },
     ['abimenu '] = { 'Abilities', { 'Job Traits', 'Job Abil.', 'Weapon Skl.', 'Ranged Atk.', 'Mount', 'Pet Command' } },
     ['searchma'] = { 'Search', { 'Area', 'Name', 'Job', 'Country', 'Race', 'Level', 'Master Level', 'Rank', 'Request',
         'Unity', 'Friend', 'Linkshell', 'Linkshell 2', 'Ballista', 'Monstrosity', 'Comment', 'Edit Comment' } },

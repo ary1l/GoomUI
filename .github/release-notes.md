@@ -22,7 +22,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 **Fixed**
 - meeb Commands: the Treasure row has an icon, and the game's treasure pool list stays visible when you open it from there.
 - meeb Commands: after Switch Target, the numpad and arrow keys go to the game again while its target arrow is up, so you can move and pick as with the game's own menu.
-- meeb main menu: Besieged, Campaign and Colonization under Region Info can be picked again, and the game's own Region Info list no longer shows beside meeb's.
+- meeb main menu: the Region Info and Synthesis lists are meeb's again: Besieged, Campaign and Colonization can be picked, and the game's own lists no longer show beside meeb's.
 - meeb Status: opening Currencies or Currencies 2 no longer crashes MeebUI.
 - Main menu, Status and Abilities light the row the game has selected.
 - An Enter that picks in a meeb menu no longer also acts on the game's menu.
