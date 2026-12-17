@@ -21,7 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 
 **Fixed**
 - meeb Commands: a magic kind's list, Job Abilities and Weapon Skills show alone, without the Commands column or a Find box (Trust and Items keep them), and Left / Right page through the list, as the game's menu.
-- meeb Commands / Magic list: spells that only go on an enemy open the arrow with <st>, so it skips NPCs and objects as the game does.
+- meeb Commands / Magic list: spells, abilities and weapon skills that only go on an enemy pick a monster themselves: the nearest (or your target), arrows move to the next one, Enter casts. NPCs, objects and players can't be picked.
 - Self-only spells from meeb Commands: after the first Enter the target bar shows you with the spell name every time, with or without a target.
 - meeb Commands lists: the list shows whole rows only, at the top and bottom edges.
 - Target bar: picking the monster you already have targeted (Switch Target, an offensive spell) shows the second sub-target panel, as the game does.

@@ -835,6 +835,11 @@ local st_pending = nil
 -- A self-only action armed by modules/confirm.lua (meeb's own confirm step; the game shows no arrow for it): the bar
 -- shows you as the pick, with '(action)', until it's cast or dropped (dev 12-17: with nothing targeted the name
 -- had no panel to show on, and after a few casts the game's sub-target flags no longer matched).
+-- An enemy-only action meeb is picking a monster for (modules/mobpick.lua): '(action)' on the target's panel.
+function M.set_pick_name(name)
+    rcache.pick_name = name
+end
+
 function M.set_self_pick(name)
     rcache.self_pick = (name ~= nil) and { name = name, t = os.clock() } or nil
     last_logic_update = 0
@@ -3490,6 +3495,7 @@ function M.render(preview, odyssey)
     local menu_shown = last_menu_text
     if menu_shown == '' and st_pending ~= nil and st_pending.seen then menu_shown = '(' .. st_pending.name .. ')' end
     if rcache.self_pick ~= nil then menu_shown = '(' .. rcache.self_pick.name .. ')' end
+    if rcache.pick_name ~= nil then menu_shown = '(' .. rcache.pick_name .. ')' end
 
     -- the pick is the held target (an item's pick opens on you while you target yourself): one panel, the main one
     -- A pick on the held mob (Switch Target, an offensive spell) keeps both panels, as the game's own (dev 12-17 01:47).

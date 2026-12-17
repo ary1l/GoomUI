@@ -51,6 +51,7 @@ local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
+local MP = require('modules/mobpick');   -- enemy-only: meeb picks the monster; click again to send
 local CF = require('modules/confirm');   -- self-only: Enter again to cast, as the game's menu
 
 -- Target tag: always a pick, as the game's own menus ask you to confirm the target (aryl 12-17, even self-only spells
@@ -115,6 +116,8 @@ local function use(e)
     local tag = target_tag(e.res);
     if (tag == '<me>' and e.kind ~= 'item' and not CF.try(e.kind, e.res, e.name)) then return; end   -- armed: again casts
     if (tag ~= '<me>') then CF.cancel(); end
+    if (MP.enemy_only(e.res)) then MP.try(e.kind, cmd, e.name); return; end   -- (modules/mobpick.lua)
+    MP.cancel();
     st_note(e.kind, e.res, tag);
     send(('%s "%s" %s'):format(cmd, e.name, tag));
 end

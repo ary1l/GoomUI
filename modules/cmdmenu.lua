@@ -80,6 +80,7 @@ local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
+local MP = require('modules/mobpick');   -- enemy-only: meeb picks the monster (the game's arrow can't be kept to them)
 local CF = require('modules/confirm');   -- self-only: Enter again to cast, as the game's menu
 local rm = AshitaCore:GetResourceManager();
 
@@ -378,13 +379,18 @@ local function use(e)
     local tag = target_of(e.res);
     if (tag == '<me>' and e.kind ~= 'item' and not CF.try(e.kind, e.res, e.name)) then return; end   -- armed: again casts
     if (tag ~= '<me>') then CF.cancel(); end
-    st_note(e.kind, e.res, tag);
-    -- enemy-only spells (Targets 0x20 and none of 0x01-0x10): the pick is <st> (the game keeps it to enemies);
-    -- as a backstop the cast is still held back in M.packet_out unless the picked target is a mob (dev 12-17)
-    local t = (e.kind == 'ma' and e.res) and (e.res.Targets or 0) or 0;
-    if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then
-        mob_only.id, mob_only.name, mob_only.until_t = e.res.Index, e.name, os.clock() + 30;
+    -- enemy-only (Targets 0x20 and none of 0x01-0x10): meeb's own pick of a monster (modules/mobpick.lua; dev 12-17
+    -- on 1476: <st> and <stnpc> both let the arrow reach the Home Point and party members). The cast is still held
+    -- back in M.packet_out unless its target is a mob.
+    if ((e.kind == 'ma' or e.kind == 'ja' or e.kind == 'ws') and MP.enemy_only(e.res)) then
+        local id = (e.kind == 'ma') and e.res.Index or nil;
+        MP.try(e.kind, cmd, e.name, function ()
+            if (id ~= nil) then mob_only.id, mob_only.name, mob_only.until_t = id, e.name, os.clock() + 30; end
+        end);
+        return;
     end
+    MP.cancel();
+    st_note(e.kind, e.res, tag);
     send(('%s "%s" %s'):format(cmd, e.name, tag));
 end
 
@@ -401,7 +407,7 @@ local function tip(e)
     if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
     if (e.kind == 'item' and e.n ~= nil) then s = s .. ('\nCarried: %d'):format(e.n); end
     -- what a click does (dev 12-16: no sign that a click uses the item)
-    local on = tag_who(target_of(r));
+    local on = (MP.enemy_only(r) and (e.kind == 'ma' or e.kind == 'ja' or e.kind == 'ws')) and 'a monster (arrows pick it, Enter casts)' or tag_who(target_of(r));
     if (e.kind == 'item') then s = s .. ('\n\nClick: use on %s\nRight click: more'):format(on);
     elseif (e.kind == 'ma') then s = s .. ('\n\nClick: cast on %s'):format(on);
     elseif (e.kind == 'ja' or e.kind == 'ws' or e.kind == 'pet') then s = s .. ('\n\nClick: use on %s'):format(on);
@@ -695,6 +701,14 @@ local function keys(ents)
         -- an armed self-only pick (modules/confirm.lua): Enter casts it; any other key drops it, Escape only that
         local dropped = false;
         if (CF.armed() ~= nil and c ~= 'ok') then CF.cancel(); dropped = (c == 'back'); end
+        -- meeb's monster pick (modules/mobpick.lua): arrows move it, Enter sends, Escape drops it
+        if (MP.armed() ~= nil and c ~= nil) then
+            if (c == 'left' or c == 'up') then MP.step(-1);
+            elseif (c == 'right' or c == 'down') then MP.step(1);
+            elseif (c == 'ok') then MP.fire();
+            else MP.cancel(); end
+            c = nil;
+        end
         local list = (cat ~= nil) and build(cat) or nil;
         if (dropped) then c = nil; end
         if (list == nil) then kb.col = 'left'; end
@@ -893,6 +907,7 @@ end
 function M.render()
     if (cfg == nil) then return; end
     pcall(CF.tick);
+    pcall(MP.tick);
     if (probe_at ~= nil and os.clock() >= probe_at) then probe_at = nil; pcall(M.command, 'probe'); end
     if (warmed < #WARM and not was_open and not M.free) then
         warmed = warmed + 1;
@@ -916,7 +931,7 @@ function M.render()
             if (okE) then ew.free = false; end
         end
         if (was_open) then equip_ours = false; end
-        if (was_open) then CF.cancel(); end   -- the menu closed: an armed self-only pick goes with it
+        if (was_open) then CF.cancel(); MP.cancel(); end   -- the menu closed: an armed self-only pick goes with it
         was_open = false;
         if (not M.free) then cat = nil; end
         kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find, kb.wait = false, 'left', 1, 1, false, false, false, false;
