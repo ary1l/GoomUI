@@ -3006,9 +3006,11 @@ end
 -- one role icon, a text line high, at the cursor (an imgui item, so it takes SameLine and a hover tooltip)
 C.SB_V = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } }
 function C.sb_role_icon(r)
-    local h = imgui.GetTextLineHeight()
+    local lh = imgui.GetTextLineHeight()
+    local h = math.floor(lh * 0.78 + 0.5)   -- a little under the text (dev 12-17: smaller by default)
     local x0, y0 = imgui.GetCursorScreenPos()
-    imgui.Dummy({ h, h })
+    imgui.Dummy({ h, lh })
+    y0 = y0 + math.floor((lh - h) / 2)
     local dl = imgui.GetWindowDrawList()
     local c = r[2]
     local col = imgui.GetColorU32({ c[1], c[2], c[3], c[4] or 1 })

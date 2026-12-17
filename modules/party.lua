@@ -1540,8 +1540,8 @@ local function leaderStar(R, d, c, m, s)
     local n = R.name;
     if (not S.leaderStar or not n.on or n.cy == nil) then return; end
     local fl = d.flags or 0;
-    local sz = floor(n.px * 1.05 + 0.5);
-    local x = n.x + n.w + 1 * s;
+    local sz = floor(n.px * 0.8 + 0.5);   -- a little under the name's height (dev 12-17: smaller by default)
+    local x = n.x + n.w + 2 * s;
     local lc = leaderColor(d, c);
     if (lc ~= nil and F.star ~= nil) then
         icon(F.star, x, n.cy - sz / 2, sz, fade((lc == S.color.aLeader) and RB.ROLE.al or RB.ROLE.l, m));
