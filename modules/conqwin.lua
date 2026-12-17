@@ -1,5 +1,5 @@
 --[[
-* MeebUI: meeb Conquest (off by default, /meebui conquest). Who holds each conquest region, days to the tally, your
+* MeebUI: meeb Conquest (off by default, /meebui conquest; shows only while the game's Region Info > Conquest is open). Who holds each conquest region, days to the tally, your
 * conquest points and the nations' standing, read only. Nothing is sent: it shows what the game's own conquest packet
 * last said.
 *
@@ -25,6 +25,20 @@ local settings = require('settings');
 local bit      = require('bit');
 local theme    = require('modules/theme');
 local snap     = require('modules/snap');
+local okU, U   = pcall(require, 'modules/ui');
+
+-- Shown only while the game's own Conquest view is open (Menu > Region Info > Conquest; aryl 12-17: it stayed up
+-- over Status > Job Points). Its windows, from the client's window table (docs/native-window-ids.md, XIUI+):
+-- 'conquer1' Conquest Map, 'conq6sta' Conquest Status, 'conq3pts' Conquest Points. Any of them open counts, hidden
+-- by MeebUI too (any_vis), so hiding the game's boxes later keeps this one up. Which of the three the game opens
+-- first is not checked in game.
+local CONQ_WINS = { conquer1 = true, conq6sta = true, conq3pts = true };
+local conq_out = {};
+local function game_conquest_open()
+    if (not okU or U.game_windows == nil) then return false; end
+    local ok, n = pcall(U.game_windows, CONQ_WINS, conq_out, false, true);
+    return ok and (n or 0) > 0;
+end
 
 local M = {};
 
@@ -117,6 +131,7 @@ function M.render()
     if (cfg == nil or cfg.conq_on ~= true) then placed = false; return; end
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
+    if (not game_conquest_open()) then return; end
     local ls = lines();
     place();
     snap.pre('conq', true);
