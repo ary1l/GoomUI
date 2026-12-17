@@ -579,8 +579,16 @@ local function pick(act)
 end
 
 -- keys and pad, while the game's menu is open under this one (modules/menukeys.lua)
+-- While the game's target arrow is up (Switch Target, a <st> pick), its keys are the game's, as with the game's own
+-- menu: numpad, arrows, Enter and Escape aren't claimed here (dev 12-17: numpad movement was blocked after Switch
+-- Target). Ashita ITarget:GetIsSubTargetActive, as modules/stpick.lua.
+local function arrow_up()
+    local ok, a = pcall(function () return mm:GetTarget():GetIsSubTargetActive(); end);
+    return ok and a ~= nil and a ~= 0 and a ~= false;
+end
 local function keys(ents)
     if (cat == nil) then kb.find, kb.wait, kb.to_find = false, false, false; end   -- no list: no Find box
+    if (arrow_up()) then MK.pop('cmd'); return; end   -- (anything queued before the arrow opened is dropped)
     MK.claim('cmd', cat ~= nil, cat ~= nil and kb.find);
     local q, qp = MK.pop('cmd');
     if (q == nil) then return; end

@@ -55,6 +55,10 @@ local function owner()
         if (now - c.t < 0.25 and (RANK[o] or 0) > rank) then best, rank = o, RANK[o] or 0; end
     end
     if (best == nil) then return nil; end
+    -- the game's target arrow is up (Switch Target, a <st> pick): its keys are the game's (dev 12-17: numpad
+    -- movement was blocked after Switch Target from meeb Commands). Ashita ITarget:GetIsSubTargetActive.
+    local oka, a = pcall(function () return AshitaCore:GetMemoryManager():GetTarget():GetIsSubTargetActive(); end);
+    if (oka and a ~= nil and a ~= 0 and a ~= false) then return nil; end
     local ok, name = pcall(U.menu);
     if (not ok or name == nil or name == '' or name == 'menu    inline  ') then return nil; end
     -- a game list has focus (opened over the hidden menu): its keys are the game's (modules/listwin.lua follows it)
