@@ -58,10 +58,6 @@ local p_open = { true };
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground);
 local PANEL_BG = theme.u32(14, 12, 6, 150);
-local DIM      = theme.u32(170, 170, 180);
-local WHITE    = theme.u32(235, 235, 235);
-local WARN     = theme.u32(255, 150, 150);
-local BLINK    = theme.u32(255, 90, 90);
 
 local function place()
     if (placed) then return; end
@@ -84,18 +80,15 @@ function M.render()
     p_open[1] = true;
     if (imgui.Begin('##meebui_ctimer', p_open, flags)) then
         snap.post('ctimer', true);
+        -- the meeb menus' look (dev 12-17: "could prob be meebified"): their plate and border, mascot and title
         local wx, wy = imgui.GetWindowPos();
-        local pad = theme.px(6);
-        local lab = 'Time left ';
-        local w1 = imgui.CalcTextSize(lab);
-        local w2 = imgui.CalcTextSize(tt);
-        imgui.Dummy({ w1 + w2 + pad * 2, imgui.GetTextLineHeight() + pad * 2 });
-        local dl = imgui.GetWindowDrawList();
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'ctimer');
+        local okL, ML = pcall(require, 'modules/menulook');
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd');
+        if (okL) then ML.title('Time left'); else imgui.Text('Time left'); end
+        imgui.SameLine();
         local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
-        theme.text_outlined(dl, wx + pad, wy + pad, DIM, lab);
-        theme.text_outlined(dl, wx + pad + w1, wy + pad, blink and BLINK or (warn and WARN or WHITE), tt);
+        imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.92, 0.92, 0.92, 1 }), tt);
         if (imgui.IsWindowHovered()) then
             imgui.SetTooltip('Time left in this content, from the game\'s own timer.\nDrag it where you like. /mui timer to hide.');
         end

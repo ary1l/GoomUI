@@ -1,7 +1,7 @@
 ## MeebUI next
 
 **New**
-- The content timer (Odyssey and the like) now has its own small panel you can drag anywhere, in place of the line in the meeb Commands title. `/mui timer` turns it on or off.
+- The content timer (Odyssey and the like) now has its own small panel you can drag anywhere, in place of the line in the meeb Commands title. `/mui timer` turns it on or off. It and the meeb Network bar now have the meeb menus' look (plate, mascot, title).
 - Self bar: the Meeble sits at its left whenever it's on (click: set editor), the job and role icons are centred, and the Gear button is gone.
 - Party list shows a star for leaders and a chest for the quartermaster, in place of coloured names and the box.
 - With your own row hidden, the target bar shows you as the pick when a party menu's cursor lands on you.

@@ -107,7 +107,7 @@ function M.render()
         local x, y = cfg.net_x, cfg.net_y;
         if (x == nil or x < 0) then
             local io = imgui.GetIO();
-            x, y = math.floor(io.DisplaySize.x - theme.px(170)), theme.px(4);
+            x, y = math.floor(io.DisplaySize.x - theme.px(320)), theme.px(4);
         end
         imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
         placed = true;
@@ -118,31 +118,30 @@ function M.render()
     if (imgui.Begin('##meebui_netbar', p_open, flags)) then
         snap.post('netbar', true);
         local wx, wy = imgui.GetWindowPos();
-        local pad, gap = theme.px(6), theme.px(8);
-        local t1 = (r == nil) and 'net ?' or ('net %d'):format(r);
-        local t2 = ('in %s/s'):format(rate(rin));
-        local t3 = ('out %s/s'):format(rate(rout));
-        local w1, w2, w3 = imgui.CalcTextSize(t1), imgui.CalcTextSize(t2), imgui.CalcTextSize(t3);
+        local pad = theme.px(6);
         local lh = imgui.GetTextLineHeight();
         local pic = bad and r0_tex() or nil;
-        local ph = math.floor(lh * 2.5 + 0.5);
-        local pw = math.floor(ph * R0_W / R0_H + 0.5);
-        if (pic ~= nil) then imgui.Dummy({ pw + pad * 2, ph + pad * 2 });
-        else imgui.Dummy({ w1 + w2 + w3 + gap * 2 + pad * 2, lh + pad * 2 }); end
         local dl = imgui.GetWindowDrawList();
         local ww, wh = imgui.GetWindowSize();
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, PANEL_BG, 'netbar');
+        -- the meeb menus' look (dev 12-17: "could prob be meebified"): their plate and border, mascot and title
+        local okL, ML = pcall(require, 'modules/menulook');
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd');
         if (pic ~= nil) then   -- R0: the Meeble alone
+            local ph = math.floor(lh * 2.5 + 0.5);
+            local pw = math.floor(ph * R0_W / R0_H + 0.5);
+            imgui.Dummy({ pw + pad * 2, ph + pad * 2 });
             V1[1], V1[2] = wx + (ww - pw) / 2, wy + (wh - ph) / 2;
             V2[1], V2[2] = V1[1] + pw, V1[2] + ph;
             theme.DL.AddImage(dl, pic.id, V1, V2, UV0, UV1, 0xFFFFFFFF);
-            t1, t2, t3 = nil, nil, nil;
-        end
-        if (t1 ~= nil) then
-            local x, y = wx + pad, wy + (wh - lh) / 2;
-            theme.text_outlined(dl, x, y, (r == nil) and DIM or (bad and RED or GREEN), t1); x = x + w1 + gap;
-            theme.text_outlined(dl, x, y, WHITE, t2); x = x + w2 + gap;
-            theme.text_outlined(dl, x, y, WHITE, t3);
+        else
+            if (okL) then ML.title('Network'); else imgui.Text('Network'); end
+            imgui.SameLine();
+            imgui.TextColored((r == nil) and { 0.67, 0.67, 0.7, 1 } or (bad and { 0.94, 0.35, 0.35, 1 } or { 0.47, 0.86, 0.47, 1 }),
+                (r == nil) and 'net ?' or ('net %d'):format(r));
+            imgui.SameLine();
+            imgui.Text(('in %s/s'):format(rate(rin)));
+            imgui.SameLine();
+            imgui.Text(('out %s/s'):format(rate(rout)));
         end
         if (imgui.IsWindowHovered()) then
             imgui.SetTooltip((r == nil) and 'net: not read (not zoned in yet, or the game\'s value was not found)'
