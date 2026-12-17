@@ -56,7 +56,9 @@ local SUBS = {
     ['abimenu '] = { 'Abilities', { 'Job Traits', 'Job Abil.', 'Weapon Skl.', 'Ranged Atk.', 'Mount', 'Pet Command' } },
     ['searchma'] = { 'Search', { 'Area', 'Name', 'Job', 'Country', 'Race', 'Level', 'Master Level', 'Rank', 'Request',
         'Unity', 'Friend', 'Linkshell', 'Linkshell 2', 'Ballista', 'Monstrosity', 'Comment', 'Edit Comment' } },
-    ['cnqframe'] = { 'Region Info', { 'Conquest', 'Besieged', 'Campaign', 'Colonization' } },
+    -- the list is 'region  ' (cursor N of 4); 'cnqframe' opens with it but is only a 14 px frame with no rows, so
+    -- picks there reached Conquest only (dev's traces 12-17: beseige1 / campresu / colopoin open from rows 2-4)
+    ['region  '] = { 'Region Info', { 'Conquest', 'Besieged', 'Campaign', 'Colonization' } },
     -- BG-Wiki Main Menu (Mog House): Remodel is last, so a menu without it shifts no row above it
     ['myroom  '] = { 'Mog House', { 'Storage', 'Delivery Box', 'Change Jobs', 'Gardening', 'Layout', 'Open/Close Mog',
         'Remodel' } },
