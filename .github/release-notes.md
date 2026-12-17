@@ -1,6 +1,7 @@
 ## MeebUI next
 
 **New**
+- meeb Conquest (/mui conquest): Region Info shows meeb's panel in place of the game's conquest map and boxes.
 - Hide game frames > Clock: a reload no longer prints the time twice; the game's clock stays hidden after MeebUI unloads (switch the option off, or /clock on).
 - meeb Items: right click on an Inventory item has Move to and Drop (asked first) right there, no trip to meeb Bags; the item text wraps to the box.
 - meeb Bags no longer grows wider each frame or stops with an ImGui message (the close x).

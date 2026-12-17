@@ -130,8 +130,10 @@ end
 
 -- The game's Conquest Status ('Regional Control / Next tally / Regional Influence', top right) and Conquest Points
 -- boxes say what this panel says: hidden while it shows with data (kept open, only invisible, so the check above
--- still sees them), shown again when it goes. The map ('conquer1') stays the game's. (dev's screenshot 12-17)
-local DUP = { conq6sta = true, conq3pts = true };
+-- still sees them), shown again when it goes. (dev's screenshot 12-17) The map ('conquer1') too (dev 12-17 22:54:
+-- "region info is fine to block it showing its map and just show the meebmenu"); whether the map heeds the
+-- visibility bytes is not checked in game yet.
+local DUP = { conq6sta = true, conq3pts = true, conquer1 = true };
 local dup_hidden = false;
 local function dup_vis(v)
     if (not okU or U.game_windows_vis == nil) then return; end
