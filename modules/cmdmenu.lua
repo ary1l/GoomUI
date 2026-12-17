@@ -30,7 +30,7 @@
 *                   taken as usable: not checked against the game's own Items list yet).
 *   magic kinds ... Magic opens its kinds first (White Magic, Black Magic, Songs, ...), as the game's own list; see
 *                   KINDS below. Ready now: only spells with enough MP and off recast.
-*   target ........ target_of below: <t> on a monster you target, else <stnpc> / <stpc> / <me> by the Targets flags.
+*   target ........ target_of below: always a pick (<stnpc> / <stpc> / <stal> / <stpt>) by the Targets flags.
 *   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
 --]]
 
@@ -90,37 +90,30 @@ local function rname(res)
     return nm;
 end
 
--- Target tag as the game's own menus pick (aryl 12-17: Magic list spells never reached an enemy). Spell / ability
--- Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self, 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember,
--- 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Enemy: <t> when your target is a monster (entity SpawnFlags 0x10 = Mob,
--- sdk ffxi/entity.h), else <stnpc> (the game's target arrow on NPCs/monsters). Players / party / alliance / corpse:
--- <stpc> (arrow on players; the game itself keeps it to the spell's valid ones). NPC only: <stnpc>. Self only: <me>.
+-- Target tag: always a pick, as the game's own menus ask you to confirm the target (aryl 12-17, even self-only spells
+-- and with a monster targeted). Spell / ability Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self,
+-- 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember, 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Tags (bg-wiki Macro):
+-- <stnpc> non-players, <stpc> players, <stal> alliance, <stpt> party (your own row first).
 local function target_of(res)
     local t = res and res.Targets or 0;
-    if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end   -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
-    if (bit.band(t, 0x20) ~= 0) then
-        local ok, sf = pcall(function ()
-            local tg = mm:GetTarget();
-            local i = tg:GetTargetIndex(tg:GetIsSubTargetActive()) or 0;
-            if (i == 0) then return 0; end
-            return mm:GetEntity():GetSpawnFlags(i) or 0;
-        end);
-        return (ok and bit.band(sf or 0, 0x10) ~= 0) and '<t>' or '<stnpc>';
-    end
-    if (bit.band(t, 0x0E) ~= 0) then return '<stpc>'; end
-    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end
-    return '<me>';
+    if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end    -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
+    if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
+    if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
+    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC
+    if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
+    if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
+    return '<stpt>';                                          -- self only: the pick opens on you, the game holds you to it
 end
 
--- An <stpc>/<stnpc> pick: the target bar names the action while the game's arrow is up, as it does for the game's
+-- The <st..> pick: the target bar names the action while the game's arrow is up, as it does for the game's
 -- own menus (aryl 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
 -- while picking, modules/hotbar.lua ST); spells by Index, abilities / weapon skills by Id.
-local ST_FLAGS = { ['<stpc>'] = 525, ['<stnpc>'] = 18 };
+local ST_FLAGS = { ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
 local function st_note(kind, res, tag)
     if (ST_FLAGS[tag] == nil or res == nil) then return; end
     local okb, bar = pcall(require, 'modules/bar');
     if (not okb or type(bar) ~= 'table' or bar.set_st_pending == nil) then return; end
-    pcall(bar.set_st_pending, kind, (kind == 'ma') and res.Index or res.Id, res.Name and res.Name[1], ST_FLAGS[tag]);
+    pcall(bar.set_st_pending, kind, (kind == 'ma') and res.Index or res.Id, res.Name and res.Name[1], ST_FLAGS[tag] or nil);
 end
 
 local function tag_who(tag)
