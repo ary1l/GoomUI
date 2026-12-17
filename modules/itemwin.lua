@@ -304,7 +304,10 @@ local function draw_buysell(row)
         ML.title(('Shop   %s gil'):format(gil()));
         local w = theme.px(160);
         for n, nm in ipairs({ 'Buy', 'Sell' }) do
-            imgui.Selectable(((row == n) and '> ' or '') .. nm .. '##shopmain' .. n, row == n, 0, { w, 0 });
+            ML.sel_push();
+            ML.lit(row == n, false, w);
+            imgui.Selectable(nm .. '##shopmain' .. n, row == n, 0, { w, 0 });
+            ML.sel_pop();
         end
     end
     imgui.End();
@@ -345,9 +348,12 @@ local function draw(id, rows, title, row, rect)
             if (on) then lit = res; end
             -- a click picks the row in the game's Items window, as Enter on it (ui.lua game_pick: rows on the page
             -- showing only); a shop's rows don't: buying stays on the game's own keys
+            ML.sel_push();
+            ML.lit(on, false, w);
             local iw = ML.icon(nil, res);
-            if (imgui.Selectable(((on) and '> ' or '') .. nm .. '##gitem_' .. n, on, 0, { w - theme.px(60) - iw, 0 })
-                and not snap.all and not SHOP[id]) then
+            local picked = imgui.Selectable(nm .. '##gitem_' .. n, on, 0, { w - theme.px(60) - iw, 0 });
+            ML.sel_pop();
+            if (picked and not snap.all and not SHOP[id]) then
                 pcall(U.game_pick, id, n);
             end
             -- right click: the same menu as meeb Commands' items (use on me / target, description, meeb Bags)

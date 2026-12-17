@@ -528,7 +528,10 @@ local function draw_list(c, w, h)
             local rx = select(1, imgui.GetCursorScreenPos());
             local room = imgui.GetContentRegionAvail() or (w - sz);
             local csw = imgui.CalcTextSize(cs) or 0;
+            ML.sel_push();
+            ML.lit(key, false, room);
             if (imgui.Selectable('##gcmd_e' .. n, key, 0, { room, 0 })) then use(e); end
+            ML.sel_pop();
             if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
             if (imgui.IsItemHovered()) then tip(e); hover_e = e; elseif (key and hover_e == nil) then hover_e = e; end
             local name_room = room - csw - theme.px(10);
@@ -549,7 +552,10 @@ local function draw_list(c, w, h)
         else
             local grey = (e.kind == 'ma' and e.res ~= nil and not ready(e.res));   -- no-MP spells on recast
             if (grey) then imgui.PushStyleColor(ImGuiCol_Text, GREY); end
+            ML.sel_push();
+            ML.lit(key, false, imgui.GetContentRegionAvail() or (w - sz));
             if (imgui.Selectable(label, key)) then use(e); end
+            ML.sel_pop();
             if (grey) then imgui.PopStyleColor(1); end
             if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
             if (imgui.IsItemHovered()) then tip(e); hover_e = e; elseif (key and hover_e == nil) then hover_e = e; end
@@ -845,13 +851,13 @@ local function draw(native)
             -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
             local open = type(act) == 'string' and (cat == act or (act == 'ma0' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
             local dim = kb.on and not key and open;
-            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
+            ML.sel_push();
+            ML.lit(open or key, dim, bw);
             local iw = ML.icon(e[1]);
-            if (imgui.Selectable((key and '> ' or '') .. e[1] .. '##gcmd_' .. e[1],
-                open or key, 0, { bw - iw, 0 })) then
+            if (imgui.Selectable(e[1] .. '##gcmd_' .. e[1], open or key, 0, { bw - iw, 0 })) then
                 if (not snap.all) then pick(act); end
             end
-            if (dim) then imgui.PopStyleColor(1); end
+            ML.sel_pop();
         end
         if (not native) then
             if (ML.close('##gcmd_close')) then M.free = false; end

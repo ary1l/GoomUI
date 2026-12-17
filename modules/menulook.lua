@@ -38,6 +38,34 @@ end
 local function f4(p, a) return { p[1] / 255, p[2] / 255, p[3] / 255, a or 1 }; end
 function M.accent() return f4(theme.P.tp_rdy); end
 
+-- The lit row (dev 12-17: the solid red bar and '> ' mark replaced): a soft rounded fill in the theme's accent with a
+-- thin accent bar at its left, drawn under the row's text. M.sel_push() before a list's rows makes imgui's own
+-- selected fill clear (hover and press stay faint); M.sel_pop() after. M.lit(on, dim, w) just before a row's
+-- Selectable (and its icon): w its whole width; dim: the row whose list has the keys elsewhere, at half strength.
+local LIT_A, LIT_B, LIT_C = { 0, 0 }, { 0, 0 }, { 0, 0, 0, 0 };
+function M.sel_push()
+    local a = M.accent();
+    imgui.PushStyleColor(ImGuiCol_Header, { 0, 0, 0, 0 });
+    imgui.PushStyleColor(ImGuiCol_HeaderHovered, { a[1], a[2], a[3], 0.14 });
+    imgui.PushStyleColor(ImGuiCol_HeaderActive, { a[1], a[2], a[3], 0.26 });
+end
+function M.sel_pop() imgui.PopStyleColor(3); end
+function M.lit(on, dim, w)
+    if (not on) then return; end
+    local x, y = imgui.GetCursorScreenPos();
+    local h, hs = imgui.GetTextLineHeight(), imgui.GetTextLineHeightWithSpacing();
+    local pad = (hs - h) / 2;
+    local a = M.accent();
+    local m = dim and 0.5 or 1;
+    local dl = imgui.GetWindowDrawList();
+    LIT_A[1], LIT_A[2], LIT_B[1], LIT_B[2] = x - 2, y - pad, x + w + 2, y + h + pad;
+    LIT_C[1], LIT_C[2], LIT_C[3], LIT_C[4] = a[1], a[2], a[3], 0.30 * m;
+    theme.DL.AddRectFilled(dl, LIT_A, LIT_B, imgui.GetColorU32(LIT_C), h * 0.3);
+    LIT_B[1] = x;
+    LIT_C[4] = 0.95 * m;
+    theme.DL.AddRectFilled(dl, LIT_A, LIT_B, imgui.GetColorU32(LIT_C), 1);
+end
+
 -- the title line: mascot, then text (col: its own colour, else the theme's)
 function M.title(text, col)
     if (on('menu_mascot')) then

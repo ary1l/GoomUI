@@ -1,6 +1,7 @@
 ## MeebUI next
 
 **New**
+- meeb menus: the lit row is a soft rounded bar in your theme's colour, without the '> ' mark.
 - Self bar: while Hide me in party list is on and you're in a party, the self bar shows a small icon when you're the leader (yellow star), alliance leader (gold star) or quartermaster (chest; hover for the name).
 
 ## MeebUI 0.99.10

@@ -234,9 +234,11 @@ local function draw()
                 local short = cost > mp;
                 local room = (kind == 'ma') and (colR - colW - sz - theme.px(8)) or (w - sz - theme.px(26));
                 if (short) then imgui.PushStyleColor(ImGuiCol_Text, { 0.55, 0.55, 0.55, 1 }); end
-                if (imgui.Selectable(fit(e.name, room) .. '##glist_' .. n, n == sel, 0, { room, 0 }) and not snap.all) then
-                    use(e);
-                end
+                ML.sel_push();
+                ML.lit(n == sel, false, room);
+                local picked = imgui.Selectable(fit(e.name, room) .. '##glist_' .. n, n == sel, 0, { room, 0 });
+                ML.sel_pop();
+                if (picked and not snap.all) then use(e); end
                 if (short) then imgui.PopStyleColor(); end
                 if (n == sel and M.scroll) then imgui.SetScrollHereY(0.5); M.scroll = false; end
                 if (imgui.IsItemHovered()) then tip(e); end
