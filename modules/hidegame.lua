@@ -50,7 +50,8 @@ local ptrs = nil   -- { party, ally1, ally2, target, castinfo }; false: a signat
 -- switched off or MeebUI unloads, only while it still reads 0.
 local COMPASS_SIG = '33C0668B81????????483DE3000000';
 local compass = { at = nil, on = false, bad = false }; -- at: nil not looked, 0 not found; bad: found but not 1
--- Clock: the game's own /clock off | on (UIBegone memory_io.lua). Sent when the option changes, once logged in.
+-- Clock: the game's own /clock off | on (UIBegone memory_io.lua). Sent when the option changes, once logged in; not
+-- undone on unload (dev 12-17).
 local clock_sent = false;
 local hidden = {}  -- frame name -> true while MeebUI keeps it hidden
 local cast = { prim = 0, obj = 0, f69 = 1, f6a = 1, seen = nil }; -- seen: another menu name read at its slot
@@ -301,7 +302,8 @@ function M.restore()
     if (icons.on) then icons_show(); end
     icons.on = nil;
     pcall(compass_apply, false);
-    if (clock_sent) then pcall(clock_apply, false); end
+    -- the game's clock is left as it is (dev 12-17: each /clock prints the time, so a reload printed it twice); it
+    -- comes back when the option is switched off, or with /clock on
     if (not ptrs) then return; end
     for name in pairs(hidden) do
         if (name == 'castinfo') then

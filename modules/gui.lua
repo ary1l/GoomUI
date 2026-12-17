@@ -975,7 +975,7 @@ local function gu_hide(c)
             .. 'list shows them on your row). Method of statustimers (signatures by atom0s): statustimers hides them too, no need for both.' },
         { "Compass##gui_hide_compass", 'hide_game_compass', 'Method of hudbegone / UIBegone (one byte of the game\'s code, '
             .. 'put back when switched off). Unload hudbegone, UIBegone or FancyCompass if you use this.' },
-        { "Clock##gui_hide_clock", 'hide_game_clock', 'Sends the game\'s own /clock off (switched off: /clock on).' },
+        { "Clock##gui_hide_clock", 'hide_game_clock', 'Sends the game\'s own /clock off (switched off: /clock on). Stays hidden after MeebUI unloads.' },
     };
     imgui.TextDisabled('Hide the game\'s:');
     for n, h in ipairs(HIDES) do

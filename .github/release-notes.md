@@ -1,6 +1,7 @@
 ## MeebUI next
 
 **New**
+- Hide game frames > Clock: a reload no longer prints the time twice; the game's clock stays hidden after MeebUI unloads (switch the option off, or /clock on).
 - meeb Items: right click on an Inventory item has Move to and Drop (asked first) right there, no trip to meeb Bags; the item text wraps to the box.
 - meeb Bags no longer grows wider each frame or stops with an ImGui message (the close x).
 - Game lists from an item (its Use / Drop list and the Drop yes / no) and Unity's points box no longer sit over meeb's Menu or party list.
