@@ -1903,6 +1903,22 @@ local function page_cmds()
     local list = cmds();
     if (#list == 0) then imgui.TextDisabled('docs/commands.md not found.'); return; end
     local shown = 0;
+    -- one command column width for every section (dev 12-17: sections had their own widths, so a long command left
+    -- its description one or two words a line): the longest command, capped at 40% of the page
+    local avail = imgui.GetContentRegionAvail();
+    if (type(avail) == 'table') then avail = avail.x or avail[1]; end
+    avail = tonumber(avail) or (fs * 40);
+    if (G.cmd_w == nil or G.cmd_fs ~= fs) then
+        G.cmd_fs = fs;
+        local m = 0;
+        for _, sec in ipairs(list) do for _, r in ipairs(sec[2]) do
+            local w = imgui.CalcTextSize(r[1]);
+            if (type(w) == 'table') then w = w.x or w[1]; end
+            m = math.max(m, tonumber(w) or 0);
+        end end
+        G.cmd_w = m;
+    end
+    local cw = math.max(fs * 8, math.min(G.cmd_w + fs, avail * 0.4));
     for si, sec in ipairs(list) do
         local rows = { };
         for _, r in ipairs(sec[2]) do
@@ -1913,16 +1929,26 @@ local function page_cmds()
             if (q ~= '' and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); end
             if (imgui.CollapsingHeader(('%s  (%d)##gui_cmds_%d'):format(sec[1], #rows, si))) then
                 if (imgui.BeginTable('##gui_cmdt_' .. si, 2, bit.bor(ImGuiTableFlags_SizingFixedFit, ImGuiTableFlags_RowBg or 0))) then
-                    imgui.TableSetupColumn('c', ImGuiTableColumnFlags_WidthFixed or 0);
+                    imgui.TableSetupColumn('c', ImGuiTableColumnFlags_WidthFixed or 0, cw);
                     imgui.TableSetupColumn('d', ImGuiTableColumnFlags_WidthStretch or 0);
                     for ri, r in ipairs(rows) do
                         imgui.TableNextRow();
                         imgui.TableNextColumn();
+                        imgui.PushTextWrapPos(0);   -- (a command longer than the column wraps in it)
                         imgui.TextColored(W.accent(), r[1]);
+                        imgui.PopTextWrapPos();
                         if (imgui.IsItemClicked()) then imgui.SetClipboardText(r[1]); end
                         W.hover('Click to copy.');
                         imgui.TableNextColumn();
-                        imgui.TextWrapped(r[2]);
+                        -- long ones cut to about two lines, the rest on hover
+                        local d = r[2];
+                        if (#d > 170) then
+                            local cut = d:sub(1, 160):gsub('%s+%S*$', '');
+                            imgui.TextWrapped(cut .. ' ...');
+                            W.hover(d);
+                        else
+                            imgui.TextWrapped(d);
+                        end
                     end
                     imgui.EndTable();
                 end
