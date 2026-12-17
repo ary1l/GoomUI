@@ -12,6 +12,7 @@
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 
 **Changed**
+- Game UI > meeb menus: every meeb menu and window has its switch in one place. Other game lists (`/mui lists`) and Map (`/mui map window`) are rows in the menus table; the content timer, hiding the game's content gauges and meeb Merits beside the game's merit menus have switches under meeb windows; the trade and list frames and the target bar's mode frames have a heading of their own.
 - The built-in Custom icon set (hotbar 'custom' and meeb menu row icons) has the updated art for all 66 icons; same names, so nothing needs re-picking.
 
 **Fixed**

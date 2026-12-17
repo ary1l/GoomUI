@@ -1063,6 +1063,11 @@ local GU_MENUS = {
         .. 'invites: who asks, and Join / Decline. Invites Autojoin answers itself are left to it.' },
     { 'choice_replace', 'NPC choices', 'choice_fs', '/mui choice', 'In place of the list an NPC shows when it asks you '
         .. 'to choose. A click on a row moves the game\'s cursor there; a click on the lit row picks it.' },
+    { 'lists_replace', 'Other game lists', 'lists_fs', '/mui lists', 'Linkshell, Level Sync, Missions, Quests, the Mog '
+        .. 'House and Auction House menus, Help, Friend List, Blacklist, Titles, Search filters, Synthesis History and '
+        .. 'Emotes as meeb lists with the game\'s own rows. /mui lists off <group> leaves one group to the game.' },
+    { 'mapw_on', 'Map', nil, '/mui map window', 'The whole map of your zone and floor in place of the game\'s map '
+        .. '(Menu > Map). The mouse wheel over it changes its size.' },
 };
 local function gu_menus(c)
     W.section('meeb menus', 'Drawn in place of the game\'s own menus while they are open. The game keeps its keys; '
@@ -1080,7 +1085,7 @@ local function gu_menus(c)
             check(c, 'bar', m[2] .. '##gui_gum_' .. m[1], m[1]);
             W.hover(m[5]);
             imgui.TableNextColumn();
-            if (c[m[1]] == true) then
+            if (c[m[1]] == true and m[3] ~= nil) then
                 slider(c, 'bar', '##gui_gumfs_' .. m[3], m[3], 50, 300, '%.0f%%', true);
             else
                 imgui.TextDisabled('-');
@@ -1140,25 +1145,38 @@ local function gu_menus(c)
     W.hover('MeebUI\'s treasure pool shows in its place. /mui poolhide');
     check(c, 'bar', 'Hide the game\'s Network box##gui_nethide', 'net_hide_native');
     W.hover('The connection box at the top right (arrows, %, S and R). /mui nethide');
+    W.section('Frames on the game\'s windows');
     check(c, 'bar', 'meeb frame on the game\'s trade window##gui_tradeframe', 'trade_frame');
     W.hover('A frame and title (mascot, Trade, who you trade with) round the game\'s trade window and its gil box. '
         .. 'The trade itself stays the game\'s. /mui tradeframe');
     check(c, 'bar', 'meeb frame on the game\'s own lists##gui_nativeframe', 'native_frame');
     W.hover('Trust Ascension, Alter Ego Points, Merit Points, Job Points and Unity stay the game\'s lists; this puts the '
         .. 'meeb frame and title round them. /mui tradeframe native');
+    check(c, 'bar', 'Target bar: frame colour per mode##gui_modeframes', 'mode_frames');
+    W.hover('The sub-target and focus panels get a coloured frame: Switch Target from meeb Commands in your theme\'s '
+        .. 'low-HP orange, any other pick (spell, ability, item) in its MP blue, the focus target in its TP-max gold. '
+        .. '/mui modeframes');
+    W.section('meeb windows', 'Windows of their own, not in place of a game menu.');
     check(c, 'bar', 'meeb Network bar##gui_netbar', 'net_bar');
     W.hover('A small box with the game\'s connection value (0 = R0: the Meeble shows) and the packet bytes in / out '
         .. 'per second that MeebUI counts. Drag it where you like. /mui netbar');
     check(c, 'bar', 'meeb Points tracker##gui_points', 'points_on');
     W.hover('EXP, capacity, limit and exemplar points per hour (last 10 minutes) and totals, plus job points and '
         .. 'merits earned. Capped gains still count. Drag it where you like. /mui points, /mui points reset');
-    check(c, 'bar', 'Target bar: frame colour per mode##gui_modeframes', 'mode_frames');
-    W.hover('The sub-target and focus panels get a coloured frame: Switch Target from meeb Commands in your theme\'s '
-        .. 'low-HP orange, any other pick (spell, ability, item) in its MP blue, the focus target in its TP-max gold. '
-        .. '/mui modeframes');
     check(c, 'bar', 'meeb Conquest##gui_conq', 'conq_on');
     W.hover('Who holds each conquest region, days to the tally, your conquest points and the nations\' standing, from '
         .. 'the game\'s last conquest update. Read only. /mui conquest');
+    check(c, 'bar', 'Content timer##gui_ctimer', 'ctimer_on');
+    W.hover('Time left in Odyssey, Limbus and other timed content, in a panel of its own while it runs, with the '
+        .. 'content\'s bars under it. /mui timer');
+    check(c, 'bar', 'Hide the game\'s content gauges##gui_ctgauges', 'ctimer_gauges');
+    W.hover('The Izzat and Limbus gauges at the top left go off screen while they are open. /mui timer gauges');
+    check(c, 'bar', 'meeb Merits beside the game\'s merit menus##gui_meritauto', 'merit_auto');
+    W.hover('Your merits and job points in one window, shown while the game\'s Merit Points or Job Points menu is '
+        .. 'open. Read only. /mui merits auto');
+    imgui.SameLine();
+    if (imgui.SmallButton('Show / hide##gui_merit_open')) then AshitaCore:GetChatManager():QueueCommand(-1, '/mui merits'); end
+    W.hover('Shows or hides meeb Merits now (/mui merits).');
 end
 local function page_gameui(c)
     local i = G.gu_page;
