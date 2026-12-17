@@ -476,7 +476,13 @@ local function draw_list(c, w, h)
             .. 'Dispelga, Impact, Honor March and Aria of Passion show while their item is carried (MeebSwap puts it on).'); end
     end
     local list = build(c);
-    imgui.BeginChild('##gcmd_list', { w, h }, BORDER);
+    -- whole rows only: the height fits a number of rows and the scroll stops on a row (dev 12-17: top and bottom rows
+    -- were cut in half at the list's edges)
+    local st = imgui.GetStyle();
+    local rh = imgui.GetTextLineHeightWithSpacing();
+    local pady, spy = st.WindowPadding.y or 8, st.ItemSpacing.y or 4;
+    local nrows = math.max(1, math.floor((h - 2 * pady + spy) / rh));
+    imgui.BeginChild('##gcmd_list', { w, nrows * rh - spy + 2 * pady }, BORDER);
     local h2 = hotbar();
     local sz = imgui.GetTextLineHeight();
     local dl = imgui.GetWindowDrawList();
@@ -532,6 +538,11 @@ local function draw_list(c, w, h)
             if (imgui.IsItemHovered()) then tip(e); end
             if (e.kind == 'item') then item_menu(e, n); end
         end
+    end
+    if (not imgui.IsMouseDown(0)) then
+        local sy = imgui.GetScrollY() or 0;
+        local snap_y = math.floor(sy / rh + 0.5) * rh;
+        if (math.abs(snap_y - sy) > 0.5) then imgui.SetScrollY(snap_y); end
     end
     imgui.EndChild();
 end
