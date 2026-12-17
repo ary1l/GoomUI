@@ -168,6 +168,7 @@ the game sends the list (open Records of Eminence once after login).
 | `/roe addall <words>` / `/roe remall <words>` | every objective with all those words (10 at most) |
 | `/roe save <profile>` / `/roe set <profile>` | save what is set / set a profile (making room as its options say) |
 | `/roe setids <id> [id ...]` | set these objectives (sent to your other characters by Set on all, through MultiSend) |
+| `/roe remall` | remove every set objective (kept ones stay); `/mss /roe remall` does it on every character |
 | `/roe unset [profile]` | remove a profile's objectives, or those with no progress |
 | `/roe list` / `/roe status` | profile names / what is set |
 | `/roe settings <clear\|clearprogress\|clearall> [on\|off]` | the options for setting a profile |

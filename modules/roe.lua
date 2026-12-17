@@ -250,6 +250,20 @@ function R.unset(name)
     say(('Removing %d objective(s).'):fmt(n));
 end
 
+-- every set objective but kept (keep list) and automatic ones
+function R.unset_all()
+    if (not seen) then err(NOT_READ); return; end
+    local n = 0;
+    for id in pairs(active) do if (not auto(id) and cancel(id)) then n = n + 1; end end
+    say(('Removing %d objective(s). Kept ones stay.'):fmt(n));
+end
+
+-- the same here and, through MultiSend (/mso), on every other logged-in character
+function R.unset_all_chars()
+    R.unset_all();
+    AshitaCore:GetChatManager():QueueCommand(-1, '/mso /roe remall');
+end
+
 local function set_black(id, want)
     local l = cfg.blacklist;
     for i = #l, 1, -1 do if (l[i] == id) then table.remove(l, i); end end
@@ -311,6 +325,7 @@ local HELP = {
     '/roe rem <id or name>         remove one',
     '/roe addall <words>           set every objective with all those words (10 at most)',
     '/roe remall <words>           remove every set one with all those words',
+    '/roe remall                   remove every set one (kept ones stay)',
     '/roe save <profile>           save the set objectives as a profile',
     '/roe set <profile>            set a profile\'s objectives',
     '/roe setids <id> [id ...]     set these objectives (what Set on all sends to your other characters)',
@@ -344,6 +359,7 @@ local function command(e)
     elseif (sub == 'add' and rest) then local id = one(rest); if (id) then R.add(id); end
     elseif (sub == 'rem' and rest) then local id = one(rest); if (id) then R.remove(id); end
     elseif (sub == 'addall') then bulk(rest, true);
+    elseif (sub == 'remall' and rest == nil) then R.unset_all();
     elseif (sub == 'remall') then bulk(rest, false);
     elseif (sub == 'save') then R.save_profile(rest);
     elseif (sub == 'set' and rest) then R.set_profile(rest:lower());
@@ -488,6 +504,12 @@ function R.page()
         if (imgui.Button('Remove no-progress ones##roe_unset')) then R.unset(nil); end
         W.hover('Every set objective with no points yet (with points too when "Also ones with progress" is on). Kept '
             .. 'ones (ticked) stay.');
+        imgui.SameLine();
+        if (imgui.Button('Remove all##roe_unset_all')) then R.unset_all(); end
+        W.hover('Every set objective, with points or not (/roe remall). Kept ones (ticked) stay.');
+        imgui.SameLine();
+        if (imgui.Button('Remove all on every character##roe_unset_every')) then R.unset_all_chars(); end
+        W.hover('Remove all here and on every other logged-in character (through MultiSend). Each keeps its own kept ones.');
     end
 
     -- every objective: search, pick, set or put in a profile
