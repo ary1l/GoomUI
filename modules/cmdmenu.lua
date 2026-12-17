@@ -30,7 +30,7 @@
 *                   taken as usable: not checked against the game's own Items list yet).
 *   magic kinds ... Magic opens its kinds first (White Magic, Black Magic, Songs, ...), as the game's own list; see
 *                   KINDS below. Ready now: only spells with enough MP and off recast.
-*   target ........ target_of below: a pick (<stnpc> / <stpc> / <stal> / <stpt>) by the Targets flags; <me> for self-only spells.
+*   target ........ target_of below: a pick (<st> for enemy-only / <stnpc> / <stpc> / <stal> / <stpt>) by the Targets flags; <me> for self-only spells.
 *   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
 --]]
 
@@ -99,6 +99,9 @@ end
 local function target_of(res)
     local t = res and res.Targets or 0;
     if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end    -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
+    -- enemy only: <st>, which follows the spell's own targets (dev 12-17 on 1472: with a Home Point held, the arrow
+    -- went to a Skimmer, "out of range"); <stnpc> also took NPCs and objects
+    if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
     if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
     if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC
@@ -112,7 +115,7 @@ end
 -- The <st..> pick: the target bar names the action while the game's arrow is up, as it does for the game's
 -- own menus (aryl 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
 -- while picking, modules/hotbar.lua ST); spells by Index, abilities / weapon skills by Id.
-local ST_FLAGS = { ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
+local ST_FLAGS = { ['<st>'] = false, ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
 local function st_note(kind, res, tag)
     if (ST_FLAGS[tag] == nil or res == nil) then return; end
     local okb, bar = pcall(require, 'modules/bar');
@@ -371,8 +374,8 @@ local function use(e)
     if (tag == '<me>' and e.kind ~= 'item' and not CF.try(e.kind, e.res, e.name)) then return; end   -- armed: again casts
     if (tag ~= '<me>') then CF.cancel(); end
     st_note(e.kind, e.res, tag);
-    -- enemy-only spells (Targets 0x20 and none of 0x01-0x10): the pick is <stnpc>, which also lands on NPCs and
-    -- objects, so the cast is held back in M.packet_out unless the picked target is a mob (dev 12-17)
+    -- enemy-only spells (Targets 0x20 and none of 0x01-0x10): the pick is <st> (the game keeps it to enemies);
+    -- as a backstop the cast is still held back in M.packet_out unless the picked target is a mob (dev 12-17)
     local t = (e.kind == 'ma' and e.res) and (e.res.Targets or 0) or 0;
     if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then
         mob_only.id, mob_only.name, mob_only.until_t = e.res.Index, e.name, os.clock() + 30;

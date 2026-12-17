@@ -20,6 +20,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- meeb Commands / Magic list: spells that only go on an enemy open the arrow with <st>, so it skips NPCs and objects as the game does.
 - Self-only spells from meeb Commands: after the first Enter the target bar shows you with the spell name every time, with or without a target.
 - meeb Commands lists: the list shows whole rows only, at the top and bottom edges.
 - Target bar: picking the monster you already have targeted (Switch Target, an offensive spell) shows the second sub-target panel, as the game does.

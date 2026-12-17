@@ -60,6 +60,9 @@ local CF = require('modules/confirm');   -- self-only: Enter again to cast, as t
 local function target_tag(res)
     local t = res and res.Targets or 0;
     if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end    -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
+    -- enemy only: <st>, which follows the spell's own targets (dev 12-17 on 1472: with a Home Point held, the arrow
+    -- went to a Skimmer, "out of range"); <stnpc> also took NPCs and objects
+    if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
     if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
     if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC
@@ -73,7 +76,7 @@ end
 -- The <st..> pick: the target bar names the action while the game's arrow is up, as it does for the game's
 -- own menus (aryl 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
 -- while picking, modules/hotbar.lua ST); spells by Index, abilities / weapon skills by Id.
-local ST_FLAGS = { ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
+local ST_FLAGS = { ['<st>'] = false, ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
 local function st_note(kind, res, tag)
     if (ST_FLAGS[tag] == nil or res == nil) then return; end
     local okb, bar = pcall(require, 'modules/bar');
