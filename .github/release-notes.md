@@ -6,6 +6,7 @@
 - meeb Conquest (`/mui conquest`) now also shows Region Info's Campaign page (Allied Notes, areas held, each nation's reconnaissance, morale and prosperity, each area's owner, fortifications, resources and heroism) and Colonization page (Bayld, coalition ranks, each area's colonization rate and bivouacs) in place of the game's boxes, once the game has sent that map.
 - `/mui winlog`: logs each game window the first time it opens (id, zone, where) to config\addons\meebui\winlog.txt, for planning more meeb menus. `/mui winlog off` stops it.
 - Home > MeebSwap gear grid: a Copy to all characters button puts this character's grid spot, size, opacity, background and lock on your other characters (same as `/meeb grid copy`).
+- meeb lists (off by default, `/mui lists`): Linkshell, Level Sync, Missions, Quests, the Mog House menus, Auction House category menus, Help, Tutorial, Friend List and Blacklist show as meeb lists with the game's own rows. `/mui lists off <group>` leaves one group to the game; `/mui lists dump` writes what was read to listrows.txt.
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 
 **Changed**
