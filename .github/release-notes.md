@@ -1,3 +1,8 @@
+## MeebUI next
+
+**New**
+- Self bar: while Hide me in party list is on and you're in a party, the self bar shows when you're the leader, alliance leader or quartermaster.
+
 ## MeebUI 0.99.10
 
 Your bag space on the Bags button, an opt-in points tracker and network bar, and a lot of work on the experimental meeb menus.

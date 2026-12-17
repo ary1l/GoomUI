@@ -2962,6 +2962,28 @@ function C.sb_tp_col(tp)
     if tp >= 3000 then return theme.U.TP_MAX elseif tp >= 1000 then return theme.U.TP_RDY end
     return theme.U.TP
 end
+-- your party roles on the self bar's top line, only while the party list leaves your row out (party.lua hideSelf),
+-- so you can still see them (dev 12-17). Flags: GetMemberFlagMask(0), GP_GROUP_ATTR bits per atom0s XiPackets 0x00DD
+-- (leader 0x04, alliance leader 0x08, QM 0x10, alliance QM 0x20), the same bits and colours as the party list.
+-- Solo (party count 1 or less): nothing. Returns nil or a list of { text, colour }.
+C.SB_ROLE = { al = { 1, 0.565, 0.188, 1 }, l = { 1, 0.816, 0.251, 1 }, aq = { 0.251, 0.878, 0.753, 1 }, q = { 0.251, 0.878, 0.376, 1 } }
+function C.sb_roles(party)
+    local P = package.loaded['modules/party']
+    if P == nil or P.hide_self == nil or not P.hide_self() then return nil end
+    if (party:GetAlliancePartyMemberCount1() or 0) <= 1 then return nil end
+    local fl = party:GetMemberFlagMask(0) or 0
+    local sid = party:GetMemberServerId(0) or 0
+    local t, R = {}, C.SB_ROLE
+    if (sid ~= 0 and sid == (party:GetAllianceLeaderServerId() or 0)) or bit.band(fl, 0x08) ~= 0 then
+        t[#t + 1] = { 'Alliance leader', R.al }
+    elseif bit.band(fl, 0x04) ~= 0 then
+        t[#t + 1] = { 'Leader', R.l }
+    end
+    if bit.band(fl, 0x20) ~= 0 then t[#t + 1] = { 'Alliance QM', R.aq }
+    elseif bit.band(fl, 0x10) ~= 0 then t[#t + 1] = { 'QM', R.q } end
+    return (#t > 0) and t or nil
+end
+
 function C.sb_num(dl, x, y, col, n, shade)
     local s = C.SB.num[n]
     if s == nil then s = tostring(n); C.SB.num[n] = s end
@@ -3032,7 +3054,14 @@ function C.draw_selfbar(sx, sy)
                 imgui.TextColored(theme.JOB_F4[C.sb_job(sj)] or theme.TXT_LABEL, C.sb_job(sj) .. sl)
             end
         end
-        if job == '' and (gm.on or bg.on) then imgui.Dummy({ 1, imgui.GetTextLineHeight() }) end   -- the buttons' line
+        local roles = C.sb_roles(party)
+        if roles then
+            for i, r in ipairs(roles) do
+                if job ~= '' or i > 1 then imgui.SameLine(0, (i == 1) and SP or theme.px(6)) end
+                imgui.TextColored(r[2], r[1])
+            end
+        end
+        if job == '' and not roles and (gm.on or bg.on) then imgui.Dummy({ 1, imgui.GetTextLineHeight() }) end   -- the buttons' line
         -- the numbers over their bars, side by side: HP, MP (jobs with none: left out), TP
         local hp, hpp = party:GetMemberHP(0) or 0, party:GetMemberHPPercent(0) or 0
         local mp, mpp = party:GetMemberMP(0) or 0, party:GetMemberMPPercent(0) or 0
