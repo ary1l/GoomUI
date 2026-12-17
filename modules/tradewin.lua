@@ -32,14 +32,17 @@ local WANT = { ['handover'] = true, ['trade   '] = true, ['gift    '] = true, ['
 local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Points', ['fp_cat2 '] = 'Alter Ego Points',
     ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity', ['link6   '] = 'Linkshell',
     ['arealist'] = 'Search Area', ['scresult'] = 'Search Results',
-    ['comgenre'] = 'Comment' };  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
+    ['comgenre'] = 'Comment', ['prty1   '] = 'Party', ['prty2   '] = 'Party', ['prty3   '] = 'Party' };  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
 -- a native list's second window under the one with the tab: thinner frame, no tab (it would cover the window above).
 -- comgenre: Search > Edit Comment's category list, top right (dev's 12-17 probe 2432,48 to 2544,170, 8 rows).
 -- scresult: Search's results list (dev's 12-17 probe 16,48 to 382,296; rows are players, nothing stored).
 -- Linkshell (dev's 12-17 probe at 2560x1080): link6 16,48 to 382,104 (header, no rows), link5 16,106 to 382,296 (list, 10 rows).
 -- sccompar: Edit Comment's second step (EXP Party: Search, Seek Party, Find Member, Other), opens over comgenre (dev's 12-17 probe 2432,48 to 2544,106).
 local NATIVE_SUB = { ['link5   '] = true, ['link12  '] = true,  -- link12: Linkshell Member List (XIUI+), same place as link5 (dev's 12-17 probe)
-    ['sccompar'] = true, ['sccomite'] = true, ['sccomls '] = true };  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
+    ['sccompar'] = true, ['sccomite'] = true, ['sccomls '] = true,
+    -- Party's second lists (XIUI+: Party Options, Member List, Alliance Options, Search Options); the first list (prty1-3,
+    -- one per party state; dev's 12-17 probe as leader: prty3 at the top right, 12 rows) gets the Party tab
+    ['prty4   '] = true, ['prty5   '] = true, ['prty7   '] = true, ['prty8   '] = true };  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
 for k in pairs(NATIVE) do WANT[k] = true; end
 for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
