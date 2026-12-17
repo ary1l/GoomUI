@@ -212,7 +212,9 @@ local function set_ids(prof, label)
         end
     end
     if (#need - #remove > slots) then
-        err(('Not enough free slots: %d more needed.'):fmt(#need - #remove - slots));
+        -- (tester 12-17 read "6 more needed" as a bug: say what is to set, what fits and how many to drop)
+        err(('%s: %d to set, but only %d of the %d slots are free here. Pick %d fewer, or remove set ones first.')
+            :fmt(label, #need, slots + #remove, MAX, #need - #remove - slots));
         return;
     end
     for _, id in ipairs(remove) do cancel(id); end
@@ -543,7 +545,15 @@ function R.page()
     imgui.EndChild();
 
     local pick = selected();
-    imgui.Text(('%d picked'):fmt(#pick));
+    local fresh = 0;   -- picked ones that take a slot (not set, done or set by the game)
+    for _, id in ipairs(pick) do if (active[id] == nil and not done[id] and not auto(id)) then fresh = fresh + 1; end end
+    if (fresh > free()) then
+        imgui.TextColored({ 1, 0.45, 0.35, 1 }, ('%d picked, %d free'):fmt(#pick, free()));
+        W.hover(('%d of the picked ones need a slot and %d are free: pick %d fewer, or Set now sets the first %d.')
+            :fmt(fresh, free(), fresh - free(), free()));
+    else
+        imgui.Text(('%d picked, %d free'):fmt(#pick, free()));
+    end
     imgui.SameLine();
     if (imgui.Button(('Set now##roe_pset'))) then
         local n = 0;

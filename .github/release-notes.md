@@ -22,6 +22,7 @@
 - meebChat typing bar: a channel shows before your first plain line (your last login's, with a ?).
 - Lift game menus above meebChat: menus now go above every stacked meebChat window, not only the lowest.
 - meeb Magic list: an empty list (Blue Magic with nothing set, for one) says "No spells available." like the game.
+- RoE page: the picked count shows the free slots beside it (red when more are picked than fit, with how many to drop on hover), and setting too many now says how many are to set, how many slots are free and how many to drop, in place of "6 more needed".
 - Settings > Target bar > Reset now resets only the target bar page. It no longer turns off meeb menus and windows, Look & game UI settings or other MeebUI parts you had on.
 - meeb Equipment: over the game's Equipment menu, it now sits on the game's dark box with its gear grid filling it, so the box no longer shows. A spot you moved it to is kept for the Equipment window opened from meeb Commands.
 
