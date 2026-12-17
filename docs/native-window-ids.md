@@ -1,6 +1,6 @@
 # Native FFXI window ids (8 characters, space-padded)
 
-From the client's own menu table, as listed by Team-XIUI/XIUIplus (GPL-3.0, same as MeebUI) in `src/shared/native_menu_windows.hpp` at aeab31e (2026-12-15). Labels and groups are XIUI+'s. Cross-check: ids aryl's probes saw on 12-15/16 (meritcat, meritinf, bluehelp, fp_cat, fp_info, quest00, fep, joblevel, masterle, btlskill, mgcskill, trdskill, level, evitem, loot, comyn, query, playermo) are all here; fe_main (Trust Ascension list) is not.
+From the client's own menu table, as listed by Team-XIUI/XIUIplus (GPL-3.0, same as MeebUI) in `src/shared/native_menu_windows.hpp` at aeab31e (2026-12-15). Labels and groups are XIUI+'s. Cross-check: ids dev's probes saw on 12-15/16 (meritcat, meritinf, bluehelp, fp_cat, fp_info, quest00, fep, joblevel, masterle, btlskill, mgcskill, trdskill, level, evitem, loot, comyn, query, playermo) are all here; fe_main (Trust Ascension list) is not.
 
 Use: probe / plan ids for meeb menus (U.game_window_*). An id here means the window exists; it says nothing about its row layout. Quote the id with its spaces, e.g. `'prty1   '`.
 

@@ -1,5 +1,5 @@
 -- MeebUI: AAEV static data (was aaev data.lua)
--- NOTE(aryl): ported verbatim from Windower AAEV 1.2.0beta by darkewaffle.
+-- NOTE(dev): ported verbatim from Windower AAEV 1.2.0beta by darkewaffle.
 
 local data = {};
 

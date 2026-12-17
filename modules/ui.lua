@@ -182,7 +182,7 @@ function U.game_windows_vis(want, v)
 end
 
 -- The selected row of the open game window with this id (CTkMenuCtrlData +0x4C, sruon/Ashita4-MenuManager
--- raw/tk_menu_ctrl_data.h, MIT), and its button count (+0x58); nil when it isn't open. In game (aryl's probe 12-14,
+-- raw/tk_menu_ctrl_data.h, MIT), and its button count (+0x58); nil when it isn't open. In game (dev's probe 12-14,
 -- main menu 'menuwind'): 1 for its first row, Magic = 3; count 15 with 12 rows shown.
 function U.game_window_addr(id)
     local p = find('list');
@@ -579,7 +579,7 @@ function U.game_windows_cursor(want, v)
     return n;
 end
 
--- The game's help bar at the top ('helpwind', its title box 'titlewin': read in game with /meebui cmd probe, aryl
+-- The game's help bar at the top ('helpwind', its title box 'titlewin': read in game with /meebui cmd probe, dev
 -- 12-14): it shows the hidden game menu's help ('Commands: Open input window...') under a meeb menu. Hidden while any
 -- meeb menu that takes a game menu's place asks (owner: 'cmd', 'equip', ...), its own visibility given back when the
 -- last one lets go.

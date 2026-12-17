@@ -1,7 +1,7 @@
 --[[
 * MeebUI - self-only actions picked from meeb Commands / meeb Magic list wait for a second Enter (or click), as the
-* game's own menu does (aryl 12-17: Enter picks the spell, the arrow shows on you, Enter again casts). The game skips
-* its arrow for a self-only action sent with a <st..> tag (aryl in game 12-17: <stpt> cast at once), so meeb keeps the
+* game's own menu does (dev 12-17: Enter picks the spell, the arrow shows on you, Enter again casts). The game skips
+* its arrow for a self-only action sent with a <st..> tag (dev in game 12-17: <stpt> cast at once), so meeb keeps the
 * pick itself: first use arms it, the same action again sends it with <me>; any other key, another action, the menu
 * closing or 20 s drops it.
 * Target bar: modules/bar.lua set_self_pick shows you as the pick with the armed action's name, target held or not

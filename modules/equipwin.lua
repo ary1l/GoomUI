@@ -161,7 +161,7 @@ local function desc(res)
     return d;
 end
 
--- the item the info box under the grid shows (as the game's Equipment window does: aryl 12-15): the one hovered,
+-- the item the info box under the grid shows (as the game's Equipment window does: dev 12-15): the one hovered,
 -- else the keys' cursor's, else the picked slot's; set while drawing, shown at the end of the frame
 local focus, focus_hov = nil, false;
 local function tip(res, hovered)

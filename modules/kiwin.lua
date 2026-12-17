@@ -142,7 +142,7 @@ local function draw(native)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
         local list = shown();
         -- the description: below (the default), above, left or right of the list, or in a window of its own you can
-        -- move (cfg.ki_desc; Game UI > meeb Key items > Description, or /meebui ki desc <side>; aryl 12-15)
+        -- move (cfg.ki_desc; Game UI > meeb Key items > Description, or /meebui ki desc <side>; dev 12-15)
         local side = M.SIDES[cfg.ki_desc] and cfg.ki_desc or 'below';
         local function desc()
             if (pick == nil) then return; end

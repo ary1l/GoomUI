@@ -54,7 +54,7 @@ local mm = AshitaCore:GetMemoryManager();
 local MP = require('modules/mobpick');   -- enemy-only: meeb picks the monster; click again to send
 local CF = require('modules/confirm');   -- self-only: Enter again to cast, as the game's menu
 
--- Target tag: always a pick, as the game's own menus ask you to confirm the target (aryl 12-17, even self-only spells
+-- Target tag: always a pick, as the game's own menus ask you to confirm the target (dev 12-17, even self-only spells
 -- and with a monster targeted). Spell / ability Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self,
 -- 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember, 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Tags (bg-wiki Macro):
 -- <stnpc> non-players, <stpc> players, <stal> alliance, <stpt> party (your own row first).
@@ -75,7 +75,7 @@ local function target_tag(res)
 end
 
 -- The <st..> pick: the target bar names the action while the game's arrow is up, as it does for the game's
--- own menus (aryl 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
+-- own menus (dev 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
 -- while picking, modules/hotbar.lua ST); spells by Index, abilities / weapon skills by Id.
 local ST_FLAGS = { ['<st>'] = false, ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
 local function st_note(kind, res, tag)

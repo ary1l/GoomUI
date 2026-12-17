@@ -81,7 +81,7 @@ function G.read(snap)
 end
 
 -- ask MeebSwap to put the grid at x, y (once per place; shown there here until it has moved, 2 s at most)
--- The same spot is sent again only if the grid has reported another place since (aryl 12-17: a window attached above
+-- The same spot is sent again only if the grid has reported another place since (dev 12-17: a window attached above
 -- the grid bounced every ~2 s: when MeebSwap put the grid a few px off the sent spot (kept on screen, rounding), the
 -- spot was resent each time the 2 s hold ran out, and the grid's noted place flipped between the two).
 function G.send(x, y)

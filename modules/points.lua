@@ -1,6 +1,6 @@
 --[[
 * MeebUI: meeb Points tracker (off by default, /meebui points). Experience, capacity, limit and exemplar points per
-* hour on the window; totals, job points and merit points earned this session on hover (aryl 12-17).
+* hour on the window; totals, job points and merit points earned this session on hover (dev 12-17).
 *
 * Sources:
 *   packet ........ 0x02D GP_SERV_BATTLE_MESSAGE2 (atom0s XiPackets world/server/0x002D): Data u32 at 0x10,
@@ -44,7 +44,7 @@ local DIM      = theme.u32(170, 170, 180);
 local GOLD     = theme.u32(240, 210, 120);
 
 -- The rate is read every 5 s, not every frame: the span grows each second, so the number (and with it the
--- window's auto-size) changed every frame and the box jumped (aryl 12-17 02:21: "bounce every couple of seconds").
+-- window's auto-size) changed every frame and the box jumped (dev 12-17 02:21: "bounce every couple of seconds").
 local shown, shown_t = {}, -1;
 local RATE_EVERY = 5;
 
@@ -120,7 +120,7 @@ function M.render()
         local wx, wy = imgui.GetWindowPos();
         local pad, gap = theme.px(6), theme.px(10);
         local lh = imgui.GetTextLineHeight();
-        -- the rate only on the window; totals, job points and merits on hover (aryl 12-17)
+        -- the rate only on the window; totals, job points and merits on hover (dev 12-17)
         -- fixed rate column: as wide as the widest the format can be, so a new digit never resizes the box
         local c1, c2 = 0, (imgui.CalcTextSize('888.8k/h'));
         for _, l in ipairs(lines) do
@@ -165,9 +165,9 @@ function M.command(arg)
     if (cfg == nil) then return nil; end
     if (arg == 'reset') then reset(); return 'meeb Points tracker: totals and rates reset.'; end
     -- where: what the box is stuck to (an attached window follows the other's edge each frame, so it moves when that
-    -- one grows or shrinks; aryl 12-17 "still bounces"); free: unstick it (stays where it is)
+    -- one grows or shrinks; dev 12-17 "still bounces"); free: unstick it (stays where it is)
     if (arg == 'where' or arg == 'free') then
-        if (arg == 'where' and os.clock() - (M.where_at or -9) < 3) then return nil; end   -- once per 3 s (aryl's shot: 11 lines in 2 s)
+        if (arg == 'where' and os.clock() - (M.where_at or -9) < 3) then return nil; end   -- once per 3 s (dev's shot: 11 lines in 2 s)
         M.where_at = os.clock();
         local l = (type(cfg.snap_links) == 'table') and rawget(cfg.snap_links, 'points') or nil;
         if (type(l) ~= 'table') then return 'meeb Points: not attached to another window.'; end

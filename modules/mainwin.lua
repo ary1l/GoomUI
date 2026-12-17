@@ -10,20 +10,20 @@
 *
 * Sources:
 *   window id ..... 'menuwind' (onimitch/ffxi-ashita-minimapcontrol defines.lua main menu = 'menuwind'), seen in game
-*                   in aryl's /meebui cmd probe 12-14 (frame 2432,48 to 2544,250 of 2560x1080). Page 2 'socialme':
+*                   in dev's /meebui cmd probe 12-14 (frame 2432,48 to 2544,250 of 2560x1080). Page 2 'socialme':
 *                   from that list too, not seen in game yet.
-*   cursor ........ CTkMenuCtrlData +0x4C (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT): aryl's probe,
+*   cursor ........ CTkMenuCtrlData +0x4C (sruon/Ashita4-MenuManager raw/tk_menu_ctrl_data.h, MIT): dev's probe,
 *                   cursor on Magic = 3, so 1 = the first row. Count +0x58 reads 15 with 12 rows shown (unknown why).
-*   rows .......... aryl's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
+*   rows .......... dev's screenshot of the retail main menu 12-14 (the game draws them, Lua can't read them).
 *   submenus ...... window ids from XIUI+'s native window table (Team-XIUI/XIUIplus src/shared/native_menu_windows.hpp:
 *                   statcom 'Status Menu', mgcmenu 'Magic Menu', tskill1 'Synthesis Menu', abimenu 'Ability Menu',
 *                   searchma 'Search Menu', cnqframe 'Region Info Menu', myroom 'Mog House Menu'); mgcmenu also seen
-*                   in aryl's probe 12-14. Mog House rows, and Map read as Mog House there: BG-Wiki Main Menu page.
-*                   (cursor 8 on Trust, so 1 = the first row as the main menu). Rows from aryl's screenshots 12-14.
+*                   in dev's probe 12-14. Mog House rows, and Map read as Mog House there: BG-Wiki Main Menu page.
+*                   (cursor 8 on Trust, so 1 = the first row as the main menu). Rows from dev's screenshots 12-14.
 *                   Party (prty1) is left to the game: its rows change with party state. Map and Linkshell open
 *                   windows, not lists. Their rows are drawn left of the meeb main menu, lit by the game's cursor.
 *   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands. The game draws this one
-*                   anyway (aryl 12-14), so /meebui main move (test) moves it off screen with the game's own move
+*                   anyway (dev 12-14), so /meebui main move (test) moves it off screen with the game's own move
 *                   function (ui.lua game_window_move, XIUI+'s way), else by its frame.
 --]]
 
@@ -125,7 +125,7 @@ local moved = false;
 local P_OPEN = { true };
 local trace, last = false, nil;
 -- /meebui main move (testing, off by default, not saved): moves the game's main menu frame past the right edge of the
--- screen, as its visibility bytes don't hide it (aryl 12-14). moved_w[win] = { l, t, r, b, nx, ny } as the game had it
+-- screen, as its visibility bytes don't hide it (dev 12-14). moved_w[win] = { l, t, r, b, nx, ny } as the game had it
 -- (nx, ny: its left / top as a share of the screen, for meeb's place).
 local moved_w = {};
 -- the game's main menu off screen while meeb's shows (dev 12-16: it still drew at the right): on unless /meebui main

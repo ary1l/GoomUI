@@ -1033,10 +1033,10 @@ local function mascot(dl, x1, y1, x2, y2, mul)
     DL.AddImage(dl, id, V1, V2, { 0, 0 }, { 1, 1 }, theme.u32(255, 255, 255, a));
 end
 
--- The right-click menu on a meebChat window (aryl 12-15; FancyChat has click-to-copy a line, a big history mode and
+-- The right-click menu on a meebChat window (dev 12-15; FancyChat has click-to-copy a line, a big history mode and
 -- saving tabs to disk: github.com/ariel-logos/FancyChat README). Expand / back, Copy line, Copy what's shown, Jump to
 -- newest, Reply to <sender> (tells), Open <link> (http/https/www. in the line), Save this tab's log, meebChat settings.
--- Saving a tab's log (aryl 12-15: big history as a way to keep logs, tidy lines and tidy files). One folder,
+-- Saving a tab's log (dev 12-15: big history as a way to keep logs, tidy lines and tidy files). One folder,
 -- config\\addons\\meebui\\<Name>_<id>\\logs\\ (beside, not in, the battle log's chatlog\\ settings), one file per tab per
 -- day, "<YYYY-MM-DD> <Tab>.txt". A save adds only the lines not saved yet this session, each "[HH:MM:SS] [Channel] text"
 -- (plain text, no colour codes, meebChat's own stamp taken off). Files older than Keep logs (days, Settings >
@@ -1300,7 +1300,7 @@ local function render_win(wn)
     local mode = cfg.idle_mode or 'stay';
     local idle_s = tonumber(cfg.idle) or 20;
     local spent = os.clock() - last_add;
-    -- (not while /meebui move is on: every window shows full size to place it, aryl 12-14)
+    -- (not while /meebui move is on: every window shows full size to place it, dev 12-14)
     if (mode ~= 'stay' and not snap.all and not ws.big and ws.scroll == 0 and spent > idle_s) then
         local mx, my = imgui.GetMousePos();
         idle = not (mx >= cfg[X] and mx < cfg[X] + cfg[Wd] and my >= cfg[Y] and my < cfg[Y] + cfg[Ht]);
@@ -1322,7 +1322,7 @@ local function render_win(wn)
     end
     local small = idle and mode == 'shrink';
     if (small ~= (ws.small == true)) then ws.small = small; ws.placed = false; end
-    -- expanded (as the game's log can be, aryl 12-15): expand_lines tall, its bottom edge where it is; not saved
+    -- expanded (as the game's log can be, dev 12-15): expand_lines tall, its bottom edge where it is; not saved
     local big = ws.big == true;
     if (big ~= (ws.was_big == true)) then ws.was_big = big; ws.placed = false; end
     if (not ws.placed) then
@@ -1343,7 +1343,7 @@ local function render_win(wn)
         ws.placed = true;
     end
     imgui.SetNextWindowSizeConstraints({ theme.px(220), theme.px(40) }, { 4000, 3000 });
-    snap.RANGE[ws.id] = 28;   -- chat panels snap to each other from twice as far as other windows (aryl 12-15)
+    snap.RANGE[ws.id] = 28;   -- chat panels snap to each other from twice as far as other windows (dev 12-15)
     snap.pre(ws.id, true);
     local flags = FLAGS;
     if (snap.held() or small or big) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoResize); end
@@ -1356,7 +1356,7 @@ local function render_win(wn)
         ws.big_r = big and { wx, wy, wx + ww, wy + wh } or nil;
         ws.r = { wx, wy, wx + ww, wy + wh };   -- (M.fep_move)
         -- Move windows on: a drag from anywhere in it (tabs and lines too) moves it with snapping, but not from its
-        -- edges, which still resize it (aryl 12-15: hard to snap chat panels together)
+        -- edges, which still resize it (dev 12-15: hard to snap chat panels together)
         if (imgui.IsMouseClicked(0)) then ws.press_w, ws.press_h = cfg[Wd], cfg[Ht]; end   -- (resized: size changed since)
         if (snap.all) then
             local mx, my = imgui.GetMousePos();

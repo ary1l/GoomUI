@@ -6,7 +6,7 @@
 * hidden cursor stays put and its hidden menu does not act). Escape goes to the meeb menu only while it has a list or
 * a slot open (it closes that, as the game's menus step back); otherwise the game gets it and closes its menu.
 * Typing in a meeb filter box (Find...): the meeb menu's cursor stays put, but arrows and Enter still don't reach the
-* game's hidden menu (aryl 12-14: with the box focused they moved it to Chat and changed the chat mode; the box takes
+* game's hidden menu (dev 12-14: with the box focused they moved it to Chat and changed the chat mode; the box takes
 * its keys from the window messages, not DirectInput). Escape is the game's then.
 *
 * Gamepad: through the crossbar's controller (modules/pad.lua, crossbar on), its library buttons (Settings > Hotbars
@@ -78,7 +78,7 @@ local function typing()
     return ok and io ~= nil and io.WantTextInput == true;
 end
 
--- Held arrows / numpad / pad directions repeat (the keyboard's events don't: aryl 12-14, one press per row):
+-- Held arrows / numpad / pad directions repeat (the keyboard's events don't: dev 12-14, one press per row):
 -- after REP_WAIT, every REP_EVERY seconds, for as long as it is held. src: the key code or pad control.
 local REP_WAIT, REP_EVERY = 0.35, 0.06;
 local MOVE = { up = true, down = true, left = true, right = true };
@@ -104,7 +104,7 @@ end
 -- and which of them came from the pad (second return, [i] = true).
 function M.pop(o)
     -- (no repeats while a Find box is typed in: a held Up that went into the box repeated there and came straight back
-    -- out, aryl 12-15 "cursor fights")
+    -- out, dev 12-15 "cursor fights")
     if (next(rep) ~= nil and typing()) then for k in pairs(rep) do rep[k] = nil; end end
     if (next(rep) ~= nil) then
         if (owner() ~= o) then
@@ -139,7 +139,7 @@ function M.dir(cmd, down, src)
 end
 
 -- The game also reads the keyboard's state each frame (DirectInput key array), not only key events: a held or pressed
--- arrow / Enter reached its hidden menu that way (aryl 12-14: the hidden Abilities submenu opened and its cursor moved
+-- arrow / Enter reached its hidden menu that way (dev 12-14: the hidden Abilities submenu opened and its cursor moved
 -- while meeb Commands had the keys). So while a meeb menu has the keys, those keys read as up to the game there too.
 -- key_state: e.data_raw is the writable 256-byte array, one byte per DIK code (Ashita's example addon).
 -- A key cleared here stays cleared until it is let go, even when the meeb menu closes on that press (Enter that picks
@@ -190,7 +190,7 @@ ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').
     if (typing()) then   -- typing in a Find box: not for the meeb cursor, and still not for the hidden game menu
         local o = owner();
         if (o == nil) then return; end
-        -- the meeb menu's own Find box: Down / Enter / Escape go back to its list (aryl 12-14)
+        -- the meeb menu's own Find box: Down / Enter / Escape go back to its list (dev 12-14)
         if (claims[o].find and (cmd == 'down' or cmd == 'ok' or cmd == 'back')) then
             if (qowner ~= o) then queue, qpad, qowner = {}, {}, o; end
             if (#queue < 8) then queue[#queue + 1] = cmd; qpad[#queue] = false; end

@@ -1116,7 +1116,7 @@ local function gu_menus(c)
         W.hover('Which side of the menu a list opened from it shows on (Status, Region Info, Trust Ascension ...). '
             .. 'It goes on the other side when there is no room.');
     end
-    if (c.ki_replace == true) then   -- where a picked key item's description shows (aryl 12-15)
+    if (c.ki_replace == true) then   -- where a picked key item's description shows (dev 12-15)
         local cur = c.ki_desc or 'below';
         imgui.AlignTextToFramePadding();
         imgui.Text('Key item description');

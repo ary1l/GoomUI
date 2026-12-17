@@ -65,7 +65,7 @@ local moved = false;
 local P_OPEN = { true };
 -- keys / pad (modules/menukeys.lua): on once one was used while open; col 'left' entries, 'right' the list
 -- find: the keys belong to the list's Find box (meeb's own state: set on the way in or on a click into it, cleared on
--- the way out, so Down / Enter / Escape always come back even if ImGui never took the focus; aryl 12-14 got stuck);
+-- the way out, so Down / Enter / Escape always come back even if ImGui never took the focus; dev 12-14 got stuck);
 -- to_find / from_find: go into it / out of it next frame; wait: asked ImGui for the focus, not given yet
 local kb = { on = false, col = 'left', row = 1, lrow = 1, scroll = false, find = false, to_find = false, from_find = false,
     wait = false };
@@ -74,7 +74,7 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 -- while going into / in Find: without NoNav (SetKeyboardFocusHere moves the focus through ImGui's nav, which NoNav
--- turns off for the window: the likely cause of aryl's stuck Find 12-14)
+-- turns off for the window: the likely cause of dev's stuck Find 12-14)
 local FLAGS_FIND = bit.band(FLAGS, bit.bnot(ImGuiWindowFlags_NoNav));
 local PANEL_BG = theme.u32(14, 12, 6, 200);
 local GREY = { 0.55, 0.55, 0.55, 1 };   -- a spell you can't cast yet (as mainwin's unlevelled jobs)
@@ -95,7 +95,7 @@ local function rname(res)
     return nm;
 end
 
--- Target tag: always a pick, as the game's own menus ask you to confirm the target (aryl 12-17, even self-only spells
+-- Target tag: always a pick, as the game's own menus ask you to confirm the target (dev 12-17, even self-only spells
 -- and with a monster targeted). Spell / ability Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self,
 -- 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember, 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Tags (bg-wiki Macro):
 -- <stnpc> non-players, <stpc> players, <stal> alliance, <stpt> party (your own row first).
@@ -116,7 +116,7 @@ local function target_of(res)
 end
 
 -- The <st..> pick: the target bar names the action while the game's arrow is up, as it does for the game's
--- own menus (aryl 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
+-- own menus (dev 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
 -- while picking, modules/hotbar.lua ST); spells by Index, abilities / weapon skills by Id.
 local ST_FLAGS = { ['<st>'] = false, ['<stpc>'] = 525, ['<stnpc>'] = 18, ['<stpt>'] = false, ['<stal>'] = false };   -- false: flags not read yet (bar.lua then goes by GetIsSubTargetActive)
 local function st_note(kind, res, tag)
@@ -457,7 +457,7 @@ end
 M.item_menu = item_menu;   -- meeb Items rows use it too (modules/itemwin.lua)
 
 local function draw_list(c, w, h)
-    -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the
+    -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (dev 12-14). Out: the
     -- box is left out for one frame, so ImGui lets go of it (an active item not drawn in a frame is dropped).
     if (not has_find(c)) then
         filter[1], kb.find, kb.to_find, kb.wait, kb.from_find = '', false, false, false, false;
@@ -631,7 +631,7 @@ local function my_tp()
 end
 -- the game's row 'row' of 'n' (n: the rows its menu should have now); else said in chat, with the reason: the row
 -- count, or the game's keys on another window (U.focus_id; game_pick only presses where the game would, manager
--- +0x54 = the window), or the game refusing the press. aryl 12-17: "7 rows here (7 expected)" was the old message
+-- +0x54 = the window), or the game refusing the press. dev 12-17: "7 rows here (7 expected)" was the old message
 -- for every failure, so the count was blamed when the press was what failed.
 local function native_row(name, row, n)
     return function ()
@@ -804,7 +804,7 @@ local last_w, last_h = 0, 0;   -- the menu's size last frame (to keep it off mee
 local function draw(native)
     local d = imgui.GetIO().DisplaySize;
     -- no dark patch over the game's menu place any more: with the menu hidden it was the black box left behind this
-    -- one (aryl in game 12-13)
+    -- one (dev in game 12-13)
     local ex, ey = tonumber(cfg.cmd_x), tonumber(cfg.cmd_y);
     if (ex == nil or ey == nil) then
         if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
@@ -834,7 +834,7 @@ local function draw(native)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
         imgui.BeginGroup();
         ML.title('Commands');
-        -- the left column: wide enough for its longest row with the '> ' cursor mark (aryl 12-17: "Switch Target"
+        -- the left column: wide enough for its longest row with the '> ' cursor mark (dev 12-17: "Switch Target"
         -- showed as "Switch T" at a bigger font)
         local ents = entries();
         local solo = solo_list(cat);
@@ -851,7 +851,7 @@ local function draw(native)
             local act = e[2];
             local key = kb.on and kb.col == 'left' and kb.row == i;
             -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
-            -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
+            -- (dev 12-14: Magic stayed lit after Left while the cursor was on Items)
             local open = type(act) == 'string' and (cat == act or (act == 'ma0' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
             local dim = kb.on and not key and open;
             ML.sel_push();
@@ -877,7 +877,7 @@ local function draw(native)
     theme.font_pop(fp);
 end
 
--- Each list's resources are read once (all_of); the first time a list was opened that cost a stall (aryl 12-14:
+-- Each list's resources are read once (all_of); the first time a list was opened that cost a stall (dev 12-14:
 -- the first ability after opening meeb Commands was slow). Read them ahead, one list a frame, while it is shut.
 local WARM = { 'ma', 'ja', 'ws' };
 local warmed = 0;
@@ -946,7 +946,7 @@ function M.render()
     pcall(U.game_window_ids, ids);
     if (not ok or n == 0) then
         if (was_open) then pcall(U.game_windows_vis, HIDE, 1); pcall(U.game_windows_cursor, HIDE, 1); pcall(U.help_bar, 'cmd', false); end
-        -- the game's menu closed (Escape): meeb equipment opened from it closes with it (aryl 12-14)
+        -- the game's menu closed (Escape): meeb equipment opened from it closes with it (dev 12-14)
         if (was_open and equip_ours) then
             local okE, ew = pcall(require, 'modules/equipwin');
             if (okE) then ew.free = false; end
@@ -968,7 +968,7 @@ function M.render()
     if (not was_open) then opened_at = os.clock(); end
     was_open = true;
     -- only windows that open with the menu (its help strip...), in its first half second: later ones (the cast bar,
-    -- a target pick, a game list) are not the menu's (aryl 12-14: casttime / targetwi / ability were taken in).
+    -- a target pick, a game list) are not the menu's (dev 12-14: casttime / targetwi / ability were taken in).
     -- Listed in /meebui cmd probe, not in chat.
     if (os.clock() - opened_at < 0.5) then
         for id in pairs(ids) do
@@ -976,7 +976,7 @@ function M.render()
         end
     end
     pcall(U.game_windows_vis, HIDE, 0);
-    pcall(U.game_windows_cursor, HIDE, 0);   -- its pointing arrow draws through the visibility bytes (aryl 12-13)
+    pcall(U.game_windows_cursor, HIDE, 0);   -- its pointing arrow draws through the visibility bytes (dev 12-13)
     pcall(U.help_bar, 'cmd', true);          -- and the top help bar with the hidden menu's help
     M.free = false;
     draw(true);

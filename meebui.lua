@@ -20,7 +20,7 @@ addon.link    = 'https://github.com/ary1l/meebui';
 -- (carried_over.txt and carried_over2.txt, the first two tries, listed folders with get_directory(path) alone. That
 -- call gives a folder's subfolders, not its files, when it has no mask (XIUI lists its character folders that way;
 -- VanaCore's Addons.dll stand-in, compat/ashita.lua: "Folders always; files unless mask and subfolders are both
--- nil"), so the files in each character folder never came over (aryl 12-15: settings did not carry over). Now each
+-- nil"), so the files in each character folder never came over (dev 12-15: settings did not carry over). Now each
 -- folder is listed both ways (no mask, and the mask '.*'), which finds files and folders whichever way the call
 -- works. This third one runs once even after the first two.)
 local CARRY = 'carried_over3.txt';

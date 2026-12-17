@@ -316,7 +316,7 @@ local function attached(id, r)
         return x, (l.side == 'above') and (o.y - r.h) or (o.y + o.h), o;
     elseif (l.side == 'left' or l.side == 'right') then
         -- beside a pinned group (the target bar: it sits on its hotbar and grows upward, its top moving as panels come
-        -- and go) a window keeps its bottom's distance from the group's bottom, so it stays put (aryl 12-17: the gear
+        -- and go) a window keeps its bottom's distance from the group's bottom, so it stays put (dev 12-17: the gear
         -- grid beside the target bar, and the points box above the grid, jumped while a spell was hovered in meeb Magic
         -- and the bar's spell line opened above it)
         local y = (e ~= nil and ((f and f.up) or PIN[l.to])) and (o.y + o.h + e - r.h) or (o.y + d);
@@ -407,7 +407,7 @@ function S.grab(id)
 end
 
 -- A window let go after a resize: its right and bottom edges moved onto another window's edge (or the screen's)
--- within the range, so resized panels line up flush (meebChat, aryl 12-15). Returns the new w, h.
+-- within the range, so resized panels line up flush (meebChat, dev 12-15). Returns the new w, h.
 function S.snap_size(id, x, y, w, h)
     local lim = theme.px(S.RANGE[id] or 14);
     local now = os.clock();

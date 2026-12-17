@@ -205,7 +205,7 @@ local function trigger(name, down)
             end
         end
         -- the dpad is the game's menu cursor: under a meeb menu it never reaches the hidden menu, even where the
-        -- library's buttons are bound elsewhere or it is a diagonal (aryl 12-14: chat mode changed by itself while
+        -- library's buttons are bound elsewhere or it is a diagonal (dev 12-14: chat mode changed by itself while
         -- meeb Commands stayed on Attack). Its four directions move the meeb menu.
         if (name:sub(1, 5) == 'Dpad_') then
             local okm, mk = pcall(require, 'modules/menukeys');

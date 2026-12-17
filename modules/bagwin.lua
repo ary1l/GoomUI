@@ -87,7 +87,7 @@ end
 
 local function bag_label(b)
     if (b == -1) then return 'All bags'; end
-    local max = data.max[b] or 0;   -- the game shows the raw max (78/80 in aryl's screenshots), not max - 1
+    local max = data.max[b] or 0;   -- the game shows the raw max (78/80 in dev's screenshots), not max - 1
     if (max > 1) then return ('%s  %d/%d'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}), max); end
     return ('%s  (%d)'):format(BAG_NAME[b] or tostring(b), #(data.items[b] or {}));
 end
