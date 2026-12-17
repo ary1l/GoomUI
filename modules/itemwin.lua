@@ -197,21 +197,49 @@ end
 -- (ties by slot) and by slot, and uses the one whose row under the game's cursor is the game's selected item
 -- (IInventory GetSelectedItemId). By item id comes first; the lit-row check below still gives the game's window back
 -- when neither matches.
-local use_slot = false;   -- the order last matched: false = by item id, true = by slot
-local function by_id(rows)
-    local r = {};
-    for i, v in ipairs(rows) do r[i] = v; end
-    table.sort(r, function (a, b) if (a.id ~= b.id) then return a.id < b.id; end return (a.slot or 0) < (b.slot or 0); end);
+-- The game's Items list (Sort: Auto) is neither slot nor item id order (dev 12-17 on 1515). Ashita's IItem notes
+-- ResourceId as "mainly used for AH sorting", so that order is tried first, then item id, then slot; the one whose
+-- row under the game's cursor is the game's selected item is kept. The safety check below still gives the game's
+-- window back when none matches.
+local function rid(id)
+    local r = AshitaCore:GetResourceManager():GetItemById(id or 0);
+    return (r ~= nil and r.ResourceId) or 65535;
+end
+local function sorted_by(rows, key)
+    local r, k = {}, {};
+    for i, v in ipairs(rows) do r[i] = v; k[v] = key(v); end
+    table.sort(r, function (a, b)
+        if (k[a] ~= k[b]) then return k[a] < k[b]; end
+        if (a.id ~= b.id) then return a.id < b.id; end
+        return (a.slot or 0) < (b.slot or 0);
+    end);
     return r;
 end
+local ORDERS = {
+    function (rows) return sorted_by(rows, function (v) return rid(v.id); end); end,   -- resource id
+    function (rows) return sorted_by(rows, function (v) return v.id; end); end,        -- item id
+    function (rows) return rows; end,                                                  -- bag slot
+};
+local use_order = 1;
 local function ordered_rows(rows, row)
-    local sorted = by_id(rows);
     local okv, sel = pcall(function () return AshitaCore:GetMemoryManager():GetInventory():GetSelectedItemId(); end);
     if (okv and sel ~= nil and sel ~= 0 and sel ~= 65535 and row ~= nil) then
-        if (sorted[row] ~= nil and sorted[row].id == sel) then use_slot = false;
-        elseif (rows[row] ~= nil and rows[row].id == sel) then use_slot = true; end
+        for i = 0, #ORDERS - 1 do
+            local n = (use_order - 1 + i) % #ORDERS + 1;
+            local r = ORDERS[n](rows);
+            if (r[row] ~= nil and r[row].id == sel) then use_order = n; return r; end
+        end
     end
-    return use_slot and rows or sorted;
+    return ORDERS[use_order](rows);
+end
+-- the first rows in resource id order, for the chat line when no order matches
+local function rid_preview(rows)
+    local r, t = ORDERS[1](rows), {};
+    for i = 1, math.min(8, #r) do
+        local res = AshitaCore:GetResourceManager():GetItemById(r[i].id);
+        t[#t + 1] = ('%s (%s)'):format((res and res.Name and res.Name[1]) or tostring(r[i].id), tostring(rid(r[i].id)));
+    end
+    return table.concat(t, ', ');
 end
 
 -- Is meeb Inventory's lit row the game's own item? The game's selected item (Ashita IInventory GetSelectedItemId,
@@ -241,6 +269,8 @@ local function inv_matches(rows, row)
         local okx, sx = pcall(function () return AshitaCore:GetMemoryManager():GetInventory():GetSelectedItemIndex(); end);
         print(('[MeebUI] meeb Items: the game\'s item is %s (slot %s), MeebUI\'s lit row %d is %s; the game\'s window stays.')
             :format(item_name(sel), okx and tostring(sx) or '?', row, item_name(rows[row].id)));
+        local okp, pv = pcall(rid_preview, rows);
+        if (okp) then print('[MeebUI] meeb Items: by resource id the list would start ' .. pv); end
     end
     return false;
 end
