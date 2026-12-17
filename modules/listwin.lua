@@ -19,7 +19,7 @@
 *                   through that function. Spell ids: GetSpellById; ability ids: GetAbilityById, 1-0x1FF weapon skills
 *                   (as modules/cmdmenu.lua).
 *   hiding ........ modules/ui.lua game_windows_vis / game_windows_cursor, as meeb Commands.
-*   commands ...... as modules/cmdmenu.lua: <t> when the action can target others (Targets & 0xFC), else <me>.
+*   commands ...... as modules/cmdmenu.lua target_of: <t> on a targeted monster, else <stnpc> / <stpc> / <me>.
 *   groups ........ modules/hbui.lua menu_group (Windower resources job_abilities.lua).
 --]]
 
@@ -51,6 +51,32 @@ local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
 local mm = AshitaCore:GetMemoryManager();
+
+-- Target tag as the game's own menus pick (aryl 12-17: Magic list spells never reached an enemy). Spell / ability
+-- Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self, 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember,
+-- 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Enemy: <t> when your target is a monster (entity SpawnFlags 0x10 = Mob,
+-- sdk ffxi/entity.h), else <stnpc> (the game's target arrow on NPCs/monsters). Players / party / alliance / corpse:
+-- <stpc> (arrow on players; the game itself keeps it to the spell's valid ones). NPC only: <stnpc>. Self only: <me>.
+local function target_tag(res)
+    local t = res and res.Targets or 0;
+    if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end   -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
+    if (bit.band(t, 0x20) ~= 0) then
+        local ok, sf = pcall(function ()
+            local tg = mm:GetTarget();
+            local i = tg:GetTargetIndex(tg:GetIsSubTargetActive()) or 0;
+            if (i == 0) then return 0; end
+            return mm:GetEntity():GetSpawnFlags(i) or 0;
+        end);
+        return (ok and bit.band(sf or 0, 0x10) ~= 0) and '<t>' or '<stnpc>';
+    end
+    if (bit.band(t, 0x0E) ~= 0) then return '<stpc>'; end
+    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end
+    return '<me>';
+end
+
+local function tag_who(tag)
+    return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you' or 'the target you pick';
+end
 local rm = AshitaCore:GetResourceManager();
 
 local function send(cmd) AshitaCore:GetChatManager():QueueCommand(-1, cmd); end
@@ -76,8 +102,7 @@ local function use(e)
         if (hb ~= nil and hb.menu_group ~= nil and hb.menu_group[e.name]) then return; end
     end
     local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws' })[e.kind];
-    local t = (bit.band(e.res.Targets or 0, 0xFC) ~= 0) and '<t>' or '<me>';
-    send(('%s "%s" %s'):format(cmd, e.name, t));
+    send(('%s "%s" %s'):format(cmd, e.name, target_tag(e.res)));
 end
 
 local function tip(e)
@@ -92,7 +117,7 @@ local function tip(e)
     end
     -- what a click does (as meeb Commands, dev 12-16)
     if (not grp) then
-        local who = (bit.band(r.Targets or 0, 0xFC) ~= 0) and 'your target' or 'you';
+        local who = tag_who(target_tag(r));
         s = s .. ('\n\nClick: %s on %s'):format((e.kind == 'ma') and 'cast' or 'use', who);
     end
     imgui.SetTooltip(s);

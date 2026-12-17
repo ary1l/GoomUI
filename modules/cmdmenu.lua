@@ -30,7 +30,7 @@
 *                   taken as usable: not checked against the game's own Items list yet).
 *   magic kinds ... Magic opens its kinds first (White Magic, Black Magic, Songs, ...), as the game's own list; see
 *                   KINDS below. Ready now: only spells with enough MP and off recast.
-*   target ........ <t> when the action can target others (Targets & 0xFC), else <me> (tHotBar bindinggui.lua).
+*   target ........ target_of below: <t> on a monster you target, else <stnpc> / <stpc> / <me> by the Targets flags.
 *   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
 --]]
 
@@ -90,9 +90,30 @@ local function rname(res)
     return nm;
 end
 
+-- Target tag as the game's own menus pick (aryl 12-17: Magic list spells never reached an enemy). Spell / ability
+-- Targets flags, Ashita sdk ffxi/enums.h TargetFlags: 0x01 Self, 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember,
+-- 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Enemy: <t> when your target is a monster (entity SpawnFlags 0x10 = Mob,
+-- sdk ffxi/entity.h), else <stnpc> (the game's target arrow on NPCs/monsters). Players / party / alliance / corpse:
+-- <stpc> (arrow on players; the game itself keeps it to the spell's valid ones). NPC only: <stnpc>. Self only: <me>.
 local function target_of(res)
     local t = res and res.Targets or 0;
-    return (bit.band(t, 0xFC) ~= 0) and '<t>' or '<me>';
+    if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end   -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
+    if (bit.band(t, 0x20) ~= 0) then
+        local ok, sf = pcall(function ()
+            local tg = mm:GetTarget();
+            local i = tg:GetTargetIndex(tg:GetIsSubTargetActive()) or 0;
+            if (i == 0) then return 0; end
+            return mm:GetEntity():GetSpawnFlags(i) or 0;
+        end);
+        return (ok and bit.band(sf or 0, 0x10) ~= 0) and '<t>' or '<stnpc>';
+    end
+    if (bit.band(t, 0x0E) ~= 0) then return '<stpc>'; end
+    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end
+    return '<me>';
+end
+
+local function tag_who(tag)
+    return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you' or 'the target you pick';
 end
 
 local function hotbar() local ok, h = pcall(require, 'modules/hotbar'); return ok and h or nil; end
@@ -354,7 +375,7 @@ local function tip(e)
     if (e.kind == 'ws') then s = s .. '\nWeapon skill'; end
     if (e.kind == 'item' and e.n ~= nil) then s = s .. ('\nCarried: %d'):format(e.n); end
     -- what a click does (dev 12-16: no sign that a click uses the item)
-    local on = (target_of(r) == '<t>') and 'your target' or 'you';
+    local on = tag_who(target_of(r));
     if (e.kind == 'item') then s = s .. ('\n\nClick: use on %s\nRight click: more'):format(on);
     elseif (e.kind == 'ma') then s = s .. ('\n\nClick: cast on %s'):format(on);
     elseif (e.kind == 'ja' or e.kind == 'ws' or e.kind == 'pet') then s = s .. ('\n\nClick: use on %s'):format(on);
