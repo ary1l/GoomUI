@@ -313,6 +313,9 @@ local SOLO = {
         'Change Leader', 'Rearrange', 'Focus', 'Remove Member', 'Disband', 'Dissolve', 'Level Sync' },
         ord = { 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8 }, alt = 13, test = true },
     ['prty8   '] = { 'Distribution', { 'Lottery', 'Quartermaster' }, alt = 3, parent = 'prty3   ', test = true },
+    -- Search Results' Options ('scoption', Member List or Search > Enter on a name; dev's probe 12-17 23:07: 2432,48 to
+    -- 2544,138, count 6, cursor 1 on Tell). Rows 2 to 5 in the screenshot's order; test only until dev checks them.
+    ['scoption'] = { 'Options', { 'Tell', 'Request', 'Cancel Request', 'Send Message', 'Invite' }, alt = 6, test = true },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
     -- of it is in.
