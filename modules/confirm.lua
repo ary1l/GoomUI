@@ -4,9 +4,8 @@
 * its arrow for a self-only action sent with a <st..> tag (aryl in game 12-17: <stpt> cast at once), so meeb keeps the
 * pick itself: first use arms it, the same action again sends it with <me>; any other key, another action, the menu
 * closing or 20 s drops it.
-* Target bar: names the armed action through modules/bar.lua set_st_pending (as hotbar <st> macros). bar.lua shows it
-* while GetSubTargetFlags equals the flags given, so the flags given are the value the game left there (nonzero after
-* any earlier pick; with 0, nothing shows on the bar).
+* Target bar: modules/bar.lua set_self_pick shows you as the pick with the armed action's name, target held or not
+* (dev 12-17: the earlier set_st_pending way needed the game's leftover sub-target flags and stopped after a few casts).
 * Self only: spell / ability Targets flags == 0x01 (Ashita sdk ffxi/enums.h TargetFlags Self).
 ]]--
 
@@ -23,12 +22,8 @@ end
 
 local function bar_note()
     local b = bar();
-    if (b == nil or b.set_st_pending == nil) then return; end
-    if (armed == nil) then pcall(b.set_st_pending, nil); return; end
-    local ok, f = pcall(function () return mm:GetTarget():GetSubTargetFlags(); end);
-    f = (ok and f ~= nil and f ~= 0) and f or nil;
-    if (f == nil) then return; end
-    pcall(b.set_st_pending, armed.kind, armed.id, armed.name, f);
+    if (b == nil or b.set_self_pick == nil) then return; end
+    pcall(b.set_self_pick, armed and armed.name or nil);   -- the bar shows you as the pick, with the action's name
 end
 
 function M.cancel()
@@ -54,7 +49,6 @@ function M.armed() return armed; end
 function M.tick()
     if (armed == nil) then return; end
     if (os.clock() - armed.t >= 20) then M.cancel(); return; end
-    if (armed.kind == 'ma' or armed.kind == 'ja' or armed.kind == 'ws') then bar_note(); end
 end
 
 return M;

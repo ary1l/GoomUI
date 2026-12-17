@@ -832,6 +832,14 @@ end
 -- flags: GetSubTargetFlags while that pick is up (hotbar.lua ST); the game leaves the last value there after a pick
 -- closes, so only that value means 'up'.
 local st_pending = nil
+-- A self-only action armed by modules/confirm.lua (meeb's own confirm step; the game shows no arrow for it): the bar
+-- shows you as the pick, with '(action)', until it's cast or dropped (dev 12-17: with nothing targeted the name
+-- had no panel to show on, and after a few casts the game's sub-target flags no longer matched).
+function M.set_self_pick(name)
+    rcache.self_pick = (name ~= nil) and { name = name, t = os.clock() } or nil
+    last_logic_update = 0
+end
+
 function M.set_st_pending(kind, id, name, flags)
     if (kind ~= 'ma' and kind ~= 'ja' and kind ~= 'ws') or id == nil then st_pending = nil; return end
     st_pending = { kind = kind, id = id, name = name or '?', t = os.clock(), seen = false, flags = flags }
@@ -3362,7 +3370,11 @@ function M.render(preview, odyssey)
             sub_target_persistence = current_sub_idx
             sub_target_expires     = now + 2.0
         end
-        if now < sub_target_expires then
+        local self_pick = rcache.self_pick
+        if self_pick ~= nil and now - self_pick.t > 25 then self_pick, rcache.self_pick = nil, nil end
+        if self_pick ~= nil and sub_raw == 0 then
+            sub_idx = (mgr.party and mgr.party:GetMemberTargetIndex(0)) or 0
+        elseif now < sub_target_expires then
             sub_idx = sub_target_persistence
         else
             sub_idx                = 0
@@ -3477,6 +3489,7 @@ function M.render(preview, odyssey)
     -- the game's menu hint, else a hotbar <st> macro's action while its pick is up
     local menu_shown = last_menu_text
     if menu_shown == '' and st_pending ~= nil and st_pending.seen then menu_shown = '(' .. st_pending.name .. ')' end
+    if rcache.self_pick ~= nil then menu_shown = '(' .. rcache.self_pick.name .. ')' end
 
     -- the pick is the held target (an item's pick opens on you while you target yourself): one panel, the main one
     -- A pick on the held mob (Switch Target, an offensive spell) keeps both panels, as the game's own (dev 12-17 01:47).
