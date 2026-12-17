@@ -37,7 +37,8 @@ local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Poi
 -- comgenre: Search > Edit Comment's category list, top right (dev's 12-17 probe 2432,48 to 2544,170, 8 rows).
 -- scresult: Search's results list (dev's 12-17 probe 16,48 to 382,296; rows are players, nothing stored).
 -- Linkshell (dev's 12-17 probe at 2560x1080): link6 16,48 to 382,104 (header, no rows), link5 16,106 to 382,296 (list, 10 rows).
-local NATIVE_SUB = { ['link5   '] = true };
+-- sccompar: Edit Comment's second step (EXP Party: Search, Seek Party, Find Member, Other), opens over comgenre (dev's 12-17 probe 2432,48 to 2544,106).
+local NATIVE_SUB = { ['link5   '] = true, ['sccompar'] = true };
 for k in pairs(NATIVE) do WANT[k] = true; end
 for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
