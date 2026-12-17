@@ -426,7 +426,11 @@ local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['
     ['mcrselec'] = true, ['mcrselop'] = true,
     -- Items' sort Options box (Auto, Manual, Recycle Bin; dev 12-17 shot: over meeb's Menu). Both ids have those 3
     -- rows in the client's layout (itmsortw Item Sorting, itmsort2 Item Sorting Options); which one shows isn't probed.
-    ['itmsortw'] = true, ['itmsort2'] = true };
+    ['itmsortw'] = true, ['itmsort2'] = true,
+    -- Communication's own lists (dev's probes 12-17 22:21, both over meeb's Menu): Friend List's list (flistmai, 2432,48
+    -- to 2544,106: To List, Messages, Online Stat.) and Emote List's sort box (abisortw, 2432,48 to 2544,90). The emote
+    -- list itself (emote) opens at the left and is left alone.
+    ['flistmai'] = true, ['abisortw'] = true };
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
