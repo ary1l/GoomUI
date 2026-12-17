@@ -1,6 +1,6 @@
 --[[
 * MeebUI: meeb lists for Linkshell, Level Sync, Missions, Quests and plain menus (Mog House, Auction categories, Help,
-* Friends, a title NPC's Titles) (alpha, off by default, /meebui lists; /meebui lists off|on <group>).
+* Friends, a title NPC's Titles, Search's filters) (alpha, off by default, /meebui lists; /meebui lists off|on <group>).
 *
 * While one of these game windows is open, its buttons are read from the window's own draw list (as
 * U.game_window_buttons: CTkMenuCtrlData +0x14, button +0x2A x, +0x2C y, +0x3A number) together with each button's
@@ -41,6 +41,9 @@ local TITLE = {
     ['aucmeals'] = 'Meals', ['aucitem '] = 'Items', ['wepsort '] = 'Weapons', ['armsort '] = 'Armor',
     ['guide00 '] = 'Tutorial', ['faqmain '] = 'Help', ['friend  '] = 'Friend List', ['blkmain '] = 'Blacklist',
     ['titlehan'] = 'Titles',   -- a title NPC's list of titles
+    -- Search's filter lists (menus thread's split, 12-17): picks only, the search itself is the game's
+    ['acoption'] = 'Search', ['scsibori'] = 'Search Filters', ['searchjo'] = 'Jobs', ['searchra'] = 'Races',
+    ['searchna'] = 'Nations',
 };
 -- groups each can be turned off on its own (/meebui lists off <group>), in case one reads wrong
 local GROUP = {};
@@ -48,11 +51,12 @@ for id in pairs(TITLE) do
     local g = id:match('^link') and 'linkshell' or (id == 'levelsyn') and 'levelsync' or id:match('^miss') and 'missions'
         or (id:match('^quest') or id == 'quset   ') and 'quests' or id:match('^auc') and 'auction'
         or (id == 'wepsort ' or id == 'armsort ') and 'auction' or (id == 'guide00 ' or id == 'faqmain ') and 'help'
-        or (id == 'friend  ' or id == 'blkmain ') and 'friends' or (id == 'titlehan') and 'titles' or 'moghouse';
+        or (id == 'friend  ' or id == 'blkmain ') and 'friends' or (id == 'titlehan') and 'titles'
+        or (id == 'acoption' or id:match('^sc') or id:match('^search')) and 'search' or 'moghouse';
     GROUP[id] = g;
 end
 local GROUPS = { linkshell = true, levelsync = true, missions = true, quests = true, moghouse = true, auction = true,
-    help = true, friends = true, titles = true };
+    help = true, friends = true, titles = true, search = true };
 local ORDER = {};
 for id in pairs(TITLE) do ORDER[#ORDER + 1] = id; end
 table.sort(ORDER);
@@ -291,7 +295,7 @@ function M.command(arg, arg2)
     if ((arg == 'off' or arg == 'on') and arg2 ~= nil) then
         local g = arg2:lower();
         if (not GROUPS[g]) then
-            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends, titles.';
+            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends, titles, search.';
         end
         cfg.lists_off = type(cfg.lists_off) == 'table' and cfg.lists_off or {};
         cfg.lists_off[g] = (arg == 'off') or nil;
@@ -306,7 +310,7 @@ function M.command(arg, arg2)
     end
     cfg.lists_replace = (cfg.lists_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends, Titles) ' ..
+    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends, Titles, Search filters) ' ..
         (cfg.lists_replace and 'on: they take the place of the game\'s lists.' or 'off.');
 end
 

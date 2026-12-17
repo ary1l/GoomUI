@@ -239,7 +239,7 @@ The meeb versions of the game's own windows, set on the Game UI page. The game k
 | `/meebui items` | meeb Items and shop list; `reset` |
 | `/meebui yesno` | meeb Yes/No in place of the game's yes/no questions; `reset` |
 | `/meebui choice` | meeb Choices in place of an NPC's choice list; `reset` |
-| `/meebui lists` | meeb lists for Linkshell, Level Sync, Missions, Quests, Mog House, Auction categories, Help, Friends and a title NPC's Titles (alpha); `reset`, `dump [secs]`, `off <group>` / `on <group>` |
+| `/meebui lists` | meeb lists for Linkshell, Level Sync, Missions, Quests, Mog House, Auction categories, Help, Friends, a title NPC's Titles and Search's filters (alpha); `reset`, `dump [secs]`, `off <group>` / `on <group>` |
 | `/meebui lift` | the game's menus above meebChat |
 | `/meebui poolhide` | hide the game's treasure pool window while MeebUI's shows |
 
