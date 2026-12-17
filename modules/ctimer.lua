@@ -70,10 +70,24 @@ local function place()
     placed = true;
 end
 
+-- The game's own count (window 'cnttime ', dev's /mui cmd probe 12-17: top left, 16,47 to 144,71 at 2560x1080; under
+-- 'gaugewin', the Izzat gauge, while that shows) is hidden while this panel shows, shown again when it goes. The gauge
+-- is left as it is: this panel doesn't show its bars yet.
+local GAME = { ['cnttime '] = true };
+local game_hidden = false;
+local function game_vis(v)
+    local okU, U = pcall(require, 'modules/ui');
+    if (not okU or U.game_windows_vis == nil) then return; end
+    if (v == 0 or game_hidden) then pcall(U.game_windows_vis, GAME, v); end
+    game_hidden = (v == 0);
+end
+function M.restore() if (game_hidden) then game_vis(1); end end
+
 function M.render()
-    if (cfg == nil or cfg.ctimer_on == false) then placed = false; return; end
+    if (cfg == nil or cfg.ctimer_on == false) then placed = false; M.restore(); return; end
     local tt, warn = M.text();
-    if (tt == nil) then return; end
+    if (tt == nil) then M.restore(); return; end
+    game_vis(0);
     place();
     snap.pre('ctimer', true);
     local flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;

@@ -704,9 +704,17 @@ local function arrow_up()
     local ok, a = pcall(function () return mm:GetTarget():GetIsSubTargetActive(); end);
     return ok and a ~= nil and a ~= 0 and a ~= false;
 end
+-- The game's keys on its chat log (numpad + moves them there, as in the game without this menu; dev 12-17: Enter to
+-- open the full log was taken by this menu): the log's keys stay the game's until they come back to its menu.
+local LOG_FOCUS = { logwindo = true, logwin2 = true, fulllog = true };
+local function log_focus()
+    local okf, f = pcall(U.focus_id);
+    return okf and f ~= nil and LOG_FOCUS[(f:gsub('%s+$', ''))] == true;
+end
 local function keys(ents)
     if (cat == nil) then kb.find, kb.wait, kb.to_find = false, false, false; end   -- no list: no Find box
     if (arrow_up()) then MK.pop('cmd'); return; end   -- (anything queued before the arrow opened is dropped)
+    if (log_focus()) then MK.pop('cmd'); return; end
     MK.claim('cmd', cat ~= nil, cat ~= nil and kb.find, MP.armed() ~= nil);
     local q, qp = MK.pop('cmd');
     if (q == nil) then return; end
