@@ -387,7 +387,7 @@ local function use(e)
         local id = (e.kind == 'ma') and e.res.Index or nil;
         MP.try(e.kind, cmd, e.name, function ()
             if (id ~= nil) then mob_only.id, mob_only.name, mob_only.until_t = id, e.name, os.clock() + 30; end
-        end);
+        end, true);
         return;
     end
     MP.cancel();

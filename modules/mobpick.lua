@@ -24,7 +24,9 @@ end
 local function bar() local ok, b = pcall(require, 'modules/bar'); return (ok and type(b) == 'table') and b or nil; end
 local function bar_note()
     local b = bar();
-    if (b ~= nil and b.set_pick_name ~= nil) then pcall(b.set_pick_name, armed and armed.name or nil); end
+    -- with how to move on (dev 12-17: the arrows were never found): arrows in meeb Commands, a click elsewhere
+    local nm = armed and (armed.name .. (armed.keys and ', arrows: next' or ', click again: cast')) or nil;
+    if (b ~= nil and b.set_pick_name ~= nil) then pcall(b.set_pick_name, nm); end
 end
 
 local function mobs()
@@ -58,7 +60,7 @@ end
 function M.armed() return armed; end
 
 -- true: armed or sent (the caller sends nothing). false: no monster in range (said in chat).
-function M.try(kind, cmd, name, on_send)
+function M.try(kind, cmd, name, on_send, keys)   -- keys: the caller steps with arrows (meeb Commands)
     if (armed ~= nil and armed.kind == kind and armed.name == name) then return M.fire(); end
     local list = mobs();
     if (#list == 0) then
@@ -70,7 +72,7 @@ function M.try(kind, cmd, name, on_send)
     pcall(function () held = mm:GetTarget():GetTargetIndex(0) or 0; end);
     local pick = list[1].i;
     for _, m in ipairs(list) do if (m.i == held) then pick = held; end end
-    armed = { kind = kind, name = name, cmd = cmd, t = os.clock(), on_send = on_send };
+    armed = { kind = kind, name = name, cmd = cmd, t = os.clock(), on_send = on_send, keys = keys };
     aim(pick);
     bar_note();
     return true;
