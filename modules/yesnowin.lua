@@ -155,7 +155,11 @@ function M.render()
             pcall(U.game_windows_cursor, { [id] = true }, 0);
             hidden[id] = true;
             shown = true;
-            if (away[id] == nil or away[id][1] ~= win) then pcall(move_off, id, out[2], out[3]); else pcall(move_off, id); end
+            -- with meebhide loaded the game's box no longer draws or takes clicks where it is: no need to move it off
+            local okh, nh = pcall(U.native_hide_on);
+            if (okh and nh) then
+                if (away[id] ~= nil) then pcall(move_back, id); end
+            elseif (away[id] == nil or away[id][1] ~= win) then pcall(move_off, id, out[2], out[3]); else pcall(move_off, id); end
             local a = away[id];
             draw(id, text, win, (a ~= nil) and { a[4], a[5] } or { out[2], out[3] });   -- where the game had it
         else
