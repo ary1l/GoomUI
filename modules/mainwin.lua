@@ -293,6 +293,10 @@ local SOLO = {
     -- with its title 'Item'; the same two rows for Ash Wood and Panacea) and its Drop's yes / no ('sortyn': Yes 1,
     -- No 2, the game lights No first; title 'Commands'). Keys stay the game's; a click moves, a second click picks.
     ['iuse    '] = { 'Item', { 'Use', 'Drop' }, alt = 3 },
+    -- Items' sort Options (numpad +; dev's probes 12-17 22:44 and 22:57: itmsort2, count 3, cursor 1 on Auto; the
+    -- client's layout has the same 3 rows for itmsortw, Item Sorting). Rows 2 and 3 in layout order.
+    ['itmsort2'] = { 'Options', { 'Auto', 'Manual', 'Recycle Bin' } },
+    ['itmsortw'] = { 'Item Sorting', { 'Auto', 'Manual', 'Recycle Bin' } },
     ['sortyn  '] = { 'Commands', { 'Yes', 'No' }, alt = 3 },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
@@ -465,28 +469,38 @@ local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['
     -- Items > an item's own list (Enter on a row; dev's probe 12-17 22:44: iuse 2432,48 to 2544,90, right
     -- over meeb's Menu). Drawn meeb (SOLO above); placed here only if its row count ever reads otherwise.
     ['iuse    '] = true,
-    ['sortyn  '] = true };   -- its Drop's yes / no (dev's probe 12-17 22:44: 2432,124 to 2544,166)
+    ['sortyn  '] = true,
+    -- Region Info > Campaign's Controlled Areas box and Colonization's ranking box (dev's probes 12-17 22:59: campresu
+    -- 2432,48 to 2544,136, colorank 2432,48 to 2544,168, both over meeb's Menu)
+    ['campresu'] = true, ['colorank'] = true };   -- its Drop's yes / no (dev's probe 12-17 22:44: 2432,124 to 2544,166)
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
--- Unity's points box (ut_point, "Unity Points 99999/99999"): opens at the bottom right, over meeb's party list (dev's
--- probes 12-17 22:40: 2432,888 to 2544,928 while ut_menu was at 2104,48 to 2216,106). Moved under ut_menu while both
--- are open. Frames are in the game's units (U.game_ref), as above.
-local unity_set = {};   -- unity_set[win]: 'x,y' we moved it to
-local function follow_unity(rw, dx)
-    local okm, mw = pcall(U.game_window_addr, 'ut_menu ');
-    local okp, pw = pcall(U.game_window_addr, 'ut_point');
-    if (not okm or not okp or mw == nil or pw == nil) then return; end
-    local ok1, a1, ml, _, _, mb = pcall(U.game_window_frame, mw);
-    local ok2, a2, pl, pt = pcall(U.game_window_frame, pw);
-    if (not (ok1 and a1 and ok2 and a2) or ml == nil or pl == nil) then return; end
-    local tl, tt = ml, mb + math.max(1, math.floor(theme.px(6) * rw / dx));
-    if (pl == tl and pt == tt) then return; end
-    local okq, x, y = pcall(U.game_window_pos, pw);
-    if (not okq or x == nil) then return; end
-    local nx, ny = x + (tl - pl), y + (tt - pt);
-    local k = nx .. ',' .. ny;
-    if (unity_set[pw] == k) then return; end   -- once per placement (a frame that doesn't follow the move)
-    pcall(U.game_window_move, pw, nx, ny);
-    unity_set[pw] = k;
+-- Points boxes the game opens at the bottom right, over meeb's party list, moved under their list's box while both are
+-- open: Unity's (ut_point under ut_menu; dev's probes 12-17 22:40: 2432,888 to 2544,928), Campaign's Allied Notes
+-- (allied under campresu) and Colonization's points (colopoin under colorank) (probes 12-17 22:59, both 2432,888).
+-- Besieged's Imperial Standing ('imperial', same spot) waits for its top box's id. Frames in the game's units.
+local FOLLOW = { { 'ut_point', 'ut_menu ' }, { 'allied  ', 'campresu' }, { 'colopoin', 'colorank' } };
+local follow_set = {};   -- follow_set[win]: 'x,y' we moved it to
+local function follow_boxes(rw, dx)
+    for _, pr in ipairs(FOLLOW) do
+        local okm, mw = pcall(U.game_window_addr, pr[2]);
+        local okp, pw = pcall(U.game_window_addr, pr[1]);
+        if (okm and okp and mw ~= nil and pw ~= nil) then
+            local ok1, a1, ml, _, _, mb = pcall(U.game_window_frame, mw);
+            local ok2, a2, pl, pt = pcall(U.game_window_frame, pw);
+            if (ok1 and a1 and ok2 and a2 and ml ~= nil and pl ~= nil) then
+                local tl, tt = ml, mb + math.max(1, math.floor(theme.px(6) * rw / dx));
+                local okq, x, y = pcall(U.game_window_pos, pw);
+                if ((pl ~= tl or pt ~= tt) and okq and x ~= nil) then
+                    local nx, ny = x + (tl - pl), y + (tt - pt);
+                    local k = nx .. ',' .. ny;
+                    if (follow_set[pw] ~= k) then   -- once per placement (a frame that doesn't follow the move)
+                        pcall(U.game_window_move, pw, nx, ny);
+                        follow_set[pw] = k;
+                    end
+                end
+            end
+        end
+    end
 end
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
@@ -532,7 +546,7 @@ keep_on_screen = function ()
             end
         end
     end
-    follow_unity(rw, dx);
+    follow_boxes(rw, dx);
 end
 
 function M.render()
