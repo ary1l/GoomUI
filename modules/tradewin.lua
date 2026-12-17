@@ -31,8 +31,10 @@ local WANT = { ['handover'] = true, ['trade   '] = true, ['gift    '] = true, ['
 -- Labels: XIUI+ native_menu_windows.hpp (docs/native-window-ids.md); fe_main from the dev's 12-15 probe.
 local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Points', ['fp_cat2 '] = 'Alter Ego Points',
     ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity', ['link6   '] = 'Linkshell',
-    ['arealist'] = 'Search Area', ['scresult'] = 'Search Results' };  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
+    ['arealist'] = 'Search Area', ['scresult'] = 'Search Results',
+    ['comgenre'] = 'Comment' };  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
 -- a native list's second window under the one with the tab: thinner frame, no tab (it would cover the window above).
+-- comgenre: Search > Edit Comment's category list, top right (dev's 12-17 probe 2432,48 to 2544,170, 8 rows).
 -- scresult: Search's results list (dev's 12-17 probe 16,48 to 382,296; rows are players, nothing stored).
 -- Linkshell (dev's 12-17 probe at 2560x1080): link6 16,48 to 382,104 (header, no rows), link5 16,106 to 382,296 (list, 10 rows).
 local NATIVE_SUB = { ['link5   '] = true };
@@ -80,6 +82,8 @@ local function tab(dl, l, t, b, text, acc)
     local w = pad * 2 + tw + ((id ~= nil) and (iw + theme.px(4)) or 0);
     local y0 = t - theme.px(3) - h;
     if (y0 < 0) then y0 = b + theme.px(4); end
+    local sw = imgui.GetIO().DisplaySize.x;
+    if (l + w > sw) then l = math.max(0, sw - w); end   -- a window at the right edge (comgenre)
     V3[1], V3[2], V4[1], V4[2] = l, y0, l + w, y0 + h;
     local okb, ML = pcall(require, 'modules/menulook');
     DL.AddRectFilled(dl, V3, V4, (okb and ML.bg) and ML.bg() or theme.u32(14, 12, 6, 160), theme.px(4));
