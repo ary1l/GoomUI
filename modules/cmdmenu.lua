@@ -112,6 +112,17 @@ local function target_of(res)
     return '<me>';
 end
 
+-- An <stpc>/<stnpc> pick: the target bar names the action while the game's arrow is up, as it does for the game's
+-- own menus (aryl 12-17). Same hand-off as hotbar macros: modules/bar.lua set_st_pending (flags = GetSubTargetFlags
+-- while picking, modules/hotbar.lua ST); spells by Index, abilities / weapon skills by Id.
+local ST_FLAGS = { ['<stpc>'] = 525, ['<stnpc>'] = 18 };
+local function st_note(kind, res, tag)
+    if (ST_FLAGS[tag] == nil or res == nil) then return; end
+    local okb, bar = pcall(require, 'modules/bar');
+    if (not okb or type(bar) ~= 'table' or bar.set_st_pending == nil) then return; end
+    pcall(bar.set_st_pending, kind, (kind == 'ma') and res.Index or res.Id, res.Name and res.Name[1], ST_FLAGS[tag]);
+end
+
 local function tag_who(tag)
     return (tag == '<t>') and 'your target' or (tag == '<me>') and 'you' or 'the target you pick';
 end
@@ -359,7 +370,9 @@ local function use(e)
     if (e.kind == 'mount') then send(('/mount "%s"'):format(e.name)); return; end
     local cmd = ({ ma = '/ma', ja = '/ja', ws = '/ws', item = '/item', pet = '/pet' })[e.kind];
     if (cmd == nil) then return; end
-    send(('%s "%s" %s'):format(cmd, e.name, target_of(e.res)));
+    local tag = target_of(e.res);
+    st_note(e.kind, e.res, tag);
+    send(('%s "%s" %s'):format(cmd, e.name, tag));
 end
 
 local function tip(e)
