@@ -112,7 +112,11 @@ local function draw(title, opts, cur, top, win, rect)
         imgui.BeginChild('##gchoice_rows', { w, math.min(#opts, 8) * imgui.GetTextLineHeightWithSpacing() + 4 }, NOBORDER);
         for i, text in ipairs(opts) do
             local on = (i - 1 == cur);
-            if (imgui.Selectable((on and '> ' or '') .. text .. '##gchoice_' .. i, on) and not snap.all) then
+            ML.sel_push();   -- the lit row: soft accent bar, as meeb Commands (menulook)
+            ML.lit(on, false, imgui.GetContentRegionAvail() or w);
+            local hit = imgui.Selectable(text .. '##gchoice_' .. i, on);
+            ML.sel_pop();
+            if (hit and not snap.all) then
                 local button = i - top;   -- the game's row on its page, from 1
                 if (button >= 1 and button <= shown) then pcall(U.game_pick, ID, button, true, on and 'ok' or 'move'); end
             end

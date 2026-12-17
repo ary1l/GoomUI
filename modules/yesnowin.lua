@@ -128,10 +128,11 @@ local function draw(id, text, win, rect)
         for i, name in ipairs({ 'Yes', 'No' }) do
             local on = (cur == i);
             if (i == 2) then imgui.SameLine(0, theme.px(8)); end
-            if (imgui.Selectable((on and '> ' or '') .. name .. '##gyesno_' .. i, on, 0, { bw, 0 }) and not snap.all
-                and not SHOP[id]) then
-                pcall(U.game_pick, id, i, true);
-            end
+            ML.sel_push();   -- the lit choice: soft accent bar, as meeb Commands (menulook)
+            ML.lit(on, false, bw);
+            local hit = imgui.Selectable(name .. '##gyesno_' .. i, on, 0, { bw, 0 });
+            ML.sel_pop();
+            if (hit and not snap.all and not SHOP[id]) then pcall(U.game_pick, id, i, true); end
         end
     end
     imgui.End();
