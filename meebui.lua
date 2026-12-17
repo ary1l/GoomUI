@@ -142,6 +142,7 @@ local bagwin = require('modules/bagwin');   -- meeb Bags: what is in each bag, r
 local statwin = require('modules/statwin');   -- meeb Status: your character's page, read only (/meebui status)
 local itemwin = require('modules/itemwin');   -- meeb Items / shop list in place of the game's (alpha, /meebui items)
 local yesnowin = require('modules/yesnowin'); -- meeb Yes/No in place of the game's yes/no questions (alpha, /meebui yesno)
+local winlog = require('modules/winlog'); -- game window log (/meebui winlog, session only)
 local invitewin = require('modules/invitewin'); -- meeb party invite (alpha, /meebui invite)
 local choicewin = require('modules/choicewin'); -- meeb Choices in place of the game's NPC choice list (alpha, /meebui choice)
 local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Game UI page)
@@ -698,6 +699,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(conqwin.restore);  -- the game's Conquest Status / Points boxes show again
     pcall(ctimer.restore); pcall(ctimer.restore_tests);   -- the game's own content count shows again
+    pcall(winlog.stop);   -- the window log's counts written, its file closed
     pcall(mainwin.restore);  -- and its main menu
     pcall(checkwin.restore); -- and its Check window
     pcall(menulift.restore); -- the game's menus back where it had them
@@ -860,6 +862,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_stat_draw', guard('meeb Status', function () statwin.render(); end));
     ashita.events.register('d3d_present', 'thud_items_draw', guard('meeb Items', function () itemwin.render(); end));
     ashita.events.register('d3d_present', 'thud_yesno_draw', guard('meeb Yes/No', function () yesnowin.render(); end));
+    ashita.events.register('d3d_present', 'thud_winlog', guard('Window log', function () winlog.update(); end));
     ashita.events.register('d3d_present', 'thud_invite_draw', guard('meeb party invite', function () invitewin.render(); end));
     ashita.events.register('d3d_present', 'thud_choice_draw', guard('meeb Choices', function () choicewin.render(); end));
 end
@@ -971,6 +974,7 @@ local HELP = {
     '/meebui items reset             meeb Items / shop list back where the game\'s windows open',
     '/meebui yesno                   meeb Yes/No on/off (in place of the game\'s yes/no questions)',
     '/meebui yesno reset             meeb Yes/No back where the game\'s box opens',
+    '/meebui winlog [off]            log each game window the first time it opens (config\\addons\\meebui\\winlog.txt)',
     '/meebui invite                  meeb party invite on/off (in place of the game\'s party / alliance invites)',
     '/meebui choice                  meeb Choices on/off (in place of the game\'s NPC choice lists)',
     '/meebui choice reset            meeb Choices back where the game\'s list opens',
@@ -1089,6 +1093,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'items') then
         local m = itemwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'winlog') then
+        local m = winlog.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'invite') then
         local m = invitewin.command();
