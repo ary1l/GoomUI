@@ -20,6 +20,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- meeb Commands: no Ready now box. Spells short of MP or on recast show grey, and the row under the cursor shows its name, MP and recast on the target bar, as the game's own magic list.
 - Main menu page 2: Missions, View House, Bazaar, Macros, Config and Communication lists drawn in the meeb look beside meeb's Menu (rows from dev's screenshots; their own nested lists stay the game's).
 - meeb Commands: the kinds of magic and abilities each have their own icon instead of the same book.
 - Main menu page 2: Missions, View House, Bazaar, Macros, Config and Communication, and Synthesis History's Options box, open beside meeb's Menu instead of on top of it.

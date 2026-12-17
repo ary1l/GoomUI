@@ -840,6 +840,16 @@ function M.set_pick_name(name)
     rcache.pick_name = name
 end
 
+-- meeb Commands' row under the cursor (dev 12-17: "putting selector on them should give targetbar with recast info like
+-- it did w native menu"): kind 'ma' / 'ja' / 'ws' and its resource; the menu panel shows it as the game's list would.
+-- cmdmenu calls this every frame its list shows a spell or ability row; older than 0.3 s counts as gone.
+function M.set_menu_hover(kind, res)
+    if res == nil or (kind ~= 'ma' and kind ~= 'ja' and kind ~= 'ws') then rcache.menu_hover = nil; return end
+    local h = rcache.menu_hover
+    if h == nil or h.res ~= res then last_menu_update = 0 end
+    rcache.menu_hover = { kind = kind, res = res, t = os.clock() }
+end
+
 function M.set_self_pick(name)
     rcache.self_pick = (name ~= nil) and { name = name, t = os.clock() } or nil
     last_logic_update = 0
@@ -884,6 +894,11 @@ local function rebuild_menu_info()
     local open = lo
     local sid = open and menu_selected_id(msig.magic, msig.fn_spell) or -1
     if menu_dbg.on then menu_debug_line(sid, lo, focus, menu_selected_id(msig.magic, msig.fn_spell)) end
+    -- meeb Commands' row under the cursor, while no pick is up (a pick's '(action) name' wins)
+    local hv = rcache.menu_hover
+    if hv ~= nil and (os.clock() - hv.t > 0.3 or st_pending ~= nil or rcache.pick_name ~= nil
+            or rcache.self_pick ~= nil) then hv = nil end
+    if sid < 0 and hv ~= nil and hv.kind == 'ma' then sid = hv.res.Index or -1 end
     if sid >= 0 then
         local sp = rm:GetSpellById(sid)
         if sp then
@@ -919,8 +934,10 @@ local function rebuild_menu_info()
     -- Abilities menu ----------------------------------------------------------
     -- (its menu's name not read yet: any menu with focus but the main Commands one, 'menu    playermo' in game)
     local aid = (focus and (name:sub(1, 16) ~= 'menu    playermo')) and menu_selected_id(msig.ability, msig.fn_ability) or -1
+    local hab = (aid < 0 and hv ~= nil and hv.kind ~= 'ma') and hv.res or nil
+    if hab ~= nil then aid = hab.Id or -1 end
     if aid >= 0 then
-        local ab = rm:GetAbilityById(aid)
+        local ab = hab or rm:GetAbilityById(aid)
         if ab then
             menu_cache.active     = true
             if aid ~= menu_cache.last_aid then

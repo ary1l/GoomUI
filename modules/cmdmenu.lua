@@ -29,7 +29,8 @@
 *                   modules/hbui.lua); items: inventory and temporary items whose resource has targets (Targets ~= 0,
 *                   taken as usable: not checked against the game's own Items list yet).
 *   magic kinds ... Magic opens its kinds first (White Magic, Black Magic, Songs, ...), as the game's own list; see
-*                   KINDS below. Ready now: only spells with enough MP and off recast.
+*                   KINDS below. A spell short of MP or on recast shows grey; the row under the cursor shows on the
+*                   target bar with its MP and recast, as the game's list (bar.set_menu_hover).
 *   target ........ target_of below: a pick (<st> for enemy-only / <stnpc> / <stpc> / <stal> / <stpt>) by the Targets flags; <me> for self-only spells.
 *   engaged ....... entity status 1 (Ashita IEntity:GetStatus; 1 = engaged).
 --]]
@@ -76,6 +77,7 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
 -- turns off for the window: the likely cause of aryl's stuck Find 12-14)
 local FLAGS_FIND = bit.band(FLAGS, bit.bnot(ImGuiWindowFlags_NoNav));
 local PANEL_BG = theme.u32(14, 12, 6, 200);
+local GREY = { 0.55, 0.55, 0.55, 1 };   -- a spell you can't cast yet (as mainwin's unlevelled jobs)
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true;
 
@@ -244,7 +246,7 @@ local function carries(names)
     return false;
 end
 
--- "Ready now" (dev 12-16: only what you can cast at that moment): enough MP and off recast. Saved as cfg.cmd_ready.
+-- castable now: enough MP and off recast (dev 12-17: grey rows in place of the old "Ready now" filter)
 local function ready(res)
     local mp = 0;
     pcall(function () mp = mm:GetParty():GetMemberMP(0) or 0; end);
@@ -332,7 +334,6 @@ local function build(c)
         local bs = nil;
         local mag, want = is_magic(c), kind_of(c);
         if (mag) then local okB, r = pcall(blu_set, pl); bs = okB and r or nil; end
-        local rdy = mag and want ~= nil and cfg ~= nil and cfg.cmd_ready == true;
         local count = {};   -- c == 'ma': spells of each kind
         for _, e in ipairs(src) do
             if (c == 'ma' or q == '' or e.low:find(q, 1, true)) then
@@ -344,7 +345,6 @@ local function build(c)
                         and (pl:HasSpell(e.res.Index) or (gear ~= nil and carries(gear)))) then
                         ok = trust or (h == nil) or h.spell_on_job(e.res);
                         if (ok and bs ~= nil and e.res.Skill == 43) then ok = bs[e.res.Index] == true; end
-                        if (ok and rdy) then ok = ready(e.res); end
                     end
                 else
                     ok = pl:HasAbility(e.id) and not (c == 'ja' and PET_CMDS[e.name]);
@@ -483,14 +483,6 @@ local function draw_list(c, w, h)
         for _, k in ipairs(KINDS) do if (k[1] == kd) then lab = k[2]; end end
         if (imgui.SmallButton('< ' .. lab .. '##gcmd_kinds')) then cat, filter[1], view.key = 'ma', '', nil; end
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Back to the kinds of magic (Escape / Back)'); end
-        imgui.SameLine();
-        local rb = { cfg.cmd_ready == true };
-        if (imgui.Checkbox('Ready now##gcmd_ready', rb)) then
-            cfg.cmd_ready, view.key = rb[1], nil;
-            pcall(settings.save, 'bar');
-        end
-        if (imgui.IsItemHovered()) then imgui.SetTooltip('Only spells you can cast now: enough MP and off recast.\n'
-            .. 'Dispelga, Impact, Honor March and Aria of Passion show while their item is carried (MeebSwap puts it on).'); end
     end
     local list = build(c);
     -- whole rows only: the height fits a number of rows and the scroll stops on a row (dev 12-17: top and bottom rows
@@ -507,6 +499,7 @@ local function draw_list(c, w, h)
     local my_mp_now = 0;
     pcall(function () my_mp_now = mm:GetParty():GetMemberMP(0) or 0; end);
     if (#list == 0) then imgui.TextDisabled('Nothing here.'); end
+    local hover_e = nil;   -- the row the target bar shows: under the mouse, else the keys' row
     for n, e in ipairs(list) do
         local x, y = imgui.GetCursorScreenPos();
         local ic = nil;
@@ -537,7 +530,7 @@ local function draw_list(c, w, h)
             local csw = imgui.CalcTextSize(cs) or 0;
             if (imgui.Selectable('##gcmd_e' .. n, key, 0, { room, 0 })) then use(e); end
             if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
-            if (imgui.IsItemHovered()) then tip(e); end
+            if (imgui.IsItemHovered()) then tip(e); hover_e = e; elseif (key and hover_e == nil) then hover_e = e; end
             local name_room = room - csw - theme.px(10);
             if (e.fit == nil or e.fit_room ~= name_room) then
                 local t = e.name;
@@ -548,17 +541,24 @@ local function draw_list(c, w, h)
                 e.fit, e.fit_room = t, name_room;
             end
             V1[1], V1[2] = rx, y;
-            DL.AddText(dl, V1, imgui.GetColorU32(ImGuiCol_Text), e.fit);
+            DL.AddText(dl, V1, imgui.GetColorU32(ready(e.res) and ImGuiCol_Text or ImGuiCol_TextDisabled), e.fit);
             local c = theme.P.mp or { 76, 156, 255 };
             V1[1] = rx + room - csw;
             DL.AddText(dl, V1, (cost > my_mp_now) and imgui.GetColorU32(ImGuiCol_TextDisabled)
                 or theme.u32(c[1], c[2], c[3], 255), cs);
         else
+            local grey = (e.kind == 'ma' and e.res ~= nil and not ready(e.res));   -- no-MP spells on recast
+            if (grey) then imgui.PushStyleColor(ImGuiCol_Text, GREY); end
             if (imgui.Selectable(label, key)) then use(e); end
+            if (grey) then imgui.PopStyleColor(1); end
             if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
-            if (imgui.IsItemHovered()) then tip(e); end
+            if (imgui.IsItemHovered()) then tip(e); hover_e = e; elseif (key and hover_e == nil) then hover_e = e; end
             if (e.kind == 'item') then item_menu(e, n); end
         end
+    end
+    local bar = package.loaded['modules/bar'];
+    if (bar ~= nil and bar.set_menu_hover ~= nil and hover_e ~= nil) then
+        pcall(bar.set_menu_hover, hover_e.kind, hover_e.res);
     end
     if (not imgui.IsMouseDown(0)) then
         local sy = imgui.GetScrollY() or 0;
