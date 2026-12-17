@@ -44,6 +44,8 @@ local TITLE = {
     -- Search's filter lists (menus thread's split, 12-17): picks only, the search itself is the game's
     ['acoption'] = 'Search', ['scsibori'] = 'Search Filters', ['searchjo'] = 'Jobs', ['searchra'] = 'Races',
     ['searchna'] = 'Nations',
+    -- Synthesis > History's recipe list (XIUI+ id, not probed) and Communication > Emote List (dev's probe 12-17)
+    ['cmbhlst '] = 'Synthesis History', ['emote   '] = 'Emotes',
 };
 -- groups each can be turned off on its own (/meebui lists off <group>), in case one reads wrong
 local GROUP = {};
@@ -52,11 +54,12 @@ for id in pairs(TITLE) do
         or (id:match('^quest') or id == 'quset   ') and 'quests' or id:match('^auc') and 'auction'
         or (id == 'wepsort ' or id == 'armsort ') and 'auction' or (id == 'guide00 ' or id == 'faqmain ') and 'help'
         or (id == 'friend  ' or id == 'blkmain ') and 'friends' or (id == 'titlehan') and 'titles'
-        or (id == 'acoption' or id:match('^sc') or id:match('^search')) and 'search' or 'moghouse';
+        or (id == 'acoption' or id:match('^sc') or id:match('^search')) and 'search'
+        or (id == 'cmbhlst ') and 'synthesis' or (id == 'emote   ') and 'emotes' or 'moghouse';
     GROUP[id] = g;
 end
 local GROUPS = { linkshell = true, levelsync = true, missions = true, quests = true, moghouse = true, auction = true,
-    help = true, friends = true, titles = true, search = true };
+    help = true, friends = true, titles = true, search = true, synthesis = true, emotes = true };
 local ORDER = {};
 for id in pairs(TITLE) do ORDER[#ORDER + 1] = id; end
 table.sort(ORDER);
@@ -320,7 +323,7 @@ function M.command(arg, arg2)
     if ((arg == 'off' or arg == 'on') and arg2 ~= nil) then
         local g = arg2:lower();
         if (not GROUPS[g]) then
-            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends, titles, search.';
+            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends, titles, search, synthesis, emotes.';
         end
         cfg.lists_off = type(cfg.lists_off) == 'table' and cfg.lists_off or {};
         cfg.lists_off[g] = (arg == 'off') or nil;
@@ -335,7 +338,7 @@ function M.command(arg, arg2)
     end
     cfg.lists_replace = (cfg.lists_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends, Titles, Search filters) ' ..
+    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends, Titles, Search filters, Synthesis History, Emotes) ' ..
         (cfg.lists_replace and 'on: they take the place of the game\'s lists.' or 'off.');
 end
 
