@@ -381,7 +381,11 @@ end
 -- Game lists meeb leaves to the game that open at the main menu's spot (top right) wider than it: Trust Ascension
 -- ran off the screen's right edge (dev 12-17, its title cut at "Trust Ascen..."). Moved left with the game's own
 -- move, to sit beside meeb's menus (main_sub_side), while it covers them or runs past the screen's right edge.
-local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['comgenre'] = true, ['sccompar'] = true };
+-- ut_menu (Unity: Unity Info, Ranking Info, Unity Lists) and merit1 (Merit Points' 2-row list) also open over meeb's
+-- Menu at the top right (dev's probe 12-17: merit1 2432,48 to 2544,90). Job Points' lists (merit2ca, levmeri2) open
+-- at the left and are left alone.
+local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['comgenre'] = true, ['sccompar'] = true,
+    ['ut_menu '] = true, ['merit1  '] = true };
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);

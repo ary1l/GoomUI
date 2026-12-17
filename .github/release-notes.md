@@ -29,7 +29,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 - meeb Conquest: the game's Conquest Status and Conquest Points boxes hide while it shows (the map stays), its help shows on the title line only, and it can take the Look's colour and border (Look > Apply to).
 - meeb Status: an Exemplar points bar to the next master level, on jobs with Master Levels unlocked.
 - meeb menus have a border by default, in the Look page's border colour and width. Turn it off with Game UI > meeb menus > Look > Border; it's separate from Look > Border, which covers every window.
-- meeb menus: a list opened from a menu shows on the side you pick (Game UI > meeb menus > Look > Nested lists open: left or right), and the game's own nested lists (Trust Ascension, Alter Ego Points, Edit Comment) move beside meeb's menus instead of over them.
+- meeb menus: a list opened from a menu shows on the side you pick (Game UI > meeb menus > Look > Nested lists open: left or right), and the game's own nested lists (Trust Ascension, Alter Ego Points, Edit Comment, Unity, Merit Points) move beside meeb's menus instead of over them.
 - Main menu, Status and Abilities light the row the game has selected.
 - An Enter that picks in a meeb menu no longer also acts on the game's menu.
 
