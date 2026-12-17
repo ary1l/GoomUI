@@ -38,14 +38,35 @@ local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Poi
     ['arealist'] = 'Search Area', ['scresult'] = 'Search Results', ['comgenre'] = 'Comment',
     ['prty2   '] = 'Party', ['prty7   '] = 'Party',   -- prty1 / prty3 / prty8: meeb lists in mainwin since 67b7bed
     ['levelsyn'] = 'Level Sync', ['miss00  '] = 'Missions', ['tskill2 '] = 'Synthesis', ['cmbhlst '] = 'Synthesis History',
-    ['quest00 '] = 'Quests', ['quest01 '] = 'Quests', ['flistmai'] = 'Friend List', ['emote   '] = 'Emotes' };
+    ['quest00 '] = 'Quests', ['quest01 '] = 'Quests', ['flistmai'] = 'Friend List', ['emote   '] = 'Emotes',
+    -- by XIUI+'s ids and names alone, not probed (12-17 overnight): the first window of each flow gets the tab
+    ['beseige1'] = 'Besieged', ['campsan '] = 'Campaign', ['coloresu'] = 'Colonization', ['blkmain '] = 'Blacklist',
+    ['guide00 '] = 'Tutorial', ['faqmain '] = 'Help', ['bankmenu'] = 'Storage', ['post1   '] = 'Delivery',
+    ['jobcsel '] = 'Job Selection', ['rmlo1   '] = 'Mog House Layout', ['plnt1   '] = 'Gardening', ['roomlist'] = 'Room List',
+    ['auc1    '] = 'Auction', ['guildsho'] = 'Guild Shop', ['automato'] = 'Automaton' };
 -- a native list's second window, opening over or under the one with the tab: thinner frame, no tab (it would cover it).
 -- link5 the linkshell list and link12 a shell's members (under link6); sccompar / sccomite / sccomls Edit Comment's
 -- second lists (over comgenre); Party's second lists prty4 / prty5 (and prty5us/fr/de, Languages)
 -- and alarm (Alarm Type); cmbhwin Synthesis History's Options box (XIUI+, not probed); abisortw the Emote list's sort box.
 local NATIVE_SUB = { ['link5   '] = true, ['link12  '] = true, ['sccompar'] = true, ['sccomite'] = true, ['sccomls '] = true,
     ['prty4   '] = true, ['prty5   '] = true, ['prty5us '] = true, ['prty5fr '] = true,
-    ['prty5de '] = true, ['alarm   '] = true, ['cmbhwin '] = true, ['abisortw'] = true, ['scoption'] = true };  -- scoption: Search results' options box
+    ['prty5de '] = true, ['alarm   '] = true, ['cmbhwin '] = true, ['abisortw'] = true, ['scoption'] = true,   -- scoption: Search results' options box
+    -- by XIUI+'s ids alone, not probed (12-17 overnight): the windows that open from the tabbed ones above
+    ['merit2  '] = true, ['merit3  '] = true, ['levmerit'] = true, ['merit2ca'] = true, ['levmeri2'] = true,
+    ['link1   '] = true, ['link2   '] = true, ['link3   '] = true, ['link4   '] = true, ['link7   '] = true,
+    ['link8   '] = true, ['link9   '] = true, ['link10  '] = true, ['link11  '] = true, ['link13  '] = true,
+    ['lscswin '] = true, ['beseige2'] = true, ['camparea'] = true, ['friend  '] = true, ['flmes   '] = true,
+    ['olstat  '] = true, ['oplev   '] = true, ['msgline '] = true, ['msglist '] = true, ['mes1rcv '] = true,
+    ['mes2frnd'] = true, ['blklist '] = true, ['guide01 '] = true, ['evitem01'] = true,
+    ['mcr1pall'] = true, ['mcr2pall'] = true, ['mcr1edit'] = true, ['mcr2edit'] = true, ['mcrbedit'] = true,
+    ['mcrledit'] = true, ['mcres20 '] = true, ['mcresmn '] = true, ['mcresed '] = true, ['mcrmogc '] = true,
+    ['storage '] = true, ['delivery'] = true, ['post2   '] = true, ['rmpost  '] = true, ['mogdoor '] = true,
+    ['rmlo2   '] = true, ['rmlo4   '] = true, ['plnt2   '] = true, ['plnt3   '] = true, ['plnt4   '] = true,
+    ['plnt5   '] = true, ['plnt6   '] = true, ['auc2    '] = true, ['aucweapo'] = true, ['aucammo '] = true,
+    ['aucarmor'] = true, ['aucmagic'] = true, ['aucmater'] = true, ['aucfood '] = true, ['aucmeals'] = true,
+    ['aucitem '] = true, ['auclist '] = true, ['auchisto'] = true, ['auc3    '] = true, ['auc4    '] = true,
+    ['wepsort '] = true, ['armsort '] = true, ['pupequip'] = true, ['statpup '] = true, ['pupsibor'] = true,
+    ['trddummy'] = true };
 for k in pairs(NATIVE) do WANT[k] = true; end
 for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
