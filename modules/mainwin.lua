@@ -61,6 +61,10 @@ local SUBS = {
     -- the list is 'region  ' (cursor N of 4); 'cnqframe' opens with it but is only a 14 px frame with no rows, so
     -- picks there reached Conquest only (dev's traces 12-17: beseige1 / campresu / colopoin open from rows 2-4)
     ['region  '] = { 'Region Info', { 'Conquest', 'Besieged', 'Campaign', 'Colonization' } },
+    -- Map's list ('map0', dev's probe 12-17: 2432,48 to 2544,106, cursor 1 of 4): the client's layout (51.DAT 'map0')
+    -- has 3 rows, element 1-3 top to bottom, and its title (element 4, so the count reads 4); the screenshot's 'Map'
+    -- over Markers / Wide Scan / Change Map is that title. Test only (/mui main nest) until the dev has checked it.
+    ['map0    '] = { 'Map', { 'Markers', 'Wide Scan', 'Change Map' }, test = true },
     -- BG-Wiki Main Menu (Mog House): Remodel is last, so a menu without it shifts no row above it
     ['myroom  '] = { 'Mog House', { 'Storage', 'Delivery Box', 'Change Jobs', 'Gardening', 'Layout', 'Open/Close Mog',
         'Remodel' } },
@@ -105,7 +109,7 @@ local WANT = { menuwind = true, socialme = true };
 local SUBW = {};
 for k in pairs(SUBS) do SUBW[k] = true; end
 local ALL = { menuwind = true, socialme = true };
-for k in pairs(SUBS) do ALL[k] = true; end
+for k, v in pairs(SUBS) do if (not v.test) then ALL[k] = true; end end   -- test lists: hidden only while /mui main nest
 local out, sout = {}, {};
 local keep_on_screen;
 local main_rect = { 0, 0, 0 };   -- the meeb main menu's x, y, width this frame (sub_x / sub_w: its open list)
@@ -393,7 +397,7 @@ end
 -- Menu at the top right (dev's probe 12-17: merit1 2432,48 to 2544,90). Job Points' lists (merit2ca, levmeri2) open
 -- at the left and are left alone.
 local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['comgenre'] = true, ['sccompar'] = true,
-    ['ut_menu '] = true, ['merit1  '] = true };
+    ['ut_menu '] = true, ['merit1  '] = true, ['map0    '] = true };   -- map0: while meeb's test Map list is off
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
@@ -405,7 +409,8 @@ keep_on_screen = function ()
     for k = 0, n - 1 do
         local okw, win = pcall(U.game_window_addr, edge_out[k * 5 + 1]);
         local okf, ok2, l, t, r = false, false;
-        if (solo_open[edge_out[k * 5 + 1]]) then okw = false; end   -- meeb draws it (SOLO): it stays off screen
+        local eid = edge_out[k * 5 + 1];
+        if (solo_open[eid] or (SUBS[eid] and cfg.main_nest == true)) then okw = false; end   -- meeb draws it: stays off screen
         if (okw and win ~= nil) then okf, ok2, l, t, r = pcall(U.game_window_frame, win); end
         -- in display pixels: over meeb's menus (dev 12-17: 0.99.9.1457 left Trust Ascension on top of meeb's Menu,
         -- only its title past the edge) or past the screen's right edge
@@ -454,6 +459,9 @@ function M.render()
     was_open = true;
     local oks, ns = pcall(U.game_windows, SUBW, sout, false, true);
     local sid = (oks and ns > 0) and sout[1] or nil;
+    if (sid ~= nil and SUBS[sid] and SUBS[sid].test) then   -- test-only list: the game's own unless /mui main nest
+        if (cfg.main_nest == true) then pcall(U.game_windows_vis, { [sid] = true }, 0); else sid = nil; end
+    end
     if (trace) then
         local okw, win = pcall(U.game_window_addr, sid or out[1]);
         if (okw and win ~= nil) then
@@ -591,7 +599,7 @@ function M.command(arg)
     if (arg == 'nest') then   -- test: nested lists meeb draws only when asked (Edit Comment's categories)
         cfg.main_nest = (cfg.main_nest ~= true);
         pcall(settings.save, 'bar');
-        return 'meeb main menu: test nested lists (Search > Edit Comment) ' .. (cfg.main_nest and 'on.' or 'off: the game\'s own show.');
+        return 'meeb main menu: test nested lists (Map, Search > Edit Comment) ' .. (cfg.main_nest and 'on.' or 'off: the game\'s own show.');
     end
     if (arg == 'move') then
         cfg.main_move = not move_on();
