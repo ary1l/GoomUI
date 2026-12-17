@@ -7,3 +7,5 @@ EXPORTS
     meebhide_ready
     meebhide_set
     meebhide_clear
+    meebhide_compass
+    meebhide_arrows

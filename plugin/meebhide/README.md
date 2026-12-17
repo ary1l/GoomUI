@@ -48,6 +48,8 @@ off the window's mouse byte. A hidden window that takes the pointer may still sw
 /meebhide remove <name>   show it again
 /meebhide clear           show every window
 /meebhide off | on        stop / start hiding (kill switch)
+/meebhide compass on|off  hide / show the compass (off until asked)
+/meebhide arrows on|off   hide / show the target arrows (off until asked)
 /meebhide mode hook       drop draws at the game's draw primitive (hideui's way) instead of Ashita's D3D callback
 /meebhide mode d3d        back to the default
 /unload meebhide          everything back as the game had it
@@ -59,10 +61,12 @@ Undecorated cdecl exports (`meebhide.def`):
 
 | export | does |
 |---|---|
-| `int32_t meebhide_abi(void)` | 1 |
+| `int32_t meebhide_abi(void)` | 2 (1 before compass and arrows) |
 | `int32_t meebhide_ready(void)` | 1 while the draw hook is in and hiding is on |
 | `int32_t meebhide_set(const char* name, int32_t hidden)` | 1 changed, 0 already so, -1 bad name, -2 list full (64) |
 | `void meebhide_clear(void)` | show every window |
+| `int32_t meebhide_compass(int32_t hidden)` | 1 done, -1 unavailable (`/meebhide` says why) |
+| `int32_t meebhide_arrows(int32_t hidden)` | 1 done, -1 unavailable |
 
 A name is the window's 8-character id (the part after `menu    ` in its resource key); trailing spaces don't matter.
 Hidden by name: every instance, until shown again.

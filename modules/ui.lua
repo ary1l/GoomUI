@@ -244,7 +244,7 @@ pcall(ffi.cdef, 'typedef void (__thiscall* meebui_win_move_f)(uint32_t, int32_t,
 -- with no hide asked for half a second (checked a few times a second): so a window is never left hidden when a module
 -- never calls game_windows_vis(..., 1), and a module that hides every frame keeps it hidden even if the game rewrites
 -- the byte.
--- Its C API through LuaJIT's ffi: meebhide_abi() 1, meebhide_ready(), meebhide_set(name, hidden), meebhide_clear().
+-- Its C API through LuaJIT's ffi: meebhide_abi() 1 or more (2: compass and arrows), meebhide_ready(), meebhide_set(name, hidden), meebhide_clear().
 pcall(ffi.cdef, 'void* GetModuleHandleA(const char* name);');
 pcall(ffi.cdef, 'void* GetProcAddress(void* mod, const char* name);');
 local NH = { names = {}, mod = 0, fn = nil, frame = 0 };   -- names: id -> frame of the last hide asked
@@ -264,7 +264,7 @@ local function nh_api()
             return (f ~= nil) and ffi.cast(t, f) or nil;
         end
         local abi = get('meebhide_abi', 'int32_t (__cdecl*)(void)');
-        if (abi == nil or abi() ~= 1) then return nil; end
+        if (abi == nil or abi() < 1) then return nil; end
         local fn = {
             ready = get('meebhide_ready', 'int32_t (__cdecl*)(void)'),
             set   = get('meebhide_set', 'int32_t (__cdecl*)(const char*, int32_t)'),
