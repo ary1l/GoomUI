@@ -21,7 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
-- Treasure pool: more than 4 items show one line each (icon, name, top lot, time, buttons; who lotted on hover), so all 10 fit; with 4 or fewer, the full rows scroll instead of growing past 4 rows' height.
+- Treasure pool: more than 4 items show one line each (icon, name, top lot, time; Mine / Lot / Pass on the line under the mouse; who lotted on hover), so all 10 fit; with 4 or fewer, the full rows scroll instead of growing past 4 rows' height. The title gets its own line when it and the Mine all / Lot all / Pass all buttons don't fit on one.
 - Settings > Commands: group headers are a soft tint of the theme's accent instead of solid bars.
 - Settings > Timers: with buffs or recasts on the target bar, Kinds shown / Kinds tracked and the buff and ability lists still show (they were hidden, and the target bar page pointed back here).
 - meeb Inventory: looks for the game's own row order and follows it (it isn't the bag's slot order); chat says once whether it was found.

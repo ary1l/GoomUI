@@ -625,6 +625,11 @@ local function draw_title(dl, n, x0, y, W, lh)
     local mineOn = (cfg.pool_mine == true);
     local confirm = (now() - passAllAt) < 3;
     local pl = confirm and 'Pass all? again' or 'Pass all';
+    -- the title on a line of its own when it and the buttons don't fit on one (dev 12-17 on 1512: "D..")
+    local full = fake() and 'Pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool');
+    local need = imgui.CalcTextSize(full) + theme.px(8) + pill_w(pl) + pill_w('Lot all') + pill_w('Mine all') + theme.px(8);
+    local y0 = y;
+    if (need > W) then y = y + lh; end
     local bx = x0 + W - pill_w(pl);
     if (pill(dl, '##meebui_pool_passall', pl, bx, y, lh, confirm and BTN.lot or BTN.pass,
         'Pass every item you have not passed (click twice)')) then
@@ -645,8 +650,9 @@ local function draw_title(dl, n, x0, y, W, lh)
         if (not fake()) then mine(nil); end
     end
     -- title (shortened, then the count, as room allows)
-    local room = bx - theme.px(8) - x0;
-    local title = fake() and 'Pool (demo)' or (mineOn and 'Pool - others pass' or 'Treasure pool');
+    local room = (y ~= y0) and W or (bx - theme.px(8) - x0);
+    y, ty = y0, y0 + math.floor((lh - fs) / 2);
+    local title = full;
     if (imgui.CalcTextSize(title) > room) then title = fake() and 'Demo' or 'Pool'; end
     title = fit(title, room);
     theme.text_outlined(dl, x0, ty, U.title, title);
@@ -658,7 +664,7 @@ local function draw_title(dl, n, x0, y, W, lh)
     if (tw + theme.px(8) + imgui.CalcTextSize(cnt) <= room) then
         theme.text_outlined(dl, x0 + tw + theme.px(8), ty, U.timer, cnt);
     end
-    return y + lh;
+    return y + ((need > W) and lh * 2 + theme.px(2) or lh);
 end
 
 -- One item on one line, for a pool of more than FULL_ROWS items (dev 12-17: "like 4 max ... a consolidated view that
@@ -674,7 +680,17 @@ local function draw_row_compact(dl, r, myName, x0, y, W, lh)
     local tx = x0 + isz + theme.px(6);
     local xr = x0 + W;
     local ty = y + math.floor((lh - fs) / 2);
-    local bx = act_pills(dl, r, tostring(r.slot), y, lh, xr, ty);
+    -- Mine / Lot / Pass only on the line under the mouse, so the names have the width (dev 12-17 on 1512:
+    -- "Phoen..", "R.. M.."); other lines show your lot or Passed
+    local bx = xr;
+    if (hovering(x0, y, xr, y + lh + theme.px(2))) then
+        bx = act_pills(dl, r, tostring(r.slot), y, lh, xr, ty);
+    elseif (r.my ~= 0) then
+        local st = (r.my == 65535) and 'Passed' or ('Lotted ' .. r.my);
+        bx = bx - imgui.CalcTextSize(st);
+        theme.text_outlined(dl, bx, ty, (r.my == 65535) and U.pass or U.me, st);
+        bx = bx - theme.px(8);
+    end
     local left = (h.seen ~= nil) and math.max(0, POOL_SECS - (now() - h.seen)) or nil;
     if (left ~= nil) then
         local t = ('%d:%02d'):fmt(math.floor(left / 60), math.floor(left % 60));
