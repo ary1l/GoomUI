@@ -73,7 +73,8 @@ local function frame(dl, l, t, r, b, col, w)
     DL.AddRect(dl, V1, V2, col, theme.px(5), 0, w);
 end
 
-local function tab(dl, l, t, b, text, acc)
+-- the title tab's size: width, height, font size, mascot texture (or nil) and its size, text width, padding
+local function tab_size(text)
     local fs = imgui.GetFontSize();
     local tw = imgui.CalcTextSize(text);
     local ih, iw, id = 0, 0, nil;
@@ -88,6 +89,19 @@ local function tab(dl, l, t, b, text, acc)
     local pad = theme.px(5);
     local h = math.max(fs, ih) + theme.px(4);
     local w = pad * 2 + tw + ((id ~= nil) and (iw + theme.px(4)) or 0);
+    return w, h, fs, id, ih, iw, pad;
+end
+
+-- For mainwin's EDGE (placing a game list clear of meeb's menus): the display width of the tab drawn on native window
+-- id, or nil when none is drawn.
+function M.tab_width(id)
+    if (cfg == nil or NATIVE[id] == nil or not on_native()) then return nil; end
+    local ok, w = pcall(tab_size, NATIVE[id]);
+    return ok and w or nil;
+end
+
+local function tab(dl, l, t, b, text, acc)
+    local w, h, fs, id, ih, iw, pad = tab_size(text);
     local y0 = t - theme.px(3) - h;
     if (y0 < 0) then y0 = b + theme.px(4); end
     local sw = imgui.GetIO().DisplaySize.x;
