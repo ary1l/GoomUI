@@ -4,7 +4,8 @@
 * nothing written to the game).
 *
 * Sources:
-*   windows ...... 'handover' (Item Handover: trade to an NPC) and 'trade   ' (Trade: with a player), labels from
+*   windows ...... 'handover' (Item Handover: trade to an NPC), 'trade   ' (Trade: with a player) and its 'gift    '
+*                  (the other player's offer, under it; dev's 12-17 probe), labels from
 *                  Team-XIUI/XIUIplus native_menu_windows.hpp (GPL-3.0, docs/native-window-ids.md). Both have 8 item
 *                  slots, two larger cells and a gil box (ROM/119/51.DAT menu layout, docs/native-window-ids.md).
 *   gil box ...... 'money   ' (Gil), open beside the trade window (dev's 12-16 probe: handover 16,48 to 198,142,
@@ -24,7 +25,7 @@ local M = {};
 local cfg = nil;
 function M.set_cfg(t) cfg = t; end
 
-local WANT = { ['handover'] = true, ['trade   '] = true, ['money   '] = true };
+local WANT = { ['handover'] = true, ['trade   '] = true, ['gift    '] = true, ['money   '] = true };
 -- the game's own lists meeb leaves to the game (keys stay the game's; statwin OTHER, mainwin Trust Ascension 6362e99):
 -- the same frame and tab so they don't look plain (dev 12-16: "ended up w that blue native game menu").
 -- Labels: XIUI+ native_menu_windows.hpp (docs/native-window-ids.md); fe_main from the dev's 12-15 probe.
@@ -107,6 +108,11 @@ function M.render()
             frame(dl, l, t, r, b, acc, theme.px(2));
             local who = partner();
             tab(dl, l, t, b, TITLE[id] .. ((who ~= nil) and ('  ' .. who) or ''), acc);
+        elseif (id == 'gift    ' and on()) then
+            -- a player trade's second window, under 'trade   ': the other player's offer (dev's 12-17 probe:
+            -- trade 16,48 to 198,142, gift 16,144 to 198,238; XIUI+ label "Gift Items"), framed thinner
+            -- no tab: above it sits the trade window's bottom row, below it the gil box
+            frame(dl, l, t, r, b, theme.u32(P[1], P[2], P[3], 140), theme.px(1));
         elseif (NATIVE[id] and on_native()) then
             frame(dl, l, t, r, b, acc, theme.px(2));
             tab(dl, l, t, b, NATIVE[id], acc);
