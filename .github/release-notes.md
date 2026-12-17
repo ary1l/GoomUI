@@ -22,7 +22,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 
 **Fixed**
 - Timers: songs, rolls, SP abilities and job abilities show in the buff timers out of the box (they had to be searched for one by one); saves with Only ticked get those four groups added once, and nothing ticked is taken out.
-- meeb Inventory: tries the game's Items order by resource id (the key Ashita notes for sorting), then item id, then bag slot, and keeps the one that matches the game's selected item; when none does, the game's own window stays.
+- meeb Inventory: rows follow the game's Items order (by resource id, the key Ashita notes for sorting), with item id and bag slot as fallbacks; when none matches the game's selected item, the game's own window stays.
 - Sortie radar: hides itself in a boss arena (it had nothing to track there) and comes back when you leave.
 - Treasure pool: more than 4 items show one line each (icon, name, top lot, time; Mine / Lot / Pass on the line under the mouse; who lotted on hover), so all 10 fit; with 4 or fewer, the full rows scroll instead of growing past 4 rows' height. The title gets its own line when it and the Mine all / Lot all / Pass all buttons don't fit on one.
 - Settings > Commands: group headers are a soft tint of the theme's accent instead of solid bars.
