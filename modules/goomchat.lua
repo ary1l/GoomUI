@@ -489,7 +489,12 @@ local function chat_out(e)
     if (e.id ~= 0x00B5 or e.injected or e.size < 0x06) then return; end
     if (os.clock() - last_slash < 0.5) then return; end   -- a /p, /l ... line: says nothing about the mode
     local k = e.data:byte(0x04 + 1);
-    if (KIND[k] ~= nil) then def_kind = k; end
+    if (KIND[k] ~= nil) then
+        def_kind = k;
+        -- kept for the next login (a tester 12-17 saw no channel on the typing bar: nothing showed until the first
+        -- plain line was sent). Shown with a "?" until a line this session confirms it.
+        if (cfg ~= nil and cfg.last_kind ~= k) then cfg.last_kind = k; pcall(settings.save, 'goomchat'); end
+    end
 end
 
 -- Every handler is registered once, here at MeebUI's load, and does nothing while meebChat is off. start / stop only
@@ -1479,7 +1484,16 @@ local function input_bar(cm, fs)
     local cmd = raw:match('^%s*(/%a+%d?)');
     local ch = (cmd ~= nil) and CMD_CH[cmd:lower()] or nil;
     local label = (ch ~= nil) and CH[ch].name or nil;
+    local guess = false;
     if (cmd == nil and def_kind ~= nil) then ch, label = KIND[def_kind][1], KIND[def_kind][2]; end
+    -- not learnt yet this session: last login's mode with a "?", else a grey "Chat ?" (the mode shows after one
+    -- plain line is sent)
+    if (cmd == nil and def_kind == nil) then
+        local lk = tonumber(cfg.last_kind);
+        if (lk ~= nil and KIND[lk] ~= nil) then ch, label = KIND[lk][1], KIND[lk][2] .. ' ?';
+        else ch, label = 'say', 'Chat ?'; end
+        guess = true;
+    end
     local base = u32(CH[ch or 'say'].text);
     local p, plain = pieces(s, base);
     if (plain == '' and raw ~= '') then p = pieces(at_parse(cm, raw), base); end   -- display buffer gave no text
@@ -1494,7 +1508,8 @@ local function input_bar(cm, fs)
     if (label ~= nil and CH[ch] ~= nil) then
         local c = CH[ch];
         local mw = tw(label) + theme.px(10);
-        DL.AddRectFilled(dl, { tx, by + pad - theme.px(1) }, { tx + mw, by + pad + fs + theme.px(1) }, u32(c.chip, 210), theme.px(3));
+        local chip = (guess and label == 'Chat ?') and theme.u32(150, 152, 156, 210) or u32(c.chip, guess and 140 or 210);
+        DL.AddRectFilled(dl, { tx, by + pad - theme.px(1) }, { tx + mw, by + pad + fs + theme.px(1) }, chip, theme.px(3));
         DL.AddText(dl, { tx + theme.px(5), by + pad }, theme.u32(20, 22, 24, 255), label);
         tx, inner = tx + mw + theme.px(6), inner - mw - theme.px(6);
     end
