@@ -220,6 +220,7 @@ local function set_ids(prof, label)
     for _, id in ipairs(remove) do cancel(id); end
     for _, id in ipairs(need) do accept(id); end
     say(('%s: %d set, %d removed.'):fmt(label, #need, #remove));
+    return true;
 end
 
 function R.set_profile(name)
@@ -233,8 +234,9 @@ end
 -- each with its own state and clear options (/roe setids). 30 ids fit MultiSend's 248-byte command.
 function R.set_all(ids, label)
     if (#ids == 0) then return; end
-    set_ids(ids, label);
+    local ok = set_ids(ids, label);
     AshitaCore:GetChatManager():QueueCommand(-1, '/mso /roe setids ' .. table.concat(ids, ' '));
+    return ok;
 end
 
 -- name: that profile's objectives; nil: those with no progress (with progress too when clearprogress)
@@ -528,11 +530,13 @@ function R.page()
     local list = filtered();
     imgui.BeginChild('##roe_list', { 0, fs * 16 }, ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Borders or true);
     local shown, col = 0, imgui.GetContentRegionAvail() - fs * 7;
+    local vis = { };   -- ids listed now, so picks the search or ticks hide can be counted
     for _, id in ipairs(list) do
         local st = state(id);
         if ((ui.hide_done[1] and done[id]) or (ui.only_set[1] and active[id] == nil)) then goto skip; end
         shown = shown + 1;
         if (shown > SHOW) then break; end
+        vis[id] = true;
         if (imgui.Selectable(name_of(id) .. '##roe_o' .. id, ui.sel[id] == true)) then
             ui.sel[id] = (not ui.sel[id]) or nil;
         end
@@ -545,29 +549,40 @@ function R.page()
     imgui.EndChild();
 
     local pick = selected();
-    local fresh = 0;   -- picked ones that take a slot (not set, done or set by the game)
-    for _, id in ipairs(pick) do if (active[id] == nil and not done[id] and not auto(id)) then fresh = fresh + 1; end end
-    if (fresh > free()) then
-        imgui.TextColored({ 1, 0.45, 0.35, 1 }, ('%d picked, %d free'):fmt(#pick, free()));
-        W.hover(('%d of the picked ones need a slot and %d are free: pick %d fewer, or Set now sets the first %d.')
-            :fmt(fresh, free(), fresh - free(), free()));
+    local fresh, hid = 0, 0;   -- picked ones that take a slot (not set, done or set by the game); picked but not listed
+    for _, id in ipairs(pick) do
+        if (active[id] == nil and not done[id] and not auto(id)) then fresh = fresh + 1; end
+        if (not vis[id]) then hid = hid + 1; end
+    end
+    -- (tester 12-17: picks from an earlier search stayed picked out of sight and counted: say so on the line)
+    local line = (hid > 0) and ('%d picked (%d not listed), %d free'):fmt(#pick, hid, free())
+        or ('%d picked, %d free'):fmt(#pick, free());
+    if (fresh > free() or hid > 0) then
+        imgui.TextColored(fresh > free() and { 1, 0.45, 0.35, 1 } or { 1, 0.75, 0.3, 1 }, line);
+        W.hover(((hid > 0) and ('%d picked ones aren\'t in the list (another search or Hide done / Only set); they still '
+            .. 'count. Unpick all clears every pick. '):fmt(hid) or '')
+            .. ((fresh > free()) and ('%d of the picked ones need a slot and %d are free: pick %d fewer, or Set now sets '
+            .. 'the first %d.'):fmt(fresh, free(), fresh - free(), free()) or ''));
     else
-        imgui.Text(('%d picked, %d free'):fmt(#pick, free()));
+        imgui.Text(line);
     end
     imgui.SameLine();
     if (imgui.Button(('Set now##roe_pset'))) then
         local n = 0;
         for _, id in ipairs(pick) do
-            if (free() > 0 and accept(id)) then n = n + 1; end
-        end
+            if (active[id] ~= nil or done[id] or auto(id)) then ui.sel[id] = nil;   -- nothing to set: unpick
+            elseif (free() > 0 and accept(id)) then n = n + 1; ui.sel[id] = nil; end
+        end   -- picks still picked are the ones that didn't fit
         say(('Setting %d of %d picked (%d slots were free).'):fmt(n, #pick, n + free()));
     end
     W.hover('Done ones, set ones and ones the game sets are skipped; stops when the 30 slots are full.');
     imgui.SameLine();
-    if (imgui.Button('Set on all##roe_pall') and #pick > 0) then R.set_all(pick, 'Picked'); end
+    if (imgui.Button('Set on all##roe_pall') and #pick > 0) then
+        if (R.set_all(pick, 'Picked')) then ui.sel = { }; end   -- set here: done with the picks
+    end
     W.hover(ALL_TIP);
     imgui.SameLine();
-    if (imgui.Button('Remove##roe_prem')) then for _, id in ipairs(pick) do cancel(id); end end
+    if (imgui.Button('Remove##roe_prem')) then for _, id in ipairs(pick) do cancel(id); end ui.sel = { }; end
     imgui.SameLine();
     if (imgui.Button('Unpick all##roe_pclr')) then ui.sel = { }; end
 
