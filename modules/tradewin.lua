@@ -32,7 +32,7 @@ local WANT = { ['handover'] = true, ['trade   '] = true, ['gift    '] = true, ['
 local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Points', ['fp_cat2 '] = 'Alter Ego Points',
     ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity', ['link6   '] = 'Linkshell',
     ['arealist'] = 'Search Area', ['scresult'] = 'Search Results',
-    ['comgenre'] = 'Comment', ['prty1   '] = 'Party', ['prty2   '] = 'Party', ['prty3   '] = 'Party',
+    ['comgenre'] = 'Comment', ['prty1   '] = 'Party', ['prty2   '] = 'Party', ['prty3   '] = 'Party', ['prty7   '] = 'Party',  -- prty7: Party in an alliance (dev's 12-17 probe, 12 rows)
     ['levelsyn'] = 'Level Sync', ['miss00  '] = 'Missions',
     -- Synthesis (XIUI+ ids, not probed yet): the grid (tskill2 "Synthesis Ingredients") and History's list (cmbhlst)
     ['tskill2 '] = 'Synthesis', ['cmbhlst '] = 'Synthesis History',
@@ -47,7 +47,7 @@ local NATIVE_SUB = { ['link5   '] = true, ['link12  '] = true,  -- link12: Links
     ['sccompar'] = true, ['sccomite'] = true, ['sccomls '] = true,
     -- Party's second lists (XIUI+: Party Options, Member List, Alliance Options, Search Options); the first list (prty1-3,
     -- one per party state; dev's 12-17 probe as leader: prty3 at the top right, 12 rows) gets the Party tab
-    ['prty4   '] = true, ['prty5   '] = true, ['prty7   '] = true, ['prty8   '] = true,
+    ['prty4   '] = true, ['prty5   '] = true, ['prty8   '] = true,
     ['prty5us '] = true, ['prty5fr '] = true, ['prty5de '] = true, ['alarm   '] = true,
     ['cmbhwin '] = true, ['abisortw'] = true };  -- abisortw: the Emote list's sort box (dev's 12-17 probe)  -- Synthesis History's Options box (XIUI+, not probed)  -- Languages (dev's 12-17 probe: prty5us); fr/de as XIUI+ maps them  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
 for k in pairs(NATIVE) do WANT[k] = true; end
