@@ -734,6 +734,15 @@ for wn = 2, 4 do
         w = 'w' .. wn, h = 'h' .. wn, scroll = 0, placed = false };
 end
 for wn = 1, #WIN do WIN[wn].ml = 'lines' .. wn; end
+-- every window as wide as window wn (Same width)
+function M.same_width(wn)
+    if (cfg == nil) then return; end
+    local w = cfg[WIN[wn].w] or M.defaults[WIN[wn].w];
+    if (w == nil) then return; end
+    for i = 1, #WIN do
+        if (i ~= wn and cfg[WIN[i].w] ~= w) then cfg[WIN[i].w] = w; WIN[i].placed = false; end
+    end
+end
 local function win_of(tab)
     local n = tonumber(tab.win) or 1;
     return (n >= 1 and n <= #WIN) and math.floor(n) or 1;
@@ -1348,6 +1357,8 @@ local function render_win(wn)
                 local sw, sh = snap.snap_size(ws.id, cfg[X], cfg[Y], cfg[Wd], cfg[Ht]);
                 sw, sh = math.floor(sw + 0.5), (maxl > 0) and cfg[Ht] or math.floor(sh + 0.5);
                 if (sw ~= cfg[Wd] or sh ~= cfg[Ht]) then cfg[Wd], cfg[Ht], ws.placed = sw, sh, false; end
+                -- Same width (dev 12-17: "cant figure out how to make these windows same size"): the others follow
+                if (cfg.same_w ~= false and ws.press_w ~= cfg[Wd]) then M.same_width(wn); end
             end
             pcall(settings.save, 'goomchat');
         end
@@ -1764,6 +1775,14 @@ function M.page(pg)
         end
     end
     -- typed place and size, for a window dragged somewhere it can't be grabbed back from: one row per window
+    local vs = { cfg.same_w ~= false };
+    if (imgui.Checkbox('Same width for every window##gc_samew', vs)) then
+        cfg.same_w = vs[1];
+        if (vs[1]) then M.same_width(1); end
+        save();
+    end
+    W.hover('Drag the side of any meebChat window and the others take the same width. Ticking it makes them all as '
+        .. 'wide as window 1. Each window keeps its own place and height.');
     if (imgui.TreeNode('Place and size##gc_place')) then
         local fs = imgui.GetFontSize();
         local F = { { 'X', 'x', 0, 8000 }, { 'Y', 'y', 0, 8000 }, { 'Width', 'w', 220, 4000 }, { 'Height', 'h', 40, 3000 },

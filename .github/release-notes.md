@@ -5,6 +5,7 @@
 - meeb Commands: with the game's keys on the chat log (numpad +), Enter and the other keys are the log's again, so Enter opens the full log as in the game.
 - Party list hover tips (buffs, crew recasts) use the meeb menus' see-through plate and border; the Look page's menu opacity sets how see-through.
 - Odyssey resistances on the target bar fit on one line: weapon types, each element as a coloured dot and its value, and the CJ pill (text a little smaller when the bar is narrow).
+- meebChat: Same width for every window (on by default): drag the side of one window and the others take its width.
 - Self bar: the Meeble sits at its left whenever it's on (click: set editor), the job and role icons are centred, and the Gear button is gone.
 - Party list shows a star for leaders and a chest for the quartermaster, in place of coloured names and the box.
 - With your own row hidden, the target bar shows you as the pick when a party menu's cursor lands on you.
