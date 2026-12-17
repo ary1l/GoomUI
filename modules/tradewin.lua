@@ -35,7 +35,8 @@ local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Poi
     ['comgenre'] = 'Comment', ['prty1   '] = 'Party', ['prty2   '] = 'Party', ['prty3   '] = 'Party',
     ['levelsyn'] = 'Level Sync', ['miss00  '] = 'Missions',
     -- Synthesis (XIUI+ ids, not probed yet): the grid (tskill2 "Synthesis Ingredients") and History's list (cmbhlst)
-    ['tskill2 '] = 'Synthesis', ['cmbhlst '] = 'Synthesis History' };  -- miss00: the missions page (XIUI+ "Mission Details"; dev's 12-17 probe 16,48 to 382,296)  -- Party > Level Sync's member pick (dev's 12-17 probe 16,48 to 382,296)  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
+    ['tskill2 '] = 'Synthesis', ['cmbhlst '] = 'Synthesis History',
+    ['quest00 '] = 'Quests', ['quest01 '] = 'Quests' };  -- Quests list and its pages (dev's 12-17 probes, both 16,48 to 382,296)  -- miss00: the missions page (XIUI+ "Mission Details"; dev's 12-17 probe 16,48 to 382,296)  -- Party > Level Sync's member pick (dev's 12-17 probe 16,48 to 382,296)  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
 -- a native list's second window under the one with the tab: thinner frame, no tab (it would cover the window above).
 -- comgenre: Search > Edit Comment's category list, top right (dev's 12-17 probe 2432,48 to 2544,170, 8 rows).
 -- scresult: Search's results list (dev's 12-17 probe 16,48 to 382,296; rows are players, nothing stored).
