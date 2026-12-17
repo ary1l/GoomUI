@@ -115,10 +115,20 @@ local LOOK_KEYS = { bar_round = true, theme = true, bar_style = true, bar_textur
     panel_fx_cmd = true, panel_fx_conq = true };   -- (cmd was missing: its tick wasn't kept with the Look)
 -- bar.lua's keys that other pages own (Timers, Odyssey / Sortie / Pool, Game UI page, Look): the target bar's
 -- reset leaves them alone
+-- Game UI's meeb menus / windows switches and the addon's other parts' on/off switches (12-17: a target bar reset
+-- turned off meeb menus, Conquest, Merits and the rest)
+local GAMEUI_KEYS = { native_frame = true, trade_frame = true, mode_frames = true, lift_menus = true, bag_fs = true,
+    pool_hide_native = true, chatlog_on = true, roe_on = true, vanish_on = true, autojoin_on = true, tourist_on = true,
+    zonelines_on = true, goomchat_on = true, hivemind_on = true, lock_all = true, migrated = true };
 local function not_bar_page(k)
     return LOOK_KEYS[k] or k:find('^timers_') ~= nil or k:find('^pool_') ~= nil or k:find('^sortie_') ~= nil
         or k:find('^hide_game_') ~= nil or k == 'show_pool' or k == 'show_sortie' or k == 'show_sheol'
-        or k == 'show_vclock' or k:find('^vclock_') ~= nil or k:find('^equip_') ~= nil;
+        or k == 'show_vclock' or k:find('^vclock_') ~= nil or k:find('^equip_') ~= nil or GAMEUI_KEYS[k]
+        or k:find('_replace$') ~= nil
+        or k:find('^cmd_') ~= nil or k:find('^stat_') ~= nil or k:find('^items_') ~= nil or k:find('^yesno_') ~= nil
+        or k:find('^choice_') ~= nil or k:find('^invite_') ~= nil or k:find('^lists?_') ~= nil or k:find('^ki_') ~= nil
+        or k:find('^main_') ~= nil or k:find('^net_') ~= nil or k:find('^points_') ~= nil or k:find('^conq_') ~= nil
+        or k:find('^mapw_') ~= nil or k:find('^merit_') ~= nil or k:find('^ctimer_') ~= nil or k:find('^menu_') ~= nil;
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -467,7 +477,7 @@ local function tab_tb_position(c, bar)
         bar.set_cfg(c);
         settings.save('bar');
     end
-    W.hover('Every tab of this page, position too. Look, Timers, Odyssey / Sortie / Pool and Game UI settings are kept.');
+    W.hover('Every tab of this page, position too. Look, Timers, Odyssey / Sortie / Pool, Game UI and meeb menus / windows settings, and which parts of MeebUI are on, are kept.');
 end
 
 local function page_bar(c, bar)
