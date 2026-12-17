@@ -724,8 +724,8 @@ end
 
 -- The game's magic ('ma') or ability ('ja') list as the client holds it, in its own order, for modules/listwin.lua.
 -- With out: ids into out[1..n] through the game's own item function (as menu_selected_raw, for each row); without:
--- no game call. Returns n (0: no list) and the selected row (1-based). The list object: rows at +0x44 (the bound its
--- item function checks, cmp eax,[ecx+0x44] in the signature's bytes), selected row +0x30 (menu_selected_raw).
+-- no game call. Returns n (0: no list) and the selected row (1-based). The list object: rows at +0x40, +0x44 the bound
+-- its item function checks (cmp eax,[ecx+0x44] in the signature's bytes), selected row +0x30 (menu_selected_raw).
 -- Only while the list's window is open: a closed list keeps its object with old rows.
 function M.menu_list(kind, out)
     local sig = (kind == 'ja') and msig.ability or msig.magic
@@ -733,7 +733,11 @@ function M.menu_list(kind, out)
     if sig == nil or sig == 0 or fn == nil then return 0, 0 end
     local obj = menu_obj(sig)
     if obj == 0 or ashita.memory.read_int32(obj + 0x40) <= 0 then return 0, 0 end
-    local n = ashita.memory.read_int32(obj + 0x44)
+    -- rows: +0x40 (dev's Geomancy dump 12-17: +0x40 58 = the list's 58 spells, +0x44 317 = the item function's bound;
+    -- rows past +0x40 read id 1, Cure)
+    local n = ashita.memory.read_int32(obj + 0x40)
+    local cap = ashita.memory.read_int32(obj + 0x44)
+    if cap > 0 and n > cap then n = cap end
     if n <= 0 or n > 1024 then return 0, 0 end
     if out ~= nil then
         crumb.sub('meeb list: the game\'s list rows (game call)')
