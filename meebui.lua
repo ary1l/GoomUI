@@ -291,6 +291,20 @@ local function adopt_bar(s)
         if (s.debuff_mob_col == false) then s.debuff_mob_col = 'panel'; end
         s.debuff_panel_mig = true;
     end
+    -- 0.99.10: songs, rolls, SP and job abilities shown in the buff timers out of the box (dev 12-17: Madrigal had
+    -- to be searched for). Once per save, the four groups are added to an Only-ticked list; nothing is taken out.
+    if (s.timers_pick_mig ~= true) then
+        if (s.timers_buff_mode == 'only' and type(s.timers_buff_only) == 'string') then
+            local l = s.timers_buff_only;
+            if (l:sub(1, 1) ~= '|') then l = '|' .. l; end
+            if (l:sub(-1) ~= '|') then l = l .. '|'; end
+            for _, g in ipairs({ 'song', 'roll', 'sp', 'ja' }) do
+                if (not l:find('|g.' .. g .. '|', 1, true)) then l = l .. 'g.' .. g .. '|'; end
+            end
+            s.timers_buff_only = l;
+        end
+        s.timers_pick_mig = true;
+    end
     cfg.bar = s;
     bar.set_cfg(s);
     pool.set_cfg(s);       -- pool window keys live in bar.lua
