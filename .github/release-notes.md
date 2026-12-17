@@ -21,6 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- Menu > Items: the game's sort Options box (Auto, Manual, Recycle Bin) moves beside meeb's menus instead of covering them.
 - Settings > Game UI: the trade window frame's tip no longer shows under the game's-lists row (both tips stacked there).
 - Settings > Commands: commands show without the repeated /meebui, their options in grey above the description, no stray asterisks; one command column width for every section, descriptions use the rest of the width, and long ones show about two lines with the rest on hover.
 - Bazaar > Set Prices: meeb draws the list of your items with any price already set (view only; you still set prices in the game's own box). If the item count doesn't match, the game's list stays.
