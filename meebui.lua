@@ -207,6 +207,7 @@ local netbar = require('modules/netbar'); -- meeb Network bar (alpha builds only
 local points = require('modules/points'); -- meeb Points tracker (/meebui points)
 local conqwin = require('modules/conqwin'); -- meeb Conquest (/meebui conquest)
 local mapwin = require('modules/mapwin'); -- meeb Map in place of the game's map (/meebui map window)
+local meritwin = require('modules/meritwin'); -- meeb Merits: merits and job points (/meebui merits)
 local stpick = require('modules/stpick'); -- which target pick is up (bar.lua mode frames)
 local poolhide = require('modules/poolhide'); -- the game's treasure pool window hidden (alpha builds only, /meebui poolhide)
 local menulift = require('modules/menulift'); -- game menus above meebChat (alpha builds only, /meebui lift)
@@ -363,6 +364,7 @@ local function adopt_bar(s)
     points.set_cfg(s);
     conqwin.set_cfg(s);
     mapwin.set_cfg(s);
+    meritwin.set_cfg(s);
     ctimer.set_cfg(s);
     stpick.set_cfg(s);
     tradewin.set_cfg(s);
@@ -798,6 +800,7 @@ local PACKET_IN = {
     { 'meeb Network bar', function (e) netbar.packet_in(e); end },
     { 'meeb Points',   function (e) if (e.id == 0x02D) then points.packet_in(e); end end },
     { 'meeb Conquest', function (e) if (e.id == 0x05E or e.id == 0x071) then conqwin.packet_in(e); end end },
+    { 'meeb Merits',   function (e) if (e.id == 0x08C or e.id == 0x08D) then meritwin.packet_in(e); end end },
     { 'meeb party invite', function (e) if (e.id == 0x0DC and (ALPHA_BUILD or MEEB_MENUS)) then invitewin.packet_in(e); end end },
 };
 local PACKET_OUT = {
@@ -900,6 +903,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_points_draw', guard('meeb Points', function () points.render(); end));
     ashita.events.register('d3d_present', 'thud_conq_draw', guard('meeb Conquest', function () conqwin.render(); end));
     ashita.events.register('d3d_present', 'thud_mapwin_draw', guard('meeb Map', function () mapwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_merit_draw', guard('meeb Merits', function () meritwin.render(); end));
     ashita.events.register('d3d_present', 'thud_ctimer_draw', guard('Content timer', function () ctimer.render(); end));
     ashita.events.register('d3d_present', 'thud_stpick_draw', guard('meeb Switch Target pick', function () stpick.update(); end));
     ashita.events.register('d3d_present', 'thud_trade_draw', guard('meeb Trade frame', function () tradewin.render(); end));
@@ -1035,6 +1039,7 @@ local HELP = {
     '/meebui netbar [probe]          meeb Network bar: R from the game, packet bytes in / out (on/off; probe: values near R)',
     '/meebui points [reset]          meeb Points tracker: EXP, CP, LP and exemplar per hour (on/off; reset: start over)',
     '/meebui conquest                meeb Conquest: region owners, days to tally, conquest points (on/off)',
+    '/meebui merits [auto|reset|dump] meeb Merits: merits and job points, all at once (auto: beside the game\'s menus)',
     '/meebui map window [reset]      meeb Map on/off: the whole map in place of the game\'s map (wheel: size)',
     '/meebui timer                   content time left (Odyssey ...) in its own movable panel (on/off)',
     '/meebui timer gauges            the game\'s content gauges (Izzat, Limbus) hidden or shown',
@@ -1065,7 +1070,7 @@ local HELP = {
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
-local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true, netbar = true, points = true, conquest = true, timer = true, modeframes = true, tradeframe = true };
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true, netbar = true, points = true, conquest = true, merits = true, timer = true, modeframes = true, tradeframe = true };
 if (not (ALPHA_BUILD or MEEB_MENUS)) then
     for i = #HELP, 1, -1 do
         local w = HELP[i]:match('^/meebui (%a+)');
@@ -1186,6 +1191,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'conquest') then
         local m = conqwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'merits') then
+        local m = meritwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'timer') then
         local m = ctimer.command(args[3] and args[3]:lower() or nil, args[4] and args[4]:lower() or nil);

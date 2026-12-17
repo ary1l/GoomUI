@@ -188,6 +188,9 @@ local default_cfg = T{
     conq_x = -1, conq_y = -1,   -- its spot (-1: right side)
     mapw_on            = false, -- meeb Map (modules/mapwin.lua), opt in
     mapw_x = -1, mapw_y = -1, mapw_size = 512,   -- its spot (-1: the middle) and the map's size (px)
+    merit_auto         = false, -- meeb Merits (modules/meritwin.lua) beside the game's merit / job point menus
+    merit_all          = false, -- meeb Merits: also list merits not raised yet
+    merit_x = -1, merit_y = -1, -- its spot (-1: right of the middle)
     ctimer_on          = true,  -- content time left (Odyssey ...) in its own panel while it runs (modules/ctimer.lua)
     ctimer_gauges      = true,  -- the game's content gauges (Izzat, Limbus) off screen while open (/mui timer gauges)
     ctimer_x = -1, ctimer_y = -1, -- its spot (-1: top middle)
