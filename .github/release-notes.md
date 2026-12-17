@@ -1,6 +1,7 @@
 ## MeebUI next
 
 **New**
+- meebChat: the game's auto-translate list now moves beside the chat windows instead of meebChat cutting itself short around it.
 - meebChat: tabs and the expand button now show only while your mouse is over a window, drawn over the top lines, so the log gets the whole height (Tabs only on mouse-over, on by default). A new tell still shows its tab.
 - The game's Izzat gauge in Odyssey hides with its time count while the meeb timer panel shows.
 - meebChat: the mascot (when on) shows in every chat window, not just the first.

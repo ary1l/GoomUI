@@ -1211,6 +1211,34 @@ local function fep_cut(wx, wy, ww, wh)
     return math.max(wy, f[2] - theme.px(4));
 end
 
+-- The list over a meebChat window goes beside it instead (dev 12-17: meebChat "shouldnt part like the red sea around
+-- it"): moved right of the chat windows it covers with the game's own move (U.game_window_move), level with where it
+-- was. Uses last frame's window rects (WIN[wn].r). If it can't move (or would leave the screen) the cut stays.
+function M.fep_move()
+    local f = fep_r;
+    if (f == nil) then return; end
+    local right = nil;
+    for wn = 1, #WIN do
+        local r = WIN[wn].r;
+        if (r ~= nil and f[3] > r[1] and f[1] < r[3] and f[4] > r[2] and f[2] < r[4]) then right = math.max(right or 0, r[3]); end
+    end
+    if (right == nil) then return; end
+    local d = imgui.GetIO().DisplaySize;
+    local to = right + theme.px(10);
+    if (to + (f[3] - f[1]) > d.x) then return; end
+    local ok, U = pcall(require, 'modules/ui');
+    if (not ok or U.game_window_move == nil) then return; end
+    local okw, win = pcall(U.game_window_addr, 'fep     ');
+    if (not okw or win == nil) then return; end
+    local okp, x, y = pcall(U.game_window_pos, win);
+    local okr, rw = pcall(U.game_ref);
+    if (not okp or x == nil or not okr or rw == nil) then return; end
+    local dx = math.floor((to - f[1]) / d.x * rw + 0.5);
+    if (dx <= 0) then return; end
+    local okm, did = pcall(U.game_window_move, win, x + dx, y);
+    if (okm and did) then fep_r = nil; end   -- read again next frame, where it is now
+end
+
 -- The tab row and the expand button at its right; returns the row's height. With Tabs on mouse-over (cfg.tabs_fold,
 -- dev 12-17: "fold into the log ... to conserve space") it is drawn over the top lines, only while the mouse is
 -- over the window, so the lines keep the whole height and don't move.
@@ -1321,6 +1349,7 @@ local function render_win(wn)
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         ws.big_r = big and { wx, wy, wx + ww, wy + wh } or nil;
+        ws.r = { wx, wy, wx + ww, wy + wh };   -- (M.fep_move)
         -- Move windows on: a drag from anywhere in it (tabs and lines too) moves it with snapping, but not from its
         -- edges, which still resize it (aryl 12-15: hard to snap chat panels together)
         if (imgui.IsMouseClicked(0)) then ws.press_w, ws.press_h = cfg[Wd], cfg[Ht]; end   -- (resized: size changed since)
@@ -1551,8 +1580,9 @@ function M.render()
     typing = cfg.input_bar ~= false and ok and inp ~= nil and inp ~= 0;
     if (rect_wn == nil or not imgui.IsMouseDown(0)) then pick_anchor(); end   -- kept while a window is dragged
     read_fep(ok and inp ~= nil and inp ~= 0);
+    pcall(M.fep_move);
     pcall(fep_frame);
-    for wn = 1, #WIN do render_win(wn); end
+    for wn = 1, #WIN do WIN[wn].r = nil; render_win(wn); end
     if (cfg.input_bar ~= false) then
         local pushed = theme.font_push((tonumber(cfg.fs) or 100) / 100);
         local okb, err = pcall(input_bar, cm, imgui.GetFontSize());
