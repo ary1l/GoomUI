@@ -320,11 +320,29 @@ local function job_lv(i)
     local ok, lv = pcall(function () return AshitaCore:GetMemoryManager():GetPlayer():GetJobLevel(i); end);
     return (ok and lv) or 0;
 end
+local solo_moved = false;
 local function solo_draw(id, sub, x, y)
     local w = theme.px(sub.cols and 175 or 150);   -- the job grid: room for 'Rune Fencer  L99'
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
+    -- a list with no parent (the Nomad Moogle's menu...) moves with Move windows (dev 12-17: "cant move this menu");
+    -- its own lists follow it
+    local key = (sub.parent == nil) and ('solo_' .. id:gsub(' ', '')) or nil;
+    if (key ~= nil) then snap.pre(key, false); end
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
     if (imgui.Begin('##meebui_solo_' .. id, P_OPEN, FLAGS)) then
+        if (key ~= nil) then
+            snap.post(key, snap.all);
+            snap.grab(key);
+            local px, py = imgui.GetWindowPos();
+            if (snap.dragging(key)) then
+                if (type(cfg.solo_pos) ~= 'table') then cfg.solo_pos = {}; end
+                local sp = cfg.solo_pos[key];
+                if (sp == nil or sp[1] ~= px or sp[2] ~= py) then cfg.solo_pos[key], solo_moved = { px, py }, true; end
+            elseif (solo_moved) then
+                solo_moved = false;
+                pcall(settings.save, 'bar');
+            end
+        end
         local wx, wy = imgui.GetWindowPos();
         local ww, wh = imgui.GetWindowSize();
         solo_rect[id] = { wx, wy, ww, wh };
@@ -391,6 +409,9 @@ local function solo_render()
         local x, y = math.floor(fx * d.x), math.floor(fy * d.y);
         local pr = sub.parent and found[sub.parent] and solo_rect[sub.parent];
         if (pr) then x, y = pr[1] + pr[3] + theme.px(6), pr[2]; end
+        local sp = (sub.parent == nil and type(cfg.solo_pos) == 'table') and cfg.solo_pos['solo_' .. id:gsub(' ', '')] or nil;
+        local placed = type(sp) == 'table' and tonumber(sp[1]) ~= nil and tonumber(sp[2]) ~= nil;
+        if (placed) then x, y = tonumber(sp[1]), tonumber(sp[2]); end   -- where it was moved (Move windows)
         -- off the screen's right edge (Trust Ascension's list sits at the game's right edge, dev 12-16): left of
         -- meeb's menus instead (the main menu and the open list left of it), else just inside the edge
         local sw = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
@@ -403,7 +424,12 @@ local function solo_render()
         local okc, cx, cy, cw = pcall(function () return require('modules/goomchat').rect(); end);
         local w = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
         local h = (solo_rect[id] and solo_rect[id][4]) or theme.px(90);
-        if (okc and cx ~= nil and x < cx + cw and x + w > cx and y + h > cy) then y = math.max(0, cy - h - theme.px(6)); end
+        if (not placed and okc and cx ~= nil and x < cx + cw and x + w > cx and y + h > cy) then
+            y = math.max(0, cy - h - theme.px(6));
+        end
+        -- past the screen's bottom (dev 12-17: Change Jobs' job grid beside the moogle menu at the log's top-left):
+        -- moved up to fit
+        if (y + h > d.y) then y = math.max(0, d.y - h - theme.px(6)); end
         solo_draw(id, sub, x, y);
     end
 end
@@ -641,10 +667,10 @@ function M.command(arg)
         return 'meeb main menu: the game\'s menu ' .. (move_on() and 'goes off screen while meeb\'s shows.' or 'stays where it is (off screen is off).');
     end
     if (arg == 'reset') then
-        cfg.main_x, cfg.main_y = nil, nil;
+        cfg.main_x, cfg.main_y, cfg.solo_pos = nil, nil, nil;
         pcall(snap.detach, 'main');
         pcall(settings.save, 'bar');
-        return 'meeb main menu: back beside the game\'s main menu.';
+        return 'meeb main menu: back beside the game\'s main menu (and the moogle\'s menus back where the game has them).';
     end
     cfg.main_replace = (cfg.main_replace ~= true);
     pcall(settings.save, 'bar');
