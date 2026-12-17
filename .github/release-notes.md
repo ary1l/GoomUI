@@ -1,4 +1,4 @@
-## MeebUI next
+## MeebUI 0.99.11
 
 **New**
 - The meeb timer panel also shows the content's own bars (Odyssey's Izzat, Limbus' level and data, Skirmish scores) as meeb gauges, timer or not.
