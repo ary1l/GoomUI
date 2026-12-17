@@ -106,6 +106,7 @@ for k in pairs(SUBS) do SUBW[k] = true; end
 local ALL = { menuwind = true, socialme = true };
 for k in pairs(SUBS) do ALL[k] = true; end
 local out, sout = {}, {};
+local keep_on_screen;
 local main_rect = { 0, 0, 0 };   -- the meeb main menu's x, y, width this frame (the submenu sits left of it)
 local cfg = nil;
 local was_open = false;
@@ -362,6 +363,38 @@ local function solo_render()
     end
 end
 
+-- Game lists meeb leaves to the game that open at the main menu's spot (top right) wider than it: Trust Ascension
+-- ran off the screen's right edge (dev 12-17, its title cut at "Trust Ascen..."). Moved left with the game's own
+-- move, to sit left of meeb's menus, only while its right edge is past the screen's.
+local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['comgenre'] = true, ['sccompar'] = true };
+local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
+keep_on_screen = function ()
+    local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
+    if (not ok or (n or 0) == 0) then return; end
+    local okr, rw = pcall(U.game_ref);
+    if (not okr or rw == nil or rw <= 0) then return; end
+    local dx = imgui.GetIO().DisplaySize.x;
+    if (dx == nil or dx <= 0) then return; end
+    for k = 0, n - 1 do
+        local okw, win = pcall(U.game_window_addr, edge_out[k * 5 + 1]);
+        local okf, ok2, l, t, r = false, false;
+        if (okw and win ~= nil) then okf, ok2, l, t, r = pcall(U.game_window_frame, win); end
+        if (okf and ok2 and r > rw and r > l) then
+            local gap = theme.px(6);
+            local lx = main_rect[1] - gap - ((main_rect.sub_w or 0) > 0 and (main_rect.sub_w + gap) or 0);
+            local tl = math.floor((lx * rw / dx) - (r - l));   -- the target left, in the game's units
+            if (tl < 0) then tl = rw - (r - l); end
+            local okp, x, y = pcall(U.game_window_pos, win);
+            -- once per placement: a frame that doesn't follow the move must not walk it further left each frame
+            if (okp and x ~= nil and edge_set[win] ~= x) then
+                local nx = x + (tl - l);
+                pcall(U.game_window_move, win, nx, y);
+                edge_set[win] = nx;
+            end
+        end
+    end
+end
+
 function M.render()
     if (cfg == nil) then return; end
     if (cfg.main_replace ~= true) then
@@ -421,6 +454,7 @@ function M.render()
     end
     draw();
     if (sid ~= nil) then draw_sub(sid); end
+    keep_on_screen();
 end
 
 -- /meebui main move: one open game window (id, its left / top as a share of the screen) off screen to the right.
