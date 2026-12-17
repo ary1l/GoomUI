@@ -2,6 +2,7 @@
 
 **New**
 - meeb party invite (Game UI > meeb menus, off by default, `/mui invite`): party and alliance invites show as a meeb card with Join and Decline in place of the game's. Invites Autojoin answers itself are left to it.
+- meeb Map (off by default, `/mui map window`): while the game's map is open, the whole map of your zone and floor shows in its place, with you and the same dots as meebMinimap. The mouse wheel over it changes its size; Escape closes it with the game's map.
 - `/mui winlog`: logs each game window the first time it opens (id, zone, where) to config\addons\meebui\winlog.txt, for planning more meeb menus. `/mui winlog off` stops it.
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 

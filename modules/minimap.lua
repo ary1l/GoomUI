@@ -948,6 +948,7 @@ function M.paint(dl, st)
     local h = st.heading or -math.pi / 2;
     local hx, hy = math.cos(h), math.sin(h);
     local k = ar * 0.6;
+    if (st.full and st.me_u ~= nil) then cx, cy = mx + st.me_u * size, my + st.me_v * size; end
     P1[1], P1[2] = cx + hx * ar, cy + hy * ar;
     P2[1], P2[2] = cx - (hx + hy) * k, cy - (hy - hx) * k;
     P3[1], P3[2] = cx - (hx - hy) * k, cy - (hy + hx) * k;
@@ -1137,14 +1138,14 @@ local V2, V3, ZERO = { 0, 0 }, { 0, 0 }, { 0, 0 };
 -- Zoom is kept per zone; Sheol's pictures apart from the zone's drawn map (2 yalms a texel against its half yalm).
 local function zoom_key(zone, pic) return pic and (tostring(zone) .. ':sheol') or tostring(zone); end
 
-function M.render()
-    if (not cfg.enabled) then placed = false; return; end
+-- The current zone's map into st (the texture, where you are, the dots): the zone, or nil when there is nothing to
+-- draw. w: the view's size in px. Shared by the minimap and meeb Map (M.full).
+local function prepare(w)
     local mm = AshitaCore:GetMemoryManager();
     local player, party, ent = mm:GetPlayer(), mm:GetParty(), mm:GetEntity();
     if (player == nil or party == nil or ent == nil or player:GetIsZoning() ~= 0 or player:GetMainJob() == 0) then return; end
     local self_idx = party:GetMemberTargetIndex(0);
     if (self_idx == 0 or ent:GetServerId(self_idx) ~= party:GetMemberServerId(0)) then return; end
-    if (ui.hidden()) then return; end
     if (not warm()) then return; end
     if (nat.byzone == nil) then return; end
 
@@ -1192,7 +1193,6 @@ function M.render()
         cur.zoom = z or cfg.zoom;
     end
 
-    local w = theme.px(tonumber(cfg.size) or 220);
     -- drawn maps and Sheol's pictures: no grid (not the game's map frame), their own brightness
     local own = (drawn ~= nil or pic ~= nil);
     st.w, st.zoom, st.edges, st.dot, st.opacity = w, cur.zoom, own and 'off' or cfg.edges, theme.px(cfg.dot or 4), cfg.opacity;
@@ -1217,6 +1217,7 @@ function M.render()
             end
             st.tex, cur.lw = id, lw;
             st.u, st.v = to_uv(rec, px, py);
+            st.me_u, st.me_v = st.u, st.v;
             st.heading = ent:GetHeading(self_idx);
             if (now >= cur.scan_at) then
                 cur.scan_at = now + 0.2;
@@ -1224,6 +1225,17 @@ function M.render()
             end
         end
     end
+    return zone;
+end
+
+function M.render()
+    if (not cfg.enabled) then placed = false; return; end
+    if (ui.hidden()) then return; end
+    local w = theme.px(tonumber(cfg.size) or 220);
+    st.full = nil;
+    local zone = prepare(w);
+    if (zone == nil) then return; end
+    local now = os.clock();
     -- window: the view and its 1 px rim
     if (not placed) then
         V2[1], V2[2] = cfg.x, cfg.y;
@@ -1271,6 +1283,27 @@ end
 ------------------------------------------------------------
 -- Settings, commands
 ------------------------------------------------------------
+-- meeb Map: the whole of the current map (zone and floor) in a w x w square at x, y on dl, you and the dots on it.
+-- Works with the minimap off. Returns the zone's name, or nil and why there is no map.
+function M.full(dl, x, y, w)
+    if (cfg == nil) then return nil, 'Map not ready'; end
+    st.full = true;
+    local zone = prepare(w);
+    if (zone == nil) then st.full = nil; return nil, 'No map here'; end
+    -- the frame filling the square: zoom 1 looking at its middle; the map's own border kept (no grid edge)
+    st.x, st.y, st.w, st.zoom, st.u, st.v, st.edges, st.compass = x, y, w, 1, 0.5, 0.5, 'off', false;
+    if (st.tex ~= nil) then   -- the largest copy (prepare picked one for the minimap's zoom)
+        local e = nil;
+        if (cur.rec ~= nil and cur.rec.resource ~= nil) then e = image(cur.rec); end   -- (a client map, not a drawn one)
+        if (e ~= nil and e.lv ~= nil and e.lv[1] ~= nil) then st.tex = e.lv[1].id; end
+    end
+    local ok, err = pcall(M.paint, dl, st);
+    st.full = nil;
+    if (not ok) then error(err, 0); end
+    if (st.tex == nil) then return nil, st.msg; end   -- (its message drawn in the square)
+    return cur.zone_name;
+end
+
 function M.set_cfg(t)
     cfg = t;
     if (type(cfg.zooms) ~= 'table') then cfg.zooms = T{}; end

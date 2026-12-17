@@ -205,6 +205,7 @@ local tradewin = require('modules/tradewin'); -- meeb Trade frame (alpha builds 
 local netbar = require('modules/netbar'); -- meeb Network bar (alpha builds only, /meebui netbar)
 local points = require('modules/points'); -- meeb Points tracker (/meebui points)
 local conqwin = require('modules/conqwin'); -- meeb Conquest (/meebui conquest)
+local mapwin = require('modules/mapwin'); -- meeb Map in place of the game's map (/meebui map window)
 local stpick = require('modules/stpick'); -- which target pick is up (bar.lua mode frames)
 local poolhide = require('modules/poolhide'); -- the game's treasure pool window hidden (alpha builds only, /meebui poolhide)
 local menulift = require('modules/menulift'); -- game menus above meebChat (alpha builds only, /meebui lift)
@@ -360,6 +361,7 @@ local function adopt_bar(s)
     netbar.set_cfg(s);
     points.set_cfg(s);
     conqwin.set_cfg(s);
+    mapwin.set_cfg(s);
     ctimer.set_cfg(s);
     stpick.set_cfg(s);
     tradewin.set_cfg(s);
@@ -736,6 +738,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(choicewin.restore); -- and its NPC choice list
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
+    pcall(mapwin.restore);   -- the game's map shows again
     pcall(conqwin.restore);  -- the game's Conquest Status / Points boxes show again
     pcall(ctimer.restore); pcall(ctimer.restore_tests);   -- the game's own content count shows again
     pcall(winlog.stop);   -- the window log's counts written, its file closed
@@ -893,6 +896,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_netbar_draw', guard('meeb Network bar', function () netbar.render(); end));
     ashita.events.register('d3d_present', 'thud_points_draw', guard('meeb Points', function () points.render(); end));
     ashita.events.register('d3d_present', 'thud_conq_draw', guard('meeb Conquest', function () conqwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_mapwin_draw', guard('meeb Map', function () mapwin.render(); end));
     ashita.events.register('d3d_present', 'thud_ctimer_draw', guard('Content timer', function () ctimer.render(); end));
     ashita.events.register('d3d_present', 'thud_stpick_draw', guard('meeb Switch Target pick', function () stpick.update(); end));
     ashita.events.register('d3d_present', 'thud_trade_draw', guard('meeb Trade frame', function () tradewin.render(); end));
@@ -1024,6 +1028,7 @@ local HELP = {
     '/meebui netbar [probe]          meeb Network bar: R from the game, packet bytes in / out (on/off; probe: values near R)',
     '/meebui points [reset]          meeb Points tracker: EXP, CP, LP and exemplar per hour (on/off; reset: start over)',
     '/meebui conquest                meeb Conquest: region owners, days to tally, conquest points (on/off)',
+    '/meebui map window [reset]      meeb Map on/off: the whole map in place of the game\'s map (wheel: size)',
     '/meebui timer                   content time left (Odyssey ...) in its own movable panel (on/off)',
     '/meebui timer gauges            the game\'s content gauges (Izzat, Limbus) hidden or shown',
     '/meebui timer dump              the last content message (bars) as it came, for checking',
@@ -1180,6 +1185,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'sortie') then
         local m = sortie.command(args);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'map' and args[3] ~= nil and args[3]:lower() == 'window') then
+        local m = mapwin.command(args[4] and args[4]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'map') then
         for _, line in ipairs(minimap.command(args)) do say(line); end
