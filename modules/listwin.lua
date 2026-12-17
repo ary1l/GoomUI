@@ -216,7 +216,7 @@ local function draw()
         local mp = (kind == 'ma') and my_mp() or 0;
         local mpc = theme_mp();
         local sel = last_sel;
-        if (n_rows == 0) then imgui.TextDisabled('Nothing here.'); end
+        if (n_rows == 0) then imgui.TextDisabled((kind == 'ma') and 'No spells available.' or 'Nothing here.'); end
         for n = 1, n_rows do
             local e = entry(kind, rows[n] or -1);
             if (e ~= nil) then

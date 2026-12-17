@@ -5,9 +5,14 @@
 - meeb Map (off by default, `/mui map window`): while the game's map is open, the whole map of your zone and floor shows in its place, with you and the same dots as meebMinimap. The mouse wheel over it changes its size; Escape closes it with the game's map.
 - meeb Conquest (`/mui conquest`) now also shows Region Info's Campaign page (Allied Notes, areas held, each nation's reconnaissance, morale and prosperity, each area's owner, fortifications, resources and heroism) and Colonization page (Bayld, coalition ranks, each area's colonization rate and bivouacs) in place of the game's boxes, once the game has sent that map.
 - `/mui winlog`: logs each game window the first time it opens (id, zone, where) to config\addons\meebui\winlog.txt, for planning more meeb menus. `/mui winlog off` stops it.
+- Home > MeebSwap gear grid: a Copy to all characters button puts this character's grid spot, size, opacity, background and lock on your other characters (same as `/meeb grid copy`).
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 
 **Fixed**
+- Hotbar icons from goomui carry over: when MeebUI has no icons yet, the ones in config\addons\goomui\icons are copied once.
+- meebChat typing bar: a channel shows before your first plain line (your last login's, with a ?).
+- Lift game menus above meebChat: menus now go above every stacked meebChat window, not only the lowest.
+- meeb Magic list: an empty list (Blue Magic with nothing set, for one) says "No spells available." like the game.
 - meeb Equipment: over the game's Equipment menu, it now sits on the game's dark box with its gear grid filling it, so the box no longer shows. A spot you moved it to is kept for the Equipment window opened from meeb Commands.
 
 

@@ -2156,6 +2156,10 @@ local function page_home(cfg, party)
         row('Opacity', { { '40%', 'alpha 0.4' }, { '60%', 'alpha 0.6' }, { '80%', 'alpha 0.8' }, { '100%', 'alpha 1' } });
         if (imgui.SmallButton('Reset spot, size, opacity##gp_reset')) then run('reset'); end
         imgui.SameLine();
+        if (imgui.SmallButton('Copy to all characters##gp_copy')) then run('copy'); end
+        W.hover('This character\'s grid spot, size, opacity, background and lock on every other character '
+            .. '(/meeb grid copy). Logged-in characters take it within a few seconds.');
+        imgui.SameLine();
         if (imgui.SmallButton('All settings##gp_all')) then run('settings'); imgui.CloseCurrentPopup(); end
         W.hover('Opens MeebSwap\'s set editor on its Gear grid page.');
         imgui.EndPopup();
