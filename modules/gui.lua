@@ -222,13 +222,13 @@ local function tab_tb_target(c, bar)
     -- Text: size and colours of the whole bar (bar.lua M.text_begin / C.TL)
     W.section('Text');
     slider(c, 'bar', 'Text size##thud_fs', 'bar_fs', 50, 200, '%.0f%%', true, function () bar.update_rcache(); end);
-    W.hover('Every panel\'s text, as a % of MeebUI\'s text size (UI scale on the Look page). Panels grow or shrink '
+    W.hover('Every panel\'s text, as a % of MeebUI\'s text size (UI scale on the Look tab). Panels grow or shrink '
         .. 'to fit. Needs Ashita 4.3 or later.');
     local x = label_col('Warning');
     W.colour_opt(c, 'Text', 'bar_tcol', 'thud_tcol', x, 'Built-in (default)', TB_RGB.txt, TB_RGB.save);
     W.hover('HP %, the arrow on cast / JA lines, and the plain text on Mob info rows. Names keep their colours '
         .. '(claimed, party, NPC ...). Built-in: light grey HP %, white elsewhere. Theme: one of the preset\'s swatch '
-        .. '(Look page). Own: any colour.');
+        .. '(Look tab). Own: any colour.');
     W.colour_opt(c, 'Warning', 'bar_wcol', 'thud_wcol', x, 'Red (default)', TB_RGB.warn, TB_RGB.save);
     W.hover('Distance past casting range, and Height offset past range.');
 end
@@ -281,7 +281,7 @@ local function tab_tb_debuffs(c, bar)
     W.hover('Each icon\'s time in small text under it, both rows. Left off under an icon too small for it.');
     row_colour(c, 'debuff_mob_col', 'thud_dbcol', x, theme.P.hp_0,
         'The row\'s tint and stripe. Panel: the same as the mob\'s target panel, so the two read as one block. '
-        .. 'Theme: the Look page preset\'s HP 0 colour, with a wash. Own: pick one.', COL_ITEMS_P);
+        .. 'Theme: the Look tab preset\'s HP 0 colour, with a wash. Own: pick one.', COL_ITEMS_P);
     if (c.debuff_mob_col == 'panel') then
         check(c, 'bar', 'One box with the panel##thud_dbjoin', 'debuff_join');
         W.hover('The mob\'s row and its target panel drawn as one box: one background, stripe and frame.');
@@ -395,7 +395,7 @@ local function tab_tb_you(c, bar)
         W.hover('Above or below the target panel. Auto: the other side from the mob\'s row. On the same side as the '
             .. 'mob\'s row, past it. Above with the panels stacking down and no room above: below.');
         row_colour(c, 'debuff_self_col', 'thud_selfcol', x, theme.P.zero,
-            'The row\'s tint, stripe and wash. Theme: the Look page preset\'s grey. Own: pick one. '
+            'The row\'s tint, stripe and wash. Theme: the Look tab preset\'s grey. Own: pick one. '
             .. 'Each icon has a frame in the debuff colour (Timers > Debuffs).');
         check(c, 'bar', 'Frame in the debuff colour##thud_selfframe', 'debuff_self_frame');
         W.hover('A frame round the whole row in the debuff colour (Timers > Debuffs, red by default), so it reads as '
@@ -948,10 +948,11 @@ local function page_party(party, c)
     party.draw_options();
 end
 
--- Game UI page (its own Home tile, dev 12-16: it was a long scroll at the foot of Home): tabs Hide game frames,
--- meeb clock, and meeb menus (alpha builds only, G.alpha)
+-- Look & game UI page (its own Home tile, dev 12-16: it was a long scroll at the foot of Home; dev 12-17: the Look
+-- page joined it as its first tab, so Home has one tile for both): tabs Look, Hide game frames, meeb clock, and
+-- meeb menus (alpha builds only, G.alpha). The old 'look' page id still opens the Look tab (G.render).
 local function gu_tabs()
-    return (G.alpha == true) and { 'Hide game frames', 'meeb clock', 'meeb menus' } or { 'Hide game frames', 'meeb clock' };
+    return (G.alpha == true) and { 'Look', 'Hide game frames', 'meeb clock', 'meeb menus' } or { 'Look', 'Hide game frames', 'meeb clock' };
 end
 local function gu_hide(c)
     W.section('Hide the game\'s frames', 'This character only. Same as Ashita\'s hideparty: '
@@ -1098,13 +1099,13 @@ local function gu_menus(c)
     end
     W.section('Look', 'Every meeb menu at once.');
     slider(c, 'bar', 'Panel opacity##gui_menu_op', 'menu_op', 10, 100, '%.0f%%', true);
-    W.hover('How see-through the meeb menus are. The Look page\'s Panels options (colour, border, corners) apply too.');
+    W.hover('How see-through the meeb menus are. The Look tab\'s Panels options (colour, border, corners) apply too.');
     check(c, 'bar', 'Icons on rows##gui_menu_icons', 'menu_icons');
     W.hover('A small picture before each row of the main menu and Commands, and each item\'s own icon in Items.');
     check(c, 'bar', 'Mascot on titles##gui_menu_mascot', 'menu_mascot');
     W.hover('The theme\'s mascot (Meeble, or Daifuku with the Daifuku theme) before each menu\'s title.');
     check(c, 'bar', 'Border##gui_menu_border', 'menu_border', function () theme.set_panel_extra(c); end);
-    W.hover('A border round each meeb menu, in the Look page\'s border colour and width. On by default; '
+    W.hover('A border round each meeb menu, in the Look tab\'s border colour and width. On by default; '
         .. 'separate from Look > Border, which covers every window.');
     do   -- which side of a menu its nested list opens on (dev 12-17)
         local cur = (c.main_sub_side == 'right') and 'right' or 'left';
@@ -1180,7 +1181,8 @@ local function gu_menus(c)
 end
 local function page_gameui(c)
     local i = G.gu_page;
-    if (i == 2) then gu_clock(c); elseif (i == 3 and G.alpha == true) then gu_menus(c); else G.gu_page = 1; gu_hide(c); end
+    if (i == 2) then gu_hide(c); elseif (i == 3) then gu_clock(c); elseif (i == 4 and G.alpha == true) then gu_menus(c);
+    else G.gu_page = 1; page_look(); end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1206,7 +1208,7 @@ local function page_map(c)
         .. 'so its letters read. None: the map only.');
     check(c, 'minimap', 'N E S W letters##gui_map_compass', 'compass');
     W.hover('North at the top (the map is north-up), at the middle of each side, inside the grid edge. '
-        .. 'With these, the game\'s compass can be hidden (Game UI page).');
+        .. 'With these, the game\'s compass can be hidden (Look & game UI page).');
     slider(c, 'minimap', 'Map brightness##gui_map_bright', 'bright', 0.3, 1, '%.2f');
     W.hover('0.40: about as dark and warm as the game\'s own map window draws the map. 1: the image as it is.');
     slider(c, 'minimap', 'Map opacity##gui_map_alpha', 'opacity', 0.2, 1, '%.2f');
@@ -1493,7 +1495,7 @@ local function box_colour(c, which, col_key, id)
         function () local p = theme.P[dk]; return p[1], p[2], p[3]; end, tm_save);
     W.hover('A wash over the box and a stripe on its left edge, so buffs, debuffs and recasts tell apart at a glance. '
         .. 'Theme: its own colour from the preset (buffs HP, debuffs low HP, recasts job ability), or pick one of the '
-        .. 'preset\'s swatch (Look page); it follows the preset. Own: any colour.');
+        .. 'preset\'s swatch (Look tab); it follows the preset. Own: any colour.');
     W.colour_opt(c, 'Text', 'timers_tcol_' .. which, id .. '_t', x, 'White (default)', rgb_white, tm_save);
     W.hover('Names and times. Theme: white, or one of the preset\'s swatch. Own: any colour.');
     W.colour_opt(c, 'Warning', 'timers_wcol_' .. which, id .. '_w', x, 'Amber (default)', rgb_amber, tm_save);
@@ -1506,9 +1508,9 @@ local function box_colour(c, which, col_key, id)
     end
     slider(c, 'bar', 'Background##tm_card_' .. which, 'timers_bg_' .. which, 0, 100, '%.0f%%', true);
     W.hover('How solid this box\'s card is: its background and the Colour wash over it. 0: no card, the icons and '
-        .. 'text only. Times the Look page\'s panel Opacity.');
+        .. 'text only. Times the Look tab\'s panel Opacity.');
     slider(c, 'bar', 'Text size##tm_fs_' .. which, 'timers_fs_' .. which, 50, 200, '%.0f%%', true);
-    W.hover('This box\'s names and times, as a % of MeebUI\'s text size (UI scale on the Look page). '
+    W.hover('This box\'s names and times, as a % of MeebUI\'s text size (UI scale on the Look tab). '
         .. 'Rows grow or shrink to fit. Needs Ashita 4.3 or later.');
 end
 
@@ -1718,8 +1720,7 @@ local function page_timers(c, bar)
 end
 
 local PAGES = {
-    { 'look',   'Look' },
-    { 'gameui', 'Game UI' },
+    { 'gameui', 'Look & game UI' },
     { 'party',  'Party list' },
     { 'bar',    'Target bar' },
     { 'hotbar', 'Hotbars' },
@@ -1744,7 +1745,7 @@ local PAGES = {
 };
 -- what each page is, one line (Home's tiles)
 local BLURB = {
-    look = 'Colours, panels, size', gameui = 'Hide game frames, meeb menus', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
+    gameui = 'Colours, size, game frames, meeb menus', party = 'Your party and alliance', bar = 'Target, cast, debuffs',
     hotbar = 'Macro and action bars', timers = 'Your buffs and recasts', ring = 'A ring under your target',
     cursor = 'A cursor over your target', geo = 'Rings for GEO bubbles', map = 'A map of the zone',
     content = 'Content helpers', aaev = 'Auto-attack chart', chat = 'Battle messages, filtered',
@@ -1871,14 +1872,14 @@ end
 -- Commands: read from docs/commands.md (one source for the docs and Home), once. CMDS = { {name, {{cmd, does}}} }.
 -- A Home tile shows its page's main command (CMD_MAIN) on its third line; hovering it lists all of that page's.
 local CMD_SECT = {
-    look = { 'General' }, party = { 'Party list' }, content = { 'Sortie radar', 'Treasure pool', 'Einherjar' },
+    gameui = { 'General' }, party = { 'Party list' }, content = { 'Sortie radar', 'Treasure pool', 'Einherjar' },
     map = { 'Minimap' }, ring = { 'Rings and GEO' }, geo = { 'Rings and GEO' }, cursor = { 'Target cursor' },
     aaev = { 'AAEV' }, hotbar = { 'Hotbars' }, roe = { 'RoE' }, vanish = { 'Vanish' }, autojoin = { 'Autojoin' },
     tourist = { 'Tourist' }, hivemind = { 'Hivemind' }, goomchat = { 'meebChat', 'Battle log' },
     zonelines = { 'ZoneLines' }, jobchange = { 'Job Change' },
 };
 local CMD_MAIN = {
-    look = '/meebui look', party = '/meebui setup', content = '/meebui sortie', map = '/meebui map', ring = '/meebui ring',
+    gameui = '/meebui look', party = '/meebui setup', content = '/meebui sortie', map = '/meebui map', ring = '/meebui ring',
     geo = '/meebui geo', cursor = '/meebui cursor', aaev = '/meebui aaev', hotbar = '/meebui hb lib', roe = '/roe',
     vanish = '/vanish', autojoin = '/autojoin', tourist = '/tourist', hivemind = '/hivemind', goomchat = '/mchat',
     zonelines = '/zl', jobchange = '/jc',
@@ -2380,6 +2381,7 @@ function G.render(cfg, bar, ring, aaev, party)
     local bar_cfg, ring_cfg, aaev_cfg = cfg.bar, cfg.ring, cfg.aaev;
     if (not G.open[1] or bar_cfg == nil or ring_cfg == nil or aaev_cfg == nil) then return; end
     if (G.page == 'party' and party == nil) then G.page = 'home'; end
+    if (G.page == 'look') then G.page, G.gu_page = 'gameui', 1; end   -- Look is the first tab of Look & game UI now
 
     local fs = imgui.GetFontSize();
     -- UI scale changed: grow / shrink the window with its text.
@@ -2432,7 +2434,6 @@ function G.render(cfg, bar, ring, aaev, party)
         G.aaev_names = aaev.CONFIG_PAGES;
         if (#(G.q[1] or '') >= 2) then find_results(party);
         elseif (p == 'home') then page_home(cfg, party);
-        elseif (p == 'look') then page_look();
         elseif (p == 'gameui') then page_gameui(bar_cfg);
         elseif (p == 'cmds') then page_cmds();
         elseif (p == 'party') then page_party(party, bar_cfg);

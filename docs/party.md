@@ -58,7 +58,7 @@ Cast and target range are settings; the defaults are FFXIclopedia's ("Distance")
 - *TP flash* (on): the TP bar pulses for 3, 4 or 5 s as TP reaches 1000, 2000 or 3000, brighter each step. The TP
   number has a colour per 1000 (lavender, peach, gold). Full mode only.
 - *Titles* (off): Party A / B / C, a small label at the top of each list.
-- *Fixed size (6 rows)* (off): the list panel (Look page > Panels) stays 6 rows tall.
+- *Fixed size (6 rows)* (off): the list panel (Look tab > Panels) stays 6 rows tall.
 
 **Buffs** section: *Show first* puts the buffs and debuffs you pick (by name) ahead of the rest on every row, in your
 order (*Up* / *Down* / *Remove*). The rest stay in game order.
@@ -75,7 +75,7 @@ in either mode.
 Hover is opt-in (Performance > Low-fi *Allow hover*); crew recasts are still sent.
 
 *Set low-fi on my other characters* (Performance, click twice) turns low-fi on for every other character on this PC
-and off on this one; logged-in boxes switch at once through Multisend (`/mss`). Copy settings (Look page) leaves each
+and off on this one; logged-in boxes switch at once through Multisend (`/mss`). Copy settings (Look tab) leaves each
 character's low-fi as it is, so copying the party list from your main keeps your boxes low-fi.
 
 ## Crew recast hover

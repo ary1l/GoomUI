@@ -61,7 +61,7 @@ Only keys that exist in MeebUI with the same type are copied. The old files are 
 
 ## Colour presets
 
-Look page: a dropdown of the presets, each with its colours, between < and > to step through them.
+Look tab (Look & game UI page): a dropdown of the presets, each with its colours, between < and > to step through them.
 
 | Preset | Feel |
 |---|---|
@@ -89,11 +89,11 @@ Try them in game without the window: `/meebui look next`, `/meebui look prev`, `
 Applies to the target, cast and menu bars, the party list and the AAEV chart (AAEV > Layout > *MeebUI colours* off
 keeps AAEV's own).
 
-![The Look page in game: presets with their colours, bar look, panels](look_tab.png)
+![The Look tab (Look & game UI page) in game: presets with their colours, bar look, panels](look_tab.png)
 
 ## Bar look
 
-Look page, *Bar look*: three choices, with any colour preset.
+Look tab (Look & game UI page), *Bar look*: three choices, with any colour preset.
 
 ![Texture (rows) x shape (columns), and Soft with a frame](styles.png)
 
@@ -107,7 +107,7 @@ Applies to the target, cast, menu and party bars; the AAEV chart keeps its own b
 
 ## Panels
 
-Look page, *Panels*: the plates behind the target, cast, JA and menu panels and the AAEV chart.
+Look tab (Look & game UI page), *Panels*: the plates behind the target, cast, JA and menu panels and the AAEV chart.
 
 ![Tinted, Dark, Clear, Framed](panels.png)
 
@@ -122,7 +122,7 @@ Look page, *Panels*: the plates behind the target, cast, JA and menu panels and 
 
 ### UI scale
 
-*Scale* (0.5 - 3, Look page, or `/meebui scale`) sizes every MeebUI window and its text. Party lists keep their own
+*Scale* (0.5 - 3, Look tab (Look & game UI page), or `/meebui scale`) sizes every MeebUI window and its text. Party lists keep their own
 scale on top of it. *1x* resets.
 
 ## Shorthand
