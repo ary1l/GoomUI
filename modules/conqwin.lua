@@ -46,6 +46,7 @@ local REGIONS = { 'Ronfaure', 'Zulkheim', 'Norvallen', 'Gustaberg', 'Derfland', 
     'Aragoneu', 'Fauregandi', 'Valdeaunia', 'Qufim Island', 'Li\'Telor', 'Kuzotz', 'Vollbow', 'Elshimo Lowlands',
     'Elshimo Uplands', 'Tu\'Lia', 'Movalpolos', 'Tavnazian Arch.' };
 local NATIONS = { 'San d\'Oria', 'Bastok', 'Windurst', 'Beastmen' };
+local SHORT = { 'S', 'B', 'W', 'Bm' };   -- "Here" line (dev's screenshot 12-17: Bastok and Beastmen both read B)
 
 local cfg = nil;
 local data = nil;     -- the last 0x05E: { owner = { [1..19] }, bars = { s, b, w, bm }, days, cp, rank = { s, b, w } }
@@ -114,7 +115,7 @@ local function lines()
     if ((b[1] or 0) + (b[2] or 0) + (b[3] or 0) + (b[4] or 0) > 0) then
         local l = { { 'Here ', DIM } };
         for n = 1, 4 do
-            l[#l + 1] = { ('%s %d%%'):format(NATIONS[n]:sub(1, 1), b[n] or 0), COL[n] };
+            l[#l + 1] = { ('%s %d%%'):format(SHORT[n], b[n] or 0), COL[n] };
             if (n < 4) then l[#l + 1] = { '  ', DIM }; end
         end
         out[#out + 1] = l;
