@@ -2972,6 +2972,20 @@ end
 -- Solo (party count 1 or less): nothing. Returns nil or a list of { name, colour, icon }. Drawn as small icons
 -- (dev 12-17: the words were too much): a gold star for alliance leader, a yellow star for party leader, a chest for
 -- quartermaster (green) and alliance quartermaster (gold); the name shows on hover.
+-- The game's party cursor (menus that pick a member: Quartermaster, Chg. Leader, a spell's <stpt>) on your own row
+-- while the party list hides it (dev 12-17: the pick looked like it skipped you). Same read as the party list's
+-- (XIUI libs/target.lua GetStPartyIndex): 'party' pointer, +0x54 non-zero while the cursor is up, +0x50 the member.
+function C.st_self()
+    local P = package.loaded['modules/party']
+    if P == nil or P.hide_self == nil or not P.hide_self() then return false end
+    local p = AshitaCore:GetPointerManager():Get('party')
+    if p == nil or p == 0 then return false end
+    p = ashita.memory.read_uint32(p)
+    if p == 0 then return false end
+    p = ashita.memory.read_uint32(p)
+    if p == 0 or ashita.memory.read_uint32(p + 0x54) == 0 then return false end
+    return ashita.memory.read_uint8(p + 0x50) == 0
+end
 C.SB_ROLE = { al = { 1, 0.70, 0.10, 1 }, l = { 1, 0.93, 0.30, 1 }, aq = { 1, 0.70, 0.10, 1 }, q = { 0.30, 0.85, 0.35, 1 } }
 function C.sb_roles(party)
     local P = package.loaded['modules/party']
@@ -3491,6 +3505,8 @@ function M.render(preview, odyssey)
         local self_pick = rcache.self_pick
         if self_pick ~= nil and now - self_pick.t > 25 then self_pick, rcache.self_pick = nil, nil end
         if self_pick ~= nil and sub_raw == 0 then
+            sub_idx = (mgr.party and mgr.party:GetMemberTargetIndex(0)) or 0
+        elseif sub_raw == 0 and C.st_self() then   -- the party cursor on you, your row hidden: you as the pick
             sub_idx = (mgr.party and mgr.party:GetMemberTargetIndex(0)) or 0
         elseif now < sub_target_expires then
             sub_idx = sub_target_persistence

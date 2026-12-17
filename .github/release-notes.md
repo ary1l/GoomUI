@@ -1,6 +1,8 @@
 ## MeebUI next
 
 **New**
+- Party list shows a star for leaders and a chest for the quartermaster, in place of coloured names and the box.
+- With your own row hidden, the target bar shows you as the pick when a party menu's cursor lands on you.
 - Party's lists and its Distribution list can be drawn by meeb (test only, /mui main nest).
 - Items' sort Options (numpad +) are drawn by meeb. Region Info's Campaign and Colonization boxes move beside meeb's menus, with their points boxes under them.
 - meeb Conquest (/mui conquest): Region Info shows meeb's panel in place of the game's conquest map and boxes.

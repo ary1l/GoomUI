@@ -78,7 +78,7 @@ local defaults = T{
     titles       = false, -- Party A / B / C label above each list
     fixedRows    = false, -- a list's panel is always 6 rows tall (Look page panel colour / border)
     jobColors    = true,  -- main/sub job text in MeebSwap's job colours (theme.JOB_ARGB)
-    leaderStar   = true,  -- star after party / alliance leader names
+    leaderStar   = true,  -- role icons after names: stars for leaders, chest for quartermaster (off: tinted names, QM box)
     crewShare    = true,  -- send own recasts to other MeebUI boxes (localhost UDP)
     crewHover    = true,  -- show crew recasts on hover
     buffTips     = true,  -- buff icon hover: name (#id), time left (exact: self / crew; else estimated)
@@ -1130,6 +1130,52 @@ local function makeStarTex()
     return { tex = tex, rect = ffi.new('RECT', { 0, 0, STAR_PX, STAR_PX }), w = STAR_PX };
 end
 
+-- Quartermaster chest (STAR_PX square, as the self bar's in modules/bar.lua): lid with round top corners over a body,
+-- black outline, a dark seam between them and a dark lock. Same straight alpha as the star.
+function RB.makeChestTex()
+    local res, tex = F.dev:CreateTexture(STAR_PX, STAR_PX, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED);
+    if (res ~= ffi.C.S_OK or tex == nil) then return nil; end
+    local hr, lr = tex:LockRect(0, nil, 0);
+    if (hr ~= ffi.C.S_OK or lr == nil) then tex:Release(); return nil; end
+    local okP, pitch = pcall(function () return tonumber(lr.Pitch); end);
+    local stride = (okP and pitch ~= nil and pitch > 0) and floor(pitch / 4) or STAR_PX;
+    local px = ffi.cast('uint32_t*', lr.pBits);
+    local l, r, top, mid, bot, rt, ol = 3, 29, 6, 14.5, 28, 5.5, 1.75;
+    local function inside(x, y, e)
+        if (x < l - e or x > r + e or y < top - e or y > bot + e) then return false; end
+        if (y < top + rt) then
+            local cx = (x < l + rt) and (l + rt) or ((x > r - rt) and (r - rt) or nil);
+            if (cx ~= nil) then
+                local dx, dy = x - cx, y - (top + rt);
+                return dx * dx + dy * dy <= (rt + e) * (rt + e);
+            end
+        end
+        return true;
+    end
+    local function detail(x, y)
+        return math.abs(y - mid) < 1 or (x > 13 and x < 19 and y > mid - 2.5 and y < mid + 4.5);
+    end
+    for y = 0, STAR_PX - 1 do
+        for x = 0, STAR_PX - 1 do
+            local f, o = 0, 0;
+            for sy = 0, 3 do
+                for sx = 0, 3 do
+                    local qx, qy = x + (sx + 0.5) / 4, y + (sy + 0.5) / 4;
+                    if (inside(qx, qy, 0)) then
+                        o = o + 1;
+                        if (not detail(qx, qy)) then f = f + 1; end
+                    elseif (inside(qx, qy, ol)) then o = o + 1; end
+                end
+            end
+            local a = floor(o * 255 / 16 + 0.5);
+            local g = (o > 0) and floor(f * 255 / o + 0.5) or 0;
+            px[y * stride + x] = a * 0x1000000 + g * 0x10000 + g * 0x100 + g;
+        end
+    end
+    tex:UnlockRect(0);
+    return { tex = tex, rect = ffi.new('RECT', { 0, 0, STAR_PX, STAR_PX }), w = STAR_PX };
+end
+
 -- text object: gdifonts object (manual: not in gdifonts' own render list) + cached props.
 -- Texture is (re)built by GDI+ inside put() -> cost shows up in tick timing; old texture released explicitly.
 local gdi = nil; -- lazy require (in initRenderer)
@@ -1343,6 +1389,7 @@ local function initRenderer()
         F.white = tex;
     end
     F.star = makeStarTex();
+    F.chest = RB.makeChestTex();
     F.vpos = ffi.new('D3DXVECTOR2', { 0, 0 });
     F.one  = ffi.new('D3DXVECTOR2', { 1, 1 });
     F.vscl = ffi.new('D3DXVECTOR2', { 1, 1 });
@@ -1357,6 +1404,7 @@ local function destroyRenderer()
     iconsClear();
     if (F.white ~= nil) then F.white:Release(); end
     if (F.star ~= nil) then F.star.tex:Release(); end
+    if (F.chest ~= nil) then F.chest.tex:Release(); end
     for _, t in pairs(F.discs) do if (t) then t:Release(); end end
     for _, t in pairs(F.caps) do if (t) then t:Release(); end end
     if (F.sprite ~= nil) then F.sprite:Release(); end
@@ -1481,19 +1529,30 @@ local function leaderColor(d, c)
     if (bit.band(fl, 0x04) ~= 0 or (d.sid ~= 0 and (d.sid == c.l1 or d.sid == c.l2 or d.sid == c.l3))) then return S.color.leader; end
     return nil;
 end
-local function nameColor(d, c) return leaderColor(d, c) or P.ctxt; end
+local function nameColor(d, c) if (S.leaderStar) then return P.ctxt; end return leaderColor(d, c) or P.ctxt; end
 
--- leader star: a drawn sprite (white star, black outline like the text), tinted the name's leader colour, right
--- after the name. Not a font glyph: the bundled gdifonttexture.dll reads text as ANSI, so U+2605 came out garbled.
+-- Role icons right after the name (dev 12-17: icons, not tinted names and a QM box): a gold star for alliance leader,
+-- a yellow star for party leader, a chest for quartermaster (green) and alliance quartermaster (gold); the self bar's
+-- colours (modules/bar.lua C.SB_ROLE). Drawn sprites (white, black outline, tinted): the bundled gdifonttexture.dll
+-- reads text as ANSI, so a U+2605 glyph came out garbled. Flags per XiPackets GP_GROUP_ATTR.
+RB.ROLE = { al = 0xFFFFB31A, l = 0xFFFFED4D, aq = 0xFFFFB31A, q = 0xFF4DD959 };
 local function leaderStar(R, d, c, m, s)
-    local col = S.leaderStar and leaderColor(d, c) or nil;
     local n = R.name;
-    if (col == nil or not n.on or n.cy == nil or F.star == nil) then return; end
+    if (not S.leaderStar or not n.on or n.cy == nil) then return; end
+    local fl = d.flags or 0;
     local sz = floor(n.px * 1.05 + 0.5);
-    icon(F.star, n.x + n.w + 1 * s, n.cy - sz / 2, sz, fade(col, m));
+    local x = n.x + n.w + 1 * s;
+    local lc = leaderColor(d, c);
+    if (lc ~= nil and F.star ~= nil) then
+        icon(F.star, x, n.cy - sz / 2, sz, fade((lc == S.color.aLeader) and RB.ROLE.al or RB.ROLE.l, m));
+        x = x + sz + 1 * s;
+    end
+    local qc = (bit.band(fl, 0x20) ~= 0) and RB.ROLE.aq or ((bit.band(fl, 0x10) ~= 0) and RB.ROLE.q or nil);
+    if (qc ~= nil and F.chest ~= nil) then icon(F.chest, x, n.cy - sz / 2, sz, fade(qc, m)); end
 end
 
 local function qmBorder(o, d)
+    if (S.leaderStar) then return; end   -- the chest icon shows it
     local fl = d.flags or 0;
     local col = (bit.band(fl, 0x20) ~= 0) and S.color.aQm or ((bit.band(fl, 0x10) ~= 0) and S.color.qm or nil);
     if (col == nil or not o.on) then return; end
@@ -1642,6 +1701,7 @@ end
 
 -- low-fi name color: alliance leader > party leader > QM green > white (no boxes/bars)
 local function lofiNameColor(d, c)
+    if (S.leaderStar) then return P.ctxt; end   -- icons show the roles
     local col = nameColor(d, c);
     if (col ~= P.ctxt) then return col; end
     local fl = d.flags or 0;
@@ -2574,7 +2634,7 @@ function M.draw_options()
     W.hover('Distance to each member. Members past the cast range below dim.');
     check('Job colours##pl_jc', 'jobColors');
     W.hover('Main / sub job text in the MeebSwap job colours.');
-    check('Leader star##pl_ls', 'leaderStar');
+    check('Leader / quartermaster icons##pl_ls', 'leaderStar');
     check('Titles##pl_ti', 'titles', clampLists);
     W.hover('Party A / B / C at the top of each list. With full alliances, Snap alliances above party re-spaces them.');
     RB.rowEnd();
