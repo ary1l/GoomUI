@@ -61,7 +61,9 @@ local PEEK = { ['level   '] = true };
 -- game's page shows, so the two don't draw over each other. Merit Points, Trust Ascension (Alter Ego Points), Unity.
 local OTHER = { ['meritcat'] = true, ['meritinf'] = true, ['bluehelp'] = true, ['fe_main '] = true, ['fp_cat  '] = true,
     ['fp_info '] = true, ['ut_menu '] = true, ['quest00 '] = true };
-local OTHER_MEEB = { };   -- lists meeb draws itself and hides the game's (mainwin SOLO); Trust Ascension off 12-16
+-- lists meeb draws itself and hides the game's (mainwin SOLO; Trust Ascension off 12-16); quest00: the meeb lists
+-- (mirrorwin) hide the game's Quests page while they draw it
+local OTHER_MEEB = { ['quest00 '] = true };
 local oout = {};
 local sout, pout = {}, {};
 -- the Status menu's pages (window id -> title); each one's skills as { id, name }

@@ -148,6 +148,18 @@ local function more_mark(x, y, w, up)
         imgui.GetColorU32({ a[1], a[2], a[3], 0.9 }));
 end
 
+-- Quests' Records of Eminence rows go to MeebUI's RoE page (dev 12-17: "RoE thing in meebMenu could just divert to
+-- the RoE Addon"). quest00's cursor by row, from dev's probes 12-17: Current 1, Completed 2, RoE Current 3, RoE
+-- Objective List 4. Click only: the game's keys still open its own RoE pages, where a row offers the same jump.
+-- meebui.lua sets M.on_roe. cfg.lists_roe = false keeps the game's RoE pages.
+M.on_roe = nil;
+local ROE_ROW = { [3] = true, [4] = true };
+local function roe_on() return M.on_roe ~= nil and cfg.lists_roe ~= false; end
+local function quest_roe()   -- a quest01 page opened from an RoE row of quest00
+    local q = U.game_window_addr('quest00 ');
+    return q ~= nil and ROE_ROW[rd16(q + 0x4C)] == true;
+end
+
 -- more: { up, down } when the game's list scrolls (rows above / below the page shown), else nil
 local function draw(id, rows, cur, rect, focused, more)
     local d = imgui.GetIO().DisplaySize;
@@ -190,7 +202,20 @@ local function draw(id, rows, cur, rect, focused, more)
             if (more ~= nil and ((i == 1 and more[1]) or (i == #rows and more[2]))) then
                 more_mark(rx, ry, w, i == 1 and more[1]);
             end
-            if (hit and focused and not snap.all) then pcall(U.game_pick, id, r[1], true, on and 'ok' or 'move'); end
+            if (hit and focused and not snap.all) then
+                if (id == 'quest00 ' and ROE_ROW[r[1]] and roe_on()) then
+                    pcall(M.on_roe);
+                else
+                    pcall(U.game_pick, id, r[1], true, on and 'ok' or 'move');
+                end
+            end
+        end
+        if (id == 'quest01 ' and roe_on() and quest_roe()) then
+            ML.sel_push();
+            if (imgui.Selectable('Open MeebUI RoE##' .. key .. '_roe', false, 0, { w, 0 }) and not snap.all) then
+                pcall(M.on_roe);
+            end
+            ML.sel_pop();
         end
     end
     imgui.End();

@@ -376,6 +376,9 @@ local function adopt_bar(s)
     invitewin.set_cfg(s);  -- meeb party invite's
     choicewin.set_cfg(s);  -- and meeb Choices'
     mirrorwin.set_cfg(s);  -- and the meeb lists'
+    mirrorwin.on_roe = function ()   -- Quests' RoE rows open MeebUI's RoE page
+        if (not (gui.open[1] and gui.page == 'roe')) then gui.show_page('roe'); end
+    end
     menulook.set_cfg(s);   -- and the meeb menus' look
     timers.set_cfg(s);     -- and meebTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
