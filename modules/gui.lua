@@ -1952,7 +1952,15 @@ local function page_cmds()
         if (#rows > 0) then
             shown = shown + #rows;
             if (q ~= '' and imgui.SetNextItemOpen ~= nil) then imgui.SetNextItemOpen(true); end
-            if (imgui.CollapsingHeader(('%s  (%d)##gui_cmds_%d'):format(sec[1], #rows, si))) then
+            -- quieter group headers: the accent at low strength, not the solid bars (other agent's R26, dev 12-17)
+            local hp = theme.P.tp_rdy;
+            local hr, hg, hb = hp[1] / 255, hp[2] / 255, hp[3] / 255;
+            imgui.PushStyleColor(ImGuiCol_Header, { hr, hg, hb, 0.18 });
+            imgui.PushStyleColor(ImGuiCol_HeaderHovered, { hr, hg, hb, 0.28 });
+            imgui.PushStyleColor(ImGuiCol_HeaderActive, { hr, hg, hb, 0.35 });
+            local gopen = imgui.CollapsingHeader(('%s  (%d)##gui_cmds_%d'):format(sec[1], #rows, si));
+            imgui.PopStyleColor(3);
+            if (gopen) then
                 if (imgui.BeginTable('##gui_cmdt_' .. si, 2, bit.bor(ImGuiTableFlags_SizingFixedFit, ImGuiTableFlags_RowBg or 0))) then
                     imgui.TableSetupColumn('c', ImGuiTableColumnFlags_WidthFixed or 0, cw);
                     imgui.TableSetupColumn('d', ImGuiTableColumnFlags_WidthStretch or 0);
