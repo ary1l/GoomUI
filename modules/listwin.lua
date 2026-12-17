@@ -253,8 +253,15 @@ local function draw()
     theme.font_pop(fp);
 end
 
+local dump_at = nil;   -- /mui list dump <seconds>: os.clock() when the delayed dump runs (M.render)
+
 function M.render()
     if (cfg == nil) then return; end
+    if (dump_at ~= nil and os.clock() >= dump_at) then
+        dump_at = nil;
+        local okd, m = pcall(M.command, 'dump');
+        print('[meebui] ' .. tostring(okd and m or ('list dump failed: ' .. tostring(m))));
+    end
     if (cfg.list_replace ~= true) then
         if (was_open) then M.restore(); end
         return;
@@ -300,8 +307,13 @@ end
 
 function M.set_cfg(t) cfg = t; end
 
-function M.command(arg)
+function M.command(arg, arg2)
     if (cfg == nil) then return nil; end
+    local wait = tonumber(arg2 or '');
+    if (arg == 'dump' and wait ~= nil and wait > 0) then   -- dev 12-17: typed with the list open, the dump read no rows
+        dump_at = os.clock() + math.min(wait, 60);
+        return ('list dump in %d seconds: open the game\'s Magic list now.'):format(math.min(wait, 60));
+    end
     if (arg == 'dump') then   -- open the game's Magic or Abilities list first
         local bar = need('modules/bar');
         if (bar == nil or bar.menu_list_dump == nil) then return 'list dump: target bar module not loaded.'; end

@@ -1067,7 +1067,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         local m = equipwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'list') then
-        local m = listwin.command(args[3] and args[3]:lower() or nil);
+        local m = listwin.command(args[3] and args[3]:lower() or nil, args[4]);
         if (m ~= nil) then say(m); end
     elseif (sub == 'ki') then
         local m = kiwin.command(args[3] and table.concat(args, ' ', 3):lower() or nil);   -- (ki desc <side>: two words)
