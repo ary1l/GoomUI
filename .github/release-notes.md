@@ -21,6 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- Target bar: the target's name always shows in full; when the action in brackets and the name don't both fit, the action is shortened instead.
 - Target bar: with nothing targeted, the spell or ability line from a hovered menu row sits right on the self bar, with no empty gap.
 - Menu > Bazaar > Set Prices: no more "meeb Items ... found 0" chat line; the game's list works as before.
 - meeb Commands' monster pick: the target bar shows just the action's name, without "Tab".

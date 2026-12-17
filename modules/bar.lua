@@ -1916,8 +1916,18 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
         end
 
         if force_blue and menu_text and menu_text ~= '' then
-            imgui.TextColored(C.MENU_TXT, menu_text)
-            imgui.SameLine()
+            -- the target's name comes first for room (dev 12-17: "i wanna see the damn monster im targetting"): the
+            -- action text is cut, not the name, when both don't fit
+            local room = base + bar_width - imgui.GetCursorPosX() - SP
+            if data.is_mob and cfg.show_th ~= false and th_pill(data.sid) then room = room - text_w(th_pill(data.sid)) - theme.px(8) - SP end
+            local mt = menu_text
+            if text_w(mt) + SP + text_w(data.display_name or '') > room then
+                mt = fit_text(mt, math.max(0, room - SP - text_w(data.display_name or '')))
+            end
+            if mt ~= '' then
+                imgui.TextColored(C.MENU_TXT, mt)
+                imgui.SameLine()
+            end
         end
 
         -- Name is last on the line, so the cursor already accounts for the
