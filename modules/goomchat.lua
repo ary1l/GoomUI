@@ -1563,6 +1563,75 @@ local function probe_tick()
     if (os.clock() > probe_until) then probe_seen = nil; say('probe: done.'); end
 end
 
+-- /mchat modeprobe: for 2 min, each time the game's input line has been open 0.3 s, its window ('inline  ') is read:
+-- every element's kind and texts (as modules/mirrorwin.lua's dump: list item text at +0x40, else +0x44,
+-- genoxd/ffxi_hide_ui hideui.cpp read_elements), and the bytes of the window object (0x000-0x1FF) that changed since
+-- the last open. The game shows the chosen chat mode on its input line (dev 12-17); this finds where it keeps it.
+local mp = { till = 0, open_at = nil, done = false, last = nil, texts = nil };
+local function mp_ptr(p) return p ~= nil and p >= 0x10000 and p < 0x7FFF0000; end
+local function mp_text(p)
+    if (not mp_ptr(p)) then return nil; end
+    local t, i = {}, 0;
+    while (i < 64) do
+        local c = ashita.memory.read_uint8(p + i);
+        if (c == nil or c == 0) then break; end
+        if (c == 0x1E or c == 0x1F or c == 0x7F) then t[#t + 1] = ('{%02X%02X}'):format(c, ashita.memory.read_uint8(p + i + 1) or 0); i = i + 2;
+        elseif (c >= 0x20 and c < 0x7F) then t[#t + 1] = string.char(c); i = i + 1;
+        else t[#t + 1] = ('{%02X}'):format(c); i = i + 1; end
+    end
+    return table.concat(t);
+end
+local function mp_read()
+    local U = require('modules/ui');
+    local win = U.game_window_addr('inline  ');
+    if (win == nil) then say('modeprobe: the input line\'s window (inline) is not in the game\'s list'); return; end
+    local rd8, rd16, rd32 = ashita.memory.read_uint8, ashita.memory.read_int16, ashita.memory.read_uint32;
+    local snap = {};
+    for o = 0, 0x1FF do snap[o] = rd8(win + o) or 0; end
+    local parts, node, seen = {}, rd32(win + 0x14), 0;
+    while (mp_ptr(node) and seen < 64) do
+        seen = seen + 1;
+        local ob = rd32(node + 0x10);
+        if (rd8(node + 0x14) == 0 and mp_ptr(ob)) then
+            local t1, t2 = mp_text(rd32(ob + 0x40)), mp_text(rd32(ob + 0x44));
+            parts[#parts + 1] = ('k%d st%08X "%s" "%s"'):format(rd16(ob), rd32(ob + 0x10), tostring(t1), tostring(t2));
+        end
+        local nxt = rd32(node);
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    local texts = table.concat(parts, ' | ');
+    if (texts ~= mp.texts) then say('modeprobe: elements: ' .. ((texts ~= '') and texts or '(none)')); mp.texts = texts; end
+    if (mp.last ~= nil) then
+        local ch = {};
+        for o = 0, 0x1FF do
+            if (snap[o] ~= mp.last[o] and #ch < 24) then ch[#ch + 1] = ('+%03X %02X>%02X'):format(o, mp.last[o], snap[o]); end
+        end
+        say('modeprobe: window bytes changed since last open: ' .. ((#ch > 0) and table.concat(ch, ' ') or 'none'));
+    else
+        local h = {};
+        for o = 0x60, 0x7F do h[#h + 1] = ('%02X'):format(snap[o]); end
+        say(('modeprobe: window %08X read (+60: %s). Close, change the chat mode, open again.'):format(win, table.concat(h, ' ')));
+    end
+    mp.last = snap;
+end
+local function mp_tick()
+    if (os.clock() > mp.till) then
+        if (mp.till > 0) then mp.till = 0; say('modeprobe: done.'); end
+        return;
+    end
+    local cm = AshitaCore:GetChatManager();
+    local okc, isopen = pcall(cm.IsInputOpen, cm);
+    local open = okc and isopen == 0x11;   -- the chat line (Ashita.h ChatInputOpenStatus.OpenedChat)
+    if (not open) then mp.open_at, mp.done = nil, false; return; end
+    if (mp.open_at == nil) then mp.open_at = os.clock(); end
+    if (not mp.done and os.clock() - mp.open_at > 0.3) then
+        mp.done = true;
+        local ok, e = pcall(mp_read);
+        if (not ok) then say('modeprobe: ' .. tostring(e)); end
+    end
+end
+
 -- /mchat hidewin <id>: hide (again: show) one game window by id, to test what an id is. Not saved.
 local test_hide = { };
 local function test_hide_tick()
@@ -1573,6 +1642,7 @@ end
 
 function M.render()
     probe_tick();
+    mp_tick();
     test_hide_tick();
     if (not on or cfg == nil) then return; end
     reply_tick();
@@ -1647,6 +1717,10 @@ local function command(e)
             test_hide[id] = true;
             say(('[%s] hidden while it is open (/mchat hidewin %s again shows it).'):format(id, id:gsub('%s+$', '')));
         end
+    elseif (a == 'modeprobe') then
+        mp.till, mp.last, mp.texts, mp.open_at, mp.done = os.clock() + 120, nil, nil, nil, false;
+        say('modeprobe: for 2 min. Open the input line in one chat mode, close it, change the mode the game\'s way, '
+            .. 'open it again; do 2-3 modes. Each open prints what changed.');
     elseif (a == 'probe') then
         local okU, U = pcall(require, 'modules/ui');
         probe_seen = { };
