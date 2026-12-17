@@ -20,6 +20,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- Target bar: picking the monster you already have targeted (Switch Target, an offensive spell) shows the second sub-target panel, as the game does.
 - meeb Commands Magic list: long spell names are cut with ".." before the MP cost, and the highlight runs behind the MP instead of over it.
 - meeb Commands Magic list: a spell that only goes on an enemy is not cast when the picked target is an NPC or object; chat says so.
 - meeb Commands: the Treasure row has an icon, and the game's treasure pool list stays visible when you open it from there.

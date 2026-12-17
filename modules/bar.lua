@@ -3479,8 +3479,11 @@ function M.render(preview, odyssey)
     if menu_shown == '' and st_pending ~= nil and st_pending.seen then menu_shown = '(' .. st_pending.name .. ')' end
 
     -- the pick is the held target (an item's pick opens on you while you target yourself): one panel, the main one
+    -- A pick on the held mob (Switch Target, an offensive spell) keeps both panels, as the game's own (dev 12-17 01:47).
     local sub_shown = sub_data
-    if sub_shown and main_data and sub_shown.sid == main_data.sid then sub_shown = nil end
+    local picking = false
+    pcall(function () picking = mgr.targ ~= nil and (mgr.targ:GetIsSubTargetActive() or 0) ~= 0 end)
+    if sub_shown and main_data and sub_shown.sid == main_data.sid and not (picking and main_data.is_mob) then sub_shown = nil end
 
     if main_data then
         -- Blue = the target being picked: the sub panel while sub-targeting, else main when a target menu is up.
