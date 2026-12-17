@@ -153,13 +153,13 @@ local function rows_for(id, count)
     if (cache.count == count and now - cache.t < 0.25) then return cache.rows, cache.title; end   -- (bags: 4 reads a second)
     local inv = AshitaCore:GetMemoryManager():GetInventory();
     if (inv == nil) then return nil, 0; end
-    local first, rows, title = nil, nil, nil;
+    local first, rows, title, bag = nil, nil, nil, nil;
     for _, b in ipairs(BAGS) do
         local r = bag_rows(inv, b);
         if (first == nil) then first = #r; end
-        if (#r == count) then rows, title = r, BAG_NAME[b]; break; end
+        if (#r == count) then rows, title, bag = r, BAG_NAME[b], b; break; end
     end
-    cache.count, cache.t, cache.rows, cache.title = count, now, rows, rows and title or first or 0;
+    cache.count, cache.t, cache.rows, cache.title, cache.bag = count, now, rows, rows and title or first or 0, bag;
     return cache.rows, cache.title;
 end
 
@@ -190,6 +190,106 @@ local function inv_extras(on)
     inv_extra = on;
 end
 
+-- The game's own row order for the item list. Dev 12-17: meeb's rows (bag slot order) weren't the game's (meeb lit
+-- Lustreless Hide, slot 1, while the game's row was Flask of panacea), so the game shows the bag in an order of its
+-- own. Where it keeps that order isn't documented (sruon/Ashita4-MenuManager YkWndList covers only the scroll fields),
+-- so it is looked for: a run of exactly the list's count of distinct values, each an occupied slot of the bag, as
+-- 1-, 2- or 4-byte numbers, in the list's class instance (+0x2C to +0x400) or behind a pointer in its first 0x100
+-- bytes. Only readable memory is read (kernel32 VirtualQuery: committed, not guard / no-access). Found or not is said
+-- once in chat; when found, meeb's rows follow it, and the lit-row check below still guards it.
+local ffi = require('ffi');
+pcall(ffi.cdef, [[
+typedef struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; size_t RegionSize;
+    uint32_t State; uint32_t Protect; uint32_t Type; } meebui_mbi_t;
+size_t VirtualQuery(const void* lpAddress, meebui_mbi_t* lpBuffer, size_t dwLength);
+]]);
+local MBI = nil;
+local function readable(a, n)
+    if (a == nil or a < 0x10000 or a > 0x7FFF0000) then return false; end
+    local ok, r = pcall(function ()
+        MBI = MBI or ffi.new('meebui_mbi_t[1]');
+        if (ffi.C.VirtualQuery(ffi.cast('const void*', a), MBI, ffi.sizeof('meebui_mbi_t')) == 0) then return false; end
+        local m = MBI[0];
+        local base, size = tonumber(ffi.cast('uint32_t', m.BaseAddress)), tonumber(m.RegionSize);
+        return m.State == 0x1000 and bit.band(m.Protect, 0x101) == 0 and bit.band(m.Protect, 0xEE) ~= 0
+            and a + n <= base + size;
+    end);
+    return ok and r == true;
+end
+local function run_at(a, stride, n, occ)
+    local seen, order = {}, {};
+    local p8 = ffi.cast('uint8_t*', a);
+    for k = 0, n - 1 do
+        local o, v = k * stride, 0;
+        if (stride == 1) then v = p8[o];
+        elseif (stride == 2) then v = p8[o] + p8[o + 1] * 256;
+        else v = p8[o] + p8[o + 1] * 256 + p8[o + 2] * 65536 + p8[o + 3] * 16777216; end
+        if (not occ[v] or seen[v]) then return nil; end
+        seen[v] = true;
+        order[k + 1] = v;
+    end
+    return order;
+end
+local function scan(a, len, n, occ)
+    if (len < n or not readable(a, len)) then return nil; end
+    for _, st in ipairs({ 1, 2, 4 }) do
+        for off = 0, len - n * st, st do
+            local o = run_at(a + off, st, n, occ);
+            if (o ~= nil) then return o, a + off, st; end
+        end
+    end
+    return nil;
+end
+local ord = { at = nil, st = nil, t = -10, said = {} };
+local function game_order(id, bag, n)
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    local occ = {};
+    for i = 1, (inv:GetContainerCountMax(bag) or 0) do
+        local it = inv:GetContainerItem(bag, i);
+        if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then occ[i] = true; end
+    end
+    if (ord.at ~= nil and readable(ord.at, n * ord.st)) then   -- where it was last time
+        local o = run_at(ord.at, ord.st, n, occ);
+        if (o ~= nil) then return o; end
+    end
+    local now = os.clock();
+    if (now - ord.t < 1 or ord.miss == n) then return nil; end   -- a search at most once a second; not again for a count that missed
+    ord.t = now;
+    local win = U.game_window_addr(id);
+    local mp = (win ~= nil and readable(win + 0x0C, 4)) and ashita.memory.read_uint32(win + 0x0C) or nil;
+    if (mp == nil) then return nil; end
+    local o, at, st = scan(mp + 0x2C, 0x400 - 0x2C, n, occ);
+    local where = o and ('+0x%X'):format(at - mp) or nil;
+    if (o == nil and readable(mp, 0x100)) then
+        for q = 0, 0xFC, 4 do
+            local p = ashita.memory.read_uint32(mp + q);
+            if (p ~= mp and p ~= win) then
+                o, at, st = scan(p, math.max(n * 4, 0x200), n, occ);
+                if (o ~= nil) then where = ('[+0x%X]+0x%X'):format(q, at - p); break; end
+            end
+        end
+    end
+    ord.at, ord.st, ord.miss = at, st, (o == nil) and n or nil;
+    local k = o and ('y' .. where .. ':' .. st) or 'n';
+    if (not ord.said[k]) then
+        ord.said[k] = true;
+        print(o and ('[MeebUI] meeb Items: found the game\'s row order (%s, %d-byte); meeb\'s rows follow it.'):format(where, st)
+            or '[MeebUI] meeb Items: the game\'s row order wasn\'t found; meeb\'s rows stay in bag slot order.');
+    end
+    return o;
+end
+local function ordered_rows(id, bag, rows)
+    local ok, o = pcall(game_order, id, bag, #rows);
+    if (not ok or o == nil) then return rows; end
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    local r = {};
+    for i, slot in ipairs(o) do
+        local it = inv:GetContainerItem(bag, slot);
+        r[i] = { id = it.Id, n = it.Count or 1 };
+    end
+    return r;
+end
+
 -- Is meeb Inventory's lit row the game's own item? The game's selected item (Ashita IInventory GetSelectedItemId,
 -- "the selected item id") against the item on meeb's lit row. Dev 12-17: meeb lit Kindred's Seal / Lustreless Hide
 -- while the game's box showed Piece of void torsowear: COR / Flask of panacea. On a mismatch held 0.3 s the game's
@@ -214,8 +314,9 @@ local function inv_matches(rows, row)
     local k = ('%d:%d'):format(sel, rows[row].id);
     if (not inv_told[k]) then
         inv_told[k] = true;
-        print(('[MeebUI] meeb Items: the game\'s item is %s, MeebUI\'s lit row %d is %s; the game\'s window stays.')
-            :format(item_name(sel), row, item_name(rows[row].id)));
+        local okx, sx = pcall(function () return AshitaCore:GetMemoryManager():GetInventory():GetSelectedItemIndex(); end);
+        print(('[MeebUI] meeb Items: the game\'s item is %s (slot %s), MeebUI\'s lit row %d is %s; the game\'s window stays.')
+            :format(item_name(sel), okx and tostring(sx) or '?', row, item_name(rows[row].id)));
     end
     return false;
 end
@@ -386,6 +487,7 @@ render_lists = function ()
                 local okr, row = pcall(U.game_window_row, id);
                 row = okr and row or nil;
                 local okm, same = true, true;
+                if (id == 'inventor' and cache.bag ~= nil and rows == cache.rows) then rows = ordered_rows(id, cache.bag, rows); end
                 if (id == 'inventor') then okm, same = pcall(inv_matches, rows, row); end
                 if (okm and not same) then
                     give_back(id);
