@@ -8,6 +8,9 @@
 - Home > MeebSwap gear grid: a Copy to all characters button puts this character's grid spot, size, opacity, background and lock on your other characters (same as `/meeb grid copy`).
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 
+**Changed**
+- The built-in Custom icon set (hotbar 'custom' and meeb menu row icons) has the updated art for all 66 icons; same names, so nothing needs re-picking.
+
 **Fixed**
 - Hotbar icons from goomui carry over: when MeebUI has no icons yet, the ones in config\addons\goomui\icons are copied once.
 - meebChat typing bar: a channel shows before your first plain line (your last login's, with a ?).
