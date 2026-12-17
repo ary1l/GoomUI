@@ -97,6 +97,45 @@ local function carry_over(say_none)
     return new .. CARRY;
 end
 carry_over(false);
+-- Hotbar icons kept in goomui's config folder (config\addons\goomui\icons\, the player's own set) when MeebUI has
+-- none of its own yet: copied over at load, files already in MeebUI's folder left as they are. The one-time carry
+-- above misses a set put in goomui's folder after it ran (a tester 12-17: the icons folder had to be moved by hand).
+local function carry_icons()
+    local inst = AshitaCore:GetInstallPath():gsub('[\\/]+$', '') .. '\\';
+    local old, new = inst .. 'config\\addons\\goomui\\icons\\', inst .. 'config\\addons\\meebui\\icons\\';
+    local function pngs(dir)
+        local ok, l = pcall(ashita.fs.get_directory, dir .. 'spells', '.*\\.png');
+        return (ok and type(l) == 'table') and #l or 0;
+    end
+    if (pngs(old) == 0 or pngs(new) > 0) then return; end
+    local n = 0;
+    local function copy(from, to, depth)
+        if (depth > 6) then return; end
+        ashita.fs.create_directory(to);
+        for _, name in ipairs(dir_names(from)) do
+            local f = io.open(from .. name, 'rb');
+            if (f ~= nil) then
+                local data = f:read('*a'); f:close();
+                local cur = io.open(to .. name, 'rb');
+                if (cur ~= nil) then cur:close();
+                elseif (data ~= nil) then
+                    local o = io.open(to .. name, 'wb');
+                    if (o ~= nil) then o:write(data); o:close(); n = n + 1; end
+                end
+            else
+                copy(from .. name .. '\\', to .. name .. '\\', depth + 1);
+            end
+        end
+    end
+    pcall(ashita.fs.create_directory, inst .. 'config\\addons\\meebui\\');
+    pcall(copy, old, new, 0);
+    if (n > 0) then
+        local m = ('[MeebUI] Your hotbar icons came over from config\\addons\\goomui\\icons\\ (%d files).'):format(n);
+        print(m);
+        carry_note = (carry_note ~= nil) and (carry_note .. ' ' .. m) or m;
+    end
+end
+pcall(carry_icons);
 
 require('common');
 -- Ashita v4 runs an addon's LuaJIT with the compiler off; its own addons that loop over data turn it on (chatfix and
