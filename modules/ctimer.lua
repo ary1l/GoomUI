@@ -23,18 +23,52 @@ local t_end, t_warn = nil, 60;
 
 local function u32(s, off) local a, b, c, d = s:byte(off + 1, off + 4); return a + b * 256 + c * 65536 + d * 16777216; end
 
+-- The content's bars (Data, Flags 0x02; XiPackets 0x0075): Mode 0xFFFF = up to six entries of 24 bytes at +0x28
+-- (Progress uint32: percent filled up to 100, 0 = greyed; Name 16 bytes, first byte 0 = not shown): Odyssey's
+-- Izzat, Limbus' Temenos level and data. Mode 0x1000 (Yorcia Skirmish) = Marchland / Stronghold score, progress and
+-- max. Only the entries whose name lies inside the 172-byte packet are read (XiPackets' six don't fit its 128 bytes).
+-- bars = { { name, frac or nil (greyed), label } ... } or nil.
+local bars = nil;
+local function i32(d, off) local v = u32(d, off); return (v >= 0x80000000) and (v - 0x100000000) or v; end
+local function read_bars(mode, d)
+    if (mode == 0xFFFF) then
+        local b = {};
+        for k = 0, 5 do
+            local o = 0x28 + k * 24;
+            if (o + 20 > #d) then break; end
+            local name = d:sub(o + 5, o + 20):match('^[^%z]*');
+            if (name ~= nil and name ~= '') then
+                local p = u32(d, o);
+                if (p == 0) then b[#b + 1] = { name, nil, '' };
+                else b[#b + 1] = { name, math.min(p, 100) / 100, ('%d%%'):format(math.min(p, 100)) }; end
+            end
+        end
+        return (#b > 0) and b or nil;
+    elseif (mode == 0x1000 and #d >= 0x28 + 24) then
+        local b = {};
+        for k, name in ipairs({ 'Marchland', 'Stronghold' }) do
+            local sc, pr, mx = i32(d, 0x28 + (k - 1) * 4), u32(d, 0x30 + (k - 1) * 8), u32(d, 0x34 + (k - 1) * 8);
+            b[#b + 1] = { ('%s %d'):format(name, sc), (mx > 0) and math.min(pr / mx, 1) or nil, (mx > 0) and ('%d/%d'):format(pr, mx) or '' };
+        end
+        return b;
+    end
+    return nil;
+end
+
 function M.packet_in(e)
-    if (e.id == 0x00A) then t_end = nil; return; end           -- zoning: the content's next 0x0075 sets it again
+    if (e.id == 0x00A) then t_end, bars = nil, nil; return; end   -- zoning: the content's next 0x0075 sets them again
     if (e.id ~= 0x075) then return; end
     local d = e.data;
     if (#d < 0x25) then return; end
     local mode, flags = u32(d, 0x04), d:byte(0x24 + 1);
-    if (mode == 0) then t_end = nil; return; end
-    if (bit.band(flags, 0x01) == 0) then return; end            -- bars only (Izzat): the timer stands as it was
+    if (mode == 0) then t_end, bars = nil, nil; return; end
+    if (bit.band(flags, 0x02) ~= 0) then bars = read_bars(mode, d); end
+    if (bit.band(flags, 0x01) == 0) then return; end            -- bars only: the timer stands as it was
     local ts, dur, warn = u32(d, 0x08), u32(d, 0x0C), u32(d, 0x10);
     if (dur == 0) then t_end = nil; return; end
     t_end, t_warn = EPOCH + ts + dur, (warn > 0) and warn or 60;
 end
+function M.bars() return bars; end
 
 -- seconds left (0 at the end) and whether it is in the game's warning time; nil when no content timer runs
 function M.left()
@@ -126,12 +160,30 @@ local function gauges()
     end
 end
 
+-- the bars, one row each: name, a meeb gauge (theme.bar) and its percent; a greyed one shows an empty grey gauge
+local BAR_COL, BAR_GREY = theme.u32(120, 200, 255, 255), theme.u32(90, 90, 90, 200);
+function M.draw_bars(dl)
+    local fs = imgui.GetFontSize();
+    local nw = 0;
+    for _, b in ipairs(bars) do nw = math.max(nw, imgui.CalcTextSize(b[1]) or 0); end
+    local bw, bh = theme.px(120), math.max(theme.px(6), math.floor(fs * 0.5));
+    local x0 = imgui.GetCursorPosX();
+    for _, b in ipairs(bars) do
+        imgui.TextColored({ 0.85, 0.85, 0.85, 1 }, b[1]);
+        imgui.SameLine(x0 + nw + theme.px(10));
+        local cx, cy = imgui.GetCursorScreenPos();
+        theme.bar(dl, cx, cy + math.floor((fs - bh) / 2), bw, bh, b[2] or 0, (b[2] ~= nil) and BAR_COL or BAR_GREY);
+        imgui.Dummy({ bw, fs });
+        if (b[3] ~= '') then imgui.SameLine(); imgui.TextColored({ 0.7, 0.85, 1, 1 }, b[3]); end
+    end
+end
+
 function M.render()
     pcall(gauges);
     if (cfg == nil or cfg.ctimer_on == false) then placed = false; M.restore(); return; end
     local tt, warn = M.text();
-    if (tt == nil) then M.restore(); return; end
-    game_vis(0);
+    if (tt == nil and bars == nil) then M.restore(); return; end
+    if (tt ~= nil) then game_vis(0); else M.restore(); end
     place();
     snap.pre('ctimer', true);
     local flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
@@ -143,12 +195,16 @@ function M.render()
         local ww, wh = imgui.GetWindowSize();
         local okL, ML = pcall(require, 'modules/menulook');
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd');
-        if (okL) then ML.title('Time left'); else imgui.Text('Time left'); end
-        imgui.SameLine();
-        local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
-        imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.92, 0.92, 0.92, 1 }), tt);
+        local title = (tt ~= nil) and 'Time left' or 'Content';
+        if (okL) then ML.title(title); else imgui.Text(title); end
+        if (tt ~= nil) then
+            imgui.SameLine();
+            local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
+            imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.92, 0.92, 0.92, 1 }), tt);
+        end
+        if (bars ~= nil) then pcall(M.draw_bars, imgui.GetWindowDrawList()); end
         if (imgui.IsWindowHovered()) then
-            imgui.SetTooltip('Time left in this content, from the game\'s own timer.\nDrag it where you like. /mui timer to hide.');
+            imgui.SetTooltip('Time left and the content\'s bars, from the game.\nDrag it where you like. /mui timer to hide.');
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg.ctimer_x or ny ~= cfg.ctimer_y) then cfg.ctimer_x, cfg.ctimer_y, moved = nx, ny, true; end

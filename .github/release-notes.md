@@ -1,6 +1,7 @@
 ## MeebUI next
 
 **New**
+- The meeb timer panel also shows the content's own bars (Odyssey's Izzat, Limbus' level and data, Skirmish scores) as meeb gauges, timer or not.
 - meebChat: the game's auto-translate list now moves beside the chat windows instead of meebChat cutting itself short around it.
 - meebChat: tabs and the expand button now show only while your mouse is over a window, drawn over the top lines, so the log gets the whole height (Tabs only on mouse-over, on by default). A new tell still shows its tab.
 - The game's content gauges at the top left (Odyssey's Izzat, Limbus' Temenos level and data) stay hidden. `/mui timer gauges` shows them again.
