@@ -44,10 +44,13 @@ local held = {};      -- key code -> true while its press was kept from the game
 -- Each frame a meeb menu is drawn in a game menu's place: it wants the keys. back: Escape / cancel would close
 -- something in it (a list, a picked slot). find: its own Find box is the text box being typed in (its Down / Enter /
 -- Escape then come to it, to leave the box).
-function M.claim(owner, back, find)
+-- pick: a monster pick is up (modules/mobpick.lua): the arrows are left to the game (its camera), and Tab / Shift+Tab
+-- come to the menu as 'next' / 'prev', as the game's own Switch Target keys (dev 12-17: "it should be tab to pick
+-- mobs", Shift+Tab back: "correct thats the game way"; Tab, Shift-Tab = Switch Target in the game's key list).
+function M.claim(owner, back, find, pick)
     local c = claims[owner];
     if (c == nil) then c = {}; claims[owner] = c; end
-    c.t, c.back, c.find = os.clock(), back == true, find == true;
+    c.t, c.back, c.find, c.pick = os.clock(), back == true, find == true, pick == true;
 end
 
 -- The meeb menu that has the keys now, or nil.
@@ -87,6 +90,7 @@ local function take(cmd, down, src)
     local o = owner();
     if (o == nil) then return false; end
     local pad = type(src) == 'string';
+    if (claims[o].pick and MOVE[cmd] and not pad) then return false; end   -- a monster pick: arrows are the camera's
     if (src ~= nil and down and MOVE[cmd]) then rep[src] = { cmd = cmd, pad = pad, next = os.clock() + REP_WAIT }; end
     if (cmd == 'back' and not claims[o].back) then return false; end
     if (down) then
@@ -155,15 +159,27 @@ ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
     local o = owner();
     if (o == nil) then return; end
     local t = typing();
+    if (claims[o].pick and k[0x0F] ~= 0) then k[0x0F] = 0; owned[0x0F] = true; end   -- Tab: the pick's, not the game's
     for code, cmd in pairs(KEYS) do
-        if (k[code] ~= 0 and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
+        if (k[code] ~= 0 and not (claims[o].pick and MOVE[cmd]) and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
             k[code] = 0;
             owned[code] = true;
         end
     end
 end);
 
+local shift = false;   -- a Shift key is down (DIK LSHIFT 0x2A, RSHIFT 0x36)
 ashita.events.register('key_data', 'goomui_menukeys', require('modules/report').wrap('Menu keys', function (e)
+    if (e.key == 0x2A or e.key == 0x36) then shift = e.down == true; return; end
+    if (e.key == 0x0F) then   -- Tab (DIK_TAB): steps a monster pick
+        if (not e.down) then if (held[0x0F]) then held[0x0F] = nil; e.blocked = true; end return; end
+        local o = owner();
+        if (o == nil or not claims[o].pick or typing()) then return; end
+        if (qowner ~= o) then queue, qpad, qowner = {}, {}, o; end
+        if (#queue < 8) then queue[#queue + 1] = shift and 'prev' or 'next'; qpad[#queue] = false; end
+        held[0x0F] = true; e.blocked = true;
+        return;
+    end
     local cmd = KEYS[e.key];
     if (cmd == nil) then return; end
     if (not e.down) then

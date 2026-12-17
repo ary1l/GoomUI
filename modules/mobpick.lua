@@ -25,7 +25,7 @@ local function bar() local ok, b = pcall(require, 'modules/bar'); return (ok and
 local function bar_note()
     local b = bar();
     -- with how to move on (dev 12-17: the arrows were never found): arrows in meeb Commands, a click elsewhere
-    local nm = armed and (armed.name .. (armed.keys and ', arrows: next' or ', click again: cast')) or nil;
+    local nm = armed and (armed.name .. (armed.keys and ', Tab: next' or ', click again: cast')) or nil;
     if (b ~= nil and b.set_pick_name ~= nil) then pcall(b.set_pick_name, nm); end
 end
 
@@ -72,7 +72,9 @@ function M.try(kind, cmd, name, on_send, keys)   -- keys: the caller steps with 
     pcall(function () held = mm:GetTarget():GetTargetIndex(0) or 0; end);
     local pick = list[1].i;
     for _, m in ipairs(list) do if (m.i == held) then pick = held; end end
-    armed = { kind = kind, name = name, cmd = cmd, t = os.clock(), on_send = on_send, keys = keys };
+    local order = {};
+    for n, m in ipairs(list) do order[n] = m.i; end
+    armed = { kind = kind, name = name, cmd = cmd, t = os.clock(), on_send = on_send, keys = keys, order = order };
     aim(pick);
     bar_note();
     return true;
@@ -83,11 +85,23 @@ function M.step(d)
     if (armed == nil) then return; end
     local list = mobs();
     if (#list == 0) then return; end
+    -- a steady order (dev 12-17: "more difficult than it should have been to move the cursor to another mob"): the
+    -- nearest-first order taken when the pick opened, not sorted again each step (moving monsters swapped places in
+    -- it, so a step could land back on the same two). Gone ones drop out, new ones join at the end, nearest first.
+    local live = {};
+    for _, m in ipairs(list) do live[m.i] = true; end
+    local order, seen = {}, {};
+    for _, i in ipairs(armed.order or {}) do
+        if (live[i]) then order[#order + 1] = i; seen[i] = true; end
+    end
+    for _, m in ipairs(list) do if (not seen[m.i]) then order[#order + 1] = m.i; end end
+    armed.order = order;
     local at = 0;
-    for n, m in ipairs(list) do if (m.i == armed.idx) then at = n; end end
-    at = ((at - 1 + d) % #list) + 1;
+    for n, i in ipairs(order) do if (i == armed.idx) then at = n; end end
+    if (at == 0) then at = (d > 0) and 0 or 1; end
+    at = ((at - 1 + d) % #order) + 1;
     armed.t = os.clock();
-    aim(list[at].i);
+    aim(order[at]);
 end
 
 function M.fire()

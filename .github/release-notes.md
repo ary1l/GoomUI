@@ -21,6 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- meeb Commands' monster pick: Tab steps to the next monster and Shift+Tab back, as the game's Switch Target keys; the arrow keys stay with the game while it's up. It steps in a steady order (nearest first when it opens) instead of reshuffling each step.
 - Monster pick: the target bar says how to move on ("arrows: next" from meeb Commands, "click again: cast" from the Magic list).
 - meeb Commands: no Ready now box. Spells short of MP or on recast show grey, and the row under the cursor shows its name, MP and recast on the target bar, as the game's own magic list.
 - Main menu page 2: Missions, View House, Bazaar, Macros, Config and Communication lists drawn in the meeb look beside meeb's Menu (rows from dev's screenshots; their own nested lists stay the game's).

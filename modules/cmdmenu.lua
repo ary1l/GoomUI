@@ -697,7 +697,7 @@ end
 local function keys(ents)
     if (cat == nil) then kb.find, kb.wait, kb.to_find = false, false, false; end   -- no list: no Find box
     if (arrow_up()) then MK.pop('cmd'); return; end   -- (anything queued before the arrow opened is dropped)
-    MK.claim('cmd', cat ~= nil, cat ~= nil and kb.find);
+    MK.claim('cmd', cat ~= nil, cat ~= nil and kb.find, MP.armed() ~= nil);
     local q, qp = MK.pop('cmd');
     if (q == nil) then return; end
     kb.on = true;
@@ -705,14 +705,16 @@ local function keys(ents)
         -- an armed self-only pick (modules/confirm.lua): Enter casts it; any other key drops it, Escape only that
         local dropped = false;
         if (CF.armed() ~= nil and c ~= 'ok') then CF.cancel(); dropped = (c == 'back'); end
-        -- meeb's monster pick (modules/mobpick.lua): arrows move it, Enter sends, Escape drops it
+        -- meeb's monster pick (modules/mobpick.lua): Tab / Shift+Tab move it (the arrows are the camera's then, as with
+        -- the game's own arrow), Enter sends, Escape drops it; the pad's left / right still move it
         if (MP.armed() ~= nil and c ~= nil) then
-            if (c == 'left' or c == 'up') then MP.step(-1);
-            elseif (c == 'right' or c == 'down') then MP.step(1);
+            if (c == 'prev' or c == 'left' or c == 'up') then MP.step(-1);
+            elseif (c == 'next' or c == 'right' or c == 'down') then MP.step(1);
             elseif (c == 'ok') then MP.fire();
-            else MP.cancel(); end
+            elseif (c == 'back') then MP.cancel(); end
             c = nil;
         end
+        if (c == 'next' or c == 'prev') then c = nil; end   -- (a Tab queued as the pick ended)
         local list = (cat ~= nil) and build(cat) or nil;
         if (dropped) then c = nil; end
         if (list == nil) then kb.col = 'left'; end
