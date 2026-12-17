@@ -30,8 +30,12 @@ local WANT = { ['handover'] = true, ['trade   '] = true, ['gift    '] = true, ['
 -- the same frame and tab so they don't look plain (dev 12-16: "ended up w that blue native game menu").
 -- Labels: XIUI+ native_menu_windows.hpp (docs/native-window-ids.md); fe_main from the dev's 12-15 probe.
 local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Points', ['fp_cat2 '] = 'Alter Ego Points',
-    ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity' };
+    ['meritcat'] = 'Merit Points', ['jbpcat  '] = 'Job Points', ['ut_menu '] = 'Unity', ['link6   '] = 'Linkshell' };
+-- a native list's second window under the one with the tab: thinner frame, no tab (it would cover the window above).
+-- Linkshell (dev's 12-17 probe at 2560x1080): link6 16,48 to 382,104 (header, no rows), link5 16,106 to 382,296 (list, 10 rows).
+local NATIVE_SUB = { ['link5   '] = true };
 for k in pairs(NATIVE) do WANT[k] = true; end
+for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
 local V1, V2, V3, V4 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 local UV0, UV1 = { 0, 0 }, { 1, 1 };
@@ -116,6 +120,8 @@ function M.render()
         elseif (NATIVE[id] and on_native()) then
             frame(dl, l, t, r, b, acc, theme.px(2));
             tab(dl, l, t, b, NATIVE[id], acc);
+        elseif (NATIVE_SUB[id] and on_native()) then
+            frame(dl, l, t, r, b, theme.u32(P[1], P[2], P[3], 140), theme.px(1));
         end
     end
     if (trade) then   -- the gil box, while a trade window is open
