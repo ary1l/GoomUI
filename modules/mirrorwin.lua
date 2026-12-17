@@ -1,6 +1,6 @@
 --[[
 * MeebUI: meeb lists for Linkshell, Level Sync, Missions, Quests and plain menus (Mog House, Auction categories, Help,
-* Friends) (alpha, off by default, /meebui lists; /meebui lists off|on <group>).
+* Friends, a title NPC's Titles) (alpha, off by default, /meebui lists; /meebui lists off|on <group>).
 *
 * While one of these game windows is open, its buttons are read from the window's own draw list (as
 * U.game_window_buttons: CTkMenuCtrlData +0x14, button +0x2A x, +0x2C y, +0x3A number) together with each button's
@@ -40,6 +40,7 @@ local TITLE = {
     ['aucammo '] = 'Ammunition', ['aucmagic'] = 'Magic', ['aucmater'] = 'Materials', ['aucfood '] = 'Food',
     ['aucmeals'] = 'Meals', ['aucitem '] = 'Items', ['wepsort '] = 'Weapons', ['armsort '] = 'Armor',
     ['guide00 '] = 'Tutorial', ['faqmain '] = 'Help', ['friend  '] = 'Friend List', ['blkmain '] = 'Blacklist',
+    ['titlehan'] = 'Titles',   -- a title NPC's list of titles
 };
 -- groups each can be turned off on its own (/meebui lists off <group>), in case one reads wrong
 local GROUP = {};
@@ -47,11 +48,11 @@ for id in pairs(TITLE) do
     local g = id:match('^link') and 'linkshell' or (id == 'levelsyn') and 'levelsync' or id:match('^miss') and 'missions'
         or (id:match('^quest') or id == 'quset   ') and 'quests' or id:match('^auc') and 'auction'
         or (id == 'wepsort ' or id == 'armsort ') and 'auction' or (id == 'guide00 ' or id == 'faqmain ') and 'help'
-        or (id == 'friend  ' or id == 'blkmain ') and 'friends' or 'moghouse';
+        or (id == 'friend  ' or id == 'blkmain ') and 'friends' or (id == 'titlehan') and 'titles' or 'moghouse';
     GROUP[id] = g;
 end
 local GROUPS = { linkshell = true, levelsync = true, missions = true, quests = true, moghouse = true, auction = true,
-    help = true, friends = true };
+    help = true, friends = true, titles = true };
 local ORDER = {};
 for id in pairs(TITLE) do ORDER[#ORDER + 1] = id; end
 table.sort(ORDER);
@@ -127,7 +128,24 @@ local function give_back(id)
     end
 end
 
-local function draw(id, rows, cur, rect, focused)
+-- A small accent arrow at the right end of a row: more rows above (up) or below the game's page.
+local TV1, TV2, TV3 = { 0, 0 }, { 0, 0 }, { 0, 0 };
+local function more_mark(x, y, w, up)
+    local h = imgui.GetTextLineHeight();
+    local r = h * 0.28;
+    local cx, cy = x + w - r - theme.px(2), y + h / 2;
+    local a = ML.accent();
+    if (up) then
+        TV1[1], TV1[2], TV2[1], TV2[2], TV3[1], TV3[2] = cx, cy - r * 0.6, cx + r, cy + r * 0.5, cx - r, cy + r * 0.5;
+    else
+        TV1[1], TV1[2], TV2[1], TV2[2], TV3[1], TV3[2] = cx - r, cy - r * 0.5, cx + r, cy - r * 0.5, cx, cy + r * 0.6;
+    end
+    theme.DL.AddTriangleFilled(imgui.GetWindowDrawList(), TV1, TV2, TV3,
+        imgui.GetColorU32({ a[1], a[2], a[3], 0.9 }));
+end
+
+-- more: { up, down } when the game's list scrolls (rows above / below the page shown), else nil
+local function draw(id, rows, cur, rect, focused, more)
     local d = imgui.GetIO().DisplaySize;
     local key = 'lists_' .. id:gsub(' ', '');
     local pos = cfg.lists_pos and cfg.lists_pos[id] or nil;
@@ -162,8 +180,12 @@ local function draw(id, rows, cur, rect, focused)
             local on = focused and (r[1] == cur);
             ML.sel_push();
             ML.lit(on, not focused, w);
+            local rx, ry = imgui.GetCursorScreenPos();
             local hit = imgui.Selectable(r[6] .. '##' .. key .. '_' .. i, on, 0, { w, 0 });
             ML.sel_pop();
+            if (more ~= nil and ((i == 1 and more[1]) or (i == #rows and more[2]))) then
+                more_mark(rx, ry, w, i == 1 and more[1]);
+            end
             if (hit and focused and not snap.all) then pcall(U.game_pick, id, r[1], true, on and 'ok' or 'move'); end
         end
     end
@@ -189,7 +211,11 @@ function M.render()
             pcall(U.game_windows_vis, want, 0);
             pcall(U.game_windows_cursor, want, 0);
             hidden[id] = true;
-            draw(id, rows, cur, { out[2], out[3] }, okf and focus == id);
+            -- a scrolling list (pagemax, first row shown from 0, count): arrows on the first / last row
+            local okl, page, top, count = pcall(U.game_window_list, id);
+            local more = nil;
+            if (okl and page ~= nil and count > page) then more = { top > 0, top + page < count }; end
+            draw(id, rows, cur, { out[2], out[3] }, okf and focus == id, more);
         else
             give_back(id);
         end
@@ -265,7 +291,7 @@ function M.command(arg, arg2)
     if ((arg == 'off' or arg == 'on') and arg2 ~= nil) then
         local g = arg2:lower();
         if (not GROUPS[g]) then
-            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends.';
+            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends, titles.';
         end
         cfg.lists_off = type(cfg.lists_off) == 'table' and cfg.lists_off or {};
         cfg.lists_off[g] = (arg == 'off') or nil;
@@ -280,7 +306,7 @@ function M.command(arg, arg2)
     end
     cfg.lists_replace = (cfg.lists_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends) ' ..
+    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends, Titles) ' ..
         (cfg.lists_replace and 'on: they take the place of the game\'s lists.' or 'off.');
 end
 
