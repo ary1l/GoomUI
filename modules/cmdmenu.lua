@@ -1008,7 +1008,13 @@ function M.command(arg, arg2)
         pcall(settings.save, 'bar');
         return 'meeb Commands menu: back where the game\'s command menu opens.';
     end
-    cfg.cmd_replace = (cfg.cmd_replace ~= true);
+    if (arg == 'trace') then return M.command('probe', arg2 or '5'); end   -- (dev 12-17: tried "/mui cmd trace")
+    -- only nil / on / off switch it: any other word printed nothing and flipped it (dev 12-17: "/mui cmd trace doesn't
+    -- do anything"; the other agent's R21)
+    if (arg ~= nil and arg ~= '' and arg ~= 'on' and arg ~= 'off') then
+        return 'meeb Commands: /mui cmd [on|off|open|probe [secs]|trace [secs]|reset]';
+    end
+    if (arg == 'on' or arg == 'off') then cfg.cmd_replace = (arg == 'on'); else cfg.cmd_replace = (cfg.cmd_replace ~= true); end
     pcall(settings.save, 'bar');
     return 'meeb Commands menu ' .. (cfg.cmd_replace and 'on: it takes the place of the game\'s command menu.' or 'off.');
 end

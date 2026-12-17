@@ -48,6 +48,15 @@ local BANK_NAME = { 'Mog Safe', 'Mog Safe 2', 'Mog Locker', 'Mog Satchel', 'Mog 
     'Mog Wardrobe 2', 'Mog Wardrobe 3', 'Mog Wardrobe 4', 'Mog Wardrobe 5', 'Mog Wardrobe 6', 'Mog Wardrobe 7',
     'Mog Wardrobe 8' };
 local SHOP = { ['shop    '] = true };
+-- While meeb Shop is drawn: the game's item box and gil box under it are hidden (meeb Shop shows the description and
+-- the gil), and the help bar (dev's shop probe 12-17: iteminfo 130,240 and money 16,240 overlapped meeb Shop; the help
+-- bar read "Shop | Purchase merchandise."; the other agent's R24). Given back when meeb Shop goes.
+local SHOP_HIDE = { ['iteminfo'] = true, ['money   '] = true };
+local shop_extra = false;
+-- The game's Buy / Sell box ('shopmain', 2 rows, at 16,818 over the chat in the probe): drawn meeb at meeb Shop's
+-- spot while its list isn't up; the lit row follows the game's cursor; keys stay the game's (a click does nothing).
+local SHOPMAIN = { ['shopmain'] = true };
+local main_hidden = false;
 local EQUIP = { ['equip   '] = true };
 local shop = {};          -- [row from 1] = { id, price }, from 0x03C
 local cache = { count = -1, t = -10 };   -- the bag rows last found
@@ -119,6 +128,50 @@ local function give_back(id)
     end
 end
 
+local function gil()
+    local g = 0;
+    pcall(function () g = AshitaCore:GetMemoryManager():GetInventory():GetContainerItem(0, 0).Count or 0; end);   -- slot 0 holds gil
+    local t = tostring(g);
+    while true do local n; t, n = t:gsub('^(%d+)(%d%d%d)', '%1,%2'); if (n == 0) then break; end end
+    return t;
+end
+
+local function shop_extras(on)
+    if (on) then
+        pcall(U.game_windows_vis, SHOP_HIDE, 0);   -- each frame: they may open after the list
+        pcall(U.help_bar, 'shop', true);
+    elseif (shop_extra) then
+        pcall(U.game_windows_vis, SHOP_HIDE, 1);
+        pcall(U.help_bar, 'shop', false);
+    end
+    shop_extra = on;
+end
+
+-- meeb's Buy / Sell box at meeb Shop's spot (its saved place, else the game's shop list spot, 16,48 of the frame)
+local function draw_buysell(row)
+    local d = imgui.GetIO().DisplaySize;
+    local ex, ey = tonumber(cfg.shopl_x), tonumber(cfg.shopl_y);
+    if (ex == nil or ey == nil) then
+        local rw, rh = U.game_ref();
+        if (rw == nil or rw <= 0 or rh == nil or rh <= 0) then rw, rh = d.x, d.y; end
+        ex, ey = math.floor(16 * d.x / rw), math.floor(48 * d.y / rh);
+    end
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    local fp = theme.font_push((tonumber(cfg.items_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_shopmain', P_OPEN, FLAGS)) then
+        local wx, wy = imgui.GetWindowPos();
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
+        ML.title(('Shop   %s gil'):format(gil()));
+        local w = theme.px(160);
+        for n, nm in ipairs({ 'Buy', 'Sell' }) do
+            imgui.Selectable(((row == n) and '> ' or '') .. nm .. '##shopmain' .. n, row == n, 0, { w, 0 });
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
 local function draw(id, rows, title, row, rect)
     local d = imgui.GetIO().DisplaySize;
     local key = SHOP[id] and 'shopl' or ((id == 'bank    ') and 'bankl' or 'items');
@@ -141,7 +194,8 @@ local function draw(id, rows, title, row, rect)
         end
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
-        ML.title(('%s  (%d)'):format(title, #rows));
+        if (SHOP[id]) then ML.title(('%s  (%d)   %s gil'):format(title, #rows, gil()));
+        else ML.title(('%s  (%d)'):format(title, #rows)); end
         imgui.BeginChild('##gitems_list_' .. key, { w, theme.px(260) }, BORDER);
         local lit = nil;
         for n, e in ipairs(rows) do
@@ -181,12 +235,41 @@ local function draw(id, rows, title, row, rect)
     theme.font_pop(fp);
 end
 
+local function main_back()
+    if (main_hidden) then
+        pcall(U.game_windows_vis, SHOPMAIN, 1);
+        pcall(U.game_windows_cursor, SHOPMAIN, 1);
+        main_hidden = false;
+    end
+end
+
+local render_lists;
 function M.render()
     if (cfg == nil) then return; end
     if (cfg.items_replace ~= true) then
         for id in pairs(hidden) do give_back(id); end
+        shop_extras(false);
+        main_back();
         return;
     end
+    render_lists();
+    shop_extras(hidden['shop    '] == true);
+    -- the Buy / Sell box: meeb while the game's is open; hidden, not drawn, while meeb Shop's list is up
+    local okm, nm = pcall(U.game_windows, SHOPMAIN, out, false, true);
+    if (okm and (nm or 0) > 0) then
+        pcall(U.game_windows_vis, SHOPMAIN, 0);
+        pcall(U.game_windows_cursor, SHOPMAIN, 0);
+        main_hidden = true;
+        if (not hidden['shop    ']) then
+            local okr, row = pcall(U.game_window_row, 'shopmain');
+            draw_buysell(okr and row or nil);
+        end
+    else
+        main_back();
+    end
+end
+
+render_lists = function ()
     -- the Equipment menu opens the item list too (modules/equipwin.lua hides it): not ours then
     local oke, ne = pcall(U.game_windows, EQUIP, out, false, true);
     local equip = oke and ne > 0;
@@ -242,7 +325,7 @@ function M.packet_in(e)
 end
 
 -- Unload or switched off: the game's windows show again.
-function M.restore() for id in pairs(hidden) do give_back(id); end end
+function M.restore() for id in pairs(hidden) do give_back(id); end shop_extras(false); main_back(); end
 
 function M.set_cfg(t) cfg = t; end
 
