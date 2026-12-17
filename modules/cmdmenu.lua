@@ -943,7 +943,11 @@ function M.render()
             if (okE) then ew.free = false; end
         end
         if (was_open) then equip_ours = false; end
-        if (was_open) then CF.cancel(); MP.cancel(); end   -- the menu closed: an armed self-only pick goes with it
+        if (was_open) then   -- the menu closed: an armed self-only pick goes with it, and a click pick
+            CF.cancel();
+            local a = MP.armed();
+            if (a == nil or not a.keys) then MP.cancel(); end   -- (a keys pick shut the menu itself: it stays up)
+        end
         was_open = false;
         if (not M.free) then cat = nil; end
         kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find, kb.wait = false, 'left', 1, 1, false, false, false, false;

@@ -161,7 +161,7 @@ ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
     local t = typing();
     if (claims[o].pick and k[0x0F] ~= 0) then k[0x0F] = 0; owned[0x0F] = true; end   -- Tab: the pick's, not the game's
     for code, cmd in pairs(KEYS) do
-        if (k[code] ~= 0 and not (claims[o].pick and MOVE[cmd]) and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
+        if (k[code] ~= 0 and not (claims[o].pick and (MOVE[cmd] or cmd == 'back')) and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
             k[code] = 0;
             owned[code] = true;
         end
