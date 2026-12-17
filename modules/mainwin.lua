@@ -283,6 +283,7 @@ local SOLO = {
         'Mog Wardrobe 6', 'Mog Wardrobe 7', 'Mog Wardrobe 8' }, ord = { 1, 8, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15 } },
     ['bazaar  '] = { 'Bazaar', { 'Set Prices', 'Edit Comment' }, alt = 3 },
     ['mcrmenu '] = { 'Macros', { 'Edit Macro', 'Edit Equip.Set' }, alt = 3 },
+    ['commenu '] = { 'Communication', { 'Friend List', 'Emote List' }, alt = 3 },
     ['configwi'] = { 'Config', { 'Gameplay', 'Chat Filters', 'Font Colors', 'Windows', 'Log', 'Misc.', 'Misc. 2',
         'Misc. 3', 'Misc. 4', 'Effects', 'Mouse/Cam.', 'Global', 'Gamepad' },
         ord = { 1, 2, 3, 4, 10, 5, 6, 11, 12, 7, 8, 9, 13 }, alt = 14 },
