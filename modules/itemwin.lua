@@ -195,8 +195,13 @@ function M.render()
         if (not (equip and id == 'inventor')) then ok, n = pcall(U.game_windows, { [id] = true }, out, false, true); end   -- true: still open while hidden
         local okl, page, top, count = pcall(U.game_window_list, id);
         if (ok and n > 0 and okl and page ~= nil) then
-            local rows, title = rows_for(id, count);
-            if (rows == nil) then
+            local rows, title = nil, 0;
+            -- an empty list is no bag of ours: Synthesis' crystal list with no crystals matched an empty Wardrobe 8
+            -- and hid the game's list (dev 12-17 on 1477)
+            if ((count or 0) > 0) then rows, title = rows_for(id, count); end
+            if (rows == nil and (count or 0) == 0) then
+                give_back(id);
+            elseif (rows == nil) then
                 give_back(id);
                 local k = ('%s:%d:%d'):format(id, count, title or 0);
                 if (not told[k]) then
