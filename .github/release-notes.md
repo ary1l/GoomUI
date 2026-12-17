@@ -5,6 +5,10 @@
 - `/mui winlog`: logs each game window the first time it opens (id, zone, where) to config\addons\meebui\winlog.txt, for planning more meeb menus. `/mui winlog off` stops it.
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 
+**Fixed**
+- meeb Equipment: over the game's Equipment menu, its gear grid now fills the game's dark box, so the gear sits inside it.
+
+
 ## MeebUI 0.99.11
 
 **New**

@@ -64,6 +64,7 @@ local icons = {};
 local was_open = false;
 local P_OPEN = { true };
 local moved = false;
+local goff = nil;     -- the grid's top-left from the window's, last frame: { dx, dy } (to pin the grid on the box)
 -- keys / pad (modules/menukeys.lua): on once one was used; col 'grid' (k: 1-16, GRID order) or 'list' (lrow)
 -- find / to_find / from_find / wait: the Filter box by keyboard, as meeb Commands' Find (Up on the list's first row in;
 -- Down / Enter / Escape out)
@@ -235,6 +236,7 @@ local function draw_grid(inv, sz, gap)
     end
     imgui.SetCursorScreenPos({ x0, y0 + 4 * (sz + gap) - gap });
     imgui.Dummy({ 4 * (sz + gap) - gap, 0 });   -- an item, so the group takes the grid's size
+    return x0, y0;
 end
 
 local function draw_list(inv, job, lvl, w, h)
@@ -560,9 +562,15 @@ draw = function (native)
         DL.AddRectFilled(bl, V1, V2, COVER, theme.px(4));
     end
     -- where it was moved to (Move windows: dragged like the other MeebUI windows), else where the game's menu is
+    -- Not moved, over the game's menu: the 4 x 4 grid is sized to that patch and its top-left pinned to the patch's,
+    -- so the gear sits inside it (dev 12-17); title, stats and resistances around it. Moved away: the patch stays.
     local ex, ey = tonumber(cfg.equip_x), tonumber(cfg.equip_y);
+    local pin = nil;
     if (ex == nil or ey == nil) then
-        if (native) then ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
+        if (native) then
+            ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
+            pin = math.min(math.ceil(out[4] * d.x) - ex, math.ceil(out[5] * d.y) - ey);
+            if (goff ~= nil) then ex, ey = ex - goff[1], math.max(0, ey - goff[2]); end
         else ex, ey = math.floor(d.x * 0.1), math.floor(d.y * 0.15); end
     end
     imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
@@ -582,6 +590,7 @@ draw = function (native)
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'equip');
         local sz, gap = theme.px(40), theme.px(4);
+        if (pin ~= nil and pin > 4 * gap + 64) then sz = math.floor((pin - 3 * gap) / 4); end
         -- one header line: Equipment, your name and title; the how-to on hover
         local party = mm:GetParty();
         ML.title('Equipment');
@@ -597,7 +606,8 @@ draw = function (native)
         local sw = 4 * (sz + gap) - gap;
         imgui.BeginGroup();   -- the grid (resistances under it) | job, HP / MP / TP and attributes | the slot's list
         imgui.BeginGroup();
-        draw_grid(inv, sz, gap);
+        local gx, gy = draw_grid(inv, sz, gap);
+        goff = { gx - wx, gy - wy };
         imgui.Dummy({ 0, theme.px(2) });
         resists(pl);
         imgui.EndGroup();
