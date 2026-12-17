@@ -783,8 +783,34 @@ local function gsModes(name)
     return t[1], t[2];
 end
 
+-- The hover tips in the meeb menus' look (dev 12-17: "more transparency ... like other meebmenus, and perhaps frames"):
+-- their plate colour at the Look page's menu opacity (menu_op, default 60 %) and their border (menu_border).
+D.tip = { bg = { 0, 0, 0, 0 }, bd = { 0, 0, 0, 0 } }; -- (in D: the file is at Lua's 200-local limit)
+function D.tip.f4(c, t)
+    t[1], t[2], t[3], t[4] = bit.band(c, 0xFF) / 255, bit.band(bit.rshift(c, 8), 0xFF) / 255,
+        bit.band(bit.rshift(c, 16), 0xFF) / 255, bit.band(bit.rshift(c, 24), 0xFF) / 255;
+end
+function D.tip.push()
+    local okL, ML = pcall(require, 'modules/menulook');
+    if (okL) then D.tip.f4(ML.bg(), D.tip.bg); else D.tip.bg[1], D.tip.bg[2], D.tip.bg[3], D.tip.bg[4] = 0.055, 0.047, 0.024, 0.6; end
+    imgui.PushStyleColor(ImGuiCol_PopupBg, D.tip.bg);
+    local bc = theme.menu_border;
+    D.tip.n = 1;
+    if (bc ~= nil and ImGuiStyleVar_PopupBorderSize ~= nil) then
+        D.tip.f4(bc, D.tip.bd);
+        imgui.PushStyleColor(ImGuiCol_Border, D.tip.bd);
+        imgui.PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1);
+        D.tip.n, D.tip.v = 2, true;
+    else D.tip.v = false; end
+end
+function D.tip.pop()
+    imgui.PopStyleColor(D.tip.n);
+    if (D.tip.v) then imgui.PopStyleVar(1); end
+end
+
 local function drawCrewTip(e, now)
     local age = now - e.t;
+    D.tip.push();
     imgui.BeginTooltip();
     imgui.TextColored(COL.title, e.name .. '  ');
     imgui.SameLine(0, 0); imgui.TextColored(jobF4(e.mj), jobName(e.mj));
@@ -818,10 +844,12 @@ local function drawCrewTip(e, now)
     end
     if (shown == 0) then imgui.TextColored(COL.ready, 'All ready'); end
     imgui.EndTooltip();
+    D.tip.pop();
 end
 
 -- Buff icon tip, as statustimers' (HealsCodes): 'Name (#id)', then time left. '~' = estimate.
 local function drawBuffTip(id, sid, k, now)
+    D.tip.push();
     imgui.BeginTooltip();
     imgui.Text(('%s (#%d)'):fmt(resMgr:GetString('buffs.names', id) or '?', id));
     if (setup) then
@@ -845,6 +873,7 @@ local function drawBuffTip(id, sid, k, now)
         end
     end
     imgui.EndTooltip();
+    D.tip.pop();
 end
 
 -------------------------------------------------------------------------------
