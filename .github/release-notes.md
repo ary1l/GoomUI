@@ -32,6 +32,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 - meeb menus: a list opened from a menu shows on the side you pick (Game UI > meeb menus > Look > Nested lists open: left or right), and the game's own nested lists (Trust Ascension, Alter Ego Points, Edit Comment, Unity, Merit Points, Map) move beside meeb's menus instead of over them.
 - meeb menus: the Close buttons (Equipment, Status, Commands, Bags, Key Items) are now a small x at the top right in the theme's colour.
 - meeb Commands / Magic: self-only spells cast on you again (they asked for a party pick the game refused).
+- meeb menus: numpad 8 / 2 / 4 / 6 go to the game for moving; the arrow keys move in meeb's menus.
 - Main menu, Status and Abilities light the row the game has selected.
 - An Enter that picks in a meeb menu no longer also acts on the game's menu.
 

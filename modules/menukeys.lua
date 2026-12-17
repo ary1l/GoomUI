@@ -1,8 +1,8 @@
 --[[
 * MeebUI: keys and gamepad for the meeb menus that take the place of a game menu (meeb Commands, meeb equipment).
 *
-* While such a meeb menu is up and a game menu has focus (the game's own menu, hidden under it), the arrow keys,
-* numpad 8 / 2 / 4 / 6 and Enter / numpad Enter move and pick in the meeb menu, and the game does not get them (so its
+* While such a meeb menu is up and a game menu has focus (the game's own menu, hidden under it), the arrow keys
+* and Enter / numpad Enter move and pick in the meeb menu (numpad 8 / 2 / 4 / 6 stay the game's, for moving), and the game does not get them (so its
 * hidden cursor stays put and its hidden menu does not act). Escape goes to the meeb menu only while it has a list or
 * a slot open (it closes that, as the game's menus step back); otherwise the game gets it and closes its menu.
 * Typing in a meeb filter box (Find...): the meeb menu's cursor stays put, but arrows and Enter still don't reach the
@@ -26,8 +26,10 @@ local U = require('modules/ui');
 
 local M = {};
 
-local KEYS = { [0xC8] = 'up', [0x48] = 'up', [0xD0] = 'down', [0x50] = 'down', [0xCB] = 'left', [0x4B] = 'left',
-    [0xCD] = 'right', [0x4D] = 'right', [0x1C] = 'ok', [0x9C] = 'ok', [0x01] = 'back' };
+-- numpad 8 / 2 / 4 / 6 are left to the game, for moving (dev 12-17 on 0.99.9.1464: "numpad still controls meebmenus
+-- too rather than allowing numpad to go to game and allow movement"): only the arrow keys move in a meeb menu.
+local KEYS = { [0xC8] = 'up', [0xD0] = 'down', [0xCB] = 'left', [0xCD] = 'right', [0x1C] = 'ok', [0x9C] = 'ok',
+    [0x01] = 'back' };
 local PAD = { BindingUp = 'up', BindingDown = 'down', BindingPrevious = 'left', BindingNext = 'right',
     BindingConfirm = 'ok', BindingCancel = 'back' };
 local LISTS = { ['magic   '] = true, ['ability '] = true };   -- game lists that keep their keys (U.focus_id)
