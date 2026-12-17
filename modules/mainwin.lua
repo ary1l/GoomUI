@@ -298,6 +298,21 @@ local SOLO = {
     ['itmsort2'] = { 'Options', { 'Auto', 'Manual', 'Recycle Bin' } },
     ['itmsortw'] = { 'Item Sorting', { 'Auto', 'Manual', 'Recycle Bin' } },
     ['sortyn  '] = { 'Commands', { 'Yes', 'No' }, alt = 3 },
+    -- Party's lists (rows from dev's screenshots 12-16/12-17, ord from the client's layout 51.DAT as the windows
+    -- thread's notes give it; counts read with the title, so alt = rows + 1). Test only (/mui main nest) until dev
+    -- has checked the lit row against the game's: prty3's Member List read 1 where 51.DAT says 2, and prty8's order
+    -- isn't known (Lottery / Quartermaster from dev's shot 12-17 23:03). Greyed rows (Alliance...) drawn as the rest.
+    ['prty1   '] = { 'Party', { 'Seek Party', 'Find Member', 'Request', 'View Request', 'Autogroup', 'Languages',
+        'Alarm Type' }, ord = { 1, 2, 5, 6, 3, 4, 7 }, alt = 8, test = true },
+    ['prty2   '] = { 'Party', { 'Member List', 'Request', 'View Request', 'Rearrange', 'Focus', 'Distribution',
+        'Disband' }, ord = { 1, 6, 7, 4, 5, 2, 3 }, alt = 8, test = true },
+    ['prty3   '] = { 'Party', { 'Find Member', 'Member List', 'Request', 'View Request', 'Distribution',
+        'Chg. Leader', 'Rearrange', 'Focus', 'Rmv. Member', 'Disband', 'Alliance', 'Level Sync' },
+        ord = { 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8 }, alt = 13, test = true },
+    ['prty7   '] = { 'Party', { 'Find Member', 'Member List', 'Request', 'View Request', 'Distribution',
+        'Change Leader', 'Rearrange', 'Focus', 'Remove Member', 'Disband', 'Dissolve', 'Level Sync' },
+        ord = { 1, 2, 11, 12, 3, 4, 9, 10, 5, 6, 7, 8 }, alt = 13, test = true },
+    ['prty8   '] = { 'Distribution', { 'Lottery', 'Quartermaster' }, alt = 3, parent = 'prty3   ', test = true },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
     -- of it is in.
