@@ -289,6 +289,11 @@ local SOLO = {
     ['configwi'] = { 'Config', { 'Gameplay', 'Chat Filters', 'Font Colors', 'Windows', 'Log', 'Misc.', 'Misc. 2',
         'Misc. 3', 'Misc. 4', 'Effects', 'Mouse/Cam.', 'Global', 'Gamepad' },
         ord = { 1, 2, 3, 4, 10, 5, 6, 11, 12, 7, 8, 9, 13 }, alt = 14 },
+    -- Items > Enter on an item ('iuse', dev's probes 12-17 22:44 and 22:52: Use is row 1, Drop row 2, the count reads 3
+    -- with its title 'Item'; the same two rows for Ash Wood and Panacea) and its Drop's yes / no ('sortyn': Yes 1,
+    -- No 2, the game lights No first; title 'Commands'). Keys stay the game's; a click moves, a second click picks.
+    ['iuse    '] = { 'Item', { 'Use', 'Drop' }, alt = 3 },
+    ['sortyn  '] = { 'Commands', { 'Yes', 'No' }, alt = 3 },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
     -- of it is in.
@@ -458,7 +463,7 @@ local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['
     -- list itself (emote) opens at the left and is left alone.
     ['flistmai'] = true, ['abisortw'] = true,
     -- Items > an item's own list (Enter on a row; dev's probe 12-17 22:44: iuse 2432,48 to 2544,90, right
-    -- over meeb's Menu). Its rows change with the item, so it stays the game's for now.
+    -- over meeb's Menu). Drawn meeb (SOLO above); placed here only if its row count ever reads otherwise.
     ['iuse    '] = true,
     ['sortyn  '] = true };   -- its Drop's yes / no (dev's probe 12-17 22:44: 2432,124 to 2544,166)
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to

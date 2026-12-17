@@ -4,7 +4,7 @@
 - Hide game frames > Clock: a reload no longer prints the time twice; the game's clock stays hidden after MeebUI unloads (switch the option off, or /clock on).
 - meeb Items: right click on an Inventory item has Move to and Drop (asked first) right there, no trip to meeb Bags; the item text wraps to the box.
 - meeb Bags no longer grows wider each frame or stops with an ImGui message (the close x).
-- Game lists from an item (its Use / Drop list and the Drop yes / no) and Unity's points box no longer sit over meeb's Menu or party list.
+- meeb Items: Enter on an item shows meeb's own Use / Drop list and Drop's Yes / No (the game's keys still work). Unity's points box no longer sits over the party list.
 - meeb menus: the lit row is a soft rounded bar in your theme's colour, without the '> ' mark.
 - Self bar: while Hide me in party list is on and you're in a party, the self bar shows a small icon when you're the leader (yellow star), alliance leader (gold star) or quartermaster (chest; hover for the name).
 
