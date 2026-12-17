@@ -1025,6 +1025,8 @@ local HELP = {
     '/meebui invite                  meeb party invite on/off (in place of the game\'s party / alliance invites)',
     '/meebui choice                  meeb Choices on/off (in place of the game\'s NPC choice lists)',
     '/meebui choice reset            meeb Choices back where the game\'s list opens',
+    '/meebui lists                   meeb lists on/off (Linkshell, Level Sync, Missions, Quests)',
+    '/meebui lists dump [secs]       write open game windows\' buttons to listrows.txt',
     '/meebui main move               meeb main menu: move the game\'s menu off screen (testing, not saved)',
     '/meebui lift                    the game\'s menus that meebChat covers move up above it (on/off)',
     '/meebui poolhide                hide the game\'s treasure pool window while MeebUI\'s shows (on/off)',

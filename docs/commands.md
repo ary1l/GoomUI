@@ -239,6 +239,7 @@ The meeb versions of the game's own windows, set on the Game UI page. The game k
 | `/meebui items` | meeb Items and shop list; `reset` |
 | `/meebui yesno` | meeb Yes/No in place of the game's yes/no questions; `reset` |
 | `/meebui choice` | meeb Choices in place of an NPC's choice list; `reset` |
+| `/meebui lists` | meeb lists for Linkshell, Level Sync, Missions and Quests (alpha); `reset`, `dump [secs]` |
 | `/meebui lift` | the game's menus above meebChat |
 | `/meebui poolhide` | hide the game's treasure pool window while MeebUI's shows |
 
