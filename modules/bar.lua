@@ -2793,15 +2793,67 @@ function C.sb_inv()
         local okM, m = pcall(function () return inv:GetContainerCountMax(0) end)
         v.used, v.max = okU and u or 0, okM and m or 0
         -- the tooltip: used / max of each bag you carry (Windower Resources bags.lua, access "Everywhere"), those you have
-        local t = { 'Bags' }
+        local rows = {}
         for _, b in ipairs(C.SB_BAGS) do
             local okb, bu = pcall(function () return inv:GetContainerCount(b[1]) end)
             local okc, bm = pcall(function () return inv:GetContainerCountMax(b[1]) end)
-            if okb and okc and (bm or 0) > 0 then t[#t + 1] = ('%s  %d / %d'):format(b[2], bu or 0, bm) end
+            if okb and okc and (bm or 0) > 0 then
+                rows[#rows + 1] = { b[2], bu or 0, bm, ('%d / %d'):format(bu or 0, bm) }
+            end
         end
-        v.tip = table.concat(t, '\n')
+        v.rows = rows
     end
     return v.used, v.max
+end
+-- The Bags hover (dev 12-17: "could look better"): title and free slots, then a row per bag: name, a fill bar in
+-- the button frame's colours (C.SB_FILL: normal, 90%+, full), used / max right-aligned; a full bag's text in the
+-- full colour. Drawn in the tooltip's own draw list, the rows' room kept with a Dummy.
+C.SBT = { pad = { 0, 0 }, sp = { 0, 0 }, p1 = { 0, 0 }, p2 = { 0, 0 }, sz = { 0, 0 } }
+function C.sb_bags_tip()
+    C.sb_inv()
+    local rows = C.SB_INV.rows or {}
+    local T = C.SBT
+    local W = require('modules/widgets')
+    T.pad[1], T.pad[2], T.sp[1], T.sp[2] = theme.px(8), theme.px(6), theme.px(6), theme.px(3)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, T.pad)
+    imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, T.sp)
+    imgui.BeginTooltip()
+    local fs = imgui.GetFontSize()
+    local free, name_w, cnt_w = 0, 0, 0
+    for _, r in ipairs(rows) do
+        free = free + math.max(0, r[3] - r[2])
+        name_w = math.max(name_w, text_w(r[1]))
+        cnt_w = math.max(cnt_w, text_w(r[4]))
+    end
+    imgui.TextColored(W.accent(), 'Bags')
+    imgui.SameLine()
+    imgui.TextDisabled(('%d free'):format(free))
+    local gap, bar_w = theme.px(8), fs * 5
+    local row_h = fs + theme.px(3)
+    local dl = imgui.GetWindowDrawList()
+    local x, y = imgui.GetCursorScreenPos()
+    local text_col = 0xFFE6E6E6 -- light grey (ABGR, as C.SB_FILL)
+    for i, r in ipairs(rows) do
+        local ry = y + (i - 1) * row_h
+        local frac = (r[3] > 0) and math.min(1, r[2] / r[3]) or 0
+        local col = (frac >= 1) and C.SB_FILL[3] or ((frac >= 0.9) and C.SB_FILL[2] or C.SB_FILL[1])
+        T.p1[1], T.p1[2] = x, ry
+        DL.AddText(dl, T.p1, (frac >= 1) and col or text_col, r[1])
+        local bx, bh = x + name_w + gap, math.max(2, math.floor(fs * 0.35))
+        local by = ry + math.floor((fs - bh) / 2)
+        T.p1[1], T.p1[2], T.p2[1], T.p2[2] = bx, by, bx + bar_w, by + bh
+        DL.AddRectFilled(dl, T.p1, T.p2, theme.U.TRACK, bh / 2) -- the theme's bar track
+        if frac > 0 then
+            T.p2[1] = bx + math.max(bh, bar_w * frac)
+            DL.AddRectFilled(dl, T.p1, T.p2, col, bh / 2)
+        end
+        T.p1[1], T.p1[2] = bx + bar_w + gap + cnt_w - text_w(r[4]), ry
+        DL.AddText(dl, T.p1, (frac >= 0.9) and col or text_col, r[4])
+    end
+    T.sz[1], T.sz[2] = name_w + gap + bar_w + gap + cnt_w, math.max(0, #rows * row_h - theme.px(3))
+    imgui.Dummy(T.sz)
+    imgui.EndTooltip()
+    imgui.PopStyleVar(2)
 end
 C.SB_BAGS = { { 0, 'Inventory' }, { 5, 'Satchel' }, { 6, 'Sack' }, { 7, 'Case' }, { 8, 'Wardrobe' },
     { 10, 'Wardrobe 2' }, { 11, 'Wardrobe 3' }, { 12, 'Wardrobe 4' }, { 13, 'Wardrobe 5' }, { 14, 'Wardrobe 6' },
@@ -2956,7 +3008,7 @@ function C.draw_selfbar(sx, sy)
     local g = C.SB.g
     if opened and g.on then C.click_zone(g.x, g.y, g.w, g.h, '##thud_sbgear', C.sb_gear, 'Equipment') end
     local b = C.SB.b
-    if opened and b.on then C.click_zone(b.x, b.y, b.w, b.h, '##thud_sbbags', C.sb_bags, (C.sb_inv() and C.SB_INV.tip) or 'Bags') end
+    if opened and b.on then C.click_zone(b.x, b.y, b.w, b.h, '##thud_sbbags', C.sb_bags, C.sb_bags_tip) end
     rcache.join_up, rcache.join_dn = ju, jd
 end
 
@@ -3159,7 +3211,9 @@ function C.click_zone(x, y, w, h, id, cmd, tip)
         if imgui.InvisibleButton(id .. '_b', Z.size) then
             if type(cmd) == 'function' then cmd() else AshitaCore:GetChatManager():QueueCommand(-1, cmd) end
         end
-        if tip and imgui.IsItemHovered() then imgui.SetTooltip(tip) end
+        if tip and imgui.IsItemHovered() then
+            if type(tip) == 'function' then tip() else imgui.SetTooltip(tip) end
+        end
     end
     imgui.End()
     imgui.PopStyleVar(1)
