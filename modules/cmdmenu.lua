@@ -510,13 +510,16 @@ local function draw_list(c, w, h)
     for n, e in ipairs(list) do
         local x, y = imgui.GetCursorScreenPos();
         local ic = nil;
-        if (h2 ~= nil and h2.action_icon ~= nil) then
+        if (e.kind == 'kind' or e.kind == 'act') then ic = ML.name_tex(e.name); end   -- kinds: their own pictures
+        if (ic == nil and h2 ~= nil and h2.action_icon ~= nil) then
             local okI, r = pcall(h2.action_icon, e.kind, e.res);
             ic = okI and r or nil;
         end
         if (ic ~= nil and ic.ptr ~= nil) then
             V1[1], V1[2], V2[1], V2[2] = x, y, x + sz, y + sz;
+            UV1[2] = (ic.pack and ic.art ~= nil and ic.art < 1) and ic.art or 1;   -- pack icon: art without its label
             DL.AddImage(dl, ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+            UV1[2] = 1;
         end
         imgui.Dummy({ sz, sz });
         imgui.SameLine();

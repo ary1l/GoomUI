@@ -71,6 +71,11 @@ local BY_NAME = {
     ['Synthesis'] = 'teleport_hp', ['Search'] = 'check_target', ['Region Info'] = 'unity_warp', ['Map'] = 'autorun',
     ['Quests'] = 'ambuscade', ['Key Items'] = 'limbus_raid', ['View House'] = 'reload_ui', ['Config'] = 'sync_actions',
     ['Current Time'] = 'dynamis_entry', ['Log Out'] = 'escape_warp',
+    -- meeb Commands' kinds of magic and abilities (dev 12-17: "could aid flair here", all showed one book)
+    ['Job Abilities'] = 'buff_all', ['Weapon Skills'] = 'skillchain', ['Ranged Attack'] = 'ammo_restock',
+    ['Pet Command'] = 'squad_lead', ['White Magic'] = 'heal_squad', ['Black Magic'] = 'magic_burst',
+    ['Songs'] = 'brd_songs', ['Ninjutsu'] = 'sneak_invis', ['Summoning'] = 'sage_master', ['Blue Magic'] = 'sage_mirror',
+    ['Geomancy'] = 'geo_bubble',
 };
 local DL = theme.DL;
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
@@ -143,6 +148,14 @@ function M.icon(name, item)
     if (not done) then dot(sz); end
     imgui.SameLine(0, gap);
     return sz + gap;
+end
+
+-- a row name's icon texture (BY_NAME), or nil: for lists that draw their own icons (meeb Commands)
+function M.name_tex(name)
+    local H = hotbar();
+    if (H == nil or H.tex_from_file == nil or BY_NAME[name] == nil) then return nil; end
+    local ok, e = pcall(H.tex_from_file, 'custom/' .. BY_NAME[name] .. '.png');
+    return (ok and e ~= nil and e.ptr ~= nil) and e or nil;
 end
 
 -- who the game's prompt comes from: the current target's name (NPC prompts come from the NPC you talk to), else nil
