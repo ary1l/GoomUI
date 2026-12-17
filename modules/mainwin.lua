@@ -263,6 +263,12 @@ local SOLO = {
         'Dark Knight', 'Beastmaster', 'Bard', 'Ranger', 'Samurai', 'Ninja', 'Dragoon', 'Summoner', 'Blue Mage',
         'Corsair', 'Puppetmaster', 'Dancer', 'Scholar', 'Geomancer', 'Rune Fencer' }, parent = 'jobchang', cols = 2,
         lv = true },
+    -- Search > Edit Comment's categories ('comgenre', dev's probe 12-17 2432,48 to 2544,170). The client's layout
+    -- (51.DAT 'comgenre') has 7 rows, element 1-7 top to bottom, plus its title (element 8, so the count reads 8):
+    -- the screenshot's first line 'Options' is that title. Test only (/mui main nest, off by default) until the dev
+    -- has checked it; the game's own list (the windows thread's frame) shows otherwise.
+    ['comgenre'] = { 'Comment', { 'EXP Party', 'Battle Content', 'Missions & Quests', 'Item', 'Linkshell',
+        'Looking for Friends', 'Others' }, alt = 8, test = true },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
     -- of it is in.
@@ -334,6 +340,7 @@ local function solo_render()
         local id = solo_out[k * 5 + 1];
         local sub = SOLO[id];
         local okw, win = pcall(U.game_window_addr, id);
+        if (sub ~= nil and sub.test and cfg.main_nest ~= true) then sub = nil; end   -- test-only lists: /mui main nest
         if (sub ~= nil and okw and win ~= nil and (ashita.memory.read_uint16(win + 0x58) == #sub[2]
                 or ashita.memory.read_uint16(win + 0x58) == sub.alt)) then   -- alt: a count that reads one more
             found[id] = { solo_out[k * 5 + 2], solo_out[k * 5 + 3] };
@@ -398,6 +405,7 @@ keep_on_screen = function ()
     for k = 0, n - 1 do
         local okw, win = pcall(U.game_window_addr, edge_out[k * 5 + 1]);
         local okf, ok2, l, t, r = false, false;
+        if (solo_open[edge_out[k * 5 + 1]]) then okw = false; end   -- meeb draws it (SOLO): it stays off screen
         if (okw and win ~= nil) then okf, ok2, l, t, r = pcall(U.game_window_frame, win); end
         -- in display pixels: over meeb's menus (dev 12-17: 0.99.9.1457 left Trust Ascension on top of meeb's Menu,
         -- only its title past the edge) or past the screen's right edge
@@ -579,6 +587,11 @@ function M.command(arg)
         end
         return any and 'meeb main: buttons listed above (in the order the game keeps them).'
             or 'meeb main: open the game\'s main menu (and a list like Status) first.';
+    end
+    if (arg == 'nest') then   -- test: nested lists meeb draws only when asked (Edit Comment's categories)
+        cfg.main_nest = (cfg.main_nest ~= true);
+        pcall(settings.save, 'bar');
+        return 'meeb main menu: test nested lists (Search > Edit Comment) ' .. (cfg.main_nest and 'on.' or 'off: the game\'s own show.');
     end
     if (arg == 'move') then
         cfg.main_move = not move_on();
