@@ -1097,6 +1097,9 @@ local function gu_menus(c)
     W.hover('A small picture before each row of the main menu and Commands, and each item\'s own icon in Items.');
     check(c, 'bar', 'Mascot on titles##gui_menu_mascot', 'menu_mascot');
     W.hover('The theme\'s mascot (Meeble, or Daifuku with the Daifuku theme) before each menu\'s title.');
+    if (check(c, 'bar', 'Border##gui_menu_border', 'menu_border')) then theme.set_panel_extra(c); end
+    W.hover('A border round each meeb menu, in the Look page\'s border colour and width. On by default; '
+        .. 'separate from Look > Border, which covers every window.');
     if (c.ki_replace == true) then   -- where a picked key item's description shows (aryl 12-15)
         local cur = c.ki_desc or 'below';
         imgui.AlignTextToFramePadding();

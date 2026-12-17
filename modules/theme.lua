@@ -388,6 +388,9 @@ function T.set_panel_extra(s)
     T.panel_border_w = floor(clamp(s.panel_border_w, 1, 4, 1));
     T.panel_round = clamp(s.panel_round, 0, 12, 4);
     T.panel_stripe = (s.panel_stripe ~= false);
+    -- meeb menus' own border (Game UI > meeb menus > Look, menu_border, default on; dev 12-17): drawn on the 'cmd' and
+    -- 'equip' plates whatever Look > Border says, in the Look's border colour and width.
+    T.menu_border = (s.menu_border ~= false) and rgb_u32(s.panel_border_col, 255, T.PANEL_BORDER_DEF) or nil;
     for _, m in ipairs(T.PANEL_MODS) do
         local v = s['panel_fx_' .. m];
         if (v == nil) then v = (m ~= 'party' and m ~= 'minimap' and m ~= 'gui'); end
@@ -407,10 +410,11 @@ function T.plate(dl, x1, y1, x2, y2, col, mod, mul)
     end
     PV1[1], PV1[2], PV2[1], PV2[2] = x1, y1, x2, y2;
     DL.AddRectFilled(dl, PV1, PV2, T.scale_alpha(c, T.panel_alpha * (mul or 1)), round);
-    if (on and T.panel_border ~= nil) then
+    local bc = (on and T.panel_border) or ((mod == 'cmd' or mod == 'equip') and T.menu_border) or nil;
+    if (bc ~= nil) then
         local h = T.panel_border_w / 2;
         PV1[1], PV1[2], PV2[1], PV2[2] = x1 + h, y1 + h, x2 - h, y2 - h;
-        DL.AddRect(dl, PV1, PV2, (mul == nil) and T.panel_border or T.scale_alpha(T.panel_border, mul), round, 0, T.panel_border_w);
+        DL.AddRect(dl, PV1, PV2, (mul == nil) and bc or T.scale_alpha(bc, mul), round, 0, T.panel_border_w);
     end
 end
 
