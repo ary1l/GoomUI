@@ -82,6 +82,7 @@ local BORDER = ((ashita.interface_version or 0) >= 4.3) and ImGuiChildFlags_Bord
 local mm = AshitaCore:GetMemoryManager();
 local rm = AshitaCore:GetResourceManager();
 
+local mob_only = { id = nil, name = nil, until_t = 0 };   -- an enemy-only spell sent from the Magic list
 local function send(cmd) AshitaCore:GetChatManager():QueueCommand(-1, cmd); end
 
 local function rname(res)
@@ -367,6 +368,12 @@ local function use(e)
     if (cmd == nil) then return; end
     local tag = target_of(e.res);
     st_note(e.kind, e.res, tag);
+    -- enemy-only spells (Targets 0x20 and none of 0x01-0x10): the pick is <stnpc>, which also lands on NPCs and
+    -- objects, so the cast is held back in M.packet_out unless the picked target is a mob (dev 12-17)
+    local t = (e.kind == 'ma' and e.res) and (e.res.Targets or 0) or 0;
+    if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then
+        mob_only.id, mob_only.name, mob_only.until_t = e.res.Index, e.name, os.clock() + 30;
+    end
     send(('%s "%s" %s'):format(cmd, e.name, tag));
 end
 
@@ -427,7 +434,6 @@ local function item_menu(e, n)
 end
 M.item_menu = item_menu;   -- meeb Items rows use it too (modules/itemwin.lua)
 
-local MP_DIM = { 0.5, 0.5, 0.55, 1 };
 local function draw_list(c, w, h)
     -- Find: Up on the list's first row goes in (keyboard), Down / Enter / Escape come back out (aryl 12-14). Out: the
     -- box is left out for one frame, so ImGui lets go of it (an active item not drawn in a frame is dropped).
@@ -492,16 +498,36 @@ local function draw_list(c, w, h)
         local key = kb.on and kb.col == 'right' and kb.lrow == n;
         -- spells: their MP cost at the right in the theme's MP colour (grey when short), as meeb Magic (dev 12-16)
         local cost = (e.kind == 'ma' and e.res) and (e.res.ManaCost or 0) or 0;
-        local cw = (cost > 0) and (imgui.CalcTextSize('9999 MP') + theme.px(6)) or 0;
-        if (imgui.Selectable(label, key, 0, { (cost > 0) and (w - sz - cw - theme.px(16)) or 0, 0 })) then use(e); end
-        if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
-        if (imgui.IsItemHovered()) then tip(e); end
-        if (e.kind == 'item') then item_menu(e, n); end
         if (cost > 0) then
+            -- one full-width row, so the highlight sits behind the MP; the name is cut with '..' before the MP column
+            -- (dev 12-17 on 1464: long names ran into the MP and the highlight covered its first digit)
             local cs = cost .. ' MP';
-            imgui.SameLine(w - theme.px(16) - imgui.CalcTextSize(cs));
+            local rx = select(1, imgui.GetCursorScreenPos());
+            local room = imgui.GetContentRegionAvail() or (w - sz);
+            local csw = imgui.CalcTextSize(cs) or 0;
+            if (imgui.Selectable('##gcmd_e' .. n, key, 0, { room, 0 })) then use(e); end
+            if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
+            if (imgui.IsItemHovered()) then tip(e); end
+            local name_room = room - csw - theme.px(10);
+            if (e.fit == nil or e.fit_room ~= name_room) then
+                local t = e.name;
+                if ((imgui.CalcTextSize(t) or 0) > name_room) then
+                    while (#t > 1 and (imgui.CalcTextSize(t .. '..') or 0) > name_room) do t = t:sub(1, -2); end
+                    t = t .. '..';
+                end
+                e.fit, e.fit_room = t, name_room;
+            end
+            V1[1], V1[2] = rx, y;
+            DL.AddText(dl, V1, imgui.GetColorU32(ImGuiCol_Text), e.fit);
             local c = theme.P.mp or { 76, 156, 255 };
-            imgui.TextColored((cost > my_mp_now) and MP_DIM or { c[1] / 255, c[2] / 255, c[3] / 255, 1 }, cs);
+            V1[1] = rx + room - csw;
+            DL.AddText(dl, V1, (cost > my_mp_now) and imgui.GetColorU32(ImGuiCol_TextDisabled)
+                or theme.u32(c[1], c[2], c[3], 255), cs);
+        else
+            if (imgui.Selectable(label, key)) then use(e); end
+            if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
+            if (imgui.IsItemHovered()) then tip(e); end
+            if (e.kind == 'item') then item_menu(e, n); end
         end
     end
     imgui.EndChild();
@@ -808,6 +834,25 @@ local function warm_icons()
 end
 
 local probe_at = nil;   -- /meebui cmd probe <seconds>: when to list the game windows
+-- Outgoing c2s 0x01A GP_CLI_ACTION (atom0s XiPackets): ActIndex u16 @0x08, ActionID u16 @0x0A (0x03 Cast Magic),
+-- ActionBuf[0] @0x0C = SpellId. A cast of the enemy-only spell picked from the Magic list is dropped when the picked
+-- target's spawn flags lack 0x10 (mob), with a line in chat. Only that one cast, within 30 s of the pick.
+function M.packet_out(e)
+    if (e.id ~= 0x1A or mob_only.id == nil) then return; end
+    if (os.clock() > mob_only.until_t) then mob_only.id = nil; return; end
+    local d = e.data_modified;
+    if (d == nil or #d < 0x10) then return; end
+    if (struct.unpack('H', d, 0x0B) ~= 3 or struct.unpack('H', d, 0x0D) ~= mob_only.id) then return; end
+    local idx = struct.unpack('H', d, 0x09);
+    local name = mob_only.name;
+    mob_only.id = nil;
+    local flags = 0;
+    pcall(function () flags = mm:GetEntity():GetSpawnFlags(idx) or 0; end);
+    if (bit.band(flags, 0x10) ~= 0) then return; end
+    e.blocked = true;
+    print(('meeb Commands: %s only goes on an enemy, so it was not cast.'):format(name or 'That spell'));
+end
+
 function M.render()
     if (cfg == nil) then return; end
     if (probe_at ~= nil and os.clock() >= probe_at) then probe_at = nil; pcall(M.command, 'probe'); end

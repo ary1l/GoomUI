@@ -735,6 +735,7 @@ local PACKET_IN = {
     { 'meeb Conquest', function (e) if (e.id == 0x05E) then conqwin.packet_in(e); end end },
 };
 local PACKET_OUT = {
+    { 'meeb Commands', function (e) cmdmenu.packet_out(e); end },   -- first: it may block a cast the others would count
     { 'Target bar', function (e) bar.packet_out(e); end },
     { 'Rings',      function (e) ring.packet_out(e); end },
     { 'meeb Network bar', function (e) netbar.packet_out(e); end },
