@@ -803,7 +803,7 @@ local PACKET_IN = {
     { 'meeb Network bar', function (e) netbar.packet_in(e); end },
     { 'meeb Points',   function (e) if (e.id == 0x02D) then points.packet_in(e); end end },
     { 'meeb Conquest', function (e) if (e.id == 0x05E or e.id == 0x071) then conqwin.packet_in(e); end end },
-    { 'meeb Merits',   function (e) if (e.id == 0x08C or e.id == 0x08D) then meritwin.packet_in(e); end end },
+    { 'meeb Merits',   function (e) if (e.id == 0x08C or e.id == 0x08D or e.id == 0x00A) then meritwin.packet_in(e); end end },
     { 'meeb party invite', function (e) if (e.id == 0x0DC and (ALPHA_BUILD or MEEB_MENUS)) then invitewin.packet_in(e); end end },
 };
 local PACKET_OUT = {

@@ -9,6 +9,8 @@
 *                         uint16 index (the merit's name index, from 0x40 Max HP), uint8 next (points to the next
 *                         level, 0 when maxed), uint8 count (levels spent). Up to 61 entries a packet; a raise or
 *                         lower sends one entry; a merit lowered to 0 comes as index + 1 (low bit set) and is dropped.
+*                         Only merits with points spent are sent, after every zone (the client empties its list on
+*                         zone in, 0x00A): so the list is emptied there too.
 *   0x08D job points .... XiPackets world/server/0x008D: 64 uint32 entries from 0x04, bits from the low end:
 *                         index 5, job 11, next 10, level 6. Job 0 or 24 and up is skipped, as the client does.
 *   totals .............. Ashita's player: GetMeritPoints / GetMeritPointsMax / GetLimitPoints, GetJobPoints /
@@ -64,7 +66,11 @@ local function u32(d, o) return u16(d, o) + u16(d, o + 2) * 65536; end
 function M.packet_in(e)
     local d = e.data;
     if (d == nil) then return; end
-    if (e.id == 0x08C) then
+    if (e.id == 0x00A) then
+        -- zone in: the client empties its merit list and the server sends 0x08C only for merits with points spent
+        -- (none at all when nothing is spent; XiPackets 0x008C), so ours starts empty too
+        merits, have_merits = {}, true;
+    elseif (e.id == 0x08C) then
         if (#d < 8) then return; end
         local n = math.min(u16(d, 0x04), 61, math.floor((#d - 8) / 4));
         for i = 0, n - 1 do
