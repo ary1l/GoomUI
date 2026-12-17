@@ -2127,13 +2127,41 @@ local function draw_self_box(px, top, joined, own)
             if D then add('d', 1, x, wd, tdb); x = x + wd + sg end
             if R then add('r', 1, w - wr, wr, true) end
         else
-            -- (narrow box: a line per tile, the buffs shrinking their icons to the line as before)
+            -- (narrow box: a line per tile, the buffs shrinking their icons to the line as before) but never more
+            -- lines than Box rows (cfg.self_rows, dev 12-17: three lines in Move windows with Box rows at 2): the
+            -- tiles past the last line share it, each shrunk to its share of the width (smaller icons)
+            local maxr = math.max(1, tonumber(cfg.self_rows) or 2)
+            local nt = (B and 1 or 0) + (D and 1 or 0) + (R and 1 or 0)
+            local own = (nt > maxr) and (maxr - 1) or nt   -- tiles with a line each; the rest share one
+            local shared, sw = 0, 0
             for _, k in ipairs(SELF_LN.order) do
                 local list = SELF_L[k]
                 if list then
-                    line = line + 1; LH[line] = 0
                     local t = (k == 'r') or tdb
-                    add(k, line, 0, math.min(w, tile_w(k, #list, t)), t)
+                    if line < own then
+                        line = line + 1; LH[line] = 0
+                        add(k, line, 0, math.min(w, tile_w(k, #list, t)), t)
+                    else
+                        shared = shared + 1; sw = sw + tile_w(k, #list, t)
+                    end
+                end
+            end
+            if shared > 0 then
+                line = line + 1; LH[line] = 0
+                local room = w - (shared - 1) * sg
+                local f = (sw > room and sw > 0) and (room / sw) or 1
+                local x, i = 0, 0
+                for _, k in ipairs(SELF_LN.order) do
+                    local list = SELF_L[k]
+                    if list then
+                        i = i + 1
+                        if i > own then
+                            local t = (k == 'r') or tdb
+                            local cw = math.floor(tile_w(k, #list, t) * f)
+                            add(k, line, (k == 'r') and (w - cw) or x, cw, t)
+                            x = x + cw + sg
+                        end
+                    end
                 end
             end
         end

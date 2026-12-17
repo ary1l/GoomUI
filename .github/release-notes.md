@@ -25,6 +25,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 - meeb main menu: the Region Info and Synthesis lists are meeb's again: Besieged, Campaign and Colonization can be picked, and the game's own lists no longer show beside meeb's.
 - meeb Status: opening Currencies or Currencies 2 no longer crashes MeebUI.
 - Trust Ascension, Alter Ego Points and Edit Comment's lists stay on screen instead of running off the right edge.
+- Self bar: your buffs, debuffs and recasts box keeps to Box rows when they don't fit on one line (it took a line for each), so Move windows shows it as it will look.
 - Main menu, Status and Abilities light the row the game has selected.
 - An Enter that picks in a meeb menu no longer also acts on the game's menu.
 
