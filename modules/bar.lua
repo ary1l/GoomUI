@@ -112,7 +112,7 @@ local default_cfg = T{
     debuffs_below = false,   -- debuff row under its target panel instead of above (other panels still stack up)
     self_join     = true,     -- your rows on the target bar in one box: buffs and recasts share a line when they fit
     self_attach   = false,    -- that box drawn on the target panel's own plate (false: a box of its own, apart)
-    selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) in place of the 'Self' label on your box
+    selfbar_meeble = true,    -- the self bar: the theme's mascot (Meeble) at its left; a click opens the set editor
     self_rows     = 2,
     selfbar_job   = true,     -- the self bar: your main / sub job and levels on its top line (dev 12-16: name gone, job a toggle)
     selfbar_btn_gear = false, -- the self bar: a Gear button (meeb Equipment); opt in (dev 12-16)
@@ -2103,7 +2103,7 @@ SELF_LN.group = function(dl, k, x, y, w, size, times_on, kinds, list)
     timers_mod.draw_self_row(dl, list or SELF_L[k], x, y, w, size, times_on, k)
 end
 -- joined: drawn on the target panel's own plate (rcache.join_dn / join_up), so no plate of its own
--- own: in the self bar (its name is on it already): the mascot in place of 'Self' (cfg.selfbar_meeble), or nothing
+-- own: under the self bar (the bar carries the mascot): no label
 local function draw_self_box(px, top, joined, own)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, DEBUFF_PAD)
     local opened, dl, win_h = begin_panel('##thud_selfj', px, top, (not joined) and C.PANEL_BG or false, nil)
@@ -2119,19 +2119,7 @@ local function draw_self_box(px, top, joined, own)
         if tag == true or tag == nil then tag = 'self' elseif tag == false then tag = 'off' end
         local tag_w = 0
         local mid, mw, mh = nil, 0, 0
-        if own and tag == 'self' then
-            tag = 'off'
-            if cfg.selfbar_meeble ~= false then
-                C.gui = C.gui or package.loaded['modules/gui']
-                local pw, ph
-                if C.gui and C.gui.mascot_tex then mid, pw, ph = C.gui.mascot_tex() end
-                if mid then
-                    mh = math.floor(size * 1.7 + 0.5)
-                    mw = math.floor(mh * pw / ph + 0.5)
-                    tag_w = mw + theme.px(6)
-                end
-            end
-        end
+        if own and tag == 'self' then tag = 'off' end   -- the mascot is on the self bar itself now (C.draw_selfbar)
         if tag == 'self' then tag_w = text_w('Self') + theme.px(8) end
         local tx, ty = x0, y0
         x0, w = x0 + tag_w, w - tag_w
@@ -3078,6 +3066,22 @@ function C.draw_selfbar(sx, sy)
         crumb.sub('target bar: self bar')
         local bw = rcache.bw
         local base = imgui.GetCursorPosX()
+        -- the theme's mascot (cfg.selfbar_meeble) at the left, always there (dev 12-17: not only with a timers box
+        -- under the bar); a click opens MeebSwap's set editor. The rest moves right by its width.
+        local mid, mw, mh, moff = nil, 0, 0, 0
+        if cfg.selfbar_meeble ~= false then
+            C.gui = C.gui or package.loaded['modules/gui']
+            local pw, ph
+            if C.gui and C.gui.mascot_tex then mid, pw, ph = C.gui.mascot_tex() end
+            if mid and (ph or 0) > 0 then
+                mh = math.floor(imgui.GetTextLineHeight() * 2.1 + 0.5)
+                mw = math.floor(mh * pw / ph + 0.5)
+                moff = mw + theme.px(6)
+                bw = bw - moff
+            else mid = nil end
+        end
+        local mtop = select(2, imgui.GetCursorScreenPos())
+        base = base + moff
         imgui.SetCursorPosX(base + PANEL_PADDING)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
         -- name, then main / sub job and levels at the right end
@@ -3091,13 +3095,13 @@ function C.draw_selfbar(sx, sy)
         if cfg.selfbar_job == false then job = '' end
         local jw = (job ~= '') and (text_w(job) + SP) or 0
         local named = false   -- your name is no longer shown (dev 12-16: "name should be removed but job could be a toggle")
-        -- a Gear button at the line's right end (left of the job when your name is on): the meeb Equipment window
+        -- (the Gear button is gone: dev 12-17, the mascot opens the editor) its box only places Bags at the right end
         local lx, ly = imgui.GetCursorScreenPos()
         local gm = C.SB.g
         gm.w, gm.h = text_w('Gear') + theme.px(10), imgui.GetFontSize() + theme.px(2)
         gm.x = lx + bw - gm.w - (named and jw or 0)
         gm.y = ly + math.floor((imgui.GetTextLineHeight() - gm.h) / 2)
-        gm.on = cfg.selfbar_btn_gear == true
+        gm.on = false
         if gm.on and dl then C.sb_btn(dl, gm, 'Gear') end
         -- Bags, left of Gear (or in its place when Gear is off); each button its own opt-in
         local bg = C.SB.b
@@ -3110,6 +3114,15 @@ function C.draw_selfbar(sx, sy)
                 local u, m = C.sb_inv()
                 if m > 0 then C.sb_fill(dl, bg, u / m) end
             end
+        end
+        local roles = C.sb_roles(party)
+        -- job and role icons centred in the room left of the Bags button (dev 12-17)
+        do
+            local ih = math.floor(imgui.GetTextLineHeight() * 0.78 + 0.5)
+            local tw = (job ~= '') and text_w(job) or 0
+            if roles then for i = 1, #roles do tw = tw + ih + ((i == 1 and job ~= '') and SP or ((i > 1) and theme.px(4) or 0)) end end
+            local room = (bg.on and bg.x or (lx + bw)) - lx
+            if tw > 0 and room > tw then imgui.SetCursorPosX(base + PANEL_PADDING + math.floor((room - tw) / 2)) end
         end
         if job ~= '' then
             -- each job in its own colour (theme.JOB_F4, as MeebSwap's HUD and the party list), the '/' dim; at the
@@ -3124,7 +3137,6 @@ function C.draw_selfbar(sx, sy)
                 imgui.TextColored(theme.JOB_F4[C.sb_job(sj)] or theme.TXT_LABEL, C.sb_job(sj) .. sl)
             end
         end
-        local roles = C.sb_roles(party)
         if roles then
             for i, r in ipairs(roles) do
                 if job ~= '' or i > 1 then imgui.SameLine(0, (i == 1) and SP or theme.px(4)) end
@@ -3138,8 +3150,8 @@ function C.draw_selfbar(sx, sy)
         local tp = party:GetMemberTP(0) or 0
         local fh, gap, bh = imgui.GetFontSize(), theme.px(2), rcache.bh
         local cx, cy = imgui.GetCursorScreenPos()
-        cx = cx + PANEL_PADDING
-        imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
+        cx = cx + PANEL_PADDING + moff
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING + moff)
         local inbar = cfg.selfbar_compact ~= false
         local sbh = tonumber(cfg.selfbar_height) or 0
         if sbh > 0 then bh = theme.px(math.max(4, math.min(48, sbh))) end
@@ -3168,6 +3180,14 @@ function C.draw_selfbar(sx, sy)
             local tc = C.sb_tp_col(tp)
             theme.bar(dl, x, by, bw - (x - cx), bh, math.min(tp, 3000) / 3000, tc)
             C.sb_num(dl, x + nx, ny, tc, tp, inbar)
+            if mid then   -- the mascot, centred on the bar's two lines
+                local mx = select(1, imgui.GetWindowPos()) + base - moff + PANEL_PADDING
+                local my = mtop + math.floor(((by + bh) - mtop - mh) / 2)
+                local m = C.SB.m
+                m.on, m.x, m.y, m.w, m.h = true, mx, my, mw, mh
+                v_p1[1], v_p1[2], v_p2[1], v_p2[2] = mx, my, mx + mw, my + mh
+                DL.AddImage(dl, mid, v_p1, v_p2, C.UV0, C.UV1, 0xFFFFFFFF)
+            end
         end
         crumb.back()
     end
@@ -3176,7 +3196,7 @@ function C.draw_selfbar(sx, sy)
     if has then draw_self_box(sx, sy + (rcache.h_selfbar or 0), true, true) end
     -- the mascot is a button: MeebSwap's set editor
     local m = C.SB.m
-    if has and m.on then C.click_zone(m.x, m.y, m.w, m.h, '##thud_mascot', '/meeb edit', 'Set editor (/meeb edit)') end
+    if opened and m.on then C.click_zone(m.x, m.y, m.w, m.h, '##thud_mascot', '/meeb edit', 'Set editor (/meeb edit)') end
     local g = C.SB.g
     if opened and g.on then C.click_zone(g.x, g.y, g.w, g.h, '##thud_sbgear', C.sb_gear, 'Equipment') end
     local b = C.SB.b

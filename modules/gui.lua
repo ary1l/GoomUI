@@ -342,9 +342,6 @@ local function tab_tb_you(c, bar)
         imgui.Text('Buttons');
         W.hover('Small buttons on the self bar\'s top line, each off until you tick it.');
         imgui.SameLine();
-        check(c, 'bar', 'Gear##thud_sbgear', 'selfbar_btn_gear');
-        W.hover('Opens / closes meeb Equipment.');
-        imgui.SameLine();
         check(c, 'bar', 'Bags##thud_sbbags', 'selfbar_btn_bags');
         W.hover('Opens / closes meeb Bags.');
         if (c.selfbar_btn_bags == true) then
@@ -352,7 +349,7 @@ local function tab_tb_you(c, bar)
             W.hover('The Bags button\'s frame draws round it as your inventory fills: amber at 90%, red when full.');
         end
         check(c, 'bar', 'Meeble on the self bar##thud_sbmeeble', 'selfbar_meeble');
-        W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
+        W.hover('The theme\'s mascot at the left of the self bar. Click it: MeebSwap\'s set editor (/meeb edit).');
         check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');
         W.hover('HP, MP and TP numbers drawn inside their bars: one row shorter. Off: numbers over the bars.');
         slider(c, 'bar', 'Self bar height (0: auto)##thud_sbh', 'selfbar_height', 0, 48, '%.0f', true);
