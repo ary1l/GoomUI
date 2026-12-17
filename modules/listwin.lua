@@ -64,7 +64,9 @@ local function target_tag(res)
     if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC
     if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
-    return '<stpt>';                                          -- self only: the pick opens on you, the game holds you to it
+    -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
+    -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330
+    return '<me>';
 end
 
 -- The <st..> pick: the target bar names the action while the game's arrow is up, as it does for the game's
