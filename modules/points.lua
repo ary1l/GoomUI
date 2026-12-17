@@ -167,6 +167,8 @@ function M.command(arg)
     -- where: what the box is stuck to (an attached window follows the other's edge each frame, so it moves when that
     -- one grows or shrinks; aryl 12-17 "still bounces"); free: unstick it (stays where it is)
     if (arg == 'where' or arg == 'free') then
+        if (arg == 'where' and os.clock() - (M.where_at or -9) < 3) then return nil; end   -- once per 3 s (aryl's shot: 11 lines in 2 s)
+        M.where_at = os.clock();
         local l = (type(cfg.snap_links) == 'table') and rawget(cfg.snap_links, 'points') or nil;
         if (type(l) ~= 'table') then return 'meeb Points: not attached to another window.'; end
         local what = ('%s %s'):format(tostring(l.side), tostring(l.to));
