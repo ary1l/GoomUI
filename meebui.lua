@@ -631,7 +631,9 @@ ashita.events.register('load', 'thud_load', report.wrap('Load', function ()
     hivemind.set_cfg(settings.load(hivemind.defaults, 'hivemind'));
     aaev.init();
     aaev.on_config = gui.open_window;
-    party.on_setup = function (on) if (on) then gui.show_page('party'); end end; -- setup options live on that page
+    -- setup options live on that page. Not show_page: it closes settings when that page is already open, and closing
+    -- settings ends setup (gui.lua), so Move lists on the Party page saved at once (tester 12-17)
+    party.on_setup = function (on) if (on and not (gui.open[1] and gui.page == 'party')) then gui.go('party'); end end;
     aaev.anchor_fn = bar.anchor;   -- docked AAEV chart follows the target bar
     aaev.dock_report = bar.set_dock_h; -- and the bar's downward stack starts under it
     aaev.strip_spot_fn = bar.strip_spot; -- AAEV's strip over / under the target bar
