@@ -184,6 +184,8 @@ local default_cfg = T{
     points_x = -1, points_y = -1, -- its spot (-1: top right)
     conq_on            = false, -- meeb Conquest (modules/conqwin.lua), opt in
     conq_x = -1, conq_y = -1,   -- its spot (-1: right side)
+    ctimer_on          = true,  -- content time left (Odyssey ...) in its own panel while it runs (modules/ctimer.lua)
+    ctimer_x = -1, ctimer_y = -1, -- its spot (-1: top middle)
     mode_frames        = false, -- target bar: a frame colour per mode (MF below), opt in
     net_hide_native    = false, -- the game's Network box (top right) hidden (modules/poolhide.lua, alpha)
     lift_menus         = false, -- the game's menus that meebChat covers move up above it (modules/menulift.lua, alpha)

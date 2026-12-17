@@ -132,7 +132,7 @@ local minimap  = require('modules/minimap'); -- the client's zone map with dots 
 local report   = require('modules/report');   -- /meebui bug: the bug report window (to MeebSuite's report relay)
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day, weather (Game UI page)
-local ctimer = require('modules/ctimer'); -- content time left (Odyssey ...), shown in meeb Commands
+local ctimer = require('modules/ctimer'); -- content time left (Odyssey ...), its own panel (/meebui timer)
 local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Game UI page)
 local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Game UI page)
 local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Game UI page)
@@ -319,6 +319,7 @@ local function adopt_bar(s)
     netbar.set_cfg(s);
     points.set_cfg(s);
     conqwin.set_cfg(s);
+    ctimer.set_cfg(s);
     stpick.set_cfg(s);
     tradewin.set_cfg(s);
     poolhide.set_cfg(s);   -- the game's treasure pool window hidden (alpha)
@@ -847,6 +848,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_netbar_draw', guard('meeb Network bar', function () netbar.render(); end));
     ashita.events.register('d3d_present', 'thud_points_draw', guard('meeb Points', function () points.render(); end));
     ashita.events.register('d3d_present', 'thud_conq_draw', guard('meeb Conquest', function () conqwin.render(); end));
+    ashita.events.register('d3d_present', 'thud_ctimer_draw', guard('Content timer', function () ctimer.render(); end));
     ashita.events.register('d3d_present', 'thud_stpick_draw', guard('meeb Switch Target pick', function () stpick.update(); end));
     ashita.events.register('d3d_present', 'thud_trade_draw', guard('meeb Trade frame', function () tradewin.render(); end));
     ashita.events.register('d3d_present', 'thud_poolhide_draw', guard('meeb pool hide', function () poolhide.render(); end));
@@ -973,6 +975,7 @@ local HELP = {
     '/meebui netbar [probe]          meeb Network bar: R from the game, packet bytes in / out (on/off; probe: values near R)',
     '/meebui points [reset]          meeb Points tracker: EXP, CP, LP and exemplar per hour (on/off; reset: start over)',
     '/meebui conquest                meeb Conquest: region owners, days to tally, conquest points (on/off)',
+    '/meebui timer                   content time left (Odyssey ...) in its own movable panel (on/off)',
     '/meebui modeframes              target bar: a frame colour per mode (pick, Switch Target, focus) (on/off)',
     '/meebui tradeframe [native]     meeb frame and title round the game\'s trade window (native: round Trust Ascension, Merits...)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
@@ -998,7 +1001,7 @@ local HELP = {
     '/meebui aaev [show|hide|demo|lock|unlock|zone|help ...]',
 };
 -- the meeb menus' commands: alpha builds only (ALPHA_BUILD), out of the help elsewhere
-local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true, netbar = true, points = true, conquest = true, modeframes = true, tradeframe = true };
+local MENUS = { cmd = true, equip = true, list = true, ki = true, main = true, bag = true, status = true, items = true, yesno = true, choice = true, lift = true, poolhide = true, nethide = true, netbar = true, points = true, conquest = true, timer = true, modeframes = true, tradeframe = true };
 if (not (ALPHA_BUILD or MEEB_MENUS)) then
     for i = #HELP, 1, -1 do
         local w = HELP[i]:match('^/meebui (%a+)');
@@ -1110,6 +1113,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'conquest') then
         local m = conqwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'timer') then
+        local m = ctimer.command();
         if (m ~= nil) then say(m); end
     elseif (sub == 'points') then
         local m = points.command(args[3] and args[3]:lower() or nil);

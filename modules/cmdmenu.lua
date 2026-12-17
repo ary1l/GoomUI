@@ -826,15 +826,6 @@ local function draw(native)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
         imgui.BeginGroup();
         ML.title('Commands');
-        -- the content's time left (Odyssey ...): the game shows it with its menu, which this one hides (aryl 12-16)
-        local okT, ct = pcall(require, 'modules/ctimer');
-        local tt, warn = nil, false;
-        if (okT) then tt, warn = ct.text(); end
-        if (tt ~= nil) then
-            imgui.SameLine();
-            local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
-            imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.85, 0.85, 0.85, 1 }), tt);
-        end
         -- the left column: wide enough for its longest row with the '> ' cursor mark (aryl 12-17: "Switch Target"
         -- showed as "Switch T" at a bigger font)
         local ents = entries();
