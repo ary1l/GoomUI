@@ -267,6 +267,15 @@ local function body(pl)
         prog('Next merit', call(pl, 'GetLimitPoints') or 0, 10000, theme.P.mp or theme.P.tp_rdy);
     end
     if (ml >= 99) then prog('Next job point', call(pl, 'GetCapacityPoints', mj) or 0, 30000, theme.P.hp_full or theme.P.tp_rdy); end
+    -- exemplar points to the next master level (dev 12-17: the game's Master Level box is hidden with meeb Status).
+    -- Ashita SDK IPlayer GetMasteryFlags / GetMasteryExp / GetMasteryExpNeeded, from 0x0061 masteryinfo_t (atom0s
+    -- XiPackets): flags 0x01 Master Levels unlocked, 0x02 this job capped on exemplar points
+    local mf = call(pl, 'GetMasteryFlags') or 0;
+    if (ml >= 99 and bit.band(mf, 0x01) ~= 0) then
+        local ep, need = call(pl, 'GetMasteryExp') or 0, call(pl, 'GetMasteryExpNeeded') or 0;
+        if (bit.band(mf, 0x02) ~= 0) then prog('Exemplar (capped)', math.max(need, 1), math.max(need, 1), theme.P.mp or theme.P.tp_rdy);
+        elseif (need > 0) then prog('Exemplar points', ep, need, theme.P.mp or theme.P.tp_rdy); end
+    end
     -- base, then the bonus from gear and buffs in green (red when lowered), as the game's page
     rows = {};
     for i, s in ipairs(STATS) do

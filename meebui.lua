@@ -679,6 +679,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(choicewin.restore); -- and its NPC choice list
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
+    pcall(conqwin.restore);  -- the game's Conquest Status / Points boxes show again
     pcall(mainwin.restore);  -- and its main menu
     pcall(checkwin.restore); -- and its Check window
     pcall(menulift.restore); -- the game's menus back where it had them

@@ -26,6 +26,8 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
 - meeb Status: opening Currencies or Currencies 2 no longer crashes MeebUI.
 - Trust Ascension, Alter Ego Points and Edit Comment's lists stay on screen instead of running off the right edge.
 - Self bar: your buffs, debuffs and recasts box keeps to Box rows when they don't fit on one line (it took a line for each), so Move windows shows it as it will look.
+- meeb Conquest: the game's Conquest Status and Conquest Points boxes hide while it shows (the map stays), its help shows on the title line only, and it can take the Look's colour and border (Look > Apply to).
+- meeb Status: an Exemplar points bar to the next master level, on jobs with Master Levels unlocked.
 - Main menu, Status and Abilities light the row the game has selected.
 - An Enter that picks in a meeb menu no longer also acts on the game's menu.
 

@@ -128,11 +128,23 @@ local function lines()
     return out;
 end
 
+-- The game's Conquest Status ('Regional Control / Next tally / Regional Influence', top right) and Conquest Points
+-- boxes say what this panel says: hidden while it shows with data (kept open, only invisible, so the check above
+-- still sees them), shown again when it goes. The map ('conquer1') stays the game's. (dev's screenshot 12-17)
+local DUP = { conq6sta = true, conq3pts = true };
+local dup_hidden = false;
+local function dup_vis(v)
+    if (not okU or U.game_windows_vis == nil) then return; end
+    if (v == 0 or dup_hidden) then pcall(U.game_windows_vis, DUP, v); end
+    dup_hidden = (v == 0);
+end
+
 function M.render()
-    if (cfg == nil or cfg.conq_on ~= true) then placed = false; return; end
+    if (cfg == nil or cfg.conq_on ~= true) then placed = false; if (dup_hidden) then dup_vis(1); end return; end
     local pl = AshitaCore:GetMemoryManager():GetPlayer();
     if (pl == nil or pl:GetLoginStatus() ~= 2) then placed = false; return; end
-    if (not game_conquest_open()) then return; end
+    if (not game_conquest_open()) then dup_hidden = false; return; end
+    if (data ~= nil) then dup_vis(0); elseif (dup_hidden) then dup_vis(1); end
     local ls = lines();
     place();
     snap.pre('conq', true);
@@ -172,9 +184,11 @@ function M.render()
             end
             y = y + lh;
         end
-        if (imgui.IsWindowHovered()) then
+        -- the help on the title line only, so it never covers the rows (dev 12-17)
+        local mp = imgui.GetIO().MousePos;
+        if (imgui.IsWindowHovered() and mp ~= nil and mp.y ~= nil and mp.y < wy + pad + lh) then
             imgui.SetTooltip('Who holds each region, from the game\'s last conquest update.\nStanding: 1 is first.'
-                .. ' Here: the bars of the region you are in.\n/mui conquest to close.');
+                .. ' Here: the bars of the region you are in.\nThe game\'s Conquest Status and Points boxes hide while this shows.\n/mui conquest to close.');
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
         if (nx ~= cfg.conq_x or ny ~= cfg.conq_y) then cfg.conq_x, cfg.conq_y, moved = nx, ny, true; end
@@ -182,6 +196,8 @@ function M.render()
     end
     imgui.End();
 end
+
+function M.restore() if (dup_hidden) then dup_vis(1); end end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
