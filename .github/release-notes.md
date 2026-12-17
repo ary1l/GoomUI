@@ -6,7 +6,7 @@
 - Native frames (Game UI, off by default) now also outline the Merit sub-pages, Linkshell menus, Besieged, Campaign, Colonization, Friend List windows, Blacklist, Tutorial, Help, Macros, the Mog House menus (Storage, Delivery, Job Selection, Layout, Gardening, Room List), the Auction House, Guild Shop and Automaton windows.
 
 **Fixed**
-- meeb Equipment: over the game's Equipment menu, its gear grid now fills the game's dark box, so the gear sits inside it.
+- meeb Equipment: over the game's Equipment menu, it now sits on the game's dark box with its gear grid filling it, so the box no longer shows. A spot you moved it to is kept for the Equipment window opened from meeb Commands.
 
 
 ## MeebUI 0.99.11
