@@ -591,12 +591,7 @@ draw = function (native)
         local title = U.title_name(pl);
         if (title ~= nil) then imgui.SameLine(); imgui.TextDisabled(title); end
         if (not native) then   -- at the window's top right (dev 12-16)
-            local st = imgui.GetStyle();
-            local fpx = (type(st.FramePadding) == 'table') and (st.FramePadding.x or st.FramePadding[1]) or 4;
-            local wpx = (type(st.WindowPadding) == 'table') and (st.WindowPadding.x or st.WindowPadding[1]) or 8;
-            local bw = imgui.CalcTextSize('Close') + fpx * 2;
-            imgui.SameLine(math.max(imgui.GetCursorPosX(), ww - wpx - bw));
-            if (imgui.SmallButton('Close##geq_close')) then M.free = false; end
+            if (ML.close('##geq_close')) then M.free = false; end
         end
         focus, focus_hov = nil, false;
         local sw = 4 * (sz + gap) - gap;

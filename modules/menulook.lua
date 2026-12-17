@@ -74,6 +74,38 @@ local BY_NAME = {
 };
 local DL = theme.DL;
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
+
+-- A meeb menu's close button (dev 12-17: "close buttons ... should be stylized"): a small x in the theme's accent at
+-- the window's top right, on a soft round plate while hovered. Call inside the window, after its rows; puts the
+-- cursor back where it was. true when clicked.
+function M.close(id)
+    local wx, wy = imgui.GetWindowPos();
+    local ww = imgui.GetWindowSize();
+    if (type(ww) == 'table') then ww = ww.x or ww[1]; end
+    local s = math.floor(imgui.GetFontSize() * 1.1 + 0.5);
+    local pad = theme.px(5);
+    local cx, cy = imgui.GetCursorScreenPos();
+    local x, y = wx + ww - pad - s, wy + pad;
+    imgui.SetCursorScreenPos({ x, y });
+    local hit = imgui.InvisibleButton(id, { s, s });
+    local hov = imgui.IsItemHovered();
+    if (hov) then imgui.SetTooltip('Close'); end
+    local dl = imgui.GetWindowDrawList();
+    local p = theme.P.tp_rdy or { 230, 200, 120 };
+    if (hov) then
+        V1[1], V1[2] = x + s / 2, y + s / 2;
+        DL.AddCircleFilled(dl, V1, s / 2, theme.u32(p[1], p[2], p[3], 60), 16);
+    end
+    local col = theme.u32(p[1], p[2], p[3], hov and 255 or 150);
+    local q, th = math.floor(s * 0.3 + 0.5), math.max(1.5, s / 9);
+    V1[1], V1[2], V2[1], V2[2] = x + q, y + q, x + s - q, y + s - q;
+    DL.AddLine(dl, V1, V2, col, th);
+    V1[1], V1[2], V2[1], V2[2] = x + s - q, y + q, x + q, y + s - q;
+    DL.AddLine(dl, V1, V2, col, th);
+    imgui.SetCursorScreenPos({ cx, cy });
+    return hit;
+end
+
 local function hotbar() return package.loaded['modules/hotbar']; end
 -- (drawn on the window's draw list, as the menus' other icons: theme.DL)
 local function draw_tex(e, sz)

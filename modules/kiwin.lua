@@ -173,7 +173,7 @@ local function draw(native)
         if (side == 'below') then desc(); end
         detached = (side == 'detached') and desc or nil;
         if (not native) then
-            if (imgui.SmallButton('Close##gki_close')) then M.free = false; end
+            if (ML.close('##gki_close')) then M.free = false; end
         end
     end
     imgui.End();

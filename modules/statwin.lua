@@ -448,7 +448,7 @@ local function draw(native)
         ML.title('Status');
         local pl = mm:GetPlayer();
         if (pl == nil) then imgui.TextDisabled('Not loaded yet.'); else body(pl); end
-        if (not native and imgui.SmallButton('Close##gstat_close')) then M.open = false; end
+        if (not native and ML.close('##gstat_close')) then M.open = false; end
         M.rect = { wx, wy, wx + ww, wy + wh };
     end
     imgui.End();

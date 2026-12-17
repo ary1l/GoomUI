@@ -264,7 +264,7 @@ local function draw()
             imgui.Text((s ~= nil and s ~= '') and s or '(no description)');
             imgui.PopTextWrapPos();
         end
-        if (imgui.SmallButton('Close##gbag_close')) then M.open = false; end
+        if (ML.close('##gbag_close')) then M.open = false; end
     end
     imgui.End();
     theme.font_pop(fp);

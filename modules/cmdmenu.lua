@@ -763,7 +763,7 @@ local function draw(native)
             if (dim) then imgui.PopStyleColor(1); end
         end
         if (not native) then
-            if (imgui.SmallButton('Close##gcmd_close')) then M.free = false; end
+            if (ML.close('##gcmd_close')) then M.free = false; end
         end
         imgui.EndGroup();
         if (cat ~= nil) then
