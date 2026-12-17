@@ -36,7 +36,8 @@ local NATIVE = { ['fe_main '] = 'Trust Ascension', ['fp_cat  '] = 'Alter Ego Poi
     ['levelsyn'] = 'Level Sync', ['miss00  '] = 'Missions',
     -- Synthesis (XIUI+ ids, not probed yet): the grid (tskill2 "Synthesis Ingredients") and History's list (cmbhlst)
     ['tskill2 '] = 'Synthesis', ['cmbhlst '] = 'Synthesis History',
-    ['quest00 '] = 'Quests', ['quest01 '] = 'Quests' };  -- Quests list and its pages (dev's 12-17 probes, both 16,48 to 382,296)  -- miss00: the missions page (XIUI+ "Mission Details"; dev's 12-17 probe 16,48 to 382,296)  -- Party > Level Sync's member pick (dev's 12-17 probe 16,48 to 382,296)  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
+    ['quest00 '] = 'Quests', ['quest01 '] = 'Quests',
+    ['flistmai'] = 'Friend List', ['emote   '] = 'Emotes' };  -- Communication's lists (dev's 12-17 probe; XIUI+ Friend Menu, Emote Menu)  -- Quests list and its pages (dev's 12-17 probes, both 16,48 to 382,296)  -- miss00: the missions page (XIUI+ "Mission Details"; dev's 12-17 probe 16,48 to 382,296)  -- Party > Level Sync's member pick (dev's 12-17 probe 16,48 to 382,296)  -- arealist: Search > Area's list (dev's 12-17 probe 16,690 to 382,778; XIUI+ "Search Areas")
 -- a native list's second window under the one with the tab: thinner frame, no tab (it would cover the window above).
 -- comgenre: Search > Edit Comment's category list, top right (dev's 12-17 probe 2432,48 to 2544,170, 8 rows).
 -- scresult: Search's results list (dev's 12-17 probe 16,48 to 382,296; rows are players, nothing stored).
@@ -48,7 +49,7 @@ local NATIVE_SUB = { ['link5   '] = true, ['link12  '] = true,  -- link12: Links
     -- one per party state; dev's 12-17 probe as leader: prty3 at the top right, 12 rows) gets the Party tab
     ['prty4   '] = true, ['prty5   '] = true, ['prty7   '] = true, ['prty8   '] = true,
     ['prty5us '] = true, ['prty5fr '] = true, ['prty5de '] = true, ['alarm   '] = true,
-    ['cmbhwin '] = true };  -- Synthesis History's Options box (XIUI+, not probed)  -- Languages (dev's 12-17 probe: prty5us); fr/de as XIUI+ maps them  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
+    ['cmbhwin '] = true, ['abisortw'] = true };  -- abisortw: the Emote list's sort box (dev's 12-17 probe)  -- Synthesis History's Options box (XIUI+, not probed)  -- Languages (dev's 12-17 probe: prty5us); fr/de as XIUI+ maps them  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
 for k in pairs(NATIVE) do WANT[k] = true; end
 for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
