@@ -2322,10 +2322,10 @@ end
 -- render reaches both through ab: one upvalue (LuaJIT allows a function 60, render is near that).
 ab.get, ab.draw = absorb.get, draw_absorb_row
 
--- Odyssey resistance row (modules/sheol.lua, sheolhelper's table): for a Nostos / Agon mob. Line 1: its type, the three
--- weapon types, a CJ pill at the right end (filled green: Cruel Joke lands; red outline: it cannot). Then the eight
--- elements, label in the element's colour: one line when they fit the bar width, else two aligned lines of four.
--- Weapon labels shorten (Sl / Pi / Bl) when the long ones do not fit. In the target panel's colours, after Absorb-TP.
+-- Odyssey resistance row (modules/sheol.lua, sheolhelper's table): for a Nostos / Agon mob. One line (dev 12-17: "fit
+-- in 1 rather than making it thicc/tall"): its type, the three weapon types (Sl / Pi / Bl), the eight elements as a dot
+-- in the element's colour and the value, a CJ pill at the right end (filled green: Cruel Joke lands; red outline: it
+-- cannot). Text a little smaller (down to 70 %) when the line is wider than the bar. Target panel's colours.
 ab.sheol = require('modules/sheol').get
 ab.sheol_short = { 'Sl', 'Pi', 'Bl' }
 function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the target panel's plate, none of its own
@@ -2334,26 +2334,44 @@ function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the 
     if opened then
         local bw = rcache.bw
         local base = imgui.GetCursorPosX() + PANEL_PADDING
-        local gap, sep, pad = theme.px(3), theme.px(9), theme.px(4)
-        local pill_w = text_w('CJ') + 2 * pad
-        -- line 1: long weapon labels when everything fits, else short ones
-        local need = text_w(s.type) + pill_w + sep
-        for i = 1, 3 do need = need + sep + text_w(s.w[i][1]) + gap + text_w(s.w[i][2]) end
-        local short = need > bw
+        local gap, sep, pad = theme.px(3), theme.px(8), theme.px(4)
+        local fs = imgui.GetFontSize()
+        local dot = math.floor(fs * 0.5 + 0.5)
+        -- the whole line's width at the bar's text size, then the size it is drawn at
+        local need = text_w(s.type) + text_w('CJ') + 2 * pad + sep
+        for i = 1, 3 do need = need + sep + text_w(ab.sheol_short[i]) + gap + text_w(s.w[i][2]) end
+        for i = 1, 8 do need = need + sep + dot + gap + text_w(s.e[i][2]) end
+        local m = (need > bw) and math.max(0.7, bw / need) or 1
+        local fp = theme.font_push(m)
+        if fp then fs, dot = imgui.GetFontSize(), math.floor(dot * m + 0.5) end
         imgui.SetCursorPosX(base)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
         imgui.TextColored(mark.gold, s.type)
         for i = 1, 3 do
             local w = s.w[i]
             imgui.SameLine(0, sep)
-            imgui.TextColored(mark.dim, short and ab.sheol_short[i] or w[1])
+            imgui.TextColored(mark.dim, ab.sheol_short[i])
             imgui.SameLine(0, gap)
             imgui.TextColored(w[3], w[2])
         end
+        for i = 1, 8 do
+            local e = s.e[i]
+            imgui.SameLine(0, sep)
+            local dx, dy = imgui.GetCursorScreenPos()
+            if dl then
+                local y1 = dy + math.floor((fs - dot) / 2)
+                theme.frect(dl, dx, y1, dx + dot, y1 + dot, imgui.GetColorU32(mark.elem_f4[e[4]] or mark.white), dot / 2)
+            end
+            imgui.Dummy({ dot, fs })
+            if imgui.IsItemHovered() then imgui.SetTooltip(tostring(e[4] or e[1])) end
+            imgui.SameLine(0, gap)
+            imgui.TextColored(e[3], e[2])
+        end
+        local pill_w = imgui.CalcTextSize('CJ') + 2 * pad
         imgui.SameLine(base + bw - pill_w + pad)
         local tx, ty = imgui.GetCursorScreenPos()
         if dl then
-            local x1, x2, y2 = tx - pad, tx - pad + pill_w, ty + imgui.GetFontSize()
+            local x1, x2, y2 = tx - pad, tx - pad + pill_w, ty + fs
             if s.joke then
                 theme.frect(dl, x1, ty, x2, y2, ab.cj_on, 3)
             else
@@ -2362,17 +2380,7 @@ function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the 
             end
         end
         imgui.TextColored(s.joke and mark.dark or ab.cj_off_f4, 'CJ')
-        -- elements: even cells
-        local cellw = text_w('Wa') + gap + text_w('125') + theme.px(6)
-        local per = (cellw * 8 <= bw) and 8 or 4
-        local cell = bw / per
-        for i = 1, 8 do
-            local e, col = s.e[i], (i - 1) % per
-            if col == 0 then imgui.SetCursorPosX(base) else imgui.SameLine(base + col * cell) end
-            imgui.TextColored(mark.elem_f4[e[4]] or mark.white, e[1])
-            imgui.SameLine(0, gap)
-            imgui.TextColored(e[3], e[2])
-        end
+        theme.font_pop(fp)
     end
     imgui.End()
     return win_h
