@@ -191,6 +191,7 @@ local default_cfg = T{
     menu_icons = true,          -- meeb menus: an icon before each row (main menu, Commands, Items)
     menu_mascot = true,         -- meeb menus: the theme's mascot (Meeble, Daifuku) before each title
     menu_border = true,         -- meeb menus: a border round each menu (Look's border colour / width), opt-out
+    main_sub_side = 'left',     -- meeb menus: the side of a menu its nested lists open on ('left' / 'right')
     locked        = true,
     theme         = 'vivid', -- colour preset for every MeebUI bar (modules/theme.lua)
     bar_style     = 'soft',  -- bar shape: soft / flat / glass

@@ -107,7 +107,13 @@ local ALL = { menuwind = true, socialme = true };
 for k in pairs(SUBS) do ALL[k] = true; end
 local out, sout = {}, {};
 local keep_on_screen;
-local main_rect = { 0, 0, 0 };   -- the meeb main menu's x, y, width this frame (the submenu sits left of it)
+local main_rect = { 0, 0, 0 };   -- the meeb main menu's x, y, width this frame (sub_x / sub_w: its open list)
+-- the left edge of meeb's menus (the main menu, and its open list when that sits left of it)
+local function menus_left()
+    local x = main_rect[1];
+    if ((main_rect.sub_w or 0) > 0 and main_rect.sub_x ~= nil and main_rect.sub_x < x) then x = main_rect.sub_x; end
+    return x;
+end
 local cfg = nil;
 local was_open = false;
 local moved = false;
@@ -196,7 +202,16 @@ local function draw_sub(sid)
     if (sub == nil) then return; end
     local w = theme.px(150);
     local gap = theme.px(6);
-    imgui.SetNextWindowPos({ main_rect[1] - gap - (main_rect.sub_w or (w + theme.px(16))), main_rect[2] }, ImGuiCond_Always);
+    -- which side of the main menu it opens on (main_sub_side 'left' / 'right', dev 12-17); the other side when it
+    -- would run off the screen
+    local sw = main_rect.sub_w or (w + theme.px(16));
+    local dx = imgui.GetIO().DisplaySize.x or 0;
+    local lx, rx = main_rect[1] - gap - sw, main_rect[1] + main_rect[3] + gap;
+    local sx = lx;
+    if (cfg.main_sub_side == 'right') then sx = (rx + sw <= dx or lx < 0) and rx or lx;
+    elseif (lx < 0 and rx + sw <= dx) then sx = rx; end
+    main_rect.sub_x = sx;
+    imgui.SetNextWindowPos({ sx, main_rect[2] }, ImGuiCond_Always);
     local fp = theme.font_push((tonumber(cfg.main_fs) or 100) / 100);
     if (imgui.Begin('##meebui_main_sub', P_OPEN, FLAGS)) then
         local wx, wy = imgui.GetWindowPos();
@@ -351,7 +366,7 @@ local function solo_render()
         local sw = (solo_rect[id] and solo_rect[id][3]) or theme.px(150);
         if (x + sw > d.x) then
             local g = theme.px(6);
-            local lx = (main_rect[3] > 0) and (main_rect[1] - g - (main_rect.sub_w or 0) - g - sw) or -1;
+            local lx = (main_rect[3] > 0) and (menus_left() - g - sw) or -1;
             x = (lx >= 0) and lx or math.max(0, d.x - sw - g);
         end
         -- the game puts these at the log's top-left: keep them above meebChat, not under it
@@ -365,7 +380,7 @@ end
 
 -- Game lists meeb leaves to the game that open at the main menu's spot (top right) wider than it: Trust Ascension
 -- ran off the screen's right edge (dev 12-17, its title cut at "Trust Ascen..."). Moved left with the game's own
--- move, to sit left of meeb's menus, only while its right edge is past the screen's.
+-- move, to sit beside meeb's menus (main_sub_side), while it covers them or runs past the screen's right edge.
 local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['comgenre'] = true, ['sccompar'] = true };
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
 keep_on_screen = function ()
@@ -379,11 +394,22 @@ keep_on_screen = function ()
         local okw, win = pcall(U.game_window_addr, edge_out[k * 5 + 1]);
         local okf, ok2, l, t, r = false, false;
         if (okw and win ~= nil) then okf, ok2, l, t, r = pcall(U.game_window_frame, win); end
-        if (okf and ok2 and r > rw and r > l) then
+        -- in display pixels: over meeb's menus (dev 12-17: 0.99.9.1457 left Trust Ascension on top of meeb's Menu,
+        -- only its title past the edge) or past the screen's right edge
+        local ml, mr = menus_left(), main_rect[1] + main_rect[3];
+        if ((main_rect.sub_w or 0) > 0 and main_rect.sub_x ~= nil and main_rect.sub_x > main_rect[1]) then
+            mr = main_rect.sub_x + main_rect.sub_w;
+        end
+        local over = okf and ok2 and r > l and main_rect[3] > 0 and (l * dx / rw) < mr and (r * dx / rw) > ml;
+        if (okf and ok2 and r > l and (r > rw or over)) then
             local gap = theme.px(6);
-            local lx = main_rect[1] - gap - ((main_rect.sub_w or 0) > 0 and (main_rect.sub_w + gap) or 0);
-            local tl = math.floor((lx * rw / dx) - (r - l));   -- the target left, in the game's units
-            if (tl < 0) then tl = rw - (r - l); end
+            local ww = (r - l) * dx / rw;   -- its width on screen
+            -- beside meeb's menus, on the side set for nested lists (main_sub_side), else the side with room
+            local lx = ml - gap - ww;
+            if ((cfg.main_sub_side == 'right' and mr + gap + ww <= dx) or lx < 0) then lx = mr + gap; end
+            local tl = math.floor(lx * rw / dx);   -- the target left, in the game's units
+            if (tl < 0) then tl = 0; end
+            if (tl + (r - l) > rw) then tl = rw - (r - l); end
             local okp, x, y = pcall(U.game_window_pos, win);
             -- once per placement: a frame that doesn't follow the move must not walk it further left each frame
             if (okp and x ~= nil and edge_set[win] ~= x) then

@@ -1097,9 +1097,24 @@ local function gu_menus(c)
     W.hover('A small picture before each row of the main menu and Commands, and each item\'s own icon in Items.');
     check(c, 'bar', 'Mascot on titles##gui_menu_mascot', 'menu_mascot');
     W.hover('The theme\'s mascot (Meeble, or Daifuku with the Daifuku theme) before each menu\'s title.');
-    if (check(c, 'bar', 'Border##gui_menu_border', 'menu_border')) then theme.set_panel_extra(c); end
+    check(c, 'bar', 'Border##gui_menu_border', 'menu_border', function () theme.set_panel_extra(c); end);
     W.hover('A border round each meeb menu, in the Look page\'s border colour and width. On by default; '
         .. 'separate from Look > Border, which covers every window.');
+    do   -- which side of a menu its nested list opens on (dev 12-17)
+        local cur = (c.main_sub_side == 'right') and 'right' or 'left';
+        imgui.AlignTextToFramePadding();
+        imgui.Text('Nested lists open');
+        imgui.SameLine();
+        imgui.SetNextItemWidth(fs * 5);
+        if (imgui.BeginCombo('##gui_sub_side', cur)) then
+            for _, v in ipairs({ 'left', 'right' }) do
+                if (imgui.Selectable(v .. '##gui_sub_side_' .. v, v == cur)) then c.main_sub_side = v; settings.save('bar'); end
+            end
+            imgui.EndCombo();
+        end
+        W.hover('Which side of the menu a list opened from it shows on (Status, Region Info, Trust Ascension ...). '
+            .. 'It goes on the other side when there is no room.');
+    end
     if (c.ki_replace == true) then   -- where a picked key item's description shows (aryl 12-15)
         local cur = c.ki_desc or 'below';
         imgui.AlignTextToFramePadding();
