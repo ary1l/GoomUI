@@ -3,6 +3,7 @@
 Your bag space on the Bags button, an opt-in points tracker and network bar, and a lot of work on the experimental meeb menus.
 
 **New**
+- Self bar: HP, MP and TP bars are thinner, with their own height in Settings (Self bar height; 0 keeps the old size).
 - Self bar: the Bags button's frame fills as your inventory fills (amber at 90%, red when full), and hovering it shows each bag you carry with a fill bar and used / max, plus how many slots are free in all. Your name is gone from the bar; "Your job" shows or hides your jobs and levels.
 - Points tracker (opt-in, `/mui points`): EXP, capacity, limit and exemplar points per hour and in total, plus job points and merits earned. `/mui points reset` starts over.
 - Conquest panel (opt-in, `/mui conquest`): who holds each region, days to the tally, your conquest points and the nations' standing, from the game's last conquest update.

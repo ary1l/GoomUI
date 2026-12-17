@@ -119,6 +119,7 @@ local default_cfg = T{
     selfbar_btn_bags = false, -- the self bar: a Bags button (meeb Bags); opt in
     selfbar_bag_fill = true,  -- that button's frame fills as your inventory fills (dev 12-16)
     selfbar_compact = true,   -- the self bar: HP/MP/TP numbers inside their bars (one row), not over them
+    selfbar_height = 10,      -- the self bar's HP/MP/TP bar height (px at 100%); 0: as the target bar (dev 12-17: "less thicc")
     focus_buffs   = true,     -- the focus panel: a party member's buffs / debuffs under it (from the party list)
     self_tag      = 'self',   -- labels in your box so it never reads as the target's: 'self' (one 'Self' at the start),
                               -- 'kinds' ('Buffs' / 'Debuffs' / 'Recasts' before each group), 'off'
@@ -3031,7 +3032,9 @@ function C.draw_selfbar(sx, sy)
         cx = cx + PANEL_PADDING
         imgui.SetCursorPosX(imgui.GetCursorPosX() + PANEL_PADDING)
         local inbar = cfg.selfbar_compact ~= false
-        if inbar then bh, gap, fh = math.max(bh, fh + theme.px(2)), 0, 0 end
+        local sbh = tonumber(cfg.selfbar_height) or 0
+        if sbh > 0 then bh = theme.px(math.max(4, math.min(48, sbh))) end
+        if inbar then bh, gap, fh = (sbh > 0) and bh or math.max(bh, fh + theme.px(2)), 0, 0 end
         v_size[1], v_size[2] = bw, fh + gap + bh
         imgui.Dummy(v_size)
         if dl then

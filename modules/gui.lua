@@ -355,6 +355,8 @@ local function tab_tb_you(c, bar)
         W.hover('The theme\'s mascot at the start of your box. Click it: MeebSwap\'s set editor (/meeb edit). Off: no label there.');
         check(c, 'bar', 'Numbers inside the bars##thud_sbcompact', 'selfbar_compact');
         W.hover('HP, MP and TP numbers drawn inside their bars: one row shorter. Off: numbers over the bars.');
+        slider(c, 'bar', 'Self bar height (0: auto)##thud_sbh', 'selfbar_height', 0, 48, '%.0f', true);
+        W.hover('Height of your HP, MP and TP bars. 0: as the target bar, or a text line when numbers are inside.');
         slider(c, 'bar', 'Box rows##thud_selfrows', 'self_rows', 1, 4, '%.0f', true);
         W.hover('Most lines your box takes. More icons than fit: smaller icons, and the frame shows the time left.');
         local P = package.loaded['modules/party'];
