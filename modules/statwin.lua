@@ -50,6 +50,8 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
 local COVER    = theme.u32(14, 12, 6, 250);
+-- the cover patches aren't needed while the meebhide plugin hides the game's pages outright
+local function nh_on() local ok, on = pcall(U.native_hide_on); return ok and on == true; end
 local SWANT = { ['statcom '] = true, ['statcom2'] = true };   -- the game's Status menu (its list; 'statcom2' in the dev's probe 12-15)
 local PWANT = { ['persona '] = true };   -- its character status page
 -- the small Master Level / Exemplar Points box the game shows at the top left with the Status list ('level', the dev's
@@ -419,7 +421,7 @@ local function draw(native)
     local d = imgui.GetIO().DisplaySize;
     -- a solid patch over the game's page, under every ImGui window; only while meeb Status sits there: once moved the
     -- patch was a black box left behind (dev 12-16), and the visibility bytes hide the page on their own
-    if (native and cfg.stat_x == nil) then
+    if (native and cfg.stat_x == nil and not nh_on()) then
         V1[1], V1[2] = math.floor(pout[2] * d.x), math.floor(pout[3] * d.y);
         V2[1], V2[2] = math.ceil(pout[4] * d.x), math.ceil(pout[5] * d.y);
         theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4));
@@ -484,7 +486,7 @@ function M.render()
         local d = imgui.GetIO().DisplaySize;
         V1[1], V1[2] = math.floor(page_out[2] * d.x), math.floor(page_out[3] * d.y);   -- a patch over the game's page
         V2[1], V2[2] = math.ceil(page_out[4] * d.x), math.ceil(page_out[5] * d.y);
-        if (cfg.stat_x == nil) then theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4)); end
+        if (cfg.stat_x == nil and not nh_on()) then theme.DL.AddRectFilled(imgui.GetBackgroundDrawList(), V1, V2, COVER, theme.px(4)); end
         if (M.rect ~= nil) then draw_page(page_out[1], M.rect[3], M.rect[2]); end
     elseif (page_hidden) then
         pcall(U.game_windows_vis, PAGEW, 1); page_hidden = false;
