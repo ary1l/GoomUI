@@ -20,7 +20,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
-- Main menu page 2: Missions, View House, Macros, Config and Communication open beside meeb's Menu instead of on top of it.
+- Main menu page 2: Missions, View House, Bazaar, Macros, Config and Communication open beside meeb's Menu instead of on top of it.
 - meeb Items: an empty item list (Synthesis with no crystals) stays the game's, not an empty "Wardrobe 8".
 - meeb Commands: Magic opens one list of every spell you can cast now, as the game's menu; Left on its first page shows the kinds of magic.
 - meeb Commands: a magic kind's list, Job Abilities and Weapon Skills show alone, without the Commands column or a Find box (Trust and Items keep them), and Left / Right page through the list, as the game's menu.

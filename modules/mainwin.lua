@@ -399,8 +399,8 @@ end
 local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['comgenre'] = true, ['sccompar'] = true,
     ['ut_menu '] = true, ['merit1  '] = true, ['map0    '] = true,   -- map0: while meeb's test Map list is off
     -- page 2's lists, all at the main menu's spot (dev's probes 12-17 on 1477): Missions, View House, Macros, Config,
-    -- Communication. Rows not drawn meeb yet (the client's layout gives row counts, not labels).
-    ['missionm'] = true, ['mogcont '] = true, ['mcrmenu '] = true, ['configwi'] = true, ['commenu '] = true };
+    -- Communication, Bazaar. Rows not drawn meeb yet (the client's layout gives row counts, not labels).
+    ['missionm'] = true, ['mogcont '] = true, ['mcrmenu '] = true, ['configwi'] = true, ['commenu '] = true, ['bazaar  '] = true };
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
