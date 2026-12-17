@@ -1,5 +1,6 @@
 --[[
-* MeebUI: meeb lists for Linkshell, Level Sync, Missions and Quests (alpha, off by default, /meebui lists).
+* MeebUI: meeb lists for Linkshell, Level Sync, Missions, Quests and plain menus (Mog House, Auction categories, Help,
+* Friends) (alpha, off by default, /meebui lists; /meebui lists off|on <group>).
 *
 * While one of these game windows is open, its buttons are read from the window's own draw list (as
 * U.game_window_buttons: CTkMenuCtrlData +0x14, button +0x2A x, +0x2C y, +0x3A number) together with each button's
@@ -32,7 +33,25 @@ local TITLE = {
     ['levelsyn'] = 'Level Sync',
     ['missionm'] = 'Missions', ['miss00  '] = 'Missions',
     ['quest00 '] = 'Quests', ['quest01 '] = 'Quests', ['quset   '] = 'Quests',
+    -- plain menus (12-17 later): no prices, counts or entry boxes in them
+    ['bankmenu'] = 'Storage', ['rmlo1   '] = 'Mog House Layout', ['plnt1   '] = 'Gardening', ['roomlist'] = 'Rooms',
+    ['mogdoor '] = 'Mog House Exit',
+    ['auc1    '] = 'Auction House', ['auc2    '] = 'Auction', ['aucweapo'] = 'Weapons', ['aucarmor'] = 'Armor',
+    ['aucammo '] = 'Ammunition', ['aucmagic'] = 'Magic', ['aucmater'] = 'Materials', ['aucfood '] = 'Food',
+    ['aucmeals'] = 'Meals', ['aucitem '] = 'Items', ['wepsort '] = 'Weapons', ['armsort '] = 'Armor',
+    ['guide00 '] = 'Tutorial', ['faqmain '] = 'Help', ['friend  '] = 'Friend List', ['blkmain '] = 'Blacklist',
 };
+-- groups each can be turned off on its own (/meebui lists off <group>), in case one reads wrong
+local GROUP = {};
+for id in pairs(TITLE) do
+    local g = id:match('^link') and 'linkshell' or (id == 'levelsyn') and 'levelsync' or id:match('^miss') and 'missions'
+        or (id:match('^quest') or id == 'quset   ') and 'quests' or id:match('^auc') and 'auction'
+        or (id == 'wepsort ' or id == 'armsort ') and 'auction' or (id == 'guide00 ' or id == 'faqmain ') and 'help'
+        or (id == 'friend  ' or id == 'blkmain ') and 'friends' or 'moghouse';
+    GROUP[id] = g;
+end
+local GROUPS = { linkshell = true, levelsync = true, missions = true, quests = true, moghouse = true, auction = true,
+    help = true, friends = true };
 local ORDER = {};
 for id in pairs(TITLE) do ORDER[#ORDER + 1] = id; end
 table.sort(ORDER);
@@ -159,8 +178,10 @@ function M.render()
         return;
     end
     local okf, focus = pcall(U.focus_id);
+    local off = type(cfg.lists_off) == 'table' and cfg.lists_off or {};
     for _, id in ipairs(ORDER) do
         local want = { [id] = true };
+        if (off[GROUP[id]]) then give_back(id); goto continue; end
         local ok, n = pcall(U.game_windows, want, out, false, true);   -- true: still open while hidden
         local okr, rows, cur = false, nil, nil;
         if (ok and n > 0) then okr, rows, cur = pcall(read, id); end
@@ -172,6 +193,7 @@ function M.render()
         else
             give_back(id);
         end
+        ::continue::
     end
 end
 
@@ -240,6 +262,16 @@ function M.command(arg, arg2)
         local ok, m = pcall(dump);
         return ok and m or ('meeb lists dump: ' .. tostring(m));
     end
+    if ((arg == 'off' or arg == 'on') and arg2 ~= nil) then
+        local g = arg2:lower();
+        if (not GROUPS[g]) then
+            return 'meeb lists groups: linkshell, levelsync, missions, quests, moghouse, auction, help, friends.';
+        end
+        cfg.lists_off = type(cfg.lists_off) == 'table' and cfg.lists_off or {};
+        cfg.lists_off[g] = (arg == 'off') or nil;
+        pcall(settings.save, 'bar');
+        return ('meeb lists: %s %s.'):format(g, arg);
+    end
     if (arg == 'reset') then
         cfg.lists_pos = nil;
         for id in pairs(TITLE) do pcall(snap.detach, 'lists_' .. id:gsub(' ', '')); end
@@ -248,7 +280,7 @@ function M.command(arg, arg2)
     end
     cfg.lists_replace = (cfg.lists_replace ~= true);
     pcall(settings.save, 'bar');
-    return 'meeb lists (Linkshell, Level Sync, Missions, Quests) ' ..
+    return 'meeb lists (Linkshell, Level Sync, Missions, Quests, Mog House, Auction, Help, Friends) ' ..
         (cfg.lists_replace and 'on: they take the place of the game\'s lists.' or 'off.');
 end
 
