@@ -92,9 +92,12 @@ local function draw(id, text, win, rect)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
         ML.prompt(ML.npc() or 'Confirm', (text ~= '') and text or 'Are you sure?', w);   -- meeb look
         local cur = rd16(win + 0x4C);
+        -- Yes left, No right, as the game's box: the game's keys move with Left / Right (dev 12-17)
+        local bw = math.floor((w - theme.px(8)) / 2);
         for i, name in ipairs({ 'Yes', 'No' }) do
             local on = (cur == i);
-            if (imgui.Selectable((on and '> ' or '') .. name .. '##gyesno_' .. i, on, 0, { w, 0 }) and not snap.all
+            if (i == 2) then imgui.SameLine(0, theme.px(8)); end
+            if (imgui.Selectable((on and '> ' or '') .. name .. '##gyesno_' .. i, on, 0, { bw, 0 }) and not snap.all
                 and not SHOP[id]) then
                 pcall(U.game_pick, id, i, true);
             end
