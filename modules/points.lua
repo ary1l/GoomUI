@@ -160,10 +160,19 @@ end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
--- /meebui points [reset]
+-- /meebui points [reset | where | free]
 function M.command(arg)
     if (cfg == nil) then return nil; end
     if (arg == 'reset') then reset(); return 'meeb Points tracker: totals and rates reset.'; end
+    -- where: what the box is stuck to (an attached window follows the other's edge each frame, so it moves when that
+    -- one grows or shrinks; aryl 12-17 "still bounces"); free: unstick it (stays where it is)
+    if (arg == 'where' or arg == 'free') then
+        local l = (type(cfg.snap_links) == 'table') and rawget(cfg.snap_links, 'points') or nil;
+        if (type(l) ~= 'table') then return 'meeb Points: not attached to another window.'; end
+        local what = ('%s %s'):format(tostring(l.side), tostring(l.to));
+        if (arg == 'free') then snap.detach('points'); return 'meeb Points: no longer attached (' .. what .. ').'; end
+        return 'meeb Points: attached ' .. what .. '. /mui points free unsticks it.';
+    end
     cfg.points_on = (cfg.points_on ~= true);
     pcall(settings.save, 'bar');
     return 'meeb Points tracker ' .. (cfg.points_on and 'on.' or 'off.');
