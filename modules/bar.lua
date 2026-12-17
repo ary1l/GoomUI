@@ -2965,8 +2965,10 @@ end
 -- your party roles on the self bar's top line, only while the party list leaves your row out (party.lua hideSelf),
 -- so you can still see them (dev 12-17). Flags: GetMemberFlagMask(0), GP_GROUP_ATTR bits per atom0s XiPackets 0x00DD
 -- (leader 0x04, alliance leader 0x08, QM 0x10, alliance QM 0x20), the same bits and colours as the party list.
--- Solo (party count 1 or less): nothing. Returns nil or a list of { text, colour }.
-C.SB_ROLE = { al = { 1, 0.565, 0.188, 1 }, l = { 1, 0.816, 0.251, 1 }, aq = { 0.251, 0.878, 0.753, 1 }, q = { 0.251, 0.878, 0.376, 1 } }
+-- Solo (party count 1 or less): nothing. Returns nil or a list of { name, colour, icon }. Drawn as small icons
+-- (dev 12-17: the words were too much): a gold star for alliance leader, a yellow star for party leader, a chest for
+-- quartermaster (green) and alliance quartermaster (gold); the name shows on hover.
+C.SB_ROLE = { al = { 1, 0.70, 0.10, 1 }, l = { 1, 0.93, 0.30, 1 }, aq = { 1, 0.70, 0.10, 1 }, q = { 0.30, 0.85, 0.35, 1 } }
 function C.sb_roles(party)
     local P = package.loaded['modules/party']
     if P == nil or P.hide_self == nil or not P.hide_self() then return nil end
@@ -2975,13 +2977,61 @@ function C.sb_roles(party)
     local sid = party:GetMemberServerId(0) or 0
     local t, R = {}, C.SB_ROLE
     if (sid ~= 0 and sid == (party:GetAllianceLeaderServerId() or 0)) or bit.band(fl, 0x08) ~= 0 then
-        t[#t + 1] = { 'Alliance leader', R.al }
+        t[#t + 1] = { 'Alliance leader', R.al, 'star' }
     elseif bit.band(fl, 0x04) ~= 0 then
-        t[#t + 1] = { 'Leader', R.l }
+        t[#t + 1] = { 'Party leader', R.l, 'star' }
     end
-    if bit.band(fl, 0x20) ~= 0 then t[#t + 1] = { 'Alliance QM', R.aq }
-    elseif bit.band(fl, 0x10) ~= 0 then t[#t + 1] = { 'QM', R.q } end
+    if bit.band(fl, 0x20) ~= 0 then t[#t + 1] = { 'Alliance quartermaster', R.aq, 'chest' }
+    elseif bit.band(fl, 0x10) ~= 0 then t[#t + 1] = { 'Quartermaster', R.q, 'chest' } end
     return (#t > 0) and t or nil
+end
+-- one role icon, a text line high, at the cursor (an imgui item, so it takes SameLine and a hover tooltip)
+C.SB_V = { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } }
+function C.sb_role_icon(r)
+    local h = imgui.GetTextLineHeight()
+    local x0, y0 = imgui.GetCursorScreenPos()
+    imgui.Dummy({ h, h })
+    local dl = imgui.GetWindowDrawList()
+    local c = r[2]
+    local col = imgui.GetColorU32({ c[1], c[2], c[3], c[4] or 1 })
+    local edge = imgui.GetColorU32({ 0, 0, 0, 0.85 })
+    local V = C.SB_V
+    if r[3] == 'star' then   -- 5 points, a fan from the centre (each slice convex)
+        local cx, cy, ro = x0 + h / 2, y0 + h / 2 + h * 0.04, h * 0.5
+        local ri = ro * 0.42
+        local px, py = {}, {}
+        for k = 0, 9 do
+            local a = -math.pi / 2 + k * math.pi / 5
+            local rr = (k % 2 == 0) and ro or ri
+            px[k], py[k] = cx + rr * math.cos(a), cy + rr * math.sin(a)
+        end
+        V[1][1], V[1][2] = cx, cy
+        for k = 0, 9 do
+            local j = (k + 1) % 10
+            V[2][1], V[2][2], V[3][1], V[3][2] = px[k], py[k], px[j], py[j]
+            DL.AddTriangleFilled(dl, V[1], V[2], V[3], col)
+        end
+        for k = 0, 9 do
+            local j = (k + 1) % 10
+            V[2][1], V[2][2], V[3][1], V[3][2] = px[k], py[k], px[j], py[j]
+            DL.AddLine(dl, V[2], V[3], edge, 1)
+        end
+    else   -- chest: lid over a body, a dark band and a lock
+        local l, r2 = x0 + h * 0.08, x0 + h * 0.92
+        local top, mid, bot = y0 + h * 0.18, y0 + h * 0.45, y0 + h * 0.88
+        V[1][1], V[1][2], V[2][1], V[2][2] = l, top, r2, mid
+        DL.AddRectFilled(dl, V[1], V[2], col, h * 0.18)
+        V[1][1], V[1][2], V[2][1], V[2][2] = l, mid, r2, bot
+        DL.AddRectFilled(dl, V[1], V[2], col, 1)
+        V[1][1], V[1][2], V[2][1], V[2][2] = l, top, r2, bot
+        DL.AddRect(dl, V[1], V[2], edge, h * 0.12, 0, 1)
+        V[1][1], V[1][2], V[2][1], V[2][2] = l, mid, r2, mid
+        DL.AddLine(dl, V[1], V[2], edge, 1)
+        V[1][1], V[1][2] = x0 + h * 0.40, mid - h * 0.08
+        V[2][1], V[2][2] = x0 + h * 0.60, mid + h * 0.14
+        DL.AddRectFilled(dl, V[1], V[2], edge, 1)
+    end
+    if imgui.IsItemHovered() then imgui.SetTooltip(r[1]) end
 end
 
 function C.sb_num(dl, x, y, col, n, shade)
@@ -3057,8 +3107,8 @@ function C.draw_selfbar(sx, sy)
         local roles = C.sb_roles(party)
         if roles then
             for i, r in ipairs(roles) do
-                if job ~= '' or i > 1 then imgui.SameLine(0, (i == 1) and SP or theme.px(6)) end
-                imgui.TextColored(r[2], r[1])
+                if job ~= '' or i > 1 then imgui.SameLine(0, (i == 1) and SP or theme.px(4)) end
+                C.sb_role_icon(r)
             end
         end
         if job == '' and not roles and (gm.on or bg.on) then imgui.Dummy({ 1, imgui.GetTextLineHeight() }) end   -- the buttons' line
