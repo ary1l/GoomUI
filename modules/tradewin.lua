@@ -43,7 +43,8 @@ local NATIVE_SUB = { ['link5   '] = true, ['link12  '] = true,  -- link12: Links
     ['sccompar'] = true, ['sccomite'] = true, ['sccomls '] = true,
     -- Party's second lists (XIUI+: Party Options, Member List, Alliance Options, Search Options); the first list (prty1-3,
     -- one per party state; dev's 12-17 probe as leader: prty3 at the top right, 12 rows) gets the Party tab
-    ['prty4   '] = true, ['prty5   '] = true, ['prty7   '] = true, ['prty8   '] = true };  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
+    ['prty4   '] = true, ['prty5   '] = true, ['prty7   '] = true, ['prty8   '] = true,
+    ['prty5us '] = true, ['prty5fr '] = true, ['prty5de '] = true };  -- Languages (dev's 12-17 probe: prty5us); fr/de as XIUI+ maps them  -- Edit Comment's second lists (XIUI+: Party, Item, Linkshell Search Comment)
 for k in pairs(NATIVE) do WANT[k] = true; end
 for k in pairs(NATIVE_SUB) do WANT[k] = true; end
 local out = {};
