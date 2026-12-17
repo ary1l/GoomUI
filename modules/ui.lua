@@ -170,12 +170,14 @@ function U.game_windows_vis(want, v)
             if (name ~= nil and name:sub(1, 8) == 'menu    ' and want[name:sub(9, 16)]) then
                 if (rd8(win + 0x69) ~= v) then ashita.memory.write_uint8(win + 0x69, v); end
                 if (rd8(win + 0x6A) ~= v) then ashita.memory.write_uint8(win + 0x6A, v); end
+                if (v == 0) then U.native_hide(name:sub(9, 16), true); end   -- meebhide plugin, when loaded
                 n = n + 1;
             end
         end
         if (nxt == node) then break; end
         node = nxt;
     end
+    if (v ~= 0) then for id in pairs(want) do U.native_hide(id, false); end end
     return n;
 end
 
@@ -235,6 +237,82 @@ end
 -- and castcost call game __thiscall functions this way. From MeebUI it is new: untested in game.
 local ffi = require('ffi');
 pcall(ffi.cdef, 'typedef void (__thiscall* meebui_win_move_f)(uint32_t, int32_t, int32_t);');
+-- The meebhide plugin (plugin/meebhide, an Ashita C++ plugin ported from genoxd/ffxi_hide_ui): while it is loaded, a
+-- window game_windows_vis hides also stops drawing at all (its frame and its parts, which the visibility bytes leave:
+-- the main menu's edge lines, Equipment's slot boxes) and stops taking clicks. Without it nothing changes.
+-- The plugin hides by name; here a name is given back once its window is closed, or once its +0x6A byte is back to 1
+-- with no hide asked for half a second (checked a few times a second): so a window is never left hidden when a module
+-- never calls game_windows_vis(..., 1), and a module that hides every frame keeps it hidden even if the game rewrites
+-- the byte.
+-- Its C API through LuaJIT's ffi: meebhide_abi() 1, meebhide_ready(), meebhide_set(name, hidden), meebhide_clear().
+pcall(ffi.cdef, 'void* GetModuleHandleA(const char* name);');
+pcall(ffi.cdef, 'void* GetProcAddress(void* mod, const char* name);');
+local NH = { names = {}, mod = 0, fn = nil, frame = 0 };   -- names: id -> frame of the last hide asked
+local function nh_api()
+    local okl, loaded = pcall(function () return AshitaCore:GetPluginManager():IsLoaded('meebhide'); end);
+    if (not okl or not loaded) then
+        NH.mod, NH.fn, NH.names = 0, nil, {};   -- unloaded: its Release showed everything
+        return nil;
+    end
+    local okm, mod = pcall(ffi.C.GetModuleHandleA, 'meebhide.dll');
+    if (not okm or mod == nil) then return nil; end
+    local base = tonumber(ffi.cast('uintptr_t', mod));
+    if (NH.fn == nil or NH.mod ~= base) then
+        NH.fn, NH.mod, NH.names = nil, base, {};
+        local function get(n, t)
+            local f = ffi.C.GetProcAddress(mod, n);
+            return (f ~= nil) and ffi.cast(t, f) or nil;
+        end
+        local abi = get('meebhide_abi', 'int32_t (__cdecl*)(void)');
+        if (abi == nil or abi() ~= 1) then return nil; end
+        local fn = {
+            ready = get('meebhide_ready', 'int32_t (__cdecl*)(void)'),
+            set   = get('meebhide_set', 'int32_t (__cdecl*)(const char*, int32_t)'),
+        };
+        if (fn.ready == nil or fn.set == nil) then return nil; end
+        NH.fn = fn;
+    end
+    if (NH.fn.ready() ~= 1) then return nil; end
+    return NH.fn;
+end
+
+-- Hide (true) or give back one game window by id through meebhide; false when the plugin isn't there.
+function U.native_hide(id, on)
+    if (on) then
+        if (NH.names[id]) then NH.names[id] = NH.frame; return true; end
+        local f = nh_api();
+        if (f == nil) then return false; end
+        if (f.set(id, 1) >= 0) then NH.names[id] = NH.frame; end
+        return true;
+    end
+    if (not NH.names[id]) then return false; end
+    NH.names[id] = nil;
+    local f = nh_api();
+    if (f ~= nil) then f.set(id, 0); end
+    return true;
+end
+
+-- Whether meebhide is loaded and hiding (for windows that cover the game's art themselves, as meeb Equipment's COVER).
+function U.native_hide_on() return nh_api() ~= nil; end
+
+local nh_tick = 0;
+ashita.events.register('d3d_present', 'meebui_ui_nativehide', function ()
+    NH.frame = NH.frame + 1;
+    if (next(NH.names) == nil) then return; end
+    nh_tick = nh_tick + 1;
+    if (nh_tick < 15) then return; end
+    nh_tick = 0;
+    local drop = {};
+    for id, at in pairs(NH.names) do
+        local okw, win = pcall(U.game_window_addr, id);
+        if (not okw or win == nil or (rd8(win + 0x6A) ~= 0 and NH.frame - at > 30)) then drop[#drop + 1] = id; end
+    end
+    for _, id in ipairs(drop) do U.native_hide(id, false); end
+end);
+ashita.events.register('unload', 'meebui_ui_nativehide_unload', function ()
+    for id in pairs(NH.names) do U.native_hide(id, false); end
+end);
+
 local MOVE_SIG = '83EC0C668B44241453558B6C2418568BF15733FF8D5E1466896E528BCB66894654897C2414897C2418E8';
 local move_fn = nil;   -- nil: not looked up yet; false: not found
 local function find_unique(sig)

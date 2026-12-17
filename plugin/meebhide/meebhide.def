@@ -1,0 +1,9 @@
+LIBRARY meebhide
+EXPORTS
+    expCreatePlugin
+    expDestroyPlugin
+    expGetInterfaceVersion
+    meebhide_abi
+    meebhide_ready
+    meebhide_set
+    meebhide_clear

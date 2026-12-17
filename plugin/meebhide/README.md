@@ -1,0 +1,62 @@
+# meebhide
+
+An Ashita v4 plugin that truly hides the game's own windows for MeebUI: the window stops drawing (its frame and
+every part, which the visibility bytes MeebUI writes leave behind: the main menu's edge lines at the right of the
+screen, Equipment's slot boxes) and stops taking mouse clicks. The window still runs as the game wants: it opens,
+closes and takes keys exactly as if shown.
+
+Ported from [genoxd/ffxi_hide_ui](https://github.com/genoxd/ffxi_hide_ui) (0BSD), a Windower 4 library:
+
+- a 5-byte detour on the game's per-window draw (hideui's `menu_draw` signature) marks when a hidden window draws;
+- that window's draw calls are dropped: by default through Ashita's own `Direct3DDrawPrimitiveUP` plugin callback
+  (`mode d3d`), or with hideui's own second detour on the game's draw primitive (`mode hook`);
+- the window's mouse byte (+0x77, hideui's `kMenuMouse`) is 0 while hidden and put back after.
+
+Without the plugin MeebUI works as before. With it loaded, every game window MeebUI hides (`U.game_windows_vis` in
+`modules/ui.lua`) is also hidden by the plugin.
+
+## Get the DLL
+
+Each push that changes `plugin/meebhide/` builds it on GitHub (workflow `meebhide`, MSVC, 32-bit). On GitHub:
+Actions > meebhide > the newest run > Artifacts > `meebhide` (a zip holding `meebhide.dll`). The workflow can also be
+run by hand there (Run workflow).
+
+Build it yourself (Visual Studio 2022 with C++, CMake 3.20+):
+
+```
+git clone https://github.com/AshitaXI/Ashita-v4beta.git
+cmake -S plugin/meebhide -B build -A Win32 -DASHITA_SDK=<path>/Ashita-v4beta/plugins/sdk
+cmake --build build --config Release
+```
+
+Output: `build/Release/meebhide.dll`.
+
+## Use
+
+Put `meebhide.dll` in Ashita's `plugins/` folder, then in game `/load meebhide` (or add `/load meebhide` to the
+startup script). MeebUI picks it up by itself.
+
+```
+/meebhide                 status: active or why not, on/off, mode, hidden windows
+/meebhide add <name>      hide a window by its id (menuwind, equip, logwindo...; /mchat probe lists open ones)
+/meebhide remove <name>   show it again
+/meebhide clear           show every window
+/meebhide off | on        stop / start hiding (kill switch)
+/meebhide mode hook       drop draws at the game's draw primitive (hideui's way) instead of Ashita's D3D callback
+/meebhide mode d3d        back to the default
+/unload meebhide          everything back as the game had it
+```
+
+## C API (for LuaJIT FFI)
+
+Undecorated cdecl exports (`meebhide.def`):
+
+| export | does |
+|---|---|
+| `int32_t meebhide_abi(void)` | 1 |
+| `int32_t meebhide_ready(void)` | 1 while the draw hook is in and hiding is on |
+| `int32_t meebhide_set(const char* name, int32_t hidden)` | 1 changed, 0 already so, -1 bad name, -2 list full (64) |
+| `void meebhide_clear(void)` | show every window |
+
+A name is the window's 8-character id (the part after `menu    ` in its resource key); trailing spaces don't matter.
+Hidden by name: every instance, until shown again.

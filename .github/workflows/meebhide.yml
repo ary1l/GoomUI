@@ -1,0 +1,39 @@
+# meebhide (plugin/meebhide): builds the 32-bit Ashita v4 plugin DLL with MSVC on each push that changes it, and on
+# demand (Actions > meebhide > Run workflow). The DLL is the run's artifact "meebhide" (a zip holding meebhide.dll):
+# put meebhide.dll in Ashita's plugins/ folder and /load meebhide.
+name: meebhide
+on:
+  push:
+    branches: [alpha, dev, main]
+    paths: ['plugin/meebhide/**', '.github/workflows/meebhide.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # Ashita v4 plugin SDK, pinned (AshitaXI/Ashita-v4beta, 2026-11-10: interface 4.30)
+      ASHITA_REPO: https://github.com/AshitaXI/Ashita-v4beta.git
+      ASHITA_SHA: a8074265f9be39474d9a5a65c4994a3170b830cb
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ashita SDK
+        shell: bash
+        run: |
+          git init -q ashita && cd ashita
+          git remote add origin "$ASHITA_REPO"
+          git sparse-checkout set plugins/sdk
+          git fetch -q --depth 1 --filter=blob:none origin "$ASHITA_SHA"
+          git checkout -q FETCH_HEAD
+          test -f plugins/sdk/Ashita.h
+      - name: Build (MSVC, Win32)
+        shell: bash
+        run: |
+          cmake -S plugin/meebhide -B build -A Win32 -DASHITA_SDK="$PWD/ashita/plugins/sdk"
+          cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meebhide
+          path: build/Release/meebhide.dll
+          if-no-files-found: error
