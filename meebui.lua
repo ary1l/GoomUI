@@ -184,6 +184,7 @@ local yesnowin = require('modules/yesnowin'); -- meeb Yes/No in place of the gam
 local winlog = require('modules/winlog'); -- game window log (/meebui winlog, session only)
 local invitewin = require('modules/invitewin'); -- meeb party invite (alpha, /meebui invite)
 local choicewin = require('modules/choicewin'); -- meeb Choices in place of the game's NPC choice list (alpha, /meebui choice)
+local mirrorwin = require('modules/mirrorwin'); -- meeb lists: Linkshell, Level Sync, Missions, Quests (alpha, /meebui lists)
 local kiwin = require('modules/kiwin');     -- meeb Key items in place of the game's (Game UI page)
 local menulook = require('modules/menulook'); -- the meeb menus' shared look (panel opacity, mascot title, row icons)
 local crumb    = require('modules/crumb');  -- crash marker: names the step a native crash happened in
@@ -372,6 +373,7 @@ local function adopt_bar(s)
     yesnowin.set_cfg(s);   -- and meeb Yes/No's
     invitewin.set_cfg(s);  -- meeb party invite's
     choicewin.set_cfg(s);  -- and meeb Choices'
+    mirrorwin.set_cfg(s);  -- and the meeb lists'
     menulook.set_cfg(s);   -- and the meeb menus' look
     timers.set_cfg(s);     -- and meebTimers'
     snap.set_cfg(s);       -- and which windows are attached to which (snap_links)
@@ -736,6 +738,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(itemwin.restore);  -- and its item / shop lists
     pcall(yesnowin.restore); -- and its yes/no questions
     pcall(choicewin.restore); -- and its NPC choice list
+    pcall(mirrorwin.restore); -- and its Linkshell / Level Sync / Missions / Quests lists
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(mapwin.restore);   -- the game's map shows again
@@ -908,6 +911,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_winlog', guard('Window log', function () winlog.update(); end));
     ashita.events.register('d3d_present', 'thud_invite_draw', guard('meeb party invite', function () invitewin.render(); end));
     ashita.events.register('d3d_present', 'thud_choice_draw', guard('meeb Choices', function () choicewin.render(); end));
+    ashita.events.register('d3d_present', 'thud_lists_draw', guard('meeb lists', function () mirrorwin.update(); mirrorwin.render(); end));
 end
 ashita.events.register('d3d_present', 'thud_sortie_draw', guard('Sortie radar', function () sortie.render(gui.open[1] and gui.page == 'content'); end));
 ashita.events.register('d3d_present', 'thud_map_draw',    guard('Minimap', function () minimap.render(); end));
@@ -1146,6 +1150,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'choice') then
         local m = choicewin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'lists') then
+        local m = mirrorwin.command(args[3] and args[3]:lower() or nil, args[4]);
         if (m ~= nil) then say(m); end
     elseif (sub == 'yesno') then
         local m = yesnowin.command(args[3] and args[3]:lower() or nil);

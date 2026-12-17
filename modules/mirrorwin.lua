@@ -1,0 +1,255 @@
+--[[
+* MeebUI: meeb lists for Linkshell, Level Sync, Missions and Quests (alpha, off by default, /meebui lists).
+*
+* While one of these game windows is open, its buttons are read from the window's own draw list (as
+* U.game_window_buttons: CTkMenuCtrlData +0x14, button +0x2A x, +0x2C y, +0x3A number) together with each button's
+* text, and drawn as a meeb list where the game had it. The game keeps the keys and the pad; a click on a row moves the
+* game's cursor there, a click on the lit row picks it as Enter would (U.game_pick). Nothing is sent by MeebUI itself.
+*
+* A button's text: genoxd/ffxi_hide_ui (0BSD) engine/hideui.cpp read_elements, a list item's text pointer at +0x40,
+* else +0x44. Rows whose text doesn't read are left out; when no row reads, the game's window stays as it is. Not yet
+* checked in game: `/meebui lists dump` writes every open game window's buttons and texts to listrows.txt, so a wrong
+* read shows there.
+--]]
+
+require('common');
+local imgui    = require('imgui');
+local bit      = require('bit');
+local settings = require('settings');
+local theme    = require('modules/theme');
+local ML       = require('modules/menulook');
+local U        = require('modules/ui');
+local snap     = require('modules/snap');
+
+local M = {};
+
+-- ids and titles (XIUI+ names, docs/native-window-ids.md)
+local TITLE = {
+    ['link1   '] = 'Linkshell', ['link2   '] = 'Linkshell Members', ['link3   '] = 'Linkshell Member',
+    ['link4   '] = 'Linkshell Message', ['link5   '] = 'Linkshell', ['link7   '] = 'Linkshell Administration',
+    ['link8   '] = 'Linkshell Invitations', ['link9   '] = 'Linkshell Invitation', ['link10  '] = 'Linkshell',
+    ['link12  '] = 'Linkshell Members', ['link13  '] = 'Linkshell Rank',
+    ['levelsyn'] = 'Level Sync',
+    ['missionm'] = 'Missions', ['miss00  '] = 'Missions',
+    ['quest00 '] = 'Quests', ['quest01 '] = 'Quests', ['quset   '] = 'Quests',
+};
+local ORDER = {};
+for id in pairs(TITLE) do ORDER[#ORDER + 1] = id; end
+table.sort(ORDER);
+
+local rd32, rd16, rd8 = ashita.memory.read_uint32, ashita.memory.read_int16, ashita.memory.read_uint8;
+local cfg = nil;
+local hidden = {};       -- id -> true while its game window is hidden by us
+local out = {};
+local moved = {};
+local P_OPEN = { true };
+local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
+    ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
+    ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+
+local function ptr_ok(p) return p ~= nil and p >= 0x10000 and p < 0x7FFF0000; end
+
+-- A game text at p (char*): printable ASCII kept, auto-translate (0xFD .. 0xFD) and colour codes dropped,
+-- a two-byte character as '?'. At most 96 bytes.
+local function text_at(p)
+    if (not ptr_ok(p)) then return nil; end
+    local t, i = {}, 0;
+    while (i < 96) do
+        local c = rd8(p + i);
+        if (c == nil or c == 0) then break; end
+        if (c == 0xFD) then   -- auto-translate: 0xFD, 4 bytes, 0xFD
+            i = i + 6;
+        elseif (c == 0x1E or c == 0x1F or c == 0x7F) then   -- colour codes: the code and its byte
+            i = i + 2;
+        elseif (c >= 0x20 and c < 0x7F) then
+            t[#t + 1] = string.char(c);
+            i = i + 1;
+        elseif (c >= 0x81) then
+            t[#t + 1] = '?';
+            i = i + 2;
+        else
+            i = i + 1;
+        end
+    end
+    local s = table.concat(t):gsub('^%s+', ''):gsub('%s+$', '');
+    return s;
+end
+
+-- The buttons of an open game window with their texts: rows = { {no, x, y, w, h, text}, ... } sorted top to bottom,
+-- then left to right; only buttons with text. Returns rows, cursor (+0x4C), win; nil when the window isn't open.
+local BUF = {};
+local function read(id)
+    local win = U.game_window_addr(id);
+    if (win == nil) then return nil; end
+    local rows, node, seen = {}, rd32(win + 0x14), 0;
+    while (ptr_ok(node) and seen < 128) do
+        seen = seen + 1;
+        local ob = rd32(node + 0x10);
+        if (rd8(node + 0x14) == 0 and ptr_ok(ob) and rd16(ob) == 1) then
+            local s = text_at(rd32(ob + 0x40));
+            if (s == nil or s == '') then s = text_at(rd32(ob + 0x44)); end
+            if (s ~= nil and s ~= '') then
+                rows[#rows + 1] = { rd16(ob + 0x3A), rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E), rd16(ob + 0x30), s };
+            end
+        end
+        local nxt = rd32(node);
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    table.sort(rows, function (a, b) if (a[3] ~= b[3]) then return a[3] < b[3]; end return a[2] < b[2]; end);
+    return rows, rd16(win + 0x4C), win;
+end
+
+local function give_back(id)
+    if (hidden[id]) then
+        pcall(U.game_windows_vis, { [id] = true }, 1);
+        pcall(U.game_windows_cursor, { [id] = true }, 1);
+        hidden[id] = nil;
+    end
+end
+
+local function draw(id, rows, cur, rect, focused)
+    local d = imgui.GetIO().DisplaySize;
+    local key = 'lists_' .. id:gsub(' ', '');
+    local pos = cfg.lists_pos and cfg.lists_pos[id] or nil;
+    local ex, ey = pos and tonumber(pos[1]) or nil, pos and tonumber(pos[2]) or nil;
+    if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
+    imgui.SetNextWindowPos({ ex, ey }, ImGuiCond_Always);
+    snap.raise(key);
+    snap.pre(key, true);
+    local fp = theme.font_push((tonumber(cfg.lists_fs) or 100) / 100);
+    if (imgui.Begin('##meebui_' .. key, P_OPEN, FLAGS)) then
+        snap.post(key, snap.all);
+        snap.grab(key);
+        local wx, wy = imgui.GetWindowPos();
+        if (snap.dragging(key)) then
+            cfg.lists_pos = cfg.lists_pos or {};
+            local p = cfg.lists_pos[id];
+            if (p == nil or p[1] ~= wx or p[2] ~= wy) then cfg.lists_pos[id] = { wx, wy }; moved[id] = true; end
+        elseif (moved[id]) then
+            moved[id] = nil;
+            pcall(settings.save, 'bar');
+        end
+        local ww, wh = imgui.GetWindowSize();
+        theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');
+        ML.title(TITLE[id] or id);
+        local w = theme.px(220);
+        for i = 1, #rows do
+            local tw = imgui.CalcTextSize(rows[i][6]);
+            if (type(tw) == 'table') then tw = tw.x or tw[1]; end
+            if (tw ~= nil and tw + theme.px(24) > w) then w = tw + theme.px(24); end
+        end
+        for i, r in ipairs(rows) do
+            local on = focused and (r[1] == cur);
+            ML.sel_push();
+            ML.lit(on, not focused, w);
+            local hit = imgui.Selectable(r[6] .. '##' .. key .. '_' .. i, on, 0, { w, 0 });
+            ML.sel_pop();
+            if (hit and focused and not snap.all) then pcall(U.game_pick, id, r[1], true, on and 'ok' or 'move'); end
+        end
+    end
+    imgui.End();
+    theme.font_pop(fp);
+end
+
+function M.render()
+    if (cfg == nil) then return; end
+    if (cfg.lists_replace ~= true) then
+        for id in pairs(hidden) do give_back(id); end
+        return;
+    end
+    local okf, focus = pcall(U.focus_id);
+    for _, id in ipairs(ORDER) do
+        local want = { [id] = true };
+        local ok, n = pcall(U.game_windows, want, out, false, true);   -- true: still open while hidden
+        local okr, rows, cur = false, nil, nil;
+        if (ok and n > 0) then okr, rows, cur = pcall(read, id); end
+        if (okr and rows ~= nil and #rows > 0) then
+            pcall(U.game_windows_vis, want, 0);
+            pcall(U.game_windows_cursor, want, 0);
+            hidden[id] = true;
+            draw(id, rows, cur, { out[2], out[3] }, okf and focus == id);
+        else
+            give_back(id);
+        end
+    end
+end
+
+function M.restore() for id in pairs(hidden) do give_back(id); end end
+
+function M.set_cfg(t) cfg = t; end
+
+-- Every open game window's buttons, texts and list state to <addon>\listrows.txt.
+local function dump()
+    local all, lines = {}, {};
+    pcall(U.game_window_ids, all);
+    local okf, focus = pcall(U.focus_id);
+    lines[#lines + 1] = 'focus: ' .. tostring(okf and focus or '?');
+    for id in pairs(all) do
+        local win = U.game_window_addr(id);
+        if (win ~= nil) then
+            local okl, page, top, count = pcall(U.game_window_list, id);
+            lines[#lines + 1] = ('[%s] win %08X cursor %d shown %d list %s'):format(id, win, rd16(win + 0x4C), rd16(win + 0x58),
+                (okl and page ~= nil) and ('page %d top %d count %d'):format(page, top, count) or 'none');
+            local node, seen = rd32(win + 0x14), 0;
+            while (ptr_ok(node) and seen < 128) do
+                seen = seen + 1;
+                local ob = rd32(node + 0x10);
+                if (rd8(node + 0x14) == 0 and ptr_ok(ob)) then
+                    local kind = rd16(ob);
+                    if (kind == 1) then
+                        local p40, p44, mb = rd32(ob + 0x40), rd32(ob + 0x44), rd32(ob + 0x0C);
+                        lines[#lines + 1] = ('  btn %d at %d,%d %dx%d st %08X  +40 %08X "%s"  +44 %08X "%s"  mb %08X'):format(
+                            rd16(ob + 0x3A), rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E), rd16(ob + 0x30), rd32(ob + 0x10),
+                            p40, tostring(text_at(p40)), p44, tostring(text_at(p44)), mb);
+                    else
+                        lines[#lines + 1] = ('  kind %d'):format(kind);
+                    end
+                end
+                local nxt = rd32(node);
+                if (nxt == node) then break; end
+                node = nxt;
+            end
+        end
+    end
+    local path = addon.path .. '\\listrows.txt';
+    local f = io.open(path, 'w');
+    if (f == nil) then return 'meeb lists: could not write ' .. path; end
+    f:write(table.concat(lines, '\n'), '\n');
+    f:close();
+    return 'meeb lists: open windows written to ' .. path;
+end
+
+local dump_at = nil;
+function M.update()
+    if (dump_at ~= nil and os.clock() >= dump_at) then
+        dump_at = nil;
+        local ok, m = pcall(dump);
+        print(ok and m or ('meeb lists dump: ' .. tostring(m)));
+    end
+end
+
+function M.command(arg, arg2)
+    if (cfg == nil) then return nil; end
+    if (arg == 'dump') then
+        local wait = tonumber(arg2 or '');
+        if (wait ~= nil and wait > 0) then
+            dump_at = os.clock() + math.min(wait, 60);
+            return ('meeb lists: dump in %d s. Open the game menu now.'):format(math.min(wait, 60));
+        end
+        local ok, m = pcall(dump);
+        return ok and m or ('meeb lists dump: ' .. tostring(m));
+    end
+    if (arg == 'reset') then
+        cfg.lists_pos = nil;
+        for id in pairs(TITLE) do pcall(snap.detach, 'lists_' .. id:gsub(' ', '')); end
+        pcall(settings.save, 'bar');
+        return 'meeb lists: back where the game\'s windows open.';
+    end
+    cfg.lists_replace = (cfg.lists_replace ~= true);
+    pcall(settings.save, 'bar');
+    return 'meeb lists (Linkshell, Level Sync, Missions, Quests) ' ..
+        (cfg.lists_replace and 'on: they take the place of the game\'s lists.' or 'off.');
+end
+
+return M;
