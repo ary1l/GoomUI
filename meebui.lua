@@ -695,7 +695,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(listwin.restore);  -- the game's spell / ability lists show again
     pcall(kiwin.restore);    -- the game's key item window shows again
     pcall(conqwin.restore);  -- the game's Conquest Status / Points boxes show again
-    pcall(ctimer.restore);   -- the game's own content count shows again
+    pcall(ctimer.restore); pcall(ctimer.restore_tests);   -- the game's own content count shows again
     pcall(mainwin.restore);  -- and its main menu
     pcall(checkwin.restore); -- and its Check window
     pcall(menulift.restore); -- the game's menus back where it had them
@@ -977,6 +977,7 @@ local HELP = {
     '/meebui points [reset]          meeb Points tracker: EXP, CP, LP and exemplar per hour (on/off; reset: start over)',
     '/meebui conquest                meeb Conquest: region owners, days to tally, conquest points (on/off)',
     '/meebui timer                   content time left (Odyssey ...) in its own movable panel (on/off)',
+    '/meebui timer moveoff <id>      test: move a game window off screen and back (ids from /mui cmd probe)',
     '/meebui modeframes              target bar: a frame colour per mode (pick, Switch Target, focus) (on/off)',
     '/meebui tradeframe [native]     meeb frame and title round the game\'s trade window (native: round Trust Ascension, Merits...)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
@@ -1116,7 +1117,7 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         local m = conqwin.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'timer') then
-        local m = ctimer.command();
+        local m = ctimer.command(args[3] and args[3]:lower() or nil, args[4] and args[4]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'points') then
         local m = points.command(args[3] and args[3]:lower() or nil);

@@ -112,7 +112,7 @@ local function game_vis(v)
     end
     game_hidden = (v == 0);
 end
-function M.restore() if (game_hidden or next(away) ~= nil) then game_vis(1); end end
+function M.restore() if (game_hidden or away['gaugewin'] ~= nil or away['cnttime '] ~= nil) then game_vis(1); end end
 
 function M.render()
     if (cfg == nil or cfg.ctimer_on == false) then placed = false; M.restore(); return; end
@@ -146,7 +146,34 @@ end
 
 function M.set_cfg(t) cfg = t; placed = false; end
 
-function M.command()
+-- /mui timer moveoff <id>: a test (dev 12-17, Limbus' Temenos gauge at the top left didn't hide): moves that game
+-- window off screen with the game's own move, or back if it is off. For finding which window draws a gauge.
+local test_off = {};
+function M.moveoff(id)
+    if (id == nil or id == '') then return 'usage: /mui timer moveoff <window id> (from /mui cmd probe, like titlewin)'; end
+    id = (id .. '        '):sub(1, 8);
+    local okU, U = pcall(require, 'modules/ui');
+    if (not okU or U.game_window_move == nil) then return 'moveoff: not available'; end
+    if (test_off[id]) then
+        test_off[id] = nil;
+        pcall(move_back, U, id);
+        return 'moveoff: ' .. id .. ' back where the game had it.';
+    end
+    if (U.game_window_addr(id) == nil) then return 'moveoff: no open game window ' .. id .. '.'; end
+    pcall(move_off, U, id);
+    if (away[id] == nil) then return 'moveoff: ' .. id .. ' could not be moved.'; end
+    test_off[id] = true;
+    return 'moveoff: ' .. id .. ' moved off screen. Same command again puts it back.';
+end
+function M.restore_tests()
+    local okU, U = pcall(require, 'modules/ui');
+    if (not okU) then return; end
+    for id in pairs(test_off) do pcall(move_back, U, id); end
+    test_off = {};
+end
+
+function M.command(a, id)
+    if (a == 'moveoff') then return M.moveoff(id); end
     if (cfg == nil) then return nil; end
     cfg.ctimer_on = (cfg.ctimer_on == false);
     pcall(settings.save, 'bar');
