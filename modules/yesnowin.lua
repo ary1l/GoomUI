@@ -61,12 +61,43 @@ local function question(id)
     return t, win;
 end
 
+-- The game draws comyn's Yes / No buttons even with its visibility bytes at 0 (dev's Shut Down probe 12-17: comyn
+-- visible 0 0, buttons inside meeb's box), as menuwind does (mainwin move_one): so it also goes off screen to the right
+-- with the game's own move (U.game_window_move), and back to where the game had it when the question ends.
+-- away[id] = { win, x, y, fx, fy }: the game's position (+0x52/+0x54) and its frame's left / top as screen shares.
+local away = {};
+local function move_off(id, fx, fy)
+    local win = U.game_window_addr(id);
+    if (win == nil) then return; end
+    local a = away[id];
+    if (a ~= nil and a[1] ~= win) then away[id], a = nil, nil; end   -- a new window: the old one is gone
+    local okr, rw = pcall(U.game_ref);
+    if (not okr or rw == nil) then return; end
+    local okp, x, y = pcall(U.game_window_pos, win);
+    if (not okp or x == nil) then return; end
+    if (a == nil) then
+        local okm, did = pcall(U.game_window_move, win, x + rw, y);
+        if (okm and did) then away[id] = { win, x, y, fx, fy }; end
+    elseif (x ~= a[2] + rw) then   -- the game put it back: keep its new place, move again
+        a[2], a[3] = x, y;
+        pcall(U.game_window_move, win, x + rw, y);
+    end
+end
+local function move_back(id)
+    local a = away[id];
+    if (a == nil) then return; end
+    away[id] = nil;
+    local okw, win = pcall(U.game_window_addr, id);
+    if (okw and win == a[1]) then pcall(U.game_window_move, win, a[2], a[3]); end   -- only a window still open
+end
+
 local function give_back(id)
     if (hidden[id]) then
         pcall(U.game_windows_vis, { [id] = true }, 1);
         pcall(U.game_windows_cursor, { [id] = true }, 1);
         hidden[id] = nil;
     end
+    move_back(id);
 end
 
 local function draw(id, text, win, rect)
@@ -123,7 +154,9 @@ function M.render()
             pcall(U.game_windows_cursor, { [id] = true }, 0);
             hidden[id] = true;
             shown = true;
-            draw(id, text, win, { out[2], out[3] });
+            if (away[id] == nil or away[id][1] ~= win) then pcall(move_off, id, out[2], out[3]); else pcall(move_off, id); end
+            local a = away[id];
+            draw(id, text, win, (a ~= nil) and { a[4], a[5] } or { out[2], out[3] });   -- where the game had it
         else
             give_back(id);
         end
