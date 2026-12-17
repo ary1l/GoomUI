@@ -92,9 +92,52 @@ local function bag_rows(inv, b)
 end
 
 -- The rows for an open window when they match the game's count: rows, title; else nil and the counts.
+-- Bazaar > Set Prices fills the shop window with your own items, no 0x03C (dev 12-17 on 1497; view asked 02:56Z, the
+-- other agent's R18b). Which of your items it lists isn't known yet (the shot had 30, then 78 rows), so three sets are
+-- tried, each in Inventory slot order: all carried; not Ex (item flag 0x4000, LSB ITEM_FLAG_EX: can't be sold to
+-- players); not Ex and not worn. Only a set whose count is the game's is drawn; the counts are said once in chat to
+-- settle which. Right column: the price already set (Ashita sdk item_t Price: "if being sold in bazaar").
+local baz_told = {};
+local function bazaar_rows(count)
+    local inv = AshitaCore:GetMemoryManager():GetInventory();
+    local res = AshitaCore:GetResourceManager();
+    if (inv == nil) then return nil; end
+    local worn = {};
+    for slot = 0, 15 do
+        local eq = inv:GetEquippedItem(slot);
+        local ix = eq and eq.Index or 0;
+        if (ix ~= 0 and bit.rshift(ix, 8) == 0) then worn[bit.band(ix, 0xFF)] = true; end
+    end
+    local all, noex, sell = {}, {}, {};
+    for i = 1, (inv:GetContainerCountMax(0) or 0) do
+        local it = inv:GetContainerItem(0, i);
+        if (it ~= nil and it.Id ~= 0 and it.Id ~= 65535) then
+            local r = { id = it.Id, n = it.Count or 1, price = it.Price or 0, bz = true };
+            all[#all + 1] = r;
+            local ri = res:GetItemById(it.Id);
+            if (ri ~= nil and bit.band(ri.Flags or 0, 0x4000) == 0) then
+                noex[#noex + 1] = r;
+                if (not worn[i]) then sell[#sell + 1] = r; end
+            end
+        end
+    end
+    local k = ('%d:%d:%d:%d'):format(count, #all, #noex, #sell);
+    if (not baz_told[k]) then
+        baz_told[k] = true;
+        print(('[MeebUI] meeb Bazaar check: game %d rows; carried %d, not Ex %d, not Ex and not worn %d.')
+            :format(count, #all, #noex, #sell));
+    end
+    if (#sell == count) then return sell; end
+    if (#noex == count) then return noex; end
+    if (#all == count) then return all; end
+    return nil;
+end
+
 local function rows_for(id, count)
     if (SHOP[id]) then
         if (#shop == count) then return shop, 'Shop'; end
+        local okb, b = pcall(bazaar_rows, count);
+        if (okb and b ~= nil) then return b, 'Bazaar'; end
         return nil, #shop;
     end
     if (id == 'bank    ') then
@@ -194,13 +237,14 @@ local function draw(id, rows, title, row, rect)
         end
         local ww, wh = imgui.GetWindowSize();
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
-        if (SHOP[id]) then ML.title(('%s  (%d)   %s gil'):format(title, #rows, gil()));
+        if (SHOP[id] and title == 'Shop') then ML.title(('%s  (%d)   %s gil'):format(title, #rows, gil()));
         else ML.title(('%s  (%d)'):format(title, #rows)); end
         imgui.BeginChild('##gitems_list_' .. key, { w, theme.px(260) }, BORDER);
         local lit = nil;
         for n, e in ipairs(rows) do
             local nm, res = iname(e.id);
-            local right = SHOP[id] and (tostring(e.price) .. 'g') or ((e.n or 1) > 1 and ('x' .. e.n) or '');
+            local right = (e.bz and ((e.price or 0) > 0 and (tostring(e.price) .. 'g') or ''))
+                or SHOP[id] and (tostring(e.price) .. 'g') or ((e.n or 1) > 1 and ('x' .. e.n) or '');
             local on = (row == n);
             if (on) then lit = res; end
             -- a click picks the row in the game's Items window, as Enter on it (ui.lua game_pick: rows on the page
