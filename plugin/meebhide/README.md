@@ -36,6 +36,12 @@ Output: `build/Release/meebhide.dll`.
 Put `meebhide.dll` in Ashita's `plugins/` folder, then in game `/load meebhide` (or add `/load meebhide` to the
 startup script). MeebUI picks it up by itself.
 
+The DLL is built against the newest Ashita v4 SDK. If `/load meebhide` says the plugin can't load, update Ashita
+first.
+
+Worth checking in game: hideui also hooks the game's mouse mode and menu input for hidden prompts; meebhide only turns
+off the window's mouse byte. A hidden window that takes the pointer may still switch the cursor out of world mode.
+
 ```
 /meebhide                 status: active or why not, on/off, mode, hidden windows
 /meebhide add <name>      hide a window by its id (menuwind, equip, logwindo...; /mchat probe lists open ones)
