@@ -179,7 +179,8 @@ end
 -- Magic in kinds, as the game's own Magic list (dev's screenshot 12-16: White Magic, Black Magic, Songs, Ninjutsu,
 -- Summoning, Blue Magic, Geomancy). The number is the spell resource's Type (Windower ResourceExtractor
 -- MagicType.cs: 1 White, 2 Black, 3 Summoner pact, 4 Ninjutsu, 5 Bard song, 6 Blue, 7 Geomancy, 8 Trust).
--- cat 'ma' is the kinds, 'ma1' .. 'ma7' one kind's spells.
+-- cat 'ma' is the kinds, 'ma1' .. 'ma7' one kind's spells, 'ma0' every spell you can cast now on this job and
+-- support job: what Magic opens, as the game's menu (dev 12-17); Left on its first page goes to the kinds.
 local KINDS = { { 1, 'White Magic' }, { 2, 'Black Magic' }, { 5, 'Songs' }, { 4, 'Ninjutsu' }, { 3, 'Summoning' },
     { 6, 'Blue Magic' }, { 7, 'Geomancy' } };
 local function kind_of(c) return tonumber((c or ''):match('^ma(%d)$')); end
@@ -339,7 +340,7 @@ local function build(c)
                 if (e.kind == 'ma') then
                     local trust = h ~= nil and h.is_trust(e.res);
                     local gear = GEAR_SPELLS[e.name];
-                    if ((c == 'trust') == trust and (want == nil or e.res.Type == want)
+                    if ((c == 'trust') == trust and (want == nil or want == 0 or e.res.Type == want)
                         and (pl:HasSpell(e.res.Index) or (gear ~= nil and carries(gear)))) then
                         ok = trust or (h == nil) or h.spell_on_job(e.res);
                         if (ok and bs ~= nil and e.res.Skill == 43) then ok = bs[e.res.Index] == true; end
@@ -656,7 +657,7 @@ local function entries()
             local okS, sp = pcall(require, 'modules/stpick');   -- off by default: the arrow's enemy, read only
             if (okS) then sp.arm(); end
         end };
-        t[#t + 1] = { 'Magic', 'ma' };
+        t[#t + 1] = { 'Magic', 'ma0' };
         t[#t + 1] = { 'Abilities', 'ab' };
         t[#t + 1] = { 'Trust', 'trust' };
         t[#t + 1] = { 'Items', 'item' };
@@ -666,7 +667,7 @@ local function entries()
         return t;
     end
     if (has_target()) then t[#t + 1] = { 'Attack', function () send('/attack <t>'); end }; end
-    t[#t + 1] = { 'Magic', 'ma' };
+    t[#t + 1] = { 'Magic', 'ma0' };
     t[#t + 1] = { 'Abilities', 'ab' };
     t[#t + 1] = { 'Trust', 'trust' };
     t[#t + 1] = { 'Items', 'item' };
@@ -724,6 +725,10 @@ local function keys(ents)
             -- wraps round, as the game's menus do (dev 12-15): Up on the first row goes to the last, Down on the last to the first
             if (kb.col == 'left') then kb.row = ((kb.row + d - 1) % math.max(#ents, 1)) + 1;
             else kb.lrow = ((kb.lrow + d - 1) % math.max(#list, 1)) + 1; kb.scroll = true; end
+        elseif (c == 'left' and cat == 'ma0' and kb.lrow <= math.max(1, kb.page or 8)) then
+            -- every spell, Left on its first page: the kinds of magic (dev 12-17, as the game's menu)
+            cat, filter[1], view.key = 'ma', '', nil;
+            kb.col, kb.lrow, kb.scroll = 'right', 1, true;
         elseif ((c == 'left' or c == 'right') and solo_list(cat) and list ~= nil) then
             -- a list shown alone: Left / Right a page up / down, as the game's lists (dev 12-17)
             local pg = math.max(1, kb.page or 8);
@@ -748,6 +753,8 @@ local function keys(ents)
             cat, filter[1], view.key = 'ab', '', nil;
             kb.col, kb.lrow, kb.scroll = 'right', 1, true;
             for r, e2 in ipairs(build('ab')) do if (e2.cat == was) then kb.lrow = r; end end
+        elseif (c == 'back' and cat == 'ma0') then
+            cat, kb.col = nil, 'left';
         elseif (c == 'back' and kind_of(cat) ~= nil) then
             -- a kind's spells: back to Magic's kinds, on that kind's row
             local was = cat;
@@ -831,7 +838,7 @@ local function draw(native)
             local key = kb.on and kb.col == 'left' and kb.row == i;
             -- the open list's entry, with the keys' cursor on another row: dim, so the lit bar is where the cursor is
             -- (aryl 12-14: Magic stayed lit after Left while the cursor was on Items)
-            local open = type(act) == 'string' and (cat == act or (act == 'ma' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
+            local open = type(act) == 'string' and (cat == act or (act == 'ma0' and is_magic(cat)) or (act == 'ab' and is_ability(cat)));
             local dim = kb.on and not key and open;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, { 0.35, 0.35, 0.40, 0.55 }); end
             local iw = ML.icon(e[1]);
