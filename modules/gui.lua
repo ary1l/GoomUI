@@ -1858,7 +1858,8 @@ local CMD_MAIN = {
 };
 local CMDS = nil;
 local function md_plain(t)
-    t = t:gsub('\\|', '\1'):gsub('%[([^%]]*)%]%([^%)]*%)', '%1'):gsub('%*%*', ''):gsub('`', ''):gsub('\1', '|');
+    t = t:gsub('\\|', '\1'):gsub('%[([^%]]*)%]%([^%)]*%)', '%1'):gsub('%*%*', ''):gsub('%*([^%*]+)%*', '%1')
+        :gsub('`', ''):gsub('\1', '|');
     return (t:gsub('^%s+', ''):gsub('%s+$', ''));
 end
 local function cmds()
@@ -1873,7 +1874,21 @@ local function cmds()
         if (h ~= nil) then cur = { h, { } }; CMDS[#CMDS + 1] = cur;
         elseif (cur ~= nil and ln:sub(1, 2) == '| ' and not ln:match('^| Command') and not ln:match('^|%-')) then
             local a, b = ln:gsub('\\|', '\1'):match('^|%s*(.-)%s*|%s*(.-)%s*|%s*$');
-            if (a ~= nil) then cur[2][#cur[2] + 1] = { md_plain(a:gsub('\1', '\\|')), md_plain(b:gsub('\1', '\\|')) }; end
+            if (a ~= nil) then
+                local c = md_plain(a:gsub('\1', '\\|'));
+                -- shown as the words after /meebui (the page says /mui and /meebui are the same) and, dim under the
+                -- description, the rest from the first <x>, [x], a|b or number on (dev 12-17: long commands wrapped)
+                local words, args = c:gsub('^/meebui%s*', ''):gsub('^/mui%s*', ''), '';
+                local at = nil;
+                local pos = 1;
+                for tok, e in words:gmatch('(%S+)()') do
+                    if (tok:find('[<%[|]') or tok:match('^[%d%.%-]+$')) then at = pos; break; end
+                    pos = e;
+                end
+                if (at ~= nil) then args = words:sub(at):gsub('^%s+', ''); words = words:sub(1, at - 1):gsub('%s+$', ''); end
+                if (words == '') then words = (args == '') and '/meebui' or '(on its own)'; end
+                cur[2][#cur[2] + 1] = { c, md_plain(b:gsub('\1', '\\|')), words, args };
+            end
         end
     end
     f:close();
@@ -1912,7 +1927,7 @@ local function page_cmds()
         G.cmd_fs = fs;
         local m = 0;
         for _, sec in ipairs(list) do for _, r in ipairs(sec[2]) do
-            local w = imgui.CalcTextSize(r[1]);
+            local w = imgui.CalcTextSize(r[3] or r[1]);
             if (type(w) == 'table') then w = w.x or w[1]; end
             m = math.max(m, tonumber(w) or 0);
         end end
@@ -1935,11 +1950,12 @@ local function page_cmds()
                         imgui.TableNextRow();
                         imgui.TableNextColumn();
                         imgui.PushTextWrapPos(0);   -- (a command longer than the column wraps in it)
-                        imgui.TextColored(W.accent(), r[1]);
+                        imgui.TextColored(W.accent(), r[3] or r[1]);
                         imgui.PopTextWrapPos();
-                        if (imgui.IsItemClicked()) then imgui.SetClipboardText(r[1]); end
-                        W.hover('Click to copy.');
+                        if (imgui.IsItemClicked()) then imgui.SetClipboardText((r[1]:gsub('^/meebui', '/mui'))); end
+                        W.hover(r[1] .. '\nClick to copy.');
                         imgui.TableNextColumn();
+                        if ((r[4] or '') ~= '') then imgui.PushTextWrapPos(0); imgui.TextDisabled(r[4]); imgui.PopTextWrapPos(); end
                         -- long ones cut to about two lines, the rest on hover
                         local d = r[2];
                         if (#d > 170) then

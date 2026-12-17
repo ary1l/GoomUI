@@ -99,9 +99,9 @@
 | Command | Does |
 |---|---|
 | `/meebui cursor [on\|off]` | target cursor (no word: toggle) |
-| `/meebui cursor style gem\|flat\|hollow\|crystal` | style |
+| `/meebui cursor style gem\|flat\|hollow\|crystal` | the cursor's shape |
 | `/meebui cursor color\|sub <colour>` | cursor / sub-target colour (`white`, `kind`, `mp`, `tp`, ...; a wrong name lists them) |
-| `/meebui cursor size <n>` | 0.5-3 |
+| `/meebui cursor size <n>` | how big the cursor is, 0.5 to 3 |
 | `/meebui cursor lift <px>` | how much higher over players, 0-40 (clears their master level stars) |
 | `/meebui cursor float\|spin [on\|off]` | drift up and down / turn the crystal (no word: toggle) |
 | `/meebui cursor set <on\|off> <style> <colour> <sub> <size> <float> <spin> [lift]` | all at once (what *Apply cursor to all characters* sends) |

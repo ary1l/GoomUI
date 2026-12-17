@@ -21,7 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
-- Settings > Commands: one command column width for every section, descriptions use the rest of the width, and long ones show about two lines with the rest on hover.
+- Settings > Commands: commands show without the repeated /meebui, their options in grey above the description, no stray asterisks; one command column width for every section, descriptions use the rest of the width, and long ones show about two lines with the rest on hover.
 - Bazaar > Set Prices: meeb draws the list of your items with any price already set (view only; you still set prices in the game's own box). If the item count doesn't match, the game's list stays.
 - `/mui cmd` with a word it doesn't know (like `trace`) now prints how to use it instead of switching meeb Commands on or off; `/mui cmd trace` lists the game's windows after 5 s like `probe`.
 - meeb Shop: the shop's Buy / Sell box is drawn meeb style; meeb Shop's title shows your gil; the game's item box, gil box and help bar no longer show under it.
