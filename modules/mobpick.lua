@@ -32,7 +32,7 @@ local function bar() local ok, b = pcall(require, 'modules/bar'); return (ok and
 local function bar_note()
     local b = bar();
     -- with how to move on (dev 12-17: the arrows were never found): arrows in meeb Commands, a click elsewhere
-    local nm = armed and (armed.name .. (armed.keys and ', Tab' or ', click again: cast')) or nil;
+    local nm = armed and (armed.name .. (armed.keys and '' or ', click again: cast')) or nil;   -- (dev 12-17: "remove the tab")
     if (b ~= nil and b.set_pick_name ~= nil) then pcall(b.set_pick_name, nm); end
 end
 
