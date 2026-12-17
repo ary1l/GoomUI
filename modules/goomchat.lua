@@ -122,6 +122,7 @@ M.defaults = T{
     bg = T{ 32, 34, 36, 220 },          -- background colour and opacity (0-255)
     fade = false, top = T{ 32, 34, 36, 0 },   -- fade: the background goes toward this colour/opacity at the top
     frame = T{ 77, 191, 204, 0 }, frame_w = 1, round = 4,   -- frame colour/opacity, thickness, corner rounding
+    tabs_fold = true,      -- tabs and the expand button only while the mouse is over a window, drawn over its top lines
     mascot = false, mascot_a = 25,      -- the theme's mascot, faint, in each window's bottom right corner (dev 12-17: all windows)
     dock_aaev = true,      -- AAEV's strip sits inside the bottom of meebChat's lowest window (room kept for it)
     input_bar = true,      -- while typing: meebChat's own bar shows what you type (the game still does the typing)
@@ -1210,6 +1211,40 @@ local function fep_cut(wx, wy, ww, wh)
     return math.max(wy, f[2] - theme.px(4));
 end
 
+-- The tab row and the expand button at its right; returns the row's height. With Tabs on mouse-over (cfg.tabs_fold,
+-- dev 12-17: "fold into the log ... to conserve space") it is drawn over the top lines, only while the mouse is
+-- over the window, so the lines keep the whole height and don't move.
+function M.top_row(dl, wx, wy, ww, pad, fs, wn, ws, big)
+    local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
+    do   -- expand / back: a button at the tabs' right (an arrow up to expand, down to go back)
+        local bs = fs + theme.px(8);
+        local bx, by = wx + ww - pad - bs, wy + pad;
+        imgui.SetCursorScreenPos({ bx, by });
+        if (imgui.InvisibleButton('##gc_big' .. wn, { bs, bs }) and not snap.all) then ws.big = not ws.big; end
+        local hot = imgui.IsItemHovered();
+        if (hot) then imgui.SetTooltip(big and 'Back to its size (/mchat expand)' or 'Expand: see more of the log (/mchat expand)'); end
+        V1[1], V1[2], V2[1], V2[2] = bx, by, bx + bs, by + bs;
+        -- (a light button with a dark arrow: easy to find on any background, dev 12-15)
+        DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 255) or theme.u32(201, 209, 216, 230)), 4);
+        DL.AddRect(dl, V1, V2, A(theme.u32(16, 20, 24, 200)), 4, 0, theme.px(1));
+        local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.34;
+        local col = A(theme.u32(16, 20, 24));
+        if (big) then DL.AddTriangleFilled(dl, { cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.6 }, col);
+        else DL.AddTriangleFilled(dl, { cx, cy - r * 0.6 }, { cx + r, cy + r * 0.5 }, { cx - r, cy + r * 0.5 }, col); end
+    end
+    return th;
+end
+function M.fold_show(wx, wy, ww, wh, wn)
+    if (snap.all) then return true; end
+    local mx, my = imgui.GetMousePos();
+    if (mx >= wx and mx < wx + ww and my >= wy and my < wy + wh) then return true; end
+    local cur = cur_tab(wn);
+    for ti, tab in ipairs(cfg.tabs) do   -- an unread tell in a Tell tab of this window: the row shows it
+        if (ti ~= cur and win_of(tab) == wn and in_tab(tab, 'tell') and #tab.ch == 1 and unread(ti) > 0) then return true; end
+    end
+    return false;
+end
+
 local function render_win(wn)
     local ws = WIN[wn];
     if (cur_tab(wn) == nil) then ws.placed = false; return; end
@@ -1303,23 +1338,8 @@ local function render_win(wn)
         end
         if (cfg.mascot) then mascot(dl, wx, wy, wx + ww, wy + wh, alpha); end
         local pad = theme.px(8);
-        local th = draw_tabs(dl, wx + pad, wy + pad, fs, wn);
-        do   -- expand / back: a button at the tabs' right (an arrow up to expand, down to go back)
-            local bs = fs + theme.px(8);
-            local bx, by = wx + ww - pad - bs, wy + pad;
-            imgui.SetCursorScreenPos({ bx, by });
-            if (imgui.InvisibleButton('##gc_big' .. wn, { bs, bs }) and not snap.all) then ws.big = not ws.big; end
-            local hot = imgui.IsItemHovered();
-            if (hot) then imgui.SetTooltip(big and 'Back to its size (/mchat expand)' or 'Expand: see more of the log (/mchat expand)'); end
-            V1[1], V1[2], V2[1], V2[2] = bx, by, bx + bs, by + bs;
-            -- (a light button with a dark arrow: easy to find on any background, dev 12-15)
-            DL.AddRectFilled(dl, V1, V2, A(hot and theme.u32(255, 255, 255, 255) or theme.u32(201, 209, 216, 230)), 4);
-            DL.AddRect(dl, V1, V2, A(theme.u32(16, 20, 24, 200)), 4, 0, theme.px(1));
-            local cx, cy, r = bx + bs / 2, by + bs / 2, bs * 0.34;
-            local col = A(theme.u32(16, 20, 24));
-            if (big) then DL.AddTriangleFilled(dl, { cx - r, cy - r * 0.5 }, { cx + r, cy - r * 0.5 }, { cx, cy + r * 0.6 }, col);
-            else DL.AddTriangleFilled(dl, { cx, cy - r * 0.6 }, { cx + r, cy + r * 0.5 }, { cx - r, cy + r * 0.5 }, col); end
-        end
+        local fold = (cfg.tabs_fold ~= false);
+        local th = fold and -theme.px(6) or M.top_row(dl, wx, wy, ww, pad, fs, wn, ws, big);
         -- typing: the bar sits inside this window's bottom (as the game's input line sits in its log), the lines above it
         local bar_h = 0;
         if (wn == rect_wn and cfg.dock_aaev ~= false and strip_req.h > 0 and os.clock() - strip_req.at < 0.25) then
@@ -1340,6 +1360,12 @@ local function render_win(wn)
         local ok, err = true, nil;
         if (body_h > 0) then ok, err = pcall(draw_body, dl, wx + pad, body_y, ww - pad * 2, body_h, fs, wn); end
         if (not ok) then imgui.End(); theme.font_pop(pushed); error(err, 0); end
+        if (fold and M.fold_show(wx, wy, ww, wh, wn)) then   -- the tab row over the top lines
+            local sh = fs + theme.px(8);
+            V1[1], V1[2], V2[1], V2[2] = wx + pad - theme.px(3), wy + pad - theme.px(3), wx + ww - pad + theme.px(3), wy + pad + sh + theme.px(3);
+            DL.AddRectFilled(dl, V1, V2, A(theme.u32(16, 18, 20, 225)), 4);
+            M.top_row(dl, wx, wy, ww, pad, fs, wn, ws, big);
+        end
         pcall(chat_menu, wn, big);
         local nx, ny, nw, nh = math.floor(wx + 0.5), math.floor(wy + 0.5), math.floor(ww + 0.5), math.floor(wh + 0.5);
         if (maxl > 0) then   -- height comes from the line count: a dragged height snaps back
@@ -1661,6 +1687,7 @@ local function look_section()
         num('Frame thickness##gc_fw', 'frame_w', 0, 6, 1, 'Pixels.');
         num('Corner rounding##gc_round', 'round', 0, 20, 4, 'Pixels. 0: square corners.');
     end
+    check('Tabs only on mouse-over##gc_tfold', 'tabs_fold', 'Tabs and the expand button show over the top lines while the mouse is over a window (or a Tell tab has a new tell), so the lines get the whole height.');
     check('Mascot in the corner##gc_mascot', 'mascot', 'The theme\'s mascot, faint, in each window\'s bottom right corner.');
     if (cfg.mascot) then num('Mascot opacity %##gc_masa', 'mascot_a', 5, 100, 25, 'How faint it is.'); end
 end
