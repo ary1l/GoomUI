@@ -137,7 +137,10 @@ local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAuto
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
     ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
 local PANEL_BG = theme.u32(14, 12, 6, 200);
+-- the row whose submenu or window has the keys: the theme's accent, half strength (dev 12-17 "menu mismatched too":
+-- the old grey left Items unlit while meeb Inventory was open)
 local DIM = { 0.35, 0.35, 0.40, 0.55 };
+local function dim_col() local a = ML.accent(); DIM[1], DIM[2], DIM[3], DIM[4] = a[1], a[2], a[3], 0.45; return DIM; end
 
 local function draw()
     local d = imgui.GetIO().DisplaySize;
@@ -186,7 +189,7 @@ local function draw()
             if (mog and name == 'Map') then name = 'Mog House'; end
             local on = (cur == i);
             local dim = on and not here;
-            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, dim_col()); end
             local iw = ML.icon(name);
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmain_' .. i, on, 0, { w - iw, 0 })
                     and here and not snap.all) then
@@ -238,7 +241,7 @@ local function draw_sub(sid)
         for i, name in ipairs(sub[2]) do
             local on = (cur == i);
             local dim = on and not here;
-            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, dim_col()); end
             if (imgui.Selectable(((on and here) and '> ' or '') .. name .. '##gmsub_' .. i, on, 0, { w, 0 }) and not snap.all) then
                 -- picks the row in the game, as Enter on it (ui.lua game_pick)
                 if (vmap ~= nil) then pcall(U.game_pick, sid, vmap[i], true); else pcall(U.game_pick, sid, i + off); end
@@ -335,7 +338,7 @@ local function solo_draw(id, sub, x, y)
             local i = sub.ord and sub.ord[r] or r;   -- the row's button number (the game's cursor value)
             local on = (cur == i);
             local dim = on and not here;
-            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
+            if (dim) then imgui.PushStyleColor(ImGuiCol_Header, dim_col()); end
             local lv = sub.lv and job_lv(i) or nil;
             if (lv ~= nil and lv > 0) then name = ('%-13s L%d'):format(name, lv); end
             if (lv ~= nil and lv == 0) then imgui.PushStyleColor(ImGuiCol_Text, { 0.55, 0.55, 0.55, 1 }); end

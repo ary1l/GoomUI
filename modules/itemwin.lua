@@ -179,6 +179,47 @@ local function gil()
     return t;
 end
 
+-- The game's item description box, while meeb Inventory shows the lit item's own (dev 12-17 shot: "Flask of
+-- panacea" above the chat log). Its id is taken from the shop probe (iteminfo: the item's description there); not
+-- probed in Items.
+local INV_HIDE = { ['iteminfo'] = true };
+local inv_extra = false;
+local function inv_extras(on)
+    if (on) then pcall(U.game_windows_vis, INV_HIDE, 0);
+    elseif (inv_extra) then pcall(U.game_windows_vis, INV_HIDE, 1); end
+    inv_extra = on;
+end
+
+-- Is meeb Inventory's lit row the game's own item? The game's selected item (Ashita IInventory GetSelectedItemId,
+-- "the selected item id") against the item on meeb's lit row. Dev 12-17: meeb lit Kindred's Seal / Lustreless Hide
+-- while the game's box showed Piece of void torsowear: COR / Flask of panacea. On a mismatch held 0.3 s the game's
+-- window stays for the rest of that open, and both are named once in chat (Enter acts on the game's item, so meeb must
+-- not show another). An id of 0 or 65535 (nothing selected) is no mismatch.
+local inv_bad, inv_t, inv_told = false, nil, {};
+local function item_name(i)
+    local r = AshitaCore:GetResourceManager():GetItemById(i or 0);
+    return (r ~= nil and r.Name ~= nil and r.Name[1]) or tostring(i);
+end
+local function inv_matches(rows, row)
+    if (inv_bad) then return false; end
+    local sel = AshitaCore:GetMemoryManager():GetInventory():GetSelectedItemId();
+    if (sel == nil or sel == 0 or sel == 65535 or row == nil or rows[row] == nil or rows[row].id == sel) then
+        inv_t = nil;
+        return true;
+    end
+    local now = os.clock();
+    if (inv_t == nil) then inv_t = now; end
+    if (now - inv_t < 0.3) then return true; end
+    inv_bad = true;
+    local k = ('%d:%d'):format(sel, rows[row].id);
+    if (not inv_told[k]) then
+        inv_told[k] = true;
+        print(('[MeebUI] meeb Items: the game\'s item is %s, MeebUI\'s lit row %d is %s; the game\'s window stays.')
+            :format(item_name(sel), row, item_name(rows[row].id)));
+    end
+    return false;
+end
+
 local function shop_extras(on)
     if (on) then
         pcall(U.game_windows_vis, SHOP_HIDE, 0);   -- each frame: they may open after the list
@@ -293,11 +334,13 @@ function M.render()
     if (cfg.items_replace ~= true) then
         for id in pairs(hidden) do give_back(id); end
         shop_extras(false);
+        inv_extras(false);
         main_back();
         return;
     end
     render_lists();
     shop_extras(hidden['shop    '] == true);
+    inv_extras(hidden['inventor'] == true);
     -- the Buy / Sell box: meeb while the game's is open; hidden, not drawn, while meeb Shop's list is up
     local okm, nm = pcall(U.game_windows, SHOPMAIN, out, false, true);
     if (okm and (nm or 0) > 0) then
@@ -340,14 +383,22 @@ render_lists = function ()
                         :format(id:gsub('%s+$', ''), count, title or 0));
                 end
             else
-                pcall(U.game_windows_vis, { [id] = true }, 0);
-                pcall(U.game_windows_cursor, { [id] = true }, 0);
-                hidden[id] = true;
                 local okr, row = pcall(U.game_window_row, id);
-                draw(id, rows, title, okr and row or nil, { out[2], out[3] });   -- (a bag's list and Inventory both show)
+                row = okr and row or nil;
+                local okm, same = true, true;
+                if (id == 'inventor') then okm, same = pcall(inv_matches, rows, row); end
+                if (okm and not same) then
+                    give_back(id);
+                else
+                    pcall(U.game_windows_vis, { [id] = true }, 0);
+                    pcall(U.game_windows_cursor, { [id] = true }, 0);
+                    hidden[id] = true;
+                    draw(id, rows, title, row, { out[2], out[3] });   -- (a bag's list and Inventory both show)
+                end
             end
         else
             give_back(id);
+            if (id == 'inventor') then inv_bad, inv_t = false, nil; end   -- closed: the next open checks again
         end
     end
 end
@@ -369,7 +420,7 @@ function M.packet_in(e)
 end
 
 -- Unload or switched off: the game's windows show again.
-function M.restore() for id in pairs(hidden) do give_back(id); end shop_extras(false); main_back(); end
+function M.restore() for id in pairs(hidden) do give_back(id); end shop_extras(false); inv_extras(false); main_back(); end
 
 function M.set_cfg(t) cfg = t; end
 

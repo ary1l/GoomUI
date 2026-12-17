@@ -21,6 +21,8 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- meeb Menu: the row whose list is open (Items while meeb Inventory is up) shows lit in the theme's accent instead of a faint grey.
+- meeb Inventory: when its lit row isn't the game's selected item, the game's own window stays (and both are named once in chat), so Enter never acts on an item meeb doesn't show. The game's item description box is hidden while meeb Inventory shows its own.
 - Menu > Items: the game's sort Options box (Auto, Manual, Recycle Bin) moves beside meeb's menus instead of covering them.
 - Settings > Game UI: the trade window frame's tip no longer shows under the game's-lists row (both tips stacked there).
 - Settings > Commands: commands show without the repeated /meebui, their options in grey above the description, no stray asterisks; one command column width for every section, descriptions use the rest of the width, and long ones show about two lines with the rest on hover.
