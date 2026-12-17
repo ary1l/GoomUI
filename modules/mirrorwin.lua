@@ -130,7 +130,9 @@ end
 -- Kept as hidden while the window is closed: if the client reuses the window and its vis byte, the next open still
 -- gets it back (the menus thread's f8e757d pattern).
 local function give_back(id)
-    if (hidden[id] and U.game_window_addr(id) ~= nil) then
+    local okw, w = false, nil;
+    if (hidden[id]) then okw, w = pcall(U.game_window_addr, id); end
+    if (hidden[id] and okw and w ~= nil) then
         pcall(U.game_windows_vis, { [id] = true }, 1);
         pcall(U.game_windows_cursor, { [id] = true }, 1);
         hidden[id] = nil;
