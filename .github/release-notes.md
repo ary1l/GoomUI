@@ -21,6 +21,7 @@ Your bag space on the Bags button, an opt-in points tracker and network bar, and
   - Commands and the Magic list move off meebChat instead of under it.
 
 **Fixed**
+- Settings > Timers: with buffs or recasts on the target bar, Kinds shown / Kinds tracked and the buff and ability lists still show (they were hidden, and the target bar page pointed back here).
 - meeb Inventory: looks for the game's own row order and follows it (it isn't the bag's slot order); chat says once whether it was found.
 - meeb Menu: the row whose list is open (Items while meeb Inventory is up) shows lit in the theme's accent instead of a faint grey.
 - meeb Inventory: when its lit row isn't the game's selected item, the game's own window stays (and both are named once in chat), so Enter never acts on an item meeb doesn't show. The game's item description box is hidden while meeb Inventory shows its own.

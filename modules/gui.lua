@@ -1539,11 +1539,13 @@ local function tab_tm_buffs(c)
     local row = view_mode(c, 'timers_bmode', 'list', 'tm_bview', true);
     if (c.timers_bmode == 'tbar') then
         imgui.TextWrapped('Your buffs get their own row on the target bar, with your debuffs: buffs nearest the panel, '
-            .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
+            .. 'then debuffs, then recasts. Which side they go, icon size and colour are on the target bar page; '
+            .. 'which buffs show is below.');
         if (imgui.Button('Target bar > You & focus##tm_go_tbtimers_bmode')) then G.page, G.bar_page = 'bar', 4; end
-        return;
     end
-    if (row) then
+    local tbar = (c.timers_bmode == 'tbar');   -- Kinds shown and the buff list apply there too (timers.lua self_buffs)
+    if (tbar) then
+    elseif (row) then
         slider(c, 'bar', 'Icon size##tm_bsz', 'timers_bsize', 20, 64, '%.0f', true);
         slider(c, 'bar', 'Icons per row##tm_brows', 'timers_rows', 0, 20, '%.0f', true);
         W.hover('More buffs than this go on in another row. 0: one row.');
@@ -1563,12 +1565,14 @@ local function tab_tm_buffs(c)
         W.hover('More rows than this go on in another column. The columns share the Width, so the list never gets wider: '
             .. 'each bar shows its icon and a short time (23m), and its name and exact time when you hover it. 0: one column.');
     end
-    grow_up(c, 'timers_up', 'timers_y', 'timers_by', 'b_h', 'tm_bup');
-    if (row) then grow_left(c, 'timers_bleft', 'timers_brx', 'tm_bleft'); end
-    fixed_card(c, 'timers_b', row, 'tm_bfix');
-    box_colour(c, 'b', 'timers_bcol', 'tm_bcol');
-    slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
-    W.hover('The time left changes to the Warning colour at this many seconds or fewer.');
+    if (not tbar) then
+        grow_up(c, 'timers_up', 'timers_y', 'timers_by', 'b_h', 'tm_bup');
+        if (row) then grow_left(c, 'timers_bleft', 'timers_brx', 'tm_bleft'); end
+        fixed_card(c, 'timers_b', row, 'tm_bfix');
+        box_colour(c, 'b', 'timers_bcol', 'tm_bcol');
+        slider(c, 'bar', 'Warn at (s left)##tm_warn', 'timers_warn', 0, 60, '%.0f', true);
+        W.hover('The time left changes to the Warning colour at this many seconds or fewer.');
+    end
     imgui.TextDisabled('Kinds shown');
     local ncol, cw = grid_cols();
     local cx = imgui.GetCursorPosX();
@@ -1619,11 +1623,15 @@ local function tab_tm_recasts(c)
     local row = view_mode(c, 'timers_rcmode', 'list', 'tm_rcview', true);
     if (c.timers_rcmode == 'tbar') then
         imgui.TextWrapped('Your recasts get their own row on the target bar, with your debuffs: buffs nearest the panel, '
-            .. 'then debuffs, then recasts. Which side they go, icon size and colour:');
+            .. 'then debuffs, then recasts. Which side they go, icon size and colour are on the target bar page; '
+            .. 'which recasts show is below.');
         if (imgui.Button('Target bar > You & focus##tm_go_tbtimers_rcmode')) then G.page, G.bar_page = 'bar', 4; end
-        return;
     end
-    if (row) then
+    -- (dev 12-17 03:58Z: on the target bar, Kinds tracked and the ability list were hidden, and the target bar page
+    -- sent you back here: the loop. The filter applies to the target bar row too, timers.lua rc_shown.)
+    local tbar = (c.timers_rcmode == 'tbar');
+    if (tbar) then
+    elseif (row) then
         slider(c, 'bar', 'Icon size##tm_rsz', 'timers_rsize', 20, 64, '%.0f', true);
         W.hover('Each recast shows its hotbar picture, dimmed while on recast (from the hotbar icon pack).');
         slider(c, 'bar', 'Icons per row##tm_rcrows', 'timers_rc_rows', 0, 20, '%.0f', true);
@@ -1637,10 +1645,12 @@ local function tab_tm_recasts(c)
         W.hover('With more than one column: the soonest rows in the right column, nearest a minimap at the bottom right. '
             .. 'Unchecked: in the left one.');
     end
-    grow_up(c, 'timers_rc_up', 'timers_ry', 'timers_rby', 'rc_h', 'tm_rcup');
-    if (row) then grow_left(c, 'timers_rc_bleft', 'timers_rc_brx', 'tm_rcbleft'); end
-    fixed_card(c, 'timers_rc', row, 'tm_rcfix');
-    box_colour(c, 'r', 'timers_rccol', 'tm_rccol');
+    if (not tbar) then
+        grow_up(c, 'timers_rc_up', 'timers_ry', 'timers_rby', 'rc_h', 'tm_rcup');
+        if (row) then grow_left(c, 'timers_rc_bleft', 'timers_rc_brx', 'tm_rcbleft'); end
+        fixed_card(c, 'timers_rc', row, 'tm_rcfix');
+        box_colour(c, 'r', 'timers_rccol', 'tm_rccol');
+    end
     slider(c, 'bar', 'READY for (s)##tm_rcr', 'timers_rc_ready', 0, 30, '%.0f', true);
     W.hover('0: gone as soon as it is back.');
     imgui.TextDisabled('Kinds tracked');
