@@ -61,6 +61,7 @@ function M.packet_in(e)
     local d = e.data;
     if (#d < 0x25) then return; end
     local mode, flags = u32(d, 0x04), d:byte(0x24 + 1);
+    M.last = { at = os.time(), mode = mode, flags = flags, len = #d, data = d:sub(0x29, math.min(#d, 0x28 + 128)) };
     if (mode == 0) then t_end, bars = nil, nil; return; end
     if (bit.band(flags, 0x02) ~= 0) then bars = read_bars(mode, d); end
     if (bit.band(flags, 0x01) == 0) then return; end            -- bars only: the timer stands as it was
@@ -243,6 +244,15 @@ end
 
 function M.command(a, id)
     if (a == 'moveoff') then return M.moveoff(id); end
+    if (a == 'dump') then   -- the last content message (0x0075) as it came: for finding where a content keeps its bars
+        local l = M.last;
+        if (l == nil) then return 'timer dump: no content message (0x0075) since MeebUI loaded. Zone in again, then try.'; end
+        local hex = l.data:gsub('.', function (c) return ('%02X'):format(c:byte()); end);
+        local txt = l.data:gsub('[^%w%p ]', '.');
+        print(('[meebui] timer dump: %d s ago, mode 0x%X, flags 0x%02X, %d bytes'):format(os.time() - l.at, l.mode, l.flags, l.len));
+        for k = 0, #hex - 1, 48 do print('  ' .. hex:sub(k + 1, k + 48) .. '  ' .. txt:sub(k / 2 + 1, k / 2 + 24)); end
+        return nil;
+    end
     if (cfg == nil) then return nil; end
     if (a == 'gauges') then
         cfg.ctimer_gauges = (cfg.ctimer_gauges == false);

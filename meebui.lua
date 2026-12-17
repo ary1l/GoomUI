@@ -978,6 +978,7 @@ local HELP = {
     '/meebui conquest                meeb Conquest: region owners, days to tally, conquest points (on/off)',
     '/meebui timer                   content time left (Odyssey ...) in its own movable panel (on/off)',
     '/meebui timer gauges            the game\'s content gauges (Izzat, Limbus) hidden or shown',
+    '/meebui timer dump              the last content message (bars) as it came, for checking',
     '/meebui timer moveoff <id>      test: move a game window off screen and back (ids from /mui cmd probe)',
     '/meebui modeframes              target bar: a frame colour per mode (pick, Switch Target, focus) (on/off)',
     '/meebui tradeframe [native]     meeb frame and title round the game\'s trade window (native: round Trust Ascension, Merits...)',
