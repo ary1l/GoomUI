@@ -273,6 +273,19 @@ local SOLO = {
     -- has checked it; the game's own list (the windows thread's frame) shows otherwise.
     ['comgenre'] = { 'Comment', { 'EXP Party', 'Battle Content', 'Missions & Quests', 'Item', 'Linkshell',
         'Looking for Friends', 'Others' }, alt = 8, test = true },
+    -- Main menu page 2's lists (ids and counts from the dev's probes 12-17 on 1477, labels from the dev's screenshots,
+    -- row order from the client's layout 51.DAT: ord[row] = the button number the game's cursor holds; alt: the count
+    -- read with the list's title). Their own nested lists stay the game's.
+    ['missionm'] = { 'Missions', { 'Nations', 'Zilart', 'Promathia', 'Aht Urhgan', 'Altana', 'Adoulin', 'Add-ons' },
+        ord = { 1, 2, 3, 4, 5, 7, 6 } },
+    ['mogcont '] = { 'View House', { 'Mog Safe', 'Mog Safe 2', 'Storage', 'Mog Locker', 'Mog Satchel', 'Mog Sack',
+        'Mog Case', 'Mog Wardrobe', 'Mog Wardrobe 2', 'Mog Wardrobe 3', 'Mog Wardrobe 4', 'Mog Wardrobe 5',
+        'Mog Wardrobe 6', 'Mog Wardrobe 7', 'Mog Wardrobe 8' }, ord = { 1, 8, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15 } },
+    ['bazaar  '] = { 'Bazaar', { 'Set Prices', 'Edit Comment' }, alt = 3 },
+    ['mcrmenu '] = { 'Macros', { 'Edit Macro', 'Edit Equip.Set' }, alt = 3 },
+    ['configwi'] = { 'Config', { 'Gameplay', 'Chat Filters', 'Font Colors', 'Windows', 'Log', 'Misc.', 'Misc. 2',
+        'Misc. 3', 'Misc. 4', 'Effects', 'Mouse/Cam.', 'Global', 'Gamepad' },
+        ord = { 1, 2, 3, 4, 10, 5, 6, 11, 12, 7, 8, 9, 13 }, alt = 14 },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
     -- of it is in.
@@ -317,7 +330,8 @@ local function solo_draw(id, sub, x, y)
         cur = okc and cur or nil;
         local okf, f = pcall(U.focus_id);
         local here = okf and f == id;   -- a window opened from it has the keys: its row shows dim
-        for i, name in ipairs(sub[2]) do
+        for r, name in ipairs(sub[2]) do
+            local i = sub.ord and sub.ord[r] or r;   -- the row's button number (the game's cursor value)
             local on = (cur == i);
             local dim = on and not here;
             if (dim) then imgui.PushStyleColor(ImGuiCol_Header, DIM); end
@@ -330,7 +344,7 @@ local function solo_draw(id, sub, x, y)
             end
             if (lv ~= nil and lv == 0) then imgui.PopStyleColor(1); end
             if (dim) then imgui.PopStyleColor(1); end
-            if (sub.cols and i % sub.cols ~= 0) then imgui.SameLine(); end
+            if (sub.cols and r % sub.cols ~= 0) then imgui.SameLine(); end
         end
     end
     imgui.End();
