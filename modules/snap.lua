@@ -315,7 +315,11 @@ local function attached(id, r)
         local x = (f and f.left and e ~= nil) and (o.x + o.w + e - r.w) or (o.x + d);
         return x, (l.side == 'above') and (o.y - r.h) or (o.y + o.h), o;
     elseif (l.side == 'left' or l.side == 'right') then
-        local y = (f and f.up and e ~= nil) and (o.y + o.h + e - r.h) or (o.y + d);
+        -- beside a pinned group (the target bar: it sits on its hotbar and grows upward, its top moving as panels come
+        -- and go) a window keeps its bottom's distance from the group's bottom, so it stays put (aryl 12-17: the gear
+        -- grid beside the target bar, and the points box above the grid, jumped while a spell was hovered in meeb Magic
+        -- and the bar's spell line opened above it)
+        local y = (e ~= nil and ((f and f.up) or PIN[l.to])) and (o.y + o.h + e - r.h) or (o.y + d);
         return (l.side == 'left') and (o.x - r.w) or (o.x + o.w), y, o;
     end
     return nil;
