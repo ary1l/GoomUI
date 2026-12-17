@@ -15,7 +15,7 @@
 *                   Inspect windows (their 10 numbers keep their own coordinates: XIUI+ moves them by hand, MeebUI
 *                   doesn't yet) and the main menu (the meeb main menu's move test has it).
 *   meebChat ...... modules/goomchat.lua M.rect(): its lowest window, in screen pixels.
-* Untested in game.
+* Untested in game. meebChat's stacked windows: all of them in the bottom half that share columns (M.rects).
 --]]
 
 require('common');
@@ -66,6 +66,19 @@ function M.render()
     if ((cy + ch) * sy <= rh * 0.5) then   -- meebChat in the top half: nothing to lift
         if (next(moved) ~= nil) then restore_all(); end
         return;
+    end
+    -- meebChat's other windows stacked on the lowest one (a tester 12-17: two chats stacked; a menu lifted above the
+    -- lowest landed behind the one above it): their columns and tops count too, while they reach the bottom half
+    if (chat.rects ~= nil) then
+        local okr2, rs = pcall(chat.rects);
+        if (okr2 and type(rs) == 'table') then
+            for _, r in ipairs(rs) do
+                local l2, r2, t2, b2 = r[1] * sx, (r[1] + r[3]) * sx, r[2] * sy, (r[2] + r[4]) * sy;
+                if (b2 > rh * 0.5 and r2 > cl and l2 < cr) then
+                    cl, cr, ct = math.min(cl, l2), math.max(cr, r2), math.min(ct, t2);
+                end
+            end
+        end
     end
 
     -- the open windows, each with its frame where the game had it (undoing our own lift)
