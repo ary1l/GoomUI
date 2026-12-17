@@ -371,7 +371,7 @@ function M.render(preview)
             if (sd.bitzer) then update_bitzer(index_of(sector, 'bitzer'), now); end
         end
     end
-    draw(px, py);
+    if (sector ~= 'Boss') then draw(px, py); end   -- hidden in a boss arena (nothing to track there)
 end
 
 function M.unload() track_end(); end
