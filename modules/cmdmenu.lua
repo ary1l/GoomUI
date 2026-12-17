@@ -526,13 +526,28 @@ local function my_tp()
     local ok, tp = pcall(function () return mm:GetParty():GetMemberTP(0); end);
     return ok and tonumber(tp) or 0;
 end
--- the game's row 'row' of 'n' (n: the rows its menu should have now); else said in chat
+-- the game's row 'row' of 'n' (n: the rows its menu should have now); else said in chat, with the reason: the row
+-- count, or the game's keys on another window (U.focus_id; game_pick only presses where the game would, manager
+-- +0x54 = the window), or the game refusing the press. aryl 12-17: "7 rows here (7 expected)" was the old message
+-- for every failure, so the count was blamed when the press was what failed.
 local function native_row(name, row, n)
     return function ()
         local cur, have = U.game_window_cursor('playermo');
         if (have == n and U.game_pick('playermo', row, true)) then return; end
-        print(('meeb %s: the game\'s command menu has %s rows here (%d expected); use the game\'s menu and tell the dev.')
-            :format(name, tostring(have), n));
+        local why;
+        if (have ~= n) then
+            why = ('the game\'s command menu has %s rows here (%d expected)'):format(tostring(have), n);
+        else
+            local okf, f = pcall(U.focus_id);
+            f = (okf and f ~= nil) and f:gsub('%s+$', '') or '';
+            if (f ~= 'playermo') then
+                why = ('the game\'s keys are on %s, not its command menu (playermo)'):format((f ~= '') and f or 'no window');
+                if (f == 'inline') then why = why .. ': close the chat line, then pick it again'; end
+            else
+                why = ('the game did not take the pick (its command menu has the keys and %d rows)'):format(n);
+            end
+        end
+        print(('meeb %s: %s. Use the game\'s menu for now and tell the dev.'):format(name, why));
     end
 end
 local function entries()
@@ -691,8 +706,15 @@ local function draw(native)
             local blink = warn and (math.floor(os.clock() * 2) % 2 == 0);
             imgui.TextColored(blink and { 1, 0.35, 0.35, 1 } or (warn and { 1, 0.6, 0.6, 1 } or { 0.85, 0.85, 0.85, 1 }), tt);
         end
-        local bw = theme.px(110);
+        -- the left column: wide enough for its longest row with the '> ' cursor mark (aryl 12-17: "Switch Target"
+        -- showed as "Switch T" at a bigger font)
         local ents = entries();
+        local bw = theme.px(110);
+        local iwx = (ML.icons_on() and (math.floor(imgui.GetFontSize() + 0.5) + theme.px(4))) or 0;   -- as ML.icon
+        for _, e in ipairs(ents) do
+            local tw = imgui.CalcTextSize('> ' .. e[1]) + iwx + theme.px(10);
+            if (tw > bw) then bw = tw; end
+        end
         if (native) then keys(ents); end
         kb.row = math.max(1, math.min(#ents, kb.row));
         for i, e in ipairs(ents) do
