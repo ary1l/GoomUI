@@ -23,24 +23,26 @@ local t_end, t_warn = nil, 60;
 
 local function u32(s, off) local a, b, c, d = s:byte(off + 1, off + 4); return a + b * 256 + c * 65536 + d * 16777216; end
 
--- The content's bars (Data, Flags 0x02; XiPackets 0x0075): Mode 0xFFFF = up to six entries of 24 bytes at +0x28
--- (Progress uint32: percent filled up to 100, 0 = greyed; Name 16 bytes, first byte 0 = not shown): Odyssey's
--- Izzat, Limbus' Temenos level and data. Mode 0x1000 (Yorcia Skirmish) = Marchland / Stronghold score, progress and
--- max. Only the entries whose name lies inside the 172-byte packet are read (XiPackets' six don't fit its 128 bytes).
--- bars = { { name, frac or nil (greyed), label } ... } or nil.
+-- The content's bars (Data, Flags 0x02; XiPackets 0x0075): Mode 0xFFFF = six entries at +0x28, each Progress (uint32:
+-- percent filled up to 100, 0 = greyed, more = no bar) and Name (16 bytes, first byte 0 = not shown). Entries are 20
+-- bytes apart, not XiPackets' 24 (its own note: six of 24 don't fit Data's 128): dev's dump in Limbus 12-17 had
+-- 'Temenos_Lv135' at +0 (Progress FFFFFFFF, no bar in game) and 'Uniq_Data0' at +40 (Progress 0x26), names empty
+-- at +20/+60/+80/+100. Mode 0x1000 (Yorcia Skirmish) = Marchland / Stronghold score, progress and max.
+-- bars = { { name, frac or nil (greyed / no bar), label } ... } or nil.
 local bars = nil;
 local function i32(d, off) local v = u32(d, off); return (v >= 0x80000000) and (v - 0x100000000) or v; end
 local function read_bars(mode, d)
     if (mode == 0xFFFF) then
         local b = {};
         for k = 0, 5 do
-            local o = 0x28 + k * 24;
+            local o = 0x28 + k * 20;
             if (o + 20 > #d) then break; end
             local name = d:sub(o + 5, o + 20):match('^[^%z]*');
             if (name ~= nil and name ~= '') then
                 local p = u32(d, o);
-                if (p == 0) then b[#b + 1] = { name, nil, '' };
-                else b[#b + 1] = { name, math.min(p, 100) / 100, ('%d%%'):format(math.min(p, 100)) }; end
+                if (p == 0) then b[#b + 1] = { name, 0, '' };              -- greyed: an empty gauge
+                elseif (p > 100) then b[#b + 1] = { name, nil, '' };       -- no bar (the game shows the name alone)
+                else b[#b + 1] = { name, p / 100, ('%d%%'):format(p) }; end
             end
         end
         return (#b > 0) and b or nil;
@@ -56,12 +58,15 @@ local function read_bars(mode, d)
 end
 
 function M.packet_in(e)
-    if (e.id == 0x00A) then t_end, bars = nil, nil; return; end   -- zoning: the content's next 0x0075 sets them again
+    if (e.id == 0x00A) then   -- zoning: cleared, unless the content's 0x0075 came with it (just before)
+        if (M.last == nil or os.clock() - M.last.clk > 3) then t_end, bars = nil, nil; end
+        return;
+    end
     if (e.id ~= 0x075) then return; end
     local d = e.data;
     if (#d < 0x25) then return; end
     local mode, flags = u32(d, 0x04), d:byte(0x24 + 1);
-    M.last = { at = os.time(), mode = mode, flags = flags, len = #d, data = d:sub(0x29, math.min(#d, 0x28 + 128)) };
+    M.last = { clk = os.clock(), at = os.time(), mode = mode, flags = flags, len = #d, data = d:sub(0x29, math.min(#d, 0x28 + 128)) };
     if (mode == 0) then t_end, bars = nil, nil; return; end
     if (bit.band(flags, 0x02) ~= 0) then bars = read_bars(mode, d); end
     if (bit.band(flags, 0x01) == 0) then return; end            -- bars only: the timer stands as it was
@@ -170,12 +175,17 @@ function M.draw_bars(dl)
     local bw, bh = theme.px(120), math.max(theme.px(6), math.floor(fs * 0.5));
     local x0 = imgui.GetCursorPosX();
     for _, b in ipairs(bars) do
-        imgui.TextColored({ 0.85, 0.85, 0.85, 1 }, b[1]);
-        imgui.SameLine(x0 + nw + theme.px(10));
-        local cx, cy = imgui.GetCursorScreenPos();
-        theme.bar(dl, cx, cy + math.floor((fs - bh) / 2), bw, bh, b[2] or 0, (b[2] ~= nil) and BAR_COL or BAR_GREY);
-        imgui.Dummy({ bw, fs });
-        if (b[3] ~= '') then imgui.SameLine(); imgui.TextColored({ 0.7, 0.85, 1, 1 }, b[3]); end
+        local name = b[1]:gsub('_', ' ');
+        if (b[2] == nil) then   -- a name alone (Limbus' level line): gold, like a heading
+            imgui.TextColored({ 1, 0.85, 0.45, 1 }, name);
+        else
+            imgui.TextColored({ 0.85, 0.85, 0.85, 1 }, name);
+            imgui.SameLine(x0 + nw + theme.px(10));
+            local cx, cy = imgui.GetCursorScreenPos();
+            theme.bar(dl, cx, cy + math.floor((fs - bh) / 2), bw, bh, b[2], (b[3] ~= '') and BAR_COL or BAR_GREY);
+            imgui.Dummy({ bw, fs });
+            if (b[3] ~= '') then imgui.SameLine(); imgui.TextColored({ 0.7, 0.85, 1, 1 }, b[3]); end
+        end
     end
 end
 
@@ -249,7 +259,7 @@ function M.command(a, id)
         if (l == nil) then return 'timer dump: no content message (0x0075) since MeebUI loaded. Zone in again, then try.'; end
         local hex = l.data:gsub('.', function (c) return ('%02X'):format(c:byte()); end);
         local txt = l.data:gsub('[^%w%p ]', '.');
-        print(('[meebui] timer dump: %d s ago, mode 0x%X, flags 0x%02X, %d bytes'):format(os.time() - l.at, l.mode, l.flags, l.len));
+        print(('[meebui] timer dump: %d s ago, mode 0x%X, flags 0x%02X, %d bytes, %d bars read'):format(os.time() - l.at, l.mode, l.flags, l.len, (bars ~= nil) and #bars or 0));
         for k = 0, #hex - 1, 48 do print('  ' .. hex:sub(k + 1, k + 48) .. '  ' .. txt:sub(k / 2 + 1, k / 2 + 24)); end
         return nil;
     end
