@@ -96,7 +96,7 @@ end
 local MOG_BAG = { [1] = true, [2] = true, [4] = true, [9] = true };   -- Mog House only (bags.lua access)
 local TO_BAGS = { 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 1, 9, 2, 4 };
 local WARDROBE = { [8] = true, [10] = true, [11] = true, [12] = true, [13] = true, [14] = true, [15] = true, [16] = true };
-local drop_e = nil;   -- the item Drop asks about
+local drop_e, drop_where = nil, nil;   -- the item Drop asks about, and the window that asks (meeb Bags or Items)
 local function in_mog()
     local ok, r = pcall(function () return require('modules/zl/client').in_mog(); end);
     if (ok and r) then return true; end
@@ -121,19 +121,12 @@ local function send_drop(e)
     data.t = -10;
 end
 local function has_room(b) return (data.max[b] or 0) > 1 and #(data.items[b] or {}) < (data.max[b] or 0) - 1; end
-local function item_menu(e, n)
-    if (not imgui.BeginPopupContextItem('##gbag_ctx_' .. n)) then return; end
-    imgui.TextDisabled(e.name);
+-- Move to and Drop for one item (e: bag, slot, count, flags, res, name). Also on meeb Items' right click (dev 12-17:
+-- "id want the drop/etc features direct from items menu"), so where names the window whose drop question shows.
+local function actions(e, where)
+    read();
     local free = (e.flags or 0) == 0;
     if (not free) then imgui.TextDisabled('(worn or in a bazaar)'); end
-    -- Use: Inventory or Temporary, items that have a target (as meeb Commands)
-    local tg = e.res and e.res.Targets or 0;
-    if ((e.bag == 0 or e.bag == 3) and tg ~= 0 and free) then
-        if (imgui.Selectable('Use##gbag_use')) then
-            AshitaCore:GetChatManager():QueueCommand(-1, ('/item "%s" %s'):format(e.name,
-                (bit.band(tg, 0xFC) ~= 0) and '<t>' or '<me>'));
-        end
-    end
     -- Move to: Inventory from any other bag; from Inventory to a bag that can take it here
     local mog = in_mog();
     if (free and e.bag ~= 3 and e.bag ~= 17 and (not MOG_BAG[e.bag] or mog)) then
@@ -160,8 +153,45 @@ local function item_menu(e, n)
     -- Drop: from Inventory, asked first (it can't be undone)
     if (e.bag == 0 and free) then
         imgui.Separator();
-        if (imgui.Selectable('Drop...##gbag_drop')) then drop_e = e; end
+        if (imgui.Selectable('Drop...##gbag_drop')) then drop_e, drop_where = e, where; end
     end
+end
+M.actions = actions;
+
+-- The Drop question, inside the window that asked (call each frame, after its rows)
+local function drop_popup(where)
+    if (drop_where ~= where) then return; end
+    if (drop_e ~= nil) then imgui.OpenPopup('##gbag_dropask'); end
+    if (imgui.BeginPopup('##gbag_dropask')) then
+        local e = drop_e;
+        if (e == nil) then imgui.CloseCurrentPopup();
+        else
+            imgui.Text(('Drop %s%s?'):format(e.name, ((e.count or 1) > 1) and (' x' .. e.count) or ''));
+            imgui.TextDisabled('It is gone for good.');
+            if (imgui.Button('Drop##gbag_dropyes')) then send_drop(e); drop_e = nil; imgui.CloseCurrentPopup(); end
+            imgui.SameLine();
+            if (imgui.Button('Cancel##gbag_dropno')) then drop_e = nil; imgui.CloseCurrentPopup(); end
+        end
+        imgui.EndPopup();
+    else
+        drop_e, drop_where = nil, nil;
+    end
+end
+M.drop_popup = drop_popup;
+
+local function item_menu(e, n)
+    if (not imgui.BeginPopupContextItem('##gbag_ctx_' .. n)) then return; end
+    imgui.TextDisabled(e.name);
+    local free = (e.flags or 0) == 0;
+    -- Use: Inventory or Temporary, items that have a target (as meeb Commands)
+    local tg = e.res and e.res.Targets or 0;
+    if ((e.bag == 0 or e.bag == 3) and tg ~= 0 and free) then
+        if (imgui.Selectable('Use##gbag_use')) then
+            AshitaCore:GetChatManager():QueueCommand(-1, ('/item "%s" %s'):format(e.name,
+                (bit.band(tg, 0xFC) ~= 0) and '<t>' or '<me>'));
+        end
+    end
+    actions(e, 'bag');
     imgui.EndPopup();
 end
 
@@ -242,21 +272,7 @@ local function draw()
         imgui.BeginChild('##gbag_list', { w, theme.px(300) }, BORDER);
         rows(w);
         imgui.EndChild();
-        if (drop_e ~= nil) then imgui.OpenPopup('##gbag_dropask'); end
-        if (imgui.BeginPopup('##gbag_dropask')) then
-            local e = drop_e;
-            if (e == nil) then imgui.CloseCurrentPopup();
-            else
-                imgui.Text(('Drop %s%s?'):format(e.name, ((e.count or 1) > 1) and (' x' .. e.count) or ''));
-                imgui.TextDisabled('It is gone for good.');
-                if (imgui.Button('Drop##gbag_dropyes')) then send_drop(e); drop_e = nil; imgui.CloseCurrentPopup(); end
-                imgui.SameLine();
-                if (imgui.Button('Cancel##gbag_dropno')) then drop_e = nil; imgui.CloseCurrentPopup(); end
-            end
-            imgui.EndPopup();
-        else
-            drop_e = nil;
-        end
+        drop_popup('bag');
         if (pick ~= nil) then
             local res = rm:GetItemById(pick);
             local s = res and res.Description and res.Description[1];

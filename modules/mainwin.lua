@@ -456,8 +456,33 @@ local EDGE = { ['fe_main '] = true, ['fp_cat  '] = true, ['fp_cat2 '] = true, ['
     -- Communication's own lists (dev's probes 12-17 22:21, both over meeb's Menu): Friend List's list (flistmai, 2432,48
     -- to 2544,106: To List, Messages, Online Stat.) and Emote List's sort box (abisortw, 2432,48 to 2544,90). The emote
     -- list itself (emote) opens at the left and is left alone.
-    ['flistmai'] = true, ['abisortw'] = true };
+    ['flistmai'] = true, ['abisortw'] = true,
+    -- Items > an item's own list (Enter on a row; dev's probe 12-17 22:44: iuse 2432,48 to 2544,90, right
+    -- over meeb's Menu). Its rows change with the item, so it stays the game's for now.
+    ['iuse    '] = true,
+    ['sortyn  '] = true };   -- its Drop's yes / no (dev's probe 12-17 22:44: 2432,124 to 2544,166)
 local edge_out, edge_set = {}, {};   -- edge_set[win]: the x we moved it to
+-- Unity's points box (ut_point, "Unity Points 99999/99999"): opens at the bottom right, over meeb's party list (dev's
+-- probes 12-17 22:40: 2432,888 to 2544,928 while ut_menu was at 2104,48 to 2216,106). Moved under ut_menu while both
+-- are open. Frames are in the game's units (U.game_ref), as above.
+local unity_set = {};   -- unity_set[win]: 'x,y' we moved it to
+local function follow_unity(rw, dx)
+    local okm, mw = pcall(U.game_window_addr, 'ut_menu ');
+    local okp, pw = pcall(U.game_window_addr, 'ut_point');
+    if (not okm or not okp or mw == nil or pw == nil) then return; end
+    local ok1, a1, ml, _, _, mb = pcall(U.game_window_frame, mw);
+    local ok2, a2, pl, pt = pcall(U.game_window_frame, pw);
+    if (not (ok1 and a1 and ok2 and a2) or ml == nil or pl == nil) then return; end
+    local tl, tt = ml, mb + math.max(1, math.floor(theme.px(6) * rw / dx));
+    if (pl == tl and pt == tt) then return; end
+    local okq, x, y = pcall(U.game_window_pos, pw);
+    if (not okq or x == nil) then return; end
+    local nx, ny = x + (tl - pl), y + (tt - pt);
+    local k = nx .. ',' .. ny;
+    if (unity_set[pw] == k) then return; end   -- once per placement (a frame that doesn't follow the move)
+    pcall(U.game_window_move, pw, nx, ny);
+    unity_set[pw] = k;
+end
 keep_on_screen = function ()
     local ok, n = pcall(U.game_windows, EDGE, edge_out, false, true);
     if (not ok or (n or 0) == 0) then return; end
@@ -481,6 +506,12 @@ keep_on_screen = function ()
         if (okf and ok2 and r > l and (r > rw or over)) then
             local gap = theme.px(6);
             local ww = (r - l) * dx / rw;   -- its width on screen
+            -- its title tab (modules/tradewin.lua) when wider (dev 12-17 shot: "Trust Ascension" over meeb's Status)
+            local tw = package.loaded['modules/tradewin'];
+            if (tw ~= nil and type(tw.tab_width) == 'function') then
+                local okt, tab_w = pcall(tw.tab_width, eid);
+                if (okt and tab_w ~= nil and tab_w > ww) then ww = tab_w; end
+            end
             -- beside meeb's menus, on the side set for nested lists (main_sub_side), else the side with room
             local lx = ml - gap - ww;
             if ((cfg.main_sub_side == 'right' and mr + gap + ww <= dx) or lx < 0) then lx = mr + gap; end
@@ -496,6 +527,7 @@ keep_on_screen = function ()
             end
         end
     end
+    follow_unity(rw, dx);
 end
 
 function M.render()

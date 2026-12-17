@@ -360,7 +360,10 @@ local function draw(id, rows, title, row, rect)
             if (not SHOP[id] and id ~= 'bank    ' and res ~= nil) then
                 local cm = package.loaded['modules/cmdmenu'];
                 if (cm ~= nil and cm.item_menu ~= nil) then
-                    pcall(cm.item_menu, { name = nm, n = e.n, res = res }, 'it' .. n);
+                    local bg = (id == 'inventor' or not SHOP[id]) and cache.bag or nil;
+                    local it = (bg ~= nil and e.slot ~= nil) and AshitaCore:GetMemoryManager():GetInventory():GetContainerItem(bg, e.slot) or nil;
+                    pcall(cm.item_menu, { name = nm, n = e.n, res = res, bag = (it ~= nil and it.Id == e.id) and bg or nil,
+                        slot = e.slot, count = e.n, flags = it and it.Flags or 0, id = e.id, where = 'items' }, 'it' .. n);
                 end
             end
             if (on and row ~= last_row[key]) then imgui.SetScrollHereY(0.5); end
@@ -368,9 +371,14 @@ local function draw(id, rows, title, row, rect)
         end
         last_row[key] = row;
         imgui.EndChild();
+        local bw = package.loaded['modules/bagwin'];
+        if (bw ~= nil and bw.drop_popup ~= nil) then pcall(bw.drop_popup, 'items'); end
         if (lit ~= nil) then
             local okd, ew = pcall(require, 'modules/equipwin');
             local t = (okd and type(ew.desc) == 'function') and ew.desc(lit) or '';
+            -- the game breaks its text for its own box's width; a break before a small letter is mid-sentence, so it
+            -- joins and wraps to this box (dev 12-17 shot: Panacea's "techniques have / been used" broke twice)
+            t = t:gsub('\n(%l)', ' %1');
             imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
             imgui.TextColored(GOLD, (lit.Name and lit.Name[1]) or '');
             if (t ~= '') then imgui.Text(t); end

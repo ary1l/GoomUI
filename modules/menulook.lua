@@ -109,19 +109,20 @@ local DL = theme.DL;
 local V1, V2, UV0, UV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };
 
 -- A meeb menu's close button (dev 12-17: "close buttons ... should be stylized"): a small x in the theme's accent at
--- the window's top right, on a soft round plate while hovered. Call inside the window, after its rows; puts the
--- cursor back where it was. true when clicked.
+-- the window's top right, on a soft round plate while hovered. Call inside the window, after its rows. Drawn and
+-- clicked without an ImGui item (dev 12-17 shot: meeb Bags grew wider each frame and ImGui stopped on "SetCursorPos
+-- ... to extend window/parent boundaries": an item at the top right of an auto-sized window pushed its edge out).
+-- true when clicked.
 function M.close(id)
     local wx, wy = imgui.GetWindowPos();
     local ww = imgui.GetWindowSize();
     if (type(ww) == 'table') then ww = ww.x or ww[1]; end
     local s = math.floor(imgui.GetFontSize() * 1.1 + 0.5);
     local pad = theme.px(5);
-    local cx, cy = imgui.GetCursorScreenPos();
     local x, y = wx + ww - pad - s, wy + pad;
-    imgui.SetCursorScreenPos({ x, y });
-    local hit = imgui.InvisibleButton(id, { s, s });
-    local hov = imgui.IsItemHovered();
+    local mx, my = imgui.GetMousePos();
+    local hov = imgui.IsWindowHovered() and mx ~= nil and mx >= x and mx < x + s and my >= y and my < y + s;
+    local hit = hov and imgui.IsMouseClicked(0);
     if (hov) then imgui.SetTooltip('Close'); end
     local dl = imgui.GetWindowDrawList();
     local p = theme.P.tp_rdy or { 230, 200, 120 };
@@ -135,7 +136,6 @@ function M.close(id)
     DL.AddLine(dl, V1, V2, col, th);
     V1[1], V1[2], V2[1], V2[2] = x + s - q, y + q, x + q, y + s - q;
     DL.AddLine(dl, V1, V2, col, th);
-    imgui.SetCursorScreenPos({ cx, cy });
     return hit;
 end
 

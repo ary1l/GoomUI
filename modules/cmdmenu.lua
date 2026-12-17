@@ -444,8 +444,12 @@ local function item_menu(e, n)
         imgui.PopTextWrapPos();
     end
     imgui.Separator();
-    if (imgui.Selectable('Open meeb Bags (move, drop)##gcmd_ctx_bag')) then
-        local bw = package.loaded['modules/bagwin'];
+    local bw = package.loaded['modules/bagwin'];
+    if (bw ~= nil and bw.actions ~= nil and e.bag ~= nil and e.slot ~= nil) then
+        -- meeb Items' rows know their bag and slot: Move to and Drop right here (dev 12-17: opening meeb Bags from the
+        -- menu was "redundant and silly")
+        bw.actions(e, e.where or 'items');
+    elseif (imgui.Selectable('Open meeb Bags (move, drop)##gcmd_ctx_bag')) then
         if (bw ~= nil) then bw.open = true; end
     end
     imgui.EndPopup();
