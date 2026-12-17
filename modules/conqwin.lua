@@ -11,6 +11,12 @@
 *                   0x05 Alliance, 0x1A + 4 * region: { ranking with beastmen, ranking without, graphics, owner },
 *                   0x86 / 0x87 / 0x88 this region's bar % San d'Oria / Bastok / Windurst (with beastmen),
 *                   0x8C days to tally, 0x90 conquest points (int32), 0x94 beastmen bar %.
+*                   Besieged (same packet, both sources agree on the bytes): 0xA0 overview u32 (bits from the low end:
+*                   Astral Candescence 2, Al Zahbi orders 2, Mamool Ja level 4, Troll level 4, Undead Swarm level 4,
+*                   then their orders 3 each), 0xA4 / 0xA8 / 0xAC one u32 per stronghold (Mamook, Halvung, Arrapago:
+*                   orders 3, forces 8, level 4, mirrors 4, then prisoners 4; LSB puts one unknown bit before
+*                   prisoners, Windower doesn't: LSB's is used), 0xB0 Imperial Standing (int32). Names of the values
+*                   from LSB data/enums al_zahbi_orders, beastman_orders, besieged_stronghold, and Windower's notes.
 *   owner ......... 0 none, else nation + 1 (LSB 0x05e_conquest.cpp; nations data/enums/nation.yaml: 0 San d'Oria,
 *                   1 Bastok, 2 Windurst, 3 Beastmen): 1 San d'Oria, 2 Bastok, 3 Windurst, 4 Beastmen.
 *   regions ....... 0-18 in LSB data/enums/region.yaml order (= Windower's field order), Ronfaure .. Tavnazian Arch.
@@ -75,6 +81,11 @@ local CAMP_NATIONS = { 'San d\'Oria', 'Bastok', 'Windurst', 'Orcs', 'Quadav', 'Y
 local COLO_ZONES = { 'Yahse Hunting Grounds', 'Ceizak Battlegrounds', 'Foret de Hennetiel', 'Yorcia Weald',
     'Morimar Basalt Fields', 'Marjami Ravine', 'Kamihr Drifts', 'Ra\'Kaznar' };
 local COALITIONS = { 'Pioneers', 'Peacekeepers', 'Couriers', 'Scouts', 'Inventors', 'Mummers' };
+local ZAHBI_ORDERS = { [0] = 'Defend Al Zahbi', 'Intercept Enemy', 'Invade Enemy Base', 'Recover the Orb' };
+local BEAST_ORDERS = { [0] = 'Training', 'Advancing', 'Attacking', 'Retreating', 'Defending', 'Preparing' };
+local BESIEGED = { 'Mamool Ja Savages', 'Troll Mercenaries', 'Undead Swarm' };
+local AC_HOLDER = { [0] = 'Al Zahbi', 'Mamool Ja Savages', 'Troll Mercenaries', 'Undead Swarm' };
+local besg = nil;   -- { standing, orders, ac, groups = { [1..3] = { orders, forces, level, mirrors, prisoners } } }
 local camp = nil;   -- { notes, held = { s, b, w, bm }, nations = { { recon, morale, prosp } }, zones = { [1..26] = { owner, ... } } }
 local colo = nil;   -- { ranks = { [1..6] }, zones = { [1..8] = { rate, biv, max } }, bayld }
 
@@ -128,6 +139,18 @@ function M.packet_in(e)
     t.cp = u32(d, 0x90);
     local bal = d:byte(0x04 + 1);
     for n = 1, 3 do t.rank[n] = bit.band(bit.rshift(bal, 2 * (n - 1)), 3); end
+    if (#d >= 0xB4) then
+        local ov = u32(d, 0xA0);
+        local b = { ac = bits(ov, 0, 2), orders = bits(ov, 2, 2), groups = {} };
+        for i = 1, 3 do
+            local g = u32(d, 0xA4 + 4 * (i - 1));
+            b.groups[i] = { orders = bits(g, 0, 3), forces = bits(g, 3, 8), level = bits(g, 11, 4),
+                mirrors = bits(g, 15, 4), prisoners = bits(g, 20, 4) };
+        end
+        local st = u32(d, 0xB0);
+        b.standing = (st >= 0x80000000) and (st - 0x100000000) or st;
+        besg = b;
+    end
     data = t;
 end
 
@@ -209,6 +232,20 @@ local function lines_camp()
     return out;
 end
 
+local function lines_besg()
+    local out = { { { 'Besieged', GOLD }, { ('  Imperial Standing %d'):format(besg.standing or 0), DIM } } };
+    out[#out + 1] = { { 'Al Zahbi', WHITE }, { '\t', DIM }, { ZAHBI_ORDERS[besg.orders] or '?', WHITE } };
+    out[#out + 1] = { { 'Astral Candescence', WHITE }, { '\t', DIM },
+        { AC_HOLDER[besg.ac] or '?', (besg.ac == 0) and GOLD or COL[1] } };
+    for i, nm in ipairs(BESIEGED) do
+        local g = besg.groups[i];
+        out[#out + 1] = { { nm, WHITE }, { '\t', DIM }, { ('level %d  %s'):format(g.level, BEAST_ORDERS[g.orders] or '?'),
+            (g.orders == 1 or g.orders == 2) and COL[1] or WHITE },
+            { ('  forces %d  mirrors %d  prisoners %d'):format(g.forces, g.mirrors, g.prisoners), DIM } };
+    end
+    return out;
+end
+
 local function lines_colo()
     local out = { { { 'Colonization', GOLD }, { ('  Bayld %d'):format(colo.bayld or 0), DIM } } };
     local l = { { 'Coalition ranks ', DIM } };
@@ -230,6 +267,8 @@ end
 local PAGES = {
     { wins = { conquer1 = true, conq6sta = true, conq3pts = true }, lines = function () return lines(); end,
       ready = function () return data ~= nil; end },
+    { wins = { beseige1 = true, beseige2 = true, imperial = true }, lines = function () return lines_besg(); end,
+      ready = function () return besg ~= nil; end },
     { wins = { campresu = true, campsan = true, camparea = true, allied = true }, lines = function () return lines_camp(); end,
       ready = function () return camp ~= nil; end },
     { wins = { coloresu = true, colorank = true, colopoin = true }, lines = function () return lines_colo(); end,
