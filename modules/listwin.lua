@@ -66,6 +66,8 @@ local function target_tag(res)
     if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
     -- any player before enemy: Cure carries 63 (Self, Player, Party, Alliance, Npc, Enemy; Windower resources, for
     -- undead), and the enemy check sent it to <stnpc>, so the arrow only reached NPCs (dev 12-18 on 1634)
+    -- aryl 12-18: Cure-type spells (player and party / alliance) pick with <stal>, which reaches trusts; <stpc> didn't
+    if (bit.band(t, 0x02) ~= 0 and bit.band(t, 0x0C) ~= 0) then return '<stal>'; end
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
     if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     -- party / alliance before NPC (Haste, Protect, Shell: 0x1D), as modules/cmdmenu.lua target_of
