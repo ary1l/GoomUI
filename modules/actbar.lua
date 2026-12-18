@@ -1,7 +1,7 @@
 --[[
 * MeebUI: the meeb action bar (dev 12-18, after iLVL-Key's Bars' Self Actions bar; no code from it). Off by default
 * (cfg.actbar_on; /mui actbar). While on, your own spell, item, weapon skill or ability shows in a small movable meeb
-* panel: its name, who it's aimed at, a fill, then done / the damage / missed / interrupted for a moment
+* panel: its name, who it's aimed at and a thin fill (full when done, red when stopped), for a moment after it ends
 * (modules/acts.lua reads them from the action packet).
 *
 * The game's own cast bar (window 'casttime', genoxd's hide_ui window list; XIUI+'s native HUD list names it the
@@ -149,7 +149,7 @@ function M.render()
         theme.plate(dl, wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd');
 
         local c = acts.COL[e.kind] or acts.COL.ws;
-        local name, st = acts.label(e);
+        local name = acts.label(e);
         local tgt = (not demo and e.tgt ~= nil and e.tgt ~= me) and name_of(e.tgt) or nil;
         local pct = nil;
         if (e.state == 'go' and (e.kind == 'ma' or e.kind == 'item') and not demo) then
@@ -157,22 +157,15 @@ function M.render()
             pct = cb and cb:GetPercent() or nil;
         end
         local frac = acts.frac(e, now, pct);
-        if (st == nil and e.len ~= nil) then st = ('%d%%'):format(math.floor(frac * 100)); end
 
-        -- line: name (kind colour) -> target, state at the right
+        -- dev 12-18: just the action and who it's aimed at, then a thin fill (full when done, red when stopped); no
+        -- done / percent / damage text
         imgui.TextColored(f4(c), name);
         if (tgt ~= nil) then
-            imgui.SameLine(); imgui.TextColored({ 0.6, 0.6, 0.6, 1 }, '->');
+            imgui.SameLine(); imgui.TextColored({ 0.6, 0.6, 0.6, 1 }, '>');
             imgui.SameLine(); imgui.Text(tgt);
         end
-        if (st ~= nil) then
-            local sc = (e.state == 'stop') and acts.COL.stop or ((e.state == 'ok') and acts.COL.ok or { 220, 220, 220 });
-            local tw = imgui.CalcTextSize(st);
-            imgui.SameLine(math.max(imgui.GetCursorPosX(), ww - tw - imgui.GetStyle().WindowPadding.x));
-            imgui.TextColored(f4(sc), st);
-        end
-        -- the fill
-        local bh = math.max(theme.px(6), math.floor(imgui.GetFontSize() * 0.45));
+        local bh = math.max(theme.px(3), math.floor(imgui.GetFontSize() * 0.2));
         local bx, by = imgui.GetCursorScreenPos();
         local bw = ww - 2 * imgui.GetStyle().WindowPadding.x;
         local fc = (e.state == 'stop') and acts.COL.stop or c;

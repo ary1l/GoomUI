@@ -1570,6 +1570,7 @@ function RB.act(d)
 end
 function RB.actText(R, d, rightX, cy, h, s, m, belowRight)
     local e, acts = RB.act(d);
+    local A0 = package.loaded['modules/actbar'];
     local o = rawget(R, 'act');
     local ok, n, st;
     if (e ~= nil) then ok, n, st = pcall(acts.label, e); end
@@ -1579,7 +1580,11 @@ function RB.actText(R, d, rightX, cy, h, s, m, belowRight)
         R.actTxt = nil;
         return;
     end
-    local full = st and (n .. '  ' .. st) or n;
+    -- dev 12-18: just the action and its target ('Haste II > Shaymin'); done / damage / interrupted show only as the
+    -- fill (full, red when stopped), so st is left out. Too wide: the target goes first.
+    local tg = (e.tgt ~= nil and e.tgt ~= d.sid and A0 ~= nil and A0.name_of ~= nil) and A0.name_of(e.tgt) or nil;
+    st = tg and ('> ' .. tg) or nil;
+    local full = st and (n .. ' ' .. st) or n;
     if (R.actTxt ~= full) then R.actTxt, R.actStep = full, 1; end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws;
     local rgb = c[1] * 0x10000 + c[2] * 0x100 + c[3];
