@@ -1,6 +1,7 @@
 ## MeebUI next
 
 **New**
+- meebhide plugin ships with MeebUI (Look & game UI > meeb menus > "Load the meebhide plugin", off by default, or `/mui meebhide on`): MeebUI puts it in Ashita's plugins folder and loads it. Game windows a meeb menu replaces then stop drawing altogether (edge lines and boxes too) and stop taking clicks. It needs a recent Ashita v4; if it won't load, MeebUI says so once.
 - meeb party invite (Look & game UI > meeb menus, off by default, `/mui invite`): party and alliance invites show as a meeb card with Join and Decline in place of the game's. Invites Autojoin answers itself are left to it.
 - meeb Map (off by default, `/mui map window`): while the game's map is open, the whole map of your zone and floor shows in its place, with you and the same dots as meebMinimap. The mouse wheel over it changes its size; Escape closes it with the game's map.
 - meeb Merits (`/mui merits`): every merit you have spent, your main job's merit groups and each job's job points (levels, cost of the next level, job points, capacity points) in one window. Read only: raising and lowering stay in the game's menus. `/mui merits auto` shows it beside the game's Merit Points and Job Points menus while they are open. Merits fill in after a zone (the game sends them only then); job points once you open the game's Job Points menu.

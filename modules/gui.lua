@@ -1229,6 +1229,10 @@ local function gu_menus(c)
     W.hover('The sub-target and focus panels get a coloured frame: Switch Target from meeb Commands in your theme\'s '
         .. 'low-HP orange, any other pick (spell, ability, item) in its MP blue, the focus target in its TP-max gold. '
         .. '/mui modeframes');
+    check(c, 'bar', 'Load the meebhide plugin##gui_meebhide', 'meebhide_load', function () pcall(function () require('modules/hideplug').changed(); end); end);
+    W.hover('MeebUI\'s small Ashita plugin: game windows a meeb menu replaces stop drawing altogether (their edge lines '
+        .. 'and boxes too) and stop taking clicks. MeebUI puts it in Ashita\'s plugins folder and loads it; it needs a '
+        .. 'recent Ashita. Off: unloaded, nothing changes. /mui meebhide on|off');
     W.section('meeb windows', 'Windows of their own, not in place of a game menu.');
     check(c, 'bar', 'meeb Network bar##gui_netbar', 'net_bar');
     W.hover('A small box with the game\'s connection value (0 = R0: the Meeble shows) and the packet bytes in / out '

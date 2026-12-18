@@ -184,6 +184,7 @@ local default_cfg = T{
     net_bar            = false, -- meeb Network bar (modules/netbar.lua, alpha)
     net_x = -1, net_y = -1,     -- its spot (-1: top right)
     net_rgap = nil,             -- its gap to the screen's right edge when let go there (it then grows leftward)
+    meebhide_load = false,      -- copy MeebUI's meebhide plugin to Ashita's plugins and /load it (modules/hideplug.lua)
     points_on          = false, -- meeb Points tracker (modules/points.lua), opt in
     points_x = -1, points_y = -1, -- its spot (-1: top right)
     conq_on            = false, -- meeb Conquest (modules/conqwin.lua), opt in

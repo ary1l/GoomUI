@@ -1,6 +1,9 @@
 # meebhide (plugin/meebhide): builds the 32-bit Ashita v4 plugin DLL with MSVC on each push that changes it, and on
 # demand (Actions > meebhide > Run workflow). The DLL is the run's artifact "meebhide" (a zip holding meebhide.dll):
 # put meebhide.dll in Ashita's plugins/ folder and /load meebhide.
+# On alpha it also commits the DLL to libs/meebhide/meebhide.dll (with source.txt: plugin/meebhide's tree), so it
+# ships in MeebUI's release zip and signed file list; modules/hideplug.lua copies it to Ashita's plugins folder.
+# Only when plugin/meebhide's tree differs from source.txt (MSVC builds differ byte for byte, so never on dev or main).
 name: meebhide
 on:
   push:
@@ -8,7 +11,7 @@ on:
     paths: ['plugin/meebhide/**', '.github/workflows/meebhide.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -37,3 +40,23 @@ jobs:
           name: meebhide
           path: build/Release/meebhide.dll
           if-no-files-found: error
+      - name: Commit the DLL to libs/meebhide (alpha)
+        if: github.ref == 'refs/heads/alpha'
+        shell: bash
+        run: |
+          tree=$(git rev-parse HEAD:plugin/meebhide)
+          if [ "$(cat libs/meebhide/source.txt 2>/dev/null)" = "$tree" ]; then echo "libs/meebhide is current"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4; do
+            git fetch -q origin alpha && git checkout -q -B alpha origin/alpha
+            [ "$(git rev-parse HEAD:plugin/meebhide)" = "$tree" ] || { echo "plugin changed again on alpha: its own run commits"; exit 0; }
+            mkdir -p libs/meebhide
+            cp build/Release/meebhide.dll libs/meebhide/meebhide.dll
+            echo "$tree" > libs/meebhide/source.txt
+            git add libs/meebhide
+            git commit -q -m "libs/meebhide: meebhide.dll built from plugin/meebhide $tree" || exit 0
+            git push -q origin alpha && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

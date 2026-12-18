@@ -206,6 +206,7 @@ local jobchange = require('modules/jobchange'); -- Job Change: /jc at a moogle (
 local shorthand = require('modules/shorthand'); -- Shorthand page: edits Thorny's Shorthand plugin's settings file
 local tradewin = require('modules/tradewin'); -- meeb Trade frame (alpha builds only, /meebui tradeframe)
 local netbar = require('modules/netbar'); -- meeb Network bar (alpha builds only, /meebui netbar)
+local hideplug = require('modules/hideplug'); -- copies and loads the meebhide plugin (opt-in, /meebui meebhide)
 local points = require('modules/points'); -- meeb Points tracker (/meebui points)
 local conqwin = require('modules/conqwin'); -- meeb Conquest (/meebui conquest)
 local mapwin = require('modules/mapwin'); -- meeb Map in place of the game's map (/meebui map window)
@@ -368,6 +369,7 @@ local function adopt_bar(s)
     checkwin.set_cfg(s);   -- and meeb Check's
     menulift.set_cfg(s);   -- game menus above meebChat (alpha)
     netbar.set_cfg(s);
+    hideplug.set_cfg(s);
     points.set_cfg(s);
     conqwin.set_cfg(s);
     mapwin.set_cfg(s);
@@ -917,6 +919,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     menulift.set_chat(goomchat);
     ashita.events.register('d3d_present', 'thud_lift_draw', guard('meeb menu lift', function () menulift.render(); end));
     ashita.events.register('d3d_present', 'thud_netbar_draw', guard('meeb Network bar', function () netbar.render(); end));
+    ashita.events.register('d3d_present', 'thud_hideplug_tick', guard('meebhide plugin', function () hideplug.tick(); end));
     ashita.events.register('d3d_present', 'thud_points_draw', guard('meeb Points', function () points.render(); end));
     ashita.events.register('d3d_present', 'thud_conq_draw', guard('meeb Conquest', function () conqwin.render(); end));
     ashita.events.register('d3d_present', 'thud_mapwin_draw', guard('meeb Map', function () mapwin.render(); end));
@@ -1055,6 +1058,7 @@ local HELP = {
     '/meebui poolhide                hide the game\'s treasure pool window while MeebUI\'s shows (on/off)',
     '/meebui nethide                 hide the game\'s Network box at the top right (on/off)',
     '/meebui netbar [probe]          meeb Network bar: R from the game, packet bytes in / out (on/off; probe: values near R)',
+    '/meebui meebhide on|off         load the meebhide plugin with MeebUI (copied to Ashita\'s plugins folder; needs a recent Ashita)',
     '/meebui points [reset]          meeb Points tracker: EXP, CP, LP and exemplar per hour (on/off; reset: start over)',
     '/meebui conquest                meeb Conquest: region owners, days to tally, conquest points (on/off)',
     '/meebui merits [auto|reset|dump] meeb Merits: merits and job points, all at once (auto: beside the game\'s menus)',
@@ -1214,6 +1218,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'merits') then
         local m = meritwin.command(args[3] and args[3]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'meebhide') then
+        local m = hideplug.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'timer') then
         local m = ctimer.command(args[3] and args[3]:lower() or nil, args[4] and args[4]:lower() or nil);
