@@ -183,6 +183,7 @@ local default_cfg = T{
     trade_frame        = false, -- meeb frame and title round the game's trade window (modules/tradewin.lua, alpha)
     net_bar            = false, -- meeb Network bar (modules/netbar.lua, alpha)
     net_x = -1, net_y = -1,     -- its spot (-1: top right)
+    net_rgap = nil,             -- its gap to the screen's right edge when let go there (it then grows leftward)
     points_on          = false, -- meeb Points tracker (modules/points.lua), opt in
     points_x = -1, points_y = -1, -- its spot (-1: top right)
     conq_on            = false, -- meeb Conquest (modules/conqwin.lua), opt in

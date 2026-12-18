@@ -38,6 +38,7 @@ local base, off, tried = nil, nil, -100;
 local bin, bout, rin, rout, tick = 0, 0, 0, 0, 0;
 local r0_since = nil;
 local placed, moved = false, false;
+local last_x, last_y, last_w = nil, nil, nil;   -- last frame's spot and width
 local p_open = { true };
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
@@ -103,14 +104,23 @@ function M.render()
     if (r == 0) then r0_since = r0_since or now; else r0_since = nil; end
     local bad = (r0_since ~= nil and now - r0_since >= 3);
 
+    -- Kept on its right edge (dev 12-18: "should be able to snap to corner cos it moves width and can leave gap or get
+    -- partially hidden"): let go with its right edge within 16 px of the screen's (or never moved: top right), it
+    -- keeps that gap (cfg.net_rgap) and grows leftward as its text changes width. Elsewhere it stays put, kept on
+    -- screen. Last frame's width; not while the mouse is down (a drag).
+    local ds = imgui.GetIO().DisplaySize;
+    if ((cfg.net_x == nil or cfg.net_x < 0) and cfg.net_rgap == nil) then cfg.net_rgap = theme.px(4); end
+    local rgap = tonumber(cfg.net_rgap);
     if (not placed) then
         local x, y = cfg.net_x, cfg.net_y;
-        if (x == nil or x < 0) then
-            local io = imgui.GetIO();
-            x, y = math.floor(io.DisplaySize.x - theme.px(260)), theme.px(4);
-        end
+        if (x == nil or x < 0) then x, y = math.floor(ds.x - theme.px(260)), theme.px(4); end
+        if (rgap ~= nil and last_w ~= nil) then x = ds.x - rgap - last_w; end
         imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
         placed = true;
+    elseif (last_w ~= nil and last_x ~= nil and not imgui.IsMouseDown(0)) then
+        local x = (rgap ~= nil) and (ds.x - rgap - last_w) or math.min(last_x, ds.x - last_w);
+        x = math.floor(math.max(0, x) + 0.5);
+        if (x ~= last_x) then imgui.SetNextWindowPos({ x, last_y }, ImGuiCond_Always); end
     end
     snap.pre('netbar', true);
     local flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
@@ -154,8 +164,14 @@ function M.render()
                     .. '\nin / out: game packet bytes per second MeebUI counts.'):format(r));
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
+        last_x, last_y, last_w = nx, ny, ww;
         if (nx ~= cfg.net_x or ny ~= cfg.net_y) then cfg.net_x, cfg.net_y, moved = nx, ny, true; end
-        if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
+        if (moved and imgui.IsMouseReleased(0)) then
+            moved = false;
+            local gap = ds.x - (wx + ww);
+            cfg.net_rgap = (gap <= theme.px(16)) and math.max(0, math.floor(gap + 0.5)) or nil;
+            pcall(settings.save, 'bar');
+        end
     end
     imgui.End();
     theme.font_pop(fp);
