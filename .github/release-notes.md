@@ -20,6 +20,7 @@
 - The built-in Custom icon set (hotbar 'custom' and meeb menu row icons) has the updated art for all 66 icons; same names, so nothing needs re-picking.
 
 **Fixed**
+- meebChat: the game's auto-translate word list (Tab while typing) moves beside meebChat again instead of opening under it.
 - Network bar: let go with its right edge on the screen's right edge, it stays there and grows leftward as its numbers change, so it leaves no gap and never runs off screen. It sits top right that way by default. Anywhere else it stays where you put it, kept on screen.
 - The content timer is off by default again (0.99.11 turned it on for everyone, hiding the game's own count and gauges). Turn it on under Look & game UI > meeb windows or with `/mui timer`. The game's Izzat and Limbus gauges hide only while it's on; "Also show the game's content gauges" (`/mui timer gauges`) keeps them.
 - Hotbar icons from goomui carry over: when MeebUI has no icons yet, the ones in config\addons\goomui\icons are copied once.

@@ -1188,7 +1188,10 @@ local FEP = { ['fep     '] = true };
 local fep_box, fep_r = {}, nil;
 local function read_fep(open)
     fep_r = nil;
-    if (not open) then return; end   -- the game's input line is open (input bar on or off)
+    -- read whether or not the input line reads open: with the list up, focus is on the list and IsInputOpen can read
+    -- 0 (dev 12-18 probe: [fep] open at 0.01,0.84 to 0.06,0.96 under meebChat, no frame, not moved). The window
+    -- only exists while it is up, so reading it always costs one walk of the game's window list.
+    local _ = open;
     local ok, U = pcall(require, 'modules/ui');
     if (not ok or U.game_windows == nil) then return; end
     local okn, n = pcall(U.game_windows, FEP, fep_box);
