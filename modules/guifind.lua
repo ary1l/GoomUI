@@ -69,11 +69,30 @@ end
 local function scan(path, map)
     local f = io.open(path, 'r');
     if (f == nil) then return; end
-    local at, section = nil, nil;
+    local at, section, tip = nil, nil, nil;   -- tip: the last entry, while its hover text runs on (.. lines)
     for line in f:lines() do
         local fn = line:match('^local function ([%w_]+)') or line:match('^function [%w_]+[%.:]([%w_]+)');
-        if (fn ~= nil) then at, section = map[fn], nil;
+        if (fn ~= nil) then at, section, tip = map[fn], nil, nil;
         elseif (at ~= nil and not line:match('^%s*%-%-')) then
+            -- hover text (and its .. lines) is searched too, not shown: 'compass' finds N E S W letters
+            local hv = line:find('W%.hover%(') or line:find('SetTooltip%(');
+            if (hv ~= nil or (tip ~= nil and line:match('^%s*%.%.'))) then
+                if (idx[#idx] ~= nil and (hv ~= nil or tip == idx[#idx])) then
+                    tip = idx[#idx];
+                    tip[6] = (tip[6] or '') .. ' ' .. table.concat(literals(line, hv or 1), ' '):lower();
+                end
+            else
+                tip = nil;
+            end
+            -- a table row of labels a loop draws: { "Compass##gui_hide_compass", ...
+            local row = line:match('^%s*{%s*"([^"]+##[^"]*)"') or line:match("^%s*{%s*'([^']+##[^']*)'");
+            local rt = clean(row);
+            if (rt ~= nil) then
+                local more = literals(line, 1);
+                table.remove(more, 1);
+                idx[#idx + 1] = { rt, rt:lower(), at[1], at[2], section, table.concat(more, ' '):lower() };
+                tip = idx[#idx];
+            end
             for _, c in ipairs(CALLS) do
                 local s, e = line:find('%f[%w_.]' .. c .. '%(');
                 if (s ~= nil) then
@@ -83,7 +102,11 @@ local function scan(path, map)
                     local t = clean(lit[skip and 2 or 1]);
                     if (t ~= nil) then
                         if (c == 'W%.section') then section = t; end
-                        idx[#idx + 1] = { t, t:lower(), at[1], at[2], section };
+                        -- the rest of the line's texts (an alias like 'compass') are searched too
+                        local more = {};
+                        for k = (skip and 3 or 2), #lit do more[#more + 1] = lit[k]; end
+                        idx[#idx + 1] = { t, t:lower(), at[1], at[2], section, table.concat(more, ' '):lower() };
+                        tip = idx[#idx];
                     end
                     break;
                 end
@@ -107,7 +130,8 @@ function F.find(q, max, page_name)
     local out, seen = {}, {};
     if (#words == 0) then return out; end
     for _, r in ipairs(idx) do
-        local hay = r[2] .. ' ' .. (page_name(r[3], r[4]) or ''):lower() .. ' ' .. (r[5] or ''):lower();
+        local hay = r[2] .. ' ' .. (page_name(r[3], r[4]) or ''):lower() .. ' ' .. (r[5] or ''):lower()
+            .. ' ' .. (r[6] or '');
         local ok = true;
         for _, w in ipairs(words) do
             if (not hay:find(w, 1, true)) then ok = false; break; end
