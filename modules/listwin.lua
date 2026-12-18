@@ -59,27 +59,17 @@ local CF = require('modules/confirm');   -- self-only: Enter again to cast, as t
 -- 0x02 Player, 0x04 PartyMember, 0x08 AllianceMember, 0x10 Npc, 0x20 Enemy, 0x80 CorpseOnly. Tags (bg-wiki Macro):
 -- <stnpc> non-players, <stpc> players, <stal> alliance, <stpt> party (your own row first).
 local function target_tag(res)
+    -- tags as ffxiclopedia Macros/Placeholders lists them (aryl 12-18): <stpt> party members, <stal> alliance members,
+    -- <stpc> player characters, <stnpc> NPCs, <st> any. Flags: Ashita sdk enums.h TargetFlags.
     local t = res and res.Targets or 0;
-    if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end    -- Raise / Tractor: a player's corpse (Corpse = 0x9D)
-    -- enemy only: <st>, which follows the spell's own targets (dev 12-17 on 1472: with a Home Point held, the arrow
-    -- went to a Skimmer, "out of range"); <stnpc> also took NPCs and objects
-    if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
-    -- any player before enemy: Cure carries 63 (Self, Player, Party, Alliance, Npc, Enemy; Windower resources, for
-    -- undead), and the enemy check sent it to <stnpc>, so the arrow only reached NPCs (dev 12-18 on 1634)
-    -- aryl 12-18: Cure-type spells (player and party / alliance) pick with <stal>, which reaches trusts; <stpc> didn't
-    if (bit.band(t, 0x02) ~= 0 and bit.band(t, 0x0C) ~= 0) then return '<stal>'; end
-    if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
-    if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
-    -- party / alliance before NPC (Haste, Protect, Shell: 0x1D), as modules/cmdmenu.lua target_of
-    -- party + alliance with no Player flag (Haste, Protect, Shell, Cursna: 29): <stal> was refused at once by the game
-    -- (dev 12-18 on 1635, "cannot perform that action on the selected sub-target"); bg-wiki Macro's <stal> example is
-    -- Cure IV (Player flag set). <st> has no limit on who (bg-wiki Macro) and is the hotbar's tested pick.
-    -- dev 12-18 on 1641: <st> let the arrow reach any NPC (Shell V on a townsperson) and not party members, so
-    -- party first: <stpt> (bg-wiki Macro: "Erase <stpt>"); a refusal still goes again with <st> (modules/stfall.lua)
-    if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
-    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC only
-    -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
-    -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330; the confirm step is meeb's own (modules/confirm.lua)
+    if (bit.band(t, 0x80) ~= 0) then return '<stpc>'; end    -- Raise / Tractor: a player's corpse
+    if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end   -- enemy only (meeb's own mob pick)
+    if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance members (Cure 63, Haste / Protect / Shell 29)
+    if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party members (Erase, Regen, Refresh 5)
+    if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- player characters
+    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPCs
+    if (bit.band(t, 0x20) ~= 0) then return '<st>'; end      -- enemy and more
+    -- self only: <me>, meeb's own confirm step (modules/confirm.lua); <stpt> was refused for these (dev 12-17)
     return '<me>';
 end
 

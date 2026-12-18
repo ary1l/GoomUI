@@ -12,8 +12,9 @@ local pend = nil;   -- { base = '/ma "Protect"', tag = '<stal>', t = os.clock(),
 local MSG = 'cannot perform that action on the selected sub-target';
 
 -- the tag to use for this command: <st> once the game refused this one
+local NEXT = { ['<stal>'] = '<stpt>', ['<stpt>'] = '<st>' };   -- refused: alliance -> party -> any
 function M.tag(base, tag)
-    if ((tag == '<stal>' or tag == '<stpt>') and M.bad[base .. tag]) then return '<st>'; end
+    while (NEXT[tag] ~= nil and M.bad[base .. tag]) do tag = NEXT[tag]; end
     return tag;
 end
 
@@ -35,9 +36,11 @@ ashita.events.register('text_in', 'meebui_stfall_text', function (e)
     pend = nil;
     M.bad[p.base .. p.tag] = true;
     e.blocked = true;
-    if (p.cb ~= nil) then pcall(p.cb, '<st>'); end
-    print('meeb: ' .. p.base .. ' ' .. p.tag .. ' refused, trying <st>');
-    AshitaCore:GetChatManager():QueueCommand(-1, p.base .. ' <st>');
+    local nt = M.tag(p.base, p.tag);
+    print('meeb: ' .. p.base .. ' ' .. p.tag .. ' refused, trying ' .. nt);
+    if (p.cb ~= nil) then pcall(p.cb, nt); end
+    if (nt == '<stal>' or nt == '<stpt>') then M.sent(p.base, nt, p.cb); end
+    AshitaCore:GetChatManager():QueueCommand(-1, p.base .. ' ' .. nt);
 end);
 
 return M;
