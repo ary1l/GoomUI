@@ -1603,10 +1603,11 @@ function RB.actText(R, d, rightX, cy, h, s, m, belowRight)
         o = rawget(R, 'act');
         if (o == nil or not o.on) then return; end
         if (o.x + (o.w or 0) > belowRight) then o.on = false; R.actStep = step + 1; return; end
+        -- dev 12-18 in game: no dark plate or side strip, just the text and a thin fill under it on a faint track
         local px0, py0, pw, phh = o.x - 3 * s, o.cy - o.px * 0.6, (o.w or 0) + 6 * s, o.px * 1.2 + fh + 1 * s;
-        orect(px0, py0, pw, phh, fade(0xE0000000, m));
-        orect(px0, py0, 2 * s, phh, fade(0xFF000000 + rgb, m));
-        orect(o.x, py0 + phh - fh - 1 * s, math.max(1, floor((o.w or 0) * f + 0.5)), fh, fade(0xFF000000 + rgb, m));
+        local by = floor(o.cy + o.px * 0.55);
+        orect(o.x, by, o.w or 0, fh, fade(0x50000000, m));
+        orect(o.x, by, math.max(1, floor((o.w or 0) * f + 0.5)), fh, fade(0xFF000000 + rgb, m));
         for _, k in ipairs(RB.UNDER) do
             local u = rawget(R, k);
             if (u ~= nil and u.on and u.x < px0 + pw and u.x + (u.w or 0) > px0 and u.cy ~= nil
