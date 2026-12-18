@@ -291,8 +291,61 @@ local function axis(name, which, v, dead)
     return b;
 end
 
+-- No crossbar bar on: the pad still drives a meeb menu in a game menu's place (meeb Commands / Equipment,
+-- modules/menukeys.lua), with the device's default Library buttons (XInput: the Xbox ones, A confirm, B cancel;
+-- DirectInput: the DualSense ones, Circle confirm, Cross cancel) and the dpad. Before (dev 12-18: a tester on
+-- controller couldn't pick gear in meeb Equipment) the pad only reached a meeb menu with the crossbar on, and
+-- otherwise went to the game's hidden menu under it. Nothing is taken while no meeb menu has the keys.
+local fb = { held = {}, dpad = 'Idle' };
+local function fb_ctl(dev, name)
+    for k in pairs(MNAV) do if (dev.def[k] == name) then return k; end end
+    return nil;
+end
+local function fb_button(dev, name, down)
+    local okm, mk = pcall(require, 'modules/menukeys');
+    if (not okm) then return false; end
+    local k = fb_ctl(dev, name);
+    local d = (name:sub(1, 5) == 'Dpad_') and DPAD[name:sub(6)] or nil;
+    if (not down) then
+        if (not fb.held[name]) then return false; end
+        fb.held[name] = nil;
+        if (k ~= nil) then mk.pad(k, false); elseif (d ~= nil) then mk.dir(d, false, name); end
+        return true;
+    end
+    if (fb.held[name]) then return true; end
+    if (off or mk.owner() == nil) then return false; end
+    local taken = false;
+    if (k ~= nil) then taken = mk.pad(k, true); end
+    if (not taken and d ~= nil) then mk.dir(d, true, name); taken = true; end
+    if (taken) then fb.held[name] = true; end
+    return taken;
+end
+local function fallback(e, xin)
+    local id, st = e.button, e.state;
+    local b = false;
+    if (xin) then
+        local dev = DEVICES.xbox;
+        local n = dev.buttons[id];
+        if (n ~= nil) then b = fb_button(dev, n, st == 1); end
+    else
+        local dev = DEVICES.dualsense;
+        if (id == dev.pov) then
+            local s = POV[st] or 'Idle';
+            if (s == fb.dpad) then b = fb.held['Dpad_' .. s] == true;
+            else
+                if (fb.dpad ~= 'Idle') then b = fb_button(dev, 'Dpad_' .. fb.dpad, false); end
+                if (s ~= 'Idle') then b = fb_button(dev, 'Dpad_' .. s, true) or b; end
+                fb.dpad = s;
+            end
+        elseif (dev.buttons[id] ~= nil) then
+            b = fb_button(dev, dev.buttons[id], st == 128);
+        end
+    end
+    if (b) then e.blocked = true; end
+end
+
 local function handle(e, xin)
-    if (cfg == nil or not cfg.on) then return; end
+    if (cfg == nil or not cfg.on) then return fallback(e, xin); end
     local dev = P.device();
     if ((xin and not dev.x) or (not xin and not dev.d)) then return; end
     local id, st = e.button, e.state;
