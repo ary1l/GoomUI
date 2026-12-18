@@ -1568,7 +1568,15 @@ function RB.act(d)
     if (ok2) then return e, acts; end
     return nil;
 end
-function RB.actText(R, d, rightX, cy, h, s, m, belowRight)
+-- low-fi party rows keep a line for the action pop-up between the name and the numbers while party action bars are on
+-- under the name (dev 12-18: room for it, so HP / MP / TP never hide); rows stay 50 px, the lines spread out
+function RB.room()
+    local A = package.loaded['modules/actbar'];
+    if (A == nil or A.mini == nil or A.party_below == nil) then return false; end
+    local ok, on = pcall(A.mini, 'party');
+    return ok and on and A.party_below();
+end
+function RB.actText(R, d, rightX, cy, h, s, m, belowRight, belowY)
     local e, acts = RB.act(d);
     local A0 = package.loaded['modules/actbar'];
     local o = rawget(R, 'act');
@@ -1599,16 +1607,23 @@ function RB.actText(R, d, rightX, cy, h, s, m, belowRight)
         -- dev 12-18 in game: a small pop-up just under the name while they act, on a dark plate over the top of
         -- their HP row (the numbers it covers hide meanwhile); nothing moves. Too wide for the row: the state goes.
         local ph = gdiH(h);
-        put(R, 'act', txt, nm.x + 3 * s, nm.cy + nm.px * 0.5 + 2 * s + ph * 0.5, h, fade(0xFF000000 + rgb, m), nil, true);
+        put(R, 'act', txt, nm.x + 3 * s, belowY or (nm.cy + nm.px * 0.5 + 2 * s + ph * 0.5), h, fade(0xFF000000 + rgb, m), nil, true);
         o = rawget(R, 'act');
         if (o == nil or not o.on) then return; end
         if (o.x + (o.w or 0) > belowRight) then o.on = false; R.actStep = step + 1; return; end
-        -- dev 12-18 in game: no dark plate or side strip, just the text and a thin fill under it on a faint track
+        -- dev 12-18 in game: no plate or bar; an outline round the text that fills clockwise from its top left as the
+        -- action goes (full when done, red when stopped), on a faint track, like the target bar's Bags button
         local px0, py0, pw, phh = o.x - 3 * s, o.cy - o.px * 0.6, (o.w or 0) + 6 * s, o.px * 1.2 + fh + 1 * s;
-        local by = floor(o.cy + o.px * 0.55);
-        orect(o.x, by, o.w or 0, fh, fade(0x50000000, m));
-        orect(o.x, by, math.max(1, floor((o.w or 0) * f + 0.5)), fh, fade(0xFF000000 + rgb, m));
-        for _, k in ipairs(RB.UNDER) do
+        local t = math.max(1, floor(s + 0.5));
+        local bx, by, bw, bh = floor(o.x - 3 * s), floor(o.cy - o.px * 0.5 - 2 * s), floor((o.w or 0) + 6 * s), floor(o.px + 4 * s);
+        local tc, fc = fade(0x40FFFFFF, m), fade(0xFF000000 + rgb, m);
+        orect(bx, by, bw, t, tc); orect(bx + bw - t, by, t, bh, tc); orect(bx, by + bh - t, bw, t, tc); orect(bx, by, t, bh, tc);
+        local left = f * 2 * (bw + bh);
+        local seg = math.min(left, bw); if (seg >= 1) then orect(bx, by, seg, t, fc); end           -- top, left to right
+        left = left - bw; seg = math.min(left, bh); if (seg >= 1) then orect(bx + bw - t, by, t, seg, fc); end  -- right, down
+        left = left - bh; seg = math.min(left, bw); if (seg >= 1) then orect(bx + bw - seg, by + bh - t, seg, t, fc); end -- bottom, right to left
+        left = left - bw; seg = math.min(left, bh); if (seg >= 1) then orect(bx, by + bh - seg, t, seg, fc); end -- left, up
+        for _, k in ipairs(belowY == nil and RB.UNDER or {}) do   -- (its own line: nothing under it)
             local u = rawget(R, k);
             if (u ~= nil and u.on and u.x < px0 + pw and u.x + (u.w or 0) > px0 and u.cy ~= nil
                 and u.cy + u.px * 0.5 > py0 and u.cy - u.px * 0.5 < py0 + phh) then u.on = false; end
@@ -1846,6 +1861,8 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
     R.hpp.on = false;
     local f9, f10, f11, f12 = fsz(9, s), fsz(10, s), fsz(11, s), fsz(12, s);
     local cy1, cy2 = oy + 14 * s, oy + 33 * s;   -- (+5: the 40 px of text centred in the 50 px row)
+    local room = RB.room();
+    if (room) then cy1, cy2 = oy + 11 * s, oy + 40 * s; end   -- the action's line between them (RB.room)
     rowMark(ox - 2 * s, oy - s, (PL.w + 4) * s, PL.h * s, s, sel, sub);
     lofiMark(R, sel, sub, ox + 13 * s, cy1, fsz(16, s));
     put(R, 'name', d.name, ox + 14 * s, cy1, f12, fade(lofiNameColor(d, c), rangeMult(d)), nil, true);
@@ -1885,7 +1902,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
         put(R, 'zone', d.zoneName or zoneName(d.zone), ox + 14 * s, cy2, f10, 0xFF909090, nil, true);
     end
     if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(RB.own(d), ox, oy, PL.h, PL.w, s, 16, d.sid); end
-    RB.actText(R, d, arx, cy1, f10, s, rangeMult(d), ox + PL.w * s);
+    RB.actText(R, d, arx, cy1, room and f9 or f10, s, rangeMult(d), ox + PL.w * s, room and (oy + 24 * s) or nil);
     addHit(ox, oy, PL.w * s, PL.h * s, R.nmL, d);
 end
 
