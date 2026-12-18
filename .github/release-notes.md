@@ -25,6 +25,7 @@
 - meeb Magic list: an empty list (Blue Magic with nothing set, for one) says "No spells available." like the game.
 - RoE page: picks no longer stay picked after Set now, Set on all or Remove (ones that didn't fit stay picked), so an earlier search's picks can't count toward the next. The picked count shows the free slots beside it and how many picks aren't in the list, red when more are picked than fit; setting too many says how many to drop, in place of "6 more needed".
 - Settings > Target bar > Reset now resets only the target bar page. It no longer turns off meeb menus and windows, Look & game UI settings or other MeebUI parts you had on.
+- Controller: meeb Commands and meeb Equipment take the pad with the crossbar off too (dpad moves, the Library confirm / cancel buttons pick and back out: A / B on XInput, Circle / Cross on DirectInput). Before, the pad only reached them with the crossbar on and otherwise moved the game's hidden menu, so gear couldn't be picked.
 - meeb Equipment: over the game's Equipment menu, it now sits on the game's dark box with its gear grid filling it, so the box no longer shows. A spot you moved it to is kept for the Equipment window opened from meeb Commands.
 
 
