@@ -29,7 +29,7 @@ local TITLE = {
     ['link1   '] = 'Linkshell', ['link2   '] = 'Linkshell Members', ['link3   '] = 'Linkshell Member',
     ['link4   '] = 'Linkshell Message', ['link5   '] = 'Linkshell', ['link7   '] = 'Linkshell Administration',
     ['link8   '] = 'Linkshell Invitations', ['link9   '] = 'Linkshell Invitation', ['link10  '] = 'Linkshell',
-    ['link12  '] = 'Linkshell Members', ['link13  '] = 'Linkshell Rank',
+    ['link12  '] = 'Linkshell Members', ['link13  '] = 'Linkshell',
     ['levelsyn'] = 'Level Sync',
     ['missionm'] = 'Missions', ['miss00  '] = 'Missions',
     ['quest00 '] = 'Quests', ['quest01 '] = 'Quests', ['quset   '] = 'Quests',
@@ -104,11 +104,19 @@ end
 
 -- The buttons of an open game window with their texts: rows = { {no, x, y, w, h, text}, ... } sorted top to bottom,
 -- then left to right; only buttons with text. Returns rows, cursor (+0x4C), win; nil when the window isn't open.
+-- Picture-label menus: the labels by row (top to bottom), used only when the help lines match these exactly (a
+-- menu that shows other rows stays the game's). link13: a linkshell's own menu (dev's shot 12-18: Set as No.1, Set as
+-- No.2, Drop; dump: the two Set rows share one help line, Drop's is "Dispose of this linkshell.").
+local PIC = {
+    ['link13  '] = { help = { 'Activate Linkshell item and participate in its chat channel.',
+        'Activate Linkshell item and participate in its chat channel.', 'Dispose of this linkshell.' },
+        labels = { 'Set as No.1', 'Set as No.2', 'Drop' } },
+};
 local BUF = {};
 local function read(id)
     local win = U.game_window_addr(id);
     if (win == nil) then return nil; end
-    local rows, node, seen = {}, rd32(win + 0x14), 0;
+    local rows, node, seen, pics = {}, rd32(win + 0x14), 0, {};
     while (ptr_ok(node) and seen < 128) do
         seen = seen + 1;
         local ob = rd32(node + 0x10);
@@ -120,7 +128,12 @@ local function read(id)
             -- menus stay the game's own.
             local l44 = text_at(rd32(ob + 0x44));
             -- (with a label at +0x44, as the main menu's buttons, that label is the row)
-            if (rd16(ob + 0x2E) == 88) then s = (l44 ~= nil and l44 ~= '') and l44 or nil; end
+            if (rd16(ob + 0x2E) == 88) then
+                if (l44 == nil or l44 == '') then
+                    pics[#pics + 1] = { rd16(ob + 0x3A), rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E), rd16(ob + 0x30), s };
+                end
+                s = (l44 ~= nil and l44 ~= '') and l44 or nil;
+            end
             if (s ~= nil and s ~= '') then
                 rows[#rows + 1] = { rd16(ob + 0x3A), rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E), rd16(ob + 0x30), s };
             end
@@ -128,6 +141,15 @@ local function read(id)
         local nxt = rd32(node);
         if (nxt == node) then break; end
         node = nxt;
+    end
+    local p = PIC[id];
+    if (#rows == 0 and p ~= nil and #pics == #p.help) then
+        table.sort(pics, function (a, b) return a[3] < b[3]; end);
+        local ok = true;
+        for i, r in ipairs(pics) do if (r[6] ~= p.help[i]) then ok = false; break; end end
+        if (ok) then
+            for i, r in ipairs(pics) do r[6] = p.labels[i]; rows[#rows + 1] = r; end
+        end
     end
     table.sort(rows, function (a, b) if (a[3] ~= b[3]) then return a[3] < b[3]; end return a[2] < b[2]; end);
     return rows, rd16(win + 0x4C), win;
