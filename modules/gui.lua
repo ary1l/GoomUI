@@ -1242,8 +1242,9 @@ local function gu_menus(c)
     check(c, 'bar', 'Content timer##gui_ctimer', 'ctimer_on');
     W.hover('Time left in Odyssey, Limbus and other timed content, in a panel of its own while it runs, with the '
         .. 'content\'s bars under it. /mui timer');
-    check(c, 'bar', 'Hide the game\'s content gauges##gui_ctgauges', 'ctimer_gauges');
-    W.hover('The Izzat and Limbus gauges at the top left go off screen while they are open. /mui timer gauges');
+    check(c, 'bar', 'Also show the game\'s content gauges##gui_ctgauges', 'ctimer_gauges_show');
+    W.hover('While the timer is on, the game\'s Izzat and Limbus gauges at the top left go off screen (the panel shows '
+        .. 'their bars). Tick to keep them. /mui timer gauges');
     check(c, 'bar', 'meeb Merits beside the game\'s merit menus##gui_meritauto', 'merit_auto');
     W.hover('Your merits and job points in one window, shown while the game\'s Merit Points or Job Points menu is '
         .. 'open. Read only. /mui merits auto');

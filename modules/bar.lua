@@ -195,7 +195,7 @@ local default_cfg = T{
     merit_all          = false, -- meeb Merits: also list merits not raised yet
     merit_x = -1, merit_y = -1, -- its spot (-1: right of the middle)
     ctimer_on          = false, -- content time left (Odyssey ...) in its own panel while it runs (modules/ctimer.lua), opt in
-    ctimer_gauges      = false, -- the game's content gauges (Izzat, Limbus) off screen while open, only with the timer on
+    ctimer_gauges_show = false, -- true: keep the game's content gauges (Izzat, Limbus) on screen while the timer is on
     ctimer_x = -1, ctimer_y = -1, -- its spot (-1: top middle)
     actbar_on          = false, -- meeb action bar in place of the game's cast bar (modules/actbar.lua, alpha)
     actbar_hide        = true,  -- meeb action bar: the game's cast bar ('casttime') hidden while it's on

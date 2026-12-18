@@ -340,7 +340,7 @@ local function adopt_bar(s)
     -- once per save: the content timer and its gauge hiding were on by default in 0.99.11 (experimental; a tester
     -- had them on without touching a setting, 12-18). Back to off; turn on again in Game UI or /mui timer.
     if (s.ctimer_def_mig ~= true) then
-        s.ctimer_on, s.ctimer_gauges, s.ctimer_def_mig = false, false, true;
+        s.ctimer_on, s.ctimer_def_mig = false, true;
     end
     -- 0.99.10: songs, rolls, SP and job abilities shown in the buff timers out of the box (dev 12-17: Madrigal had
     -- to be searched for). Once per save, the four groups are added to an Only-ticked list; nothing is taken out.

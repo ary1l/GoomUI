@@ -118,8 +118,8 @@ end
 -- with the game's own move (U.game_window_move), and back to where the game had it. This panel doesn't show the bars.
 local GAME = { ['cnttime '] = true };
 local OFF = { 'cnttime ' };
--- The content gauges at the top left go off screen while open, only with this timer on (cfg.ctimer_gauges, off by
--- default; /mui timer gauges): 'gaugewin' (Odyssey's Izzat) and 'titlewin' (Limbus' Temenos level and data, dev's
+-- The content gauges at the top left go off screen while open, whenever this timer is on (dev 12-18: the panel
+-- shows their bars; cfg.ctimer_gauges_show keeps them, /mui timer gauges): 'gaugewin' (Odyssey's Izzat) and 'titlewin' (Limbus' Temenos level and data, dev's
 -- test 12-17: /mui timer moveoff titlewin took it away). MeebUI doesn't show what they show.
 local GAUGES = { 'gaugewin', 'titlewin' };
 local game_hidden = false;
@@ -161,7 +161,7 @@ function M.restore() if (game_hidden or away['cnttime '] ~= nil) then game_vis(1
 local function gauges()
     local okU, U = pcall(require, 'modules/ui');
     if (not okU or U.game_window_move == nil) then return; end
-    local on = (cfg ~= nil and cfg.ctimer_on == true and cfg.ctimer_gauges == true);
+    local on = (cfg ~= nil and cfg.ctimer_on == true and cfg.ctimer_gauges_show ~= true);
     for _, id in ipairs(GAUGES) do
         if (on) then pcall(move_off, U, id); elseif (away[id] ~= nil) then pcall(move_back, U, id); end
     end
@@ -266,9 +266,9 @@ function M.command(a, id)
     end
     if (cfg == nil) then return nil; end
     if (a == 'gauges') then
-        cfg.ctimer_gauges = (cfg.ctimer_gauges ~= true);
+        cfg.ctimer_gauges_show = (cfg.ctimer_gauges_show ~= true);
         pcall(settings.save, 'bar');
-        return 'the game\'s content gauges (Izzat, Limbus) ' .. (cfg.ctimer_gauges and 'hidden.' or 'shown.');
+        return 'the game\'s content gauges (Izzat, Limbus) ' .. (cfg.ctimer_gauges_show and 'shown.' or 'hidden while the timer is on.');
     end
     cfg.ctimer_on = (cfg.ctimer_on ~= true);
     pcall(settings.save, 'bar');
