@@ -27,7 +27,7 @@ local M = {};
 -- ids and titles (XIUI+ names, docs/native-window-ids.md)
 local TITLE = {
     ['link1   '] = 'Linkshell', ['link2   '] = 'Linkshell Members', ['link3   '] = 'Linkshell Member',
-    ['link4   '] = 'Linkshell Message', ['link5   '] = 'Linkshell', ['link7   '] = 'Linkshell Administration',
+    ['link4   '] = 'Linkshell', ['link5   '] = 'Linkshell', ['link7   '] = 'Linkshell Administration',
     ['link8   '] = 'Linkshell Invitations', ['link9   '] = 'Linkshell Invitation', ['link10  '] = 'Linkshell',
     ['link12  '] = 'Linkshell Members', ['link13  '] = 'Linkshell',
     ['levelsyn'] = 'Level Sync',
@@ -105,9 +105,12 @@ end
 -- The buttons of an open game window with their texts: rows = { {no, x, y, w, h, text}, ... } sorted top to bottom,
 -- then left to right; only buttons with text. Returns rows, cursor (+0x4C), win; nil when the window isn't open.
 -- Picture-label menus: the labels by row (top to bottom), used only when the help lines match these exactly (a
--- menu that shows other rows stays the game's). link13: a linkshell's own menu (dev's shot 12-18: Set as No.1, Set as
+-- menu that shows other rows stays the game's). link13: an unequipped pearl's menu (dev's shot 12-18: Set as No.1, Set as
 -- No.2, Drop; dump: the two Set rows share one help line, Drop's is "Dispose of this linkshell.").
 local PIC = {
+    -- link4: an equipped pearl's menu (dev's shot + dump 12-18: Link List, Unequip).
+    ['link4   '] = { help = { 'Display members currently linked to this group.',
+        'Activate link and participate in linkshell chat.' }, labels = { 'Link List', 'Unequip' } },
     ['link13  '] = { help = { 'Activate Linkshell item and participate in its chat channel.',
         'Activate Linkshell item and participate in its chat channel.', 'Dispose of this linkshell.' },
         labels = { 'Set as No.1', 'Set as No.2', 'Drop' } },
