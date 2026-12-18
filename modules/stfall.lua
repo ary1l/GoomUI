@@ -36,6 +36,7 @@ ashita.events.register('text_in', 'meebui_stfall_text', function (e)
     M.bad[p.base .. p.tag] = true;
     e.blocked = true;
     if (p.cb ~= nil) then pcall(p.cb, '<st>'); end
+    print('meeb: ' .. p.base .. ' ' .. p.tag .. ' refused, trying <st>');
     AshitaCore:GetChatManager():QueueCommand(-1, p.base .. ' <st>');
 end);
 

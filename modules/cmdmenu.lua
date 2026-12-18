@@ -87,7 +87,12 @@ local CF = require('modules/confirm');   -- self-only: Enter again to cast, as t
 local rm = AshitaCore:GetResourceManager();
 
 local mob_only = { id = nil, name = nil, until_t = 0 };   -- an enemy-only spell sent from the Magic list
-local function send(cmd) AshitaCore:GetChatManager():QueueCommand(-1, cmd); end
+-- /mui cmd echo: each command meeb Commands sends is printed too (dev 12-18: which tag the game refused)
+local echo = false;
+local function send(cmd)
+    if (echo) then print('meeb Commands sends: ' .. cmd); end
+    AshitaCore:GetChatManager():QueueCommand(-1, cmd);
+end
 
 local function rname(res)
     local nm = res and res.Name and res.Name[1];
@@ -1037,6 +1042,7 @@ function M.command(arg, arg2)
         return 'meeb Commands menu: back where the game\'s command menu opens.';
     end
     if (arg == 'trace') then return M.command('probe', arg2 or '5'); end
+    if (arg == 'echo') then echo = not echo; return 'meeb Commands: sent commands ' .. (echo and 'printed.' or 'not printed.'); end
     if (arg == 'az') then
         cfg.cmd_az = (cfg.cmd_az ~= true);
         pcall(settings.save, 'bar');
@@ -1045,7 +1051,7 @@ function M.command(arg, arg2)
     -- only nil / on / off switch it: any other word printed nothing and flipped it (dev 12-17: "/mui cmd trace doesn't
     -- do anything"; the other agent's R21)
     if (arg ~= nil and arg ~= '' and arg ~= 'on' and arg ~= 'off') then
-        return 'meeb Commands: /mui cmd [on|off|open|az|probe [secs]|trace [secs]|reset]';
+        return 'meeb Commands: /mui cmd [on|off|open|az|probe [secs]|trace [secs]|echo|reset]';
     end
     if (arg == 'on' or arg == 'off') then cfg.cmd_replace = (arg == 'on'); else cfg.cmd_replace = (cfg.cmd_replace ~= true); end
     pcall(settings.save, 'bar');
