@@ -578,10 +578,20 @@ local function new_tex(w, h)
     return d3d8.gc_safe_release(tex);
 end
 
+-- Checked before each slice (dev 12-17 / 12-18: two crashes in Rabao "during: minimap: map texture rows", cause not
+-- found by reading): the texture's own size (GetLevelDesc) holds the rows, and the source buffer (ffi.sizeof) holds
+-- them too; else the slice is refused with the numbers, not written. The crash line carries the same numbers.
 local fill_rect = ffi.new('RECT');
 local function fill_rows(tex, buf, w, y0, y1)
     fill_rect.left, fill_rect.top, fill_rect.right, fill_rect.bottom = 0, y0, w, y1;
-    crumb.sub('minimap: map texture rows');
+    local bsz = tonumber(ffi.sizeof(buf)) or 0;
+    local rd, desc = tex:GetLevelDesc(0);
+    local tw, th = 0, 0;
+    if (rd == ffi.C.S_OK and desc ~= nil) then tw, th = tonumber(desc.Width) or 0, tonumber(desc.Height) or 0; end
+    local info = ('w %d rows %d-%d, texture %dx%d, buffer %d bytes'):fmt(w, y0, y1, tw, th, bsz);
+    if (tw < w or th < y1) then return false, 'texture smaller than the map: ' .. info; end
+    if (bsz < y1 * w * 4) then return false, 'buffer smaller than the map: ' .. info; end
+    crumb.sub('minimap: map texture rows (' .. info .. ')');
     local hr, lr = tex:LockRect(0, fill_rect, 0);
     if (hr ~= ffi.C.S_OK or lr == nil) then crumb.back(); return false, 'LockRect failed'; end
     local pitch = tonumber(lr.Pitch) or 0;
