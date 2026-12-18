@@ -24,6 +24,35 @@ function M.sent(base, tag, cb)
     else pend = nil; end
 end
 
+-- dev 12-18 in game: most refusals came from the game's target arrow still being up from the pick before. A new
+-- /ma ... <st..> then goes straight to whoever that arrow is on ("You cannot perform that action on the selected
+-- sub-target" when it sits on an NPC). So a pick made while the arrow is up waits until it closes (Enter picks, Esc
+-- cancels), then goes; a later pick replaces a waiting one. Ashita ITarget:GetIsSubTargetActive.
+local function arrow_up()
+    local ok, a = pcall(function () return AshitaCore:GetMemoryManager():GetTarget():GetIsSubTargetActive(); end);
+    return ok and a ~= nil and a ~= 0 and a ~= false;
+end
+local held = nil;   -- { base, tag, cb, send, t }
+local function run(h)
+    if (h.cb ~= nil) then pcall(h.cb, h.tag); end
+    M.sent(h.base, h.tag, h.cb);
+    h.send(h.base .. ' ' .. h.tag);
+end
+function M.go(base, tag, cb, send)
+    local h = { base = base, tag = tag, cb = cb, send = send, t = os.clock() };
+    if (not arrow_up()) then held = nil; run(h); return; end
+    held = h;
+    print('meeb: the target arrow is still up (Enter picks, Esc cancels); ' .. base:gsub('^/%a+ ', '') .. ' goes after.');
+end
+ashita.events.register('d3d_present', 'meebui_stfall_tick', function ()
+    if (held == nil) then return; end
+    if (os.clock() - held.t > 15) then held = nil; return; end
+    if (arrow_up()) then return; end
+    local h = held;
+    held = nil;
+    run(h);
+end);
+
 ashita.events.register('text_in', 'meebui_stfall_text', function (e)
     if (pend == nil) then return; end
     if (os.clock() - pend.t > 2) then pend = nil; return; end
