@@ -1033,7 +1033,7 @@ function M.command(arg, arg2)
         return 'meeb Commands menu: back where the game\'s command menu opens.';
     end
     if (arg == 'trace') then return M.command('probe', arg2 or '5'); end
-    if (arg == 'echo') then echo = not echo; return 'meeb Commands: sent commands ' .. (echo and 'printed.' or 'not printed.'); end
+    if (arg == 'echo') then echo = not echo; MK.diag = echo; return 'meeb Commands: sent commands ' .. (echo and 'printed.' or 'not printed.'); end
     if (arg == 'az') then
         cfg.cmd_az = (cfg.cmd_az ~= true);
         pcall(settings.save, 'bar');

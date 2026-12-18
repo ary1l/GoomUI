@@ -151,13 +151,42 @@ local function game_menu_open()
     local ok, name = pcall(U.menu);
     return ok and name ~= nil and name ~= '' and name ~= 'menu    inline  ';
 end
+-- /mui cmd echo also turns this on (dev 12-18, meeb's casts refused, typed ones fine): each command meeb hands to the
+-- game, and each /ma /ja /ws line the game is given by anyone (typed too: Ashita's command event), is printed with its
+-- byte length, any byte outside plain ASCII in hex, the mode, the game's menu and focus and the arrow, so the two can
+-- be set side by side.
+M.diag = false;
+local function bytes(s)
+    local odd = {};
+    for i = 1, #s do local b = s:byte(i); if (b < 0x20 or b > 0x7E) then odd[#odd + 1] = ('%d:%02X'):format(i, b); end end
+    return ('%d bytes%s'):format(#s, (#odd > 0) and (' odd ' .. table.concat(odd, ' ')) or '');
+end
+local function state()
+    local okm, m = pcall(U.menu);
+    local okf, f = pcall(U.focus_id);
+    local oka, a = pcall(function () return AshitaCore:GetMemoryManager():GetTarget():GetIsSubTargetActive(); end);
+    return ('menu=%q focus=%q arrow=%s'):format(okm and tostring(m) or '?', okf and tostring(f) or '?', oka and tostring(a) or '?');
+end
+local function queue_cmd(cmd)
+    if (M.diag) then print(('[meeb diag] meeb sends mode 1: %s | %s | %s'):format(cmd, bytes(cmd), state())); end
+    AshitaCore:GetChatManager():QueueCommand(1, cmd);
+end
+ashita.events.register('command', 'meebui_menukeys_diag', function (e)
+    if (not M.diag) then return; end
+    local c = e.command or '';
+    local w = c:match('^%s*(/%a+)');
+    if (w == nil) then return; end
+    w = w:lower();
+    if (w ~= '/ma' and w ~= '/magic' and w ~= '/ja' and w ~= '/ws' and w ~= '/weaponskill' and w ~= '/jobability') then return; end
+    print(('[meeb diag] game gets mode %s: %s | %s | %s'):format(tostring(e.mode), c, bytes(c), state()));
+end);
 local pend = {};   -- { cmd, quiet = frames seen with nothing down, t = os.clock() queued, close = Escape the game menu }
 local esc = { on = false, n = 0 };   -- Escape pressed into the game's key array (key_state below)
 M.esc = esc;
 function M.send(cmd)
     local close = cmd:find('<st', 1, true) ~= nil and game_menu_open();
     if (not close and not enter_down() and #pend == 0) then
-        AshitaCore:GetChatManager():QueueCommand(1, cmd);
+        queue_cmd(cmd);
         return;
     end
     pend[#pend + 1] = { cmd = cmd, quiet = 0, t = os.clock(), close = close };
@@ -171,7 +200,7 @@ ashita.events.register('d3d_present', 'meebui_menukeys_send', function ()
     if (p.close and game_menu_open() and os.clock() - p.t < 2) then esc.on = true; return; end
     esc.on = false;
     table.remove(pend, 1);
-    AshitaCore:GetChatManager():QueueCommand(1, p.cmd);
+    queue_cmd(p.cmd);
 end);
 
 -- From modules/pad.lua: a dpad direction not bound to the library's buttons (src: its control name).
