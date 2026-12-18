@@ -1335,7 +1335,7 @@ end
 
 local NOTEXT = { on = false }; -- inert stand-in for not-yet-created text slots
 local TEXT_KEYS = { main = true, sub = true, name = true, hp = true, hpp = true, mp = true, tp = true, dist = true,
-                    zone = true, mark = true, l1 = true, l2 = true, l3 = true, sl = true };
+                    zone = true, mark = true, l1 = true, l2 = true, l3 = true, sl = true, act = true };
 local ROW_MT = { __index = function (_, k) if (TEXT_KEYS[k]) then return NOTEXT; end end };
 
 local function newRow(ally)
@@ -1555,30 +1555,50 @@ end
 -- member casts, uses an item or a weapon skill, their name line shows that in place of their name, in the action's
 -- colour, with a 2 px fill under it; their name is back a moment after. No added height. Guarded: a missing module
 -- leaves the name as it was.
-function RB.actName(d, name, col)
+-- Action beside the name (modules/acts.lua; dev 12-18: the name never goes away). Right-aligned on the name
+-- line, ending at rightX, with a thin progress fill under it. If it would reach the name or its role icons, the
+-- state is dropped first, then the text (the fill stays under the name); the step is kept per label, so the
+-- text isn't rebuilt every frame.
+function RB.act(d)
     local A, acts = package.loaded['modules/actbar'], package.loaded['modules/acts'];
-    if (A == nil or acts == nil or d.sid == nil or d.sid == 0) then return name, col, nil; end
+    if (A == nil or acts == nil or d.sid == nil or d.sid == 0) then return nil; end
     local ok, on = pcall(A.mini, 'party');
-    if (not ok or not on) then return name, col, nil; end
+    if (not ok or not on) then return nil; end
     local ok2, e = pcall(acts.state, d.sid);
-    if (not ok2 or e == nil) then return name, col, nil; end
-    local ok3, n, st = pcall(acts.label, e);
-    if (not ok3 or n == nil) then return name, col, nil; end
-    local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws;
-    -- the name colour's alpha kept (its range fade: an out-of-range member stays dim)
-    return st and (n .. '  ' .. st) or n, floor(col / 0x1000000) * 0x1000000 + c[1] * 0x10000 + c[2] * 0x100 + c[3], e;
+    if (ok2) then return e, acts; end
+    return nil;
 end
-function RB.actFill(R, e, s)
-    if (e == nil) then return; end
-    local n, acts = R.name, package.loaded['modules/acts'];
-    if (n == nil or not n.on or n.cy == nil or acts == nil) then return; end
-    local w = textSize(n);
-    if (w == nil or w <= 0) then return; end
-    local ok, f = pcall(acts.frac, e, os.clock());
-    if (not ok) then return; end
+function RB.actText(R, d, rightX, cy, h, s, m)
+    local e, acts = RB.act(d);
+    local o = rawget(R, 'act');
+    local ok, n, st;
+    if (e ~= nil) then ok, n, st = pcall(acts.label, e); end
+    if (not ok or n == nil) then
+        if (o ~= nil) then o.on = false; end
+        R.actTxt = nil;
+        return;
+    end
+    local full = st and (n .. '  ' .. st) or n;
+    if (R.actTxt ~= full) then R.actTxt, R.actStep = full, 1; end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws;
-    local h = math.max(2, floor(2 * s + 0.5));
-    orect(n.x, floor(n.cy + n.px * 0.5), math.max(1, floor(w * f + 0.5)), h, 0xE6000000 + c[1] * 0x10000 + c[2] * 0x100 + c[3]);
+    local rgb = c[1] * 0x10000 + c[2] * 0x100 + c[3];
+    local step = R.actStep or 1;
+    local txt = (step == 1 and full) or (step == 2 and st and n) or nil;
+    if (step == 2 and txt == nil) then step = 3; R.actStep = 3; end
+    put(R, 'act', txt, 0, cy, h, fade(0xFF000000 + rgb, m), rightX, true);
+    o = rawget(R, 'act');
+    local nm = R.name;
+    local left = (R.nameEnd or (nm.on and (nm.x + (nm.w or 0))) or 0) + 4 * s;
+    if (o ~= nil and o.on and o.x < left) then o.on = false; R.actStep = step + 1; end
+    local ok2, f = pcall(acts.frac, e, os.clock());
+    if (not ok2) then return; end
+    local fh = math.max(2, floor(2 * s + 0.5));
+    if (o ~= nil and o.on) then
+        local w = textSize(o);
+        if (w ~= nil and w > 0) then orect(o.x, floor(o.cy + o.px * 0.5), math.max(1, floor(w * f + 0.5)), fh, fade(0xE6000000 + rgb, m)); end
+    elseif (nm.on and nm.cy ~= nil and (nm.w or 0) > 0) then
+        orect(nm.x, floor(nm.cy + nm.px * 0.5), math.max(1, floor(nm.w * f + 0.5)), fh, fade(0xE6000000 + rgb, m));
+    end
 end
 
 -- leader color: alliance leader > party leader > nil. Flags per XiPackets GP_GROUP_ATTR.
@@ -1597,6 +1617,7 @@ local function nameColor(d, c) if (S.leaderStar) then return P.ctxt; end return 
 RB.ROLE = { al = 0xFFFFB31A, l = 0xFFFFED4D, aq = 0xFFFFB31A, q = 0xFF4DD959 };
 local function leaderStar(R, d, c, m, s)
     local n = R.name;
+    R.nameEnd = n.on and (n.x + (n.w or 0)) or nil;   -- where the name and its icons end (RB.actText)
     if (not S.leaderStar or not n.on or n.cy == nil) then return; end
     local fl = d.flags or 0;
     local sz = floor(n.px * 0.8 + 0.5);   -- a little under the name's height (dev 12-17: smaller by default)
@@ -1607,7 +1628,8 @@ local function leaderStar(R, d, c, m, s)
         x = x + sz + 1 * s;
     end
     local qc = (bit.band(fl, 0x20) ~= 0) and RB.ROLE.aq or ((bit.band(fl, 0x10) ~= 0) and RB.ROLE.q or nil);
-    if (qc ~= nil and F.chest ~= nil) then icon(F.chest, x, n.cy - sz / 2, sz, fade(qc, m)); end
+    if (qc ~= nil and F.chest ~= nil) then icon(F.chest, x, n.cy - sz / 2, sz, fade(qc, m)); x = x + sz; end
+    R.nameEnd = x;
 end
 
 local function qmBorder(o, d)
@@ -1694,11 +1716,10 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
     local hy, my = oy + 17 * s, oy + 33 * s;  -- HP bar 13 px, MP|TP bars 13 px (readable text)
     put(R, 'main', R.mjT, 0, oy + 8 * s, fsz(12, s), jobArgb(d.mj, P.ctxt), jx, true);
     put(R, 'sub',  R.sjT, 0, hy + 6 * s, fsz(10, s), jobArgb(d.sj, 0xFFA8A8A8), jx, true);
-    local an, ac, ae = RB.actName(d, d.name, fade(nameColor(d, c), m));
-    put(R, 'name', an, nx, oy + 8 * s, fsz(12, s), ac, nil, true);
-    RB.actFill(R, ae, s);
+    put(R, 'name', d.name, nx, oy + 8 * s, fsz(12, s), fade(nameColor(d, c), m), nil, true);
     qmBorder(R.name, d);
     leaderStar(R, d, c, m, s);
+    RB.actText(R, d, nx + bw * s, oy + 8 * s, fsz(10, s), s, m);
 
     if (d.inZone) then
         local half = (bw - 4) / 2;
@@ -1744,9 +1765,7 @@ local function layAlly(R, d, ox, oy, s, sel, sub, c)
 
     local nx, cy = ox + A.x0 * s, oy + 7 * s;
     put(R, 'main', R.mjT, 0, cy, fsz(10, s), jobArgb(d.mj, P.ctxt), ox + A.jw * s, true);
-    local an, ac, ae = RB.actName(d, d.name, fade(nameColor(d, c), m));
-    put(R, 'name', an, nx, cy, fsz(10, s), ac, nil, true);
-    RB.actFill(R, ae, s);
+    put(R, 'name', d.name, nx, cy, fsz(10, s), fade(nameColor(d, c), m), nil, true);
     qmBorder(R.name, d);
     leaderStar(R, d, c, m, s);
     if (d.inZone) then
@@ -1759,6 +1778,7 @@ local function layAlly(R, d, ox, oy, s, sel, sub, c)
         R.hp.on = false;
         put(R, 'zone', d.zoneName or zoneName(d.zone), nx, oy + 19 * s, fsz(9, s), 0xFF909090, nil, true);
     end
+    RB.actText(R, d, (R.hp.on and R.hp.x or (nx + bw * s)) - 6 * s, cy, fsz(9, s), s, m);
     addHit(ox, oy, W * s, A.h * s, R.nmL, d);
 end
 
@@ -1801,9 +1821,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
     local cy1, cy2 = oy + 14 * s, oy + 33 * s;   -- (+5: the 40 px of text centred in the 50 px row)
     rowMark(ox - 2 * s, oy - s, (PL.w + 4) * s, PL.h * s, s, sel, sub);
     lofiMark(R, sel, sub, ox + 13 * s, cy1, fsz(16, s));
-    local an, ac, ae = RB.actName(d, d.name, fade(lofiNameColor(d, c), rangeMult(d)));
-    put(R, 'name', an, ox + 14 * s, cy1, f12, ac, nil, true);
-    RB.actFill(R, ae, s);
+    put(R, 'name', d.name, ox + 14 * s, cy1, f12, fade(lofiNameColor(d, c), rangeMult(d)), nil, true);
     leaderStar(R, d, c, rangeMult(d), s);
     if (S.jobColors) then -- MNK99 / WAR55 as three texts (right to left): sub, grey slash, main
         local rx = ox + PL.w * s;
@@ -1819,6 +1837,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
         R.sub.on, R.sl.on = false, false;
         put(R, 'main', R.jbT, 0, cy1, f10, 0xFFA8A8A8, ox + PL.w * s, true);
     end
+    RB.actText(R, d, (R.main.on and R.main.x or (ox + PL.w * s)) - 6 * s, cy1, f10, s, rangeMult(d));
     if (d.inZone) then
         -- numbers right-aligned in fixed columns; each label hugs its number
         put(R, 'hp', R.hpT, 0, cy2, f11, HP_TXT_LUT[lutPct(d.hpp)], ox + 64 * s, true);
@@ -1851,9 +1870,7 @@ local function layAllyLo(R, d, ox, oy, s, sel, sub, c)
     rowMark(ox - 2 * s, oy - s, (AL.w + 4) * s, AL.h * s, s, sel, sub);
     lofiMark(R, sel, sub, ox + 9 * s, cy, fsz(13, s));
     put(R, 'main', R.mjT, ox + 10 * s, cy, f10, jobArgb(d.mj, 0xFFA8A8A8), nil, true);
-    local an, ac, ae = RB.actName(d, d.name, fade(lofiNameColor(d, c), rangeMult(d)));
-    put(R, 'name', an, ox + 40 * s, cy, f10, ac, nil, true);
-    RB.actFill(R, ae, s);
+    put(R, 'name', d.name, ox + 40 * s, cy, f10, fade(lofiNameColor(d, c), rangeMult(d)), nil, true);
     leaderStar(R, d, c, rangeMult(d), s);
     if (d.inZone) then
         put(R, 'hp', R.hpT, 0, cy, f10, HP_TXT_LUT[lutPct(d.hpp)], ox + 196 * s, true);
@@ -1865,6 +1882,8 @@ local function layAllyLo(R, d, ox, oy, s, sel, sub, c)
         R.l1.on, R.l3.on, R.hp.on, R.tp.on = false, false, false, false;
         put(R, 'zone', d.zoneName or zoneName(d.zone), 0, cy, f10, 0xFF909090, ox + AL.w * s, true);
     end
+    local arx = (R.l1.on and R.l1.x) or (R.hp.on and R.hp.x) or (R.zone.on and R.zone.x) or (ox + AL.w * s);
+    RB.actText(R, d, arx - 6 * s, cy, f9, s, rangeMult(d));
     addHit(ox, oy, AL.w * s, AL.h * s, R.nmL, d);
 end
 

@@ -1826,13 +1826,24 @@ local SC_LV_TXT = { 'Lv1', 'Lv2', 'Lv3', 'Lv4' }
 -- Its own panel just above the target panel, tinted by the first burst element:
 -- property (element colour), level pill, step, burst element chips, time left at the right edge,
 -- then a countdown bar in the current bar look. Returns the window height.
-local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left)
+-- Target bar > Mob info > Skillchain and Absorb-TP on one row (cfg.fold_events, off by default; dev 12-18): with
+-- both showing, the Absorb-TP line (C.ab_short) sits at the right end of the skillchain panel and the skillchain's
+-- part (chips, MB countdown, its bar) takes the rest of the width; one panel instead of two, nothing hidden.
+function C.ab_short(amount, ago, ws)
+    local a = (ago < 60) and ('%.1fs'):format(math.floor(ago * 10) / 10)
+        or ('%d:%02d'):format(math.floor(ago / 60), math.floor(ago % 60))
+    return ('%d TP%s %s'):format(amount, (ws > 0) and (' WS' .. ws) or '', a)
+end
+local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left, ab_s, ab_ws)
+    local full_w = bar_width
+    if ab_s then bar_width = math.max(theme.px(80), full_w - text_w('ATP ' .. ab_s) - 3 * SP) end
     local els = mobmarks.ELEMENTS[prop] or mark.none
     local e1 = els[1] or 'Light'
     local opened, dl, win_h = begin_panel(win_id, px, py, mark.sc_panel[e1] or C.PANEL_BG, mark.elem[e1])
     if opened then
         local base = imgui.GetCursorPosX()
         local pad, fs = theme.px(4), imgui.GetFontSize()
+        local lx0, ly0 = imgui.GetCursorScreenPos()   -- the first line (base), for the Absorb-TP part
         imgui.SetCursorPosX(base + PANEL_PADDING)
         imgui.TextColored(mark.elem_f4[e1] or mark.white, prop)
         -- level pill: outlined, gold from Lv3 up
@@ -1906,15 +1917,24 @@ local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left)
         if dl then
             theme.bar(dl, bx, by, bar_width, h, left / mobmarks.WINDOW, urgent and mark.urgent_u32 or (mark.elem[e1] or mark.bar_u32))
         end
+        if ab_s then   -- the Absorb-TP line at the right end of the first line
+            local ax = base + PANEL_PADDING + full_w - text_w('ATP ' .. ab_s)
+            imgui.SetCursorScreenPos({ lx0 + (ax - base), ly0 })
+            imgui.TextColored(mark.tp, 'ATP')
+            imgui.SameLine(0, text_w(' '))
+            imgui.TextColored((ab_ws or 0) > 0 and mark.gold or mark.white, ab_s)
+            if imgui.IsItemHovered() then imgui.SetTooltip('Absorb-TP on this mob: TP drained, weapon skills on it since, time since.') end
+        end
     end
     imgui.End()
     return win_h
 end
 
--- Action bars (modules/acts.lua + modules/actbar.lua; Target bar > Action bars, off by default; dev 12-18): while
--- the target or focus target casts, uses an item or readies a skill, its name line shows that in place of its name,
--- in the action's colour, with a thin fill along the line's bottom edge; its name is back a moment after. No added
--- height (dev: the target bar got too tall). Each call guarded: a missing module leaves the name line as it was.
+-- Action bars (modules/acts.lua + modules/actbar.lua; Target bar > Mob info > Action bars, off by default; dev 12-18):
+-- while the target or focus target casts, uses an item or readies a skill, the action's name (and then done / the
+-- damage / interrupted) shows at the right end of its HP bar, outlined, in the action's colour, with a thin fill along
+-- the bar's bottom edge. The name line stays as it is (dev: the name never goes away) and nothing gets taller. Each
+-- call guarded: a missing module leaves the panel as it was.
 C.ACT_WHERE = { ['##thud_main'] = 'target', ['##thud_focus'] = 'focus' }
 function C.act(data, win_id)
     local where = C.ACT_WHERE[win_id]
@@ -1927,19 +1947,17 @@ function C.act(data, win_id)
     if ok2 and e then return e, acts end
     return nil
 end
-function C.act_text(e, acts)
-    local ok, name, st = pcall(acts.label, e)
-    if not ok or name == nil then return e.name or '' end
-    return st and (name .. '  ' .. st) or name
-end
-function C.act_col(e, acts)
+function C.act_draw(dl, e, acts, x, y, w, h)
+    local okl, name, st = pcall(acts.label, e)
+    if not okl or name == nil then return end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws
-    return { c[1] / 255, c[2] / 255, c[3] / 255, 1 }
-end
-function C.act_fill(dl, e, acts, x, y, w)
-    local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws
-    local h = math.max(2, theme.px(2))
-    theme.bar(dl, x, y + imgui.GetFontSize() - h + 1, math.max(1, w), h, acts.frac(e, os.clock()), theme.u32(c[1], c[2], c[3], 230))
+    local col = theme.u32(c[1], c[2], c[3], 235)
+    local fh = math.max(2, theme.px(2))
+    theme.bar(dl, x, y + h - fh, w, fh, acts.frac(e, os.clock()), col)
+    local t = fit_text(st and (name .. '  ' .. st) or name, w * 0.6)
+    if t == '' then return end
+    local fs = imgui.GetFontSize()
+    theme.text_outlined(dl, x + w - text_w(t) - theme.px(3), y + math.floor((h - fs) / 2), col, t)
 end
 
 -- the meeb action bar is on: the cast and ability panels stand aside (it shows the same)
@@ -2006,11 +2024,9 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
         local pill_w = pill and (text_w(pill) + 2 * pad) or 0
         local line_y = imgui.GetCursorPosY()
         local name_w = base + bar_width - imgui.GetCursorPosX() - (pill and (pill_w + SP) or 0)
-        local act_e, act_m = C.act(data, win_id)
-        local name_s = fit_text(act_e and C.act_text(act_e, act_m) or data.display_name, name_w)
+        local name_s = fit_text(data.display_name, name_w)
         local nx, ny = imgui.GetCursorScreenPos()
-        imgui.TextColored(act_e and C.act_col(act_e, act_m) or data.name_color, name_s)
-        if act_e and dl then pcall(C.act_fill, dl, act_e, act_m, nx, ny, name_w) end
+        imgui.TextColored(data.name_color, name_s)
         -- the mob's debuffs in the space after its name (C.db_inline; else their own row)
         data.db_in = C.db_inline(data, dl, nx + text_w(name_s) + SP, ny, name_w - text_w(name_s) - SP)
         if pill then
@@ -2044,6 +2060,8 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
             v_size[1], v_size[2] = bar_width, bar_h
             imgui.Dummy(v_size)
             if dl then theme.bar(dl, cx, cy, bar_width, bar_h, data.hp_frac, data.bar_color) end
+            local act_e, act_m = C.act(data, win_id)
+            if act_e and dl then pcall(C.act_draw, dl, act_e, act_m, cx, cy, bar_width, bar_h) end
         end
     end
     imgui.End()
@@ -3675,7 +3693,11 @@ function M.render(preview, odyssey)
     -- Absorb-TP row: while your target has one (Single bar too: like the debuff row, it is about the mob).
     local ab_amount, ab_ago, ab_ws
     if cfg.show_absorb ~= false and main_data then ab_amount, ab_ago, ab_ws = ab.get(main_data.sid) end
-    if ab_amount and cfg.fold_events == true and C.sc_open(main_data) then ab_amount = nil end
+    ab.fold_s = nil
+    if ab_amount and cfg.fold_events == true and C.sc_open(main_data) then
+        ab.fold_s, ab.fold_ws = C.ab_short(ab_amount, ab_ago, ab_ws), ab_ws
+        ab_amount = nil
+    end
     -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
@@ -3770,11 +3792,11 @@ function M.render(preview, odyssey)
         if prop then
             if y - rcache.h_sc - DEBUFF_GAP >= 0 then
                 y = y - rcache.h_sc - DEBUFF_GAP
-                rcache.h_sc = draw_sc_panel('##thud_sc', px, y, bw, prop, step, left) or rcache.h_sc
+                rcache.h_sc = draw_sc_panel('##thud_sc', px, y, bw, prop, step, left, ab.fold_s, ab.fold_ws) or rcache.h_sc
                 y = y - DEBUFF_GAP
             else
                 rcache.h_sc = draw_sc_panel('##thud_sc', px, top0 + rcache.h_main + rcache.h_below + DEBUFF_GAP, bw,
-                    prop, step, left) or rcache.h_sc
+                    prop, step, left, ab.fold_s, ab.fold_ws) or rcache.h_sc
                 rcache.h_below = rcache.h_below + rcache.h_sc + 2 * DEBUFF_GAP
             end
         end
