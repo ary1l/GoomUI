@@ -1045,7 +1045,7 @@ function M.render()
         else
             pcall(U.game_windows_vis, HIDE, 1);
             pcall(U.game_windows_cursor, HIDE, 1);
-            pcall(U.help_bar, 'cmd', false);
+            pcall(U.help_bar, 'cmd', true);   -- the top help bar stays hidden in the game's lists too (dev 12-18 shot)
             MK.pop('cmd');
             pcall(MK.release, 'cmd');
             return;
