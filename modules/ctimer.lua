@@ -124,7 +124,18 @@ local OFF = { 'cnttime ' };
 local GAUGES = { 'gaugewin', 'titlewin' };
 local game_hidden = false;
 local away = {};   -- away[id] = { win, x, y }: the game's own position (+0x52 / +0x54)
+local plug_hid = {};   -- [id] = true: hidden by the meebhide plugin instead of moved
+local function move_back(U, id) end
 local function move_off(U, id)
+    -- with meebhide loaded the plugin stops it drawing at all, so it stays where the game has it (dev 12-18: moved
+    -- off screen, the game left a 1px line of Limbus' gauge at the right edge)
+    if (U.native_hide_on ~= nil and U.native_hide_on()) then
+        if (away[id] ~= nil) then move_back(U, id); end
+        pcall(U.game_windows_vis, { [id] = true }, 0);
+        plug_hid[id] = true;
+        return;
+    end
+    if (plug_hid[id]) then plug_hid[id] = nil; pcall(U.game_windows_vis, { [id] = true }, 1); end
     local win = U.game_window_addr(id);
     if (win == nil) then away[id] = nil; return; end
     local a = away[id];
@@ -141,7 +152,8 @@ local function move_off(U, id)
         pcall(U.game_window_move, win, x + rw, y);
     end
 end
-local function move_back(U, id)
+move_back = function (U, id)
+    if (plug_hid[id]) then plug_hid[id] = nil; pcall(U.game_windows_vis, { [id] = true }, 1); end
     local a = away[id];
     if (a == nil) then return; end
     away[id] = nil;
@@ -157,13 +169,13 @@ local function game_vis(v)
     end
     game_hidden = (v == 0);
 end
-function M.restore() if (game_hidden or away['cnttime '] ~= nil) then game_vis(1); end end
+function M.restore() if (game_hidden or away['cnttime '] ~= nil or plug_hid['cnttime ']) then game_vis(1); end end
 local function gauges()
     local okU, U = pcall(require, 'modules/ui');
     if (not okU or U.game_window_move == nil) then return; end
     local on = (cfg ~= nil and cfg.ctimer_on == true and cfg.ctimer_gauges_show ~= true);
     for _, id in ipairs(GAUGES) do
-        if (on) then pcall(move_off, U, id); elseif (away[id] ~= nil) then pcall(move_back, U, id); end
+        if (on) then pcall(move_off, U, id); elseif (away[id] ~= nil or plug_hid[id]) then pcall(move_back, U, id); end
     end
 end
 
@@ -242,6 +254,7 @@ function M.moveoff(id)
     end
     if (U.game_window_addr(id) == nil) then return 'moveoff: no open game window ' .. id .. '.'; end
     pcall(move_off, U, id);
+    if (plug_hid[id]) then test_off[id] = true; return 'moveoff: ' .. id .. ' hidden by meebhide. Same command again shows it.'; end
     if (away[id] == nil) then return 'moveoff: ' .. id .. ' could not be moved.'; end
     test_off[id] = true;
     return 'moveoff: ' .. id .. ' moved off screen. Same command again puts it back.';
@@ -249,7 +262,10 @@ end
 function M.restore_tests()   -- (unload) every window moved off: back where the game had it
     local okU, U = pcall(require, 'modules/ui');
     if (not okU) then return; end
-    for id in pairs(away) do pcall(move_back, U, id); end
+    local ids = {};
+    for id in pairs(away) do ids[id] = true; end
+    for id in pairs(plug_hid) do ids[id] = true; end
+    for id in pairs(ids) do pcall(move_back, U, id); end
     test_off = {};
 end
 
