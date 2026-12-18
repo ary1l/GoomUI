@@ -269,7 +269,7 @@ local PAGES = {
       ready = function () return data ~= nil; end },
     { wins = { beseige1 = true, beseige2 = true, imperial = true }, lines = function () return lines_besg(); end,
       ready = function () return besg ~= nil; end },
-    { wins = { campresu = true, campsan = true, camparea = true, allied = true }, lines = function () return lines_camp(); end,
+    { wins = { campresu = true, ['campsan '] = true, camparea = true, ['allied  '] = true },   -- ids are 8 wide (space-padded) lines = function () return lines_camp(); end,
       ready = function () return camp ~= nil; end },
     { wins = { coloresu = true, colorank = true, colopoin = true }, lines = function () return lines_colo(); end,
       ready = function () return colo ~= nil; end },
