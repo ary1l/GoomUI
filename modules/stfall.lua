@@ -38,8 +38,13 @@ local function run(h)
     M.sent(h.base, h.tag, h.cb);
     h.send(h.base .. ' ' .. h.tag);
 end
+local last_go = { base = nil, t = 0 };
 function M.go(base, tag, cb, send)
-    local h = { base = base, tag = tag, cb = cb, send = send, t = os.clock() };
+    -- the same pick again within 1.5 s (a held Enter repeats: dev 12-18 log, four sends in one second) is dropped
+    local now = os.clock();
+    if (last_go.base == base and now - last_go.t < 1.5) then return; end
+    last_go.base, last_go.t = base, now;
+    local h = { base = base, tag = tag, cb = cb, send = send, t = now };
     if (not arrow_up()) then held = nil; run(h); return; end
     held = h;
     print('meeb: the target arrow is still up (Enter picks, Esc cancels); ' .. base:gsub('^/%a+ ', '') .. ' goes after.');
