@@ -89,7 +89,7 @@ local function tag_who(tag)
 end
 local rm = AshitaCore:GetResourceManager();
 
-local function send(cmd) AshitaCore:GetChatManager():QueueCommand(1, cmd); end   -- 1 = Typed, as modules/cmdmenu.lua send
+local function send(cmd) require('modules/menukeys').send(cmd); end   -- after the Enter that picked it is let go (modules/menukeys.lua M.send)
 local function need(name) local ok, m = pcall(require, name); return ok and m or nil; end
 
 -- a row's entry: { name, res, kind ('ma' / 'ja' / 'ws') }, kept per list kind and id

@@ -127,11 +127,39 @@ function M.pop(o)
 end
 
 -- From modules/pad.lua: a library button (its control name) changed; true = the game must not see it.
+local pad_ok = false;   -- the pad's confirm button is down
 function M.pad(control, down)
     local cmd = PAD[control];
     if (cmd == nil) then return false; end
+    if (cmd == 'ok') then pad_ok = down == true; end
     return take(cmd, down, control);
 end
+
+-- A command picked in a meeb menu goes to the game only once the Enter / confirm that picked it is let go, and two
+-- frames after: sent on the press, the game's target arrow opened while that key was still down and took it as its
+-- own confirm, on whatever it pointed at ("You cannot perform that action on the selected sub-target" at once for
+-- every <stal> / <stpt> / <st> from meeb Commands, while the same line typed in chat works; dev 12-18). 1 = Typed
+-- (Ashita.h CommandMode), as the player types it.
+local function enter_down()
+    return pad_ok or held[0x1C] == true or held[0x9C] == true;
+end
+local pend = {};   -- { cmd, quiet = frames seen with nothing down, t = os.clock() queued }
+function M.send(cmd)
+    if (not enter_down() and #pend == 0) then
+        AshitaCore:GetChatManager():QueueCommand(1, cmd);
+        return;
+    end
+    pend[#pend + 1] = { cmd = cmd, quiet = 0, t = os.clock() };
+end
+ashita.events.register('d3d_present', 'meebui_menukeys_send', function ()
+    if (#pend == 0) then return; end
+    local p = pend[1];
+    if (enter_down() and os.clock() - p.t < 3) then p.quiet = 0; return; end
+    p.quiet = p.quiet + 1;
+    if (p.quiet < 3) then return; end
+    table.remove(pend, 1);
+    AshitaCore:GetChatManager():QueueCommand(1, p.cmd);
+end);
 
 -- From modules/pad.lua: a dpad direction not bound to the library's buttons (src: its control name).
 function M.dir(cmd, down, src)

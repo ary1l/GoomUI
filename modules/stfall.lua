@@ -74,7 +74,7 @@ ashita.events.register('text_in', 'meebui_stfall_text', function (e)
     print('meeb: ' .. p.base .. ' ' .. p.tag .. ' refused, trying ' .. nt);
     if (p.cb ~= nil) then pcall(p.cb, nt); end
     if (nt == '<stal>' or nt == '<stpt>') then M.sent(p.base, nt, p.cb); end
-    AshitaCore:GetChatManager():QueueCommand(1, p.base .. ' ' .. nt);   -- 1 = Typed, as modules/cmdmenu.lua send
+    require('modules/menukeys').send(p.base .. ' ' .. nt);   -- (modules/menukeys.lua M.send)
 end);
 
 return M;

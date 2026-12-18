@@ -91,7 +91,7 @@ local mob_only = { id = nil, name = nil, until_t = 0 };   -- an enemy-only spell
 local echo = false;
 local function send(cmd)
     if (echo) then print('meeb Commands sends: ' .. cmd); end
-    AshitaCore:GetChatManager():QueueCommand(1, cmd);   -- 1 = Typed (Ashita.h CommandMode): as the player types it; a typed /ma <st..> works with this menu open, -1 (AshitaParse) sends were refused or lost (dev 12-18)
+    MK.send(cmd);   -- after the Enter / confirm that picked it is let go (modules/menukeys.lua M.send)
 end
 
 local function rname(res)
