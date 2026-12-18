@@ -921,7 +921,7 @@ local function warm_icons()
 end
 
 local probe_at = nil;   -- /meebui cmd probe <seconds>: when to list the game windows
-local rows_at = nil;    -- /meebui cmd rows <seconds>: when to read the game menu rows
+local rows_at, rows_last = nil, nil;   -- /meebui cmd rows <seconds>: until when to read the game menu rows
 -- Outgoing c2s 0x01A GP_CLI_ACTION (atom0s XiPackets): ActIndex u16 @0x08, ActionID u16 @0x0A (0x03 Cast Magic),
 -- ActionBuf[0] @0x0C = SpellId. A cast of the enemy-only spell picked from the Magic list is dropped when the picked
 -- target's spawn flags lack 0x10 (mob), with a line in chat. Only that one cast, within 30 s of the pick.
@@ -946,10 +946,19 @@ function M.render()
     pcall(CF.tick);
     pcall(MP.tick);
     if (probe_at ~= nil and os.clock() >= probe_at) then probe_at = nil; pcall(M.command, 'probe'); end
-    if (rows_at ~= nil and os.clock() >= rows_at) then
-        rows_at = nil;
-        local okR, m = pcall(M.command, 'rows');
-        print(tostring(okR and m or m));
+    -- /mui cmd rows <seconds>: for that long, a line each time the game's command menu is open and its cursor or row
+    -- count changes (dev 12-18: a single read after a wait fired before the menu was open)
+    if (rows_at ~= nil) then
+        if (os.clock() >= rows_at) then rows_at, rows_last = nil, nil; print('meeb Commands rows: done.');
+        else
+            local cur, n = U.game_window_cursor('playermo');
+            local key = tostring(cur) .. '/' .. tostring(n);
+            if (cur ~= nil and key ~= rows_last) then
+                rows_last = key;
+                local okR, m = pcall(M.command, 'rows');
+                print(tostring(m));
+            end
+        end
     end
     if (warmed < #WARM and not was_open and not M.free) then
         warmed = warmed + 1;
@@ -1024,7 +1033,8 @@ function M.command(arg, arg2)
         local secs = tonumber(arg2);
         if (secs ~= nil and secs > 0) then
             rows_at = os.clock() + math.min(secs, 60);
-            return ('meeb Commands: game menu rows read in %d s. Open the game\'s menu, cursor on Magic.'):format(math.min(secs, 60));
+            rows_last = nil;
+            return ('meeb Commands: game menu rows read for %d s. Open the game\'s menu and move its cursor.'):format(math.min(secs, 60));
         end
         local cur, n = U.game_window_cursor('playermo');
         local okT, idx = pcall(function () local tg = mm:GetTarget(); return tg:GetTargetIndex(0); end);
