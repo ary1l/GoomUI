@@ -126,7 +126,10 @@ local game_hidden = false;
 local away = {};   -- away[id] = { win, x, y }: the game's own position (+0x52 / +0x54)
 local plug_hid = {};   -- [id] = true: hidden by the meebhide plugin instead of moved
 local function move_back(U, id) end
-local OFFS = { nil, 0 };   -- where moved windows go: x + (OFFS[1] or the reference width), y + OFFS[2] (/mui timer offset)
+-- where moved windows go: x + OFFS[1], y + OFFS[2] (/mui timer offset). Up, not right: dev 12-18 13:35Z, 0,-600 left
+-- nothing on screen; one screen width right left a 1px line at the right edge.
+local OFF_DEF = { 0, -600 };
+local OFFS = { OFF_DEF[1], OFF_DEF[2] };
 local function move_off(U, id)
     -- With meebhide loaded the plugin also stops the window's own drawing (its menu_draw). Dev 12-18 13:30Z: hidden by
     -- the plugin alone, Limbus' Temenos gauge still drew at the top left (part of it is drawn outside the window's
@@ -277,11 +280,11 @@ function M.command(a, id)
     if (a == 'offset') then   -- test (dev 12-18): where moved game windows go, as dx,dy from their own place; this session only
         local okU, U = pcall(require, 'modules/ui');
         local dx, dy = tostring(id or ''):match('^(%-?%d+),(%-?%d+)$');
-        if (dx == nil) then OFFS[1], OFFS[2] = nil, 0;
+        if (dx == nil) then OFFS[1], OFFS[2] = OFF_DEF[1], OFF_DEF[2];
         else OFFS[1], OFFS[2] = tonumber(dx), tonumber(dy); end
         if (okU) then for k in pairs(away) do pcall(move_back, U, k); end end   -- moved again at the new offset next frame
-        return ('moved game windows go %s, %d from their own place (back to default: /mui timer offset)'):format(
-            (OFFS[1] ~= nil) and tostring(OFFS[1]) or 'one screen width right', OFFS[2]);
+        return ('moved game windows go %d,%d from their own place (default %d,%d: /mui timer offset)'):format(
+            OFFS[1], OFFS[2], OFF_DEF[1], OFF_DEF[2]);
     end
     if (a == 'probe') then   -- dev 12-18: the Izzat bar stays at the top left with gaugewin moved off; read only
         local okU, U = pcall(require, 'modules/ui');
