@@ -1186,6 +1186,10 @@ end
 -- up) and the list shows clear. fep_r = { l, t, r, b } in screen pixels, or nil.
 local FEP = { ['fep     '] = true };
 local fep_box, fep_r = {}, nil;
+-- fep_want: where M.fep_move put the list's left edge last frame; fep_nomove: the game put it back (dev 12-18 on Dev
+-- 1680 in Limbus: the list stayed under meebChat with no frame: each frame it was moved, fep_r dropped, and the game
+-- set it back). Then it stays where the game puts it, framed, and meebChat's lines stop above it. Reset when it closes.
+local fep_want, fep_nomove = nil, false;
 local function read_fep(open)
     fep_r = nil;
     -- read whether or not the input line reads open: with the list up, focus is on the list and IsInputOpen can read
@@ -1195,9 +1199,13 @@ local function read_fep(open)
     local ok, U = pcall(require, 'modules/ui');
     if (not ok or U.game_windows == nil) then return; end
     local okn, n = pcall(U.game_windows, FEP, fep_box);
-    if (not okn or n == nil or n < 1) then return; end
+    if (not okn or n == nil or n < 1) then fep_want, fep_nomove = nil, false; return; end
     local d = imgui.GetIO().DisplaySize;
     fep_r = { fep_box[2] * d.x, fep_box[3] * d.y, fep_box[4] * d.x, fep_box[5] * d.y };
+    if (fep_want ~= nil) then
+        if (math.abs(fep_r[1] - fep_want) > theme.px(8)) then fep_nomove = true; end
+        fep_want = nil;
+    end
 end
 -- a frame round the list while it is open (dev 12-15). On the foreground list (12-16: the background one didn't show),
 -- light and 1.5 px so it reads over any chat panel; the margin keeps it off the list's own text
@@ -1224,7 +1232,7 @@ end
 -- was. Uses last frame's window rects (WIN[wn].r). If it can't move (or would leave the screen) the cut stays.
 function M.fep_move()
     local f = fep_r;
-    if (f == nil) then return; end
+    if (f == nil or fep_nomove) then return; end
     local right = nil;
     for wn = 1, #WIN do
         local r = WIN[wn].r;
@@ -1244,7 +1252,7 @@ function M.fep_move()
     local dx = math.floor((to - f[1]) / d.x * rw + 0.5);
     if (dx <= 0) then return; end
     local okm, did = pcall(U.game_window_move, win, x + dx, y);
-    if (okm and did) then fep_r = nil; end   -- read again next frame, where it is now
+    if (okm and did) then fep_r, fep_want = nil, to; end   -- read again next frame, where it is now
 end
 
 -- The tab row and the expand button at its right; returns the row's height. With Tabs on mouse-over (cfg.tabs_fold,
