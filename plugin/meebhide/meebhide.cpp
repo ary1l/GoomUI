@@ -609,6 +609,14 @@ public:
         g_menuDraw.remove();
     }
 
+    // Ashita calls this for a plugin with UseDirect3D; the SDK's IPlugin default returns false, which makes
+    // /load fail with "Plugin failed to initialize properly for Direct3D" (dev 12-18).
+    bool Direct3DInitialize(IDirect3DDevice8* device) override
+    {
+        UNREFERENCED_PARAMETER(device);
+        return true;
+    }
+
     void Direct3DPresent(const RECT*, const RECT*, HWND, const RGNDATA*) override
     {
         if (!m_Pending)
