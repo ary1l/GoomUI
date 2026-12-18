@@ -1397,7 +1397,8 @@ local function render_win(wn)
         if (fold and M.fold_show(wx, wy, ww, wh, wn)) then   -- the tab row over the top lines
             local sh = fs + theme.px(8);
             V1[1], V1[2], V2[1], V2[2] = wx + pad - theme.px(3), wy + pad - theme.px(3), wx + ww - pad + theme.px(3), wy + pad + sh + theme.px(3);
-            DL.AddRectFilled(dl, V1, V2, A(theme.u32(16, 18, 20, 225)), 4);
+            -- solid, not scaled by the window's see-through (dev 12-18: lines showed through the tab row)
+            DL.AddRectFilled(dl, V1, V2, theme.u32(16, 18, 20, 255), 4);
             M.top_row(dl, wx, wy, ww, pad, fs, wn, ws, big);
         end
         pcall(chat_menu, wn, big);
