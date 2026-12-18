@@ -126,16 +126,19 @@ local game_hidden = false;
 local away = {};   -- away[id] = { win, x, y }: the game's own position (+0x52 / +0x54)
 local plug_hid = {};   -- [id] = true: hidden by the meebhide plugin instead of moved
 local function move_back(U, id) end
+local OFFS = { nil, 0 };   -- where moved windows go: x + (OFFS[1] or the reference width), y + OFFS[2] (/mui timer offset)
 local function move_off(U, id)
-    -- with meebhide loaded the plugin stops it drawing at all, so it stays where the game has it (dev 12-18: moved
-    -- off screen, the game left a 1px line of Limbus' gauge at the right edge)
+    -- With meebhide loaded the plugin also stops the window's own drawing (its menu_draw). Dev 12-18 13:30Z: hidden by
+    -- the plugin alone, Limbus' Temenos gauge still drew at the top left (part of it is drawn outside the window's
+    -- menu_draw), so the window is moved off screen as well, as before bebe3dc. The 1px line moving left at the right
+    -- edge (dev 12-18) should be the window's own frame, which the plugin now stops; /mui timer offset moves it
+    -- elsewhere if not.
     if (U.native_hide_on ~= nil and U.native_hide_on()) then
-        if (away[id] ~= nil) then move_back(U, id); end
         pcall(U.game_windows_vis, { [id] = true }, 0);
         plug_hid[id] = true;
-        return;
+    elseif (plug_hid[id]) then
+        plug_hid[id] = nil; pcall(U.game_windows_vis, { [id] = true }, 1);
     end
-    if (plug_hid[id]) then plug_hid[id] = nil; pcall(U.game_windows_vis, { [id] = true }, 1); end
     local win = U.game_window_addr(id);
     if (win == nil) then away[id] = nil; return; end
     local a = away[id];
@@ -144,12 +147,13 @@ local function move_off(U, id)
     if (not okr or rw == nil) then return; end
     local okp, x, y = pcall(U.game_window_pos, win);
     if (not okp or x == nil) then return; end
+    local dx, dy = OFFS[1] or rw, OFFS[2] or 0;
     if (a == nil) then
-        local okm, did = pcall(U.game_window_move, win, x + rw, y);
-        if (okm and did) then away[id] = { win, x, y }; end
-    elseif (x ~= a[2] + rw) then   -- the game put it back: keep its new place, move again
-        a[2], a[3] = x, y;
-        pcall(U.game_window_move, win, x + rw, y);
+        local okm, did = pcall(U.game_window_move, win, x + dx, y + dy);
+        if (okm and did) then away[id] = { win, x, y, dx, dy }; end
+    elseif (x ~= a[2] + a[4] or y ~= a[3] + a[5]) then   -- the game put it back: keep its new place, move again
+        a[2], a[3], a[4], a[5] = x, y, dx, dy;
+        pcall(U.game_window_move, win, x + dx, y + dy);
     end
 end
 move_back = function (U, id)
@@ -254,7 +258,6 @@ function M.moveoff(id)
     end
     if (U.game_window_addr(id) == nil) then return 'moveoff: no open game window ' .. id .. '.'; end
     pcall(move_off, U, id);
-    if (plug_hid[id]) then test_off[id] = true; return 'moveoff: ' .. id .. ' hidden by meebhide. Same command again shows it.'; end
     if (away[id] == nil) then return 'moveoff: ' .. id .. ' could not be moved.'; end
     test_off[id] = true;
     return 'moveoff: ' .. id .. ' moved off screen. Same command again puts it back.';
@@ -271,6 +274,15 @@ end
 
 function M.command(a, id)
     if (a == 'moveoff') then return M.moveoff(id); end
+    if (a == 'offset') then   -- test (dev 12-18): where moved game windows go, as dx,dy from their own place; this session only
+        local okU, U = pcall(require, 'modules/ui');
+        local dx, dy = tostring(id or ''):match('^(%-?%d+),(%-?%d+)$');
+        if (dx == nil) then OFFS[1], OFFS[2] = nil, 0;
+        else OFFS[1], OFFS[2] = tonumber(dx), tonumber(dy); end
+        if (okU) then for k in pairs(away) do pcall(move_back, U, k); end end   -- moved again at the new offset next frame
+        return ('moved game windows go %s, %d from their own place (back to default: /mui timer offset)'):format(
+            (OFFS[1] ~= nil) and tostring(OFFS[1]) or 'one screen width right', OFFS[2]);
+    end
     if (a == 'probe') then   -- dev 12-18: the Izzat bar stays at the top left with gaugewin moved off; read only
         local okU, U = pcall(require, 'modules/ui');
         if (not okU or U.each_node == nil) then return 'timer probe: not available'; end
