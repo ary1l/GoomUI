@@ -146,12 +146,13 @@ function M.render()
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
         local okL, ML = pcall(require, 'modules/menulook');
+        -- dev 12-18: after it ends, two white blinks, then it fades out over the 3 s it stays (acts.tail);
+        -- worked out before the plate so the plate fades with it (it read an undefined global before)
+        local fl, ta = 0, 1;
+        if (not demo and acts.tail ~= nil) then fl, ta = acts.tail(e, now); end
         theme.plate(dl, wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd', ta);
 
         local c = acts.COL[e.kind] or acts.COL.ws;
-        -- dev 12-18: after it ends, two white blinks, then it fades out over the 3 s it stays (acts.tail)
-        local fl, ta = 0, 1;
-        if (not demo and acts.tail ~= nil) then fl, ta = acts.tail(e, now); end
         if (fl == 1) then c = { 255, 255, 255 }; end
         local name, st = acts.label(e);
         local tgt = (not demo and e.tgt ~= nil and e.tgt ~= me) and name_of(e.tgt) or nil;
