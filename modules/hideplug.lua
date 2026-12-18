@@ -56,13 +56,21 @@ local function cmd(t) pcall(function () AshitaCore:GetChatManager():QueueCommand
 function M.set_cfg(s) cfg = s; end
 
 -- each frame (cheap): once per login with the setting on, put it in and load it; then watch the load
+-- With the setting off, a meebhide.dll already in Ashita's plugins (loaded from the boot script, dev 12-18: "instruct
+-- people to put it in their boot file") is still kept up to date, once per login, and nothing is loaded.
 function M.tick()
-    if (cfg == nil or cfg.meebhide_load ~= true) then return; end
+    if (cfg == nil or (st.tried and st.wait_until == nil)) then return; end
     if (not st.tried) then
         local mm = AshitaCore:GetMemoryManager();
         local pl = mm and mm:GetPlayer();
         if (pl == nil or pl:GetLoginStatus() ~= 2) then return; end
         st.tried = true;
+        if (cfg.meebhide_load ~= true) then
+            if (readf(dst_path()) == nil) then return; end
+            local r = put_in();
+            if (r == 'later') then say('meebhide: a newer plugin is in Ashita\'s plugins folder; it is used from the next game start.'); end
+            return;
+        end
         local r, why = put_in();
         if (r == nil) then say('meebhide: ' .. why .. '.'); return; end
         if (r == 'later') then say('meebhide: a newer plugin is in Ashita\'s plugins folder; it is used from the next game start (or /unload meebhide, then /load meebhide).'); end
@@ -74,7 +82,7 @@ function M.tick()
     end
     if (st.wait_until ~= nil and os.clock() > st.wait_until) then
         st.wait_until = nil;
-        if (not loaded() and not st.said) then
+        if (cfg.meebhide_load == true and not loaded() and not st.said) then
             st.said = true;
             say('meebhide did not load. It needs a recent Ashita v4: update Ashita, then turn "Load the meebhide plugin" off and on again (Game UI), or /mui meebhide on.');
         end
