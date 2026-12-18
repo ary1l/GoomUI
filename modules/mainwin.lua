@@ -317,6 +317,12 @@ local SOLO = {
     -- Search Results' Options ('scoption', Member List or Search > Enter on a name; dev's probe 12-17 23:07: 2432,48 to
     -- 2544,138, count 6, cursor 1 on Tell). Rows 2 to 5 in the screenshot's order; test only until dev checks them.
     ['scoption'] = { 'Options', { 'Tell', 'Request', 'Cancel Request', 'Send Message', 'Invite' }, alt = 6, test = true },
+    -- meeb Commands > Abilities' list of kinds ('abiselec': dev's /meebui lists dump 12-18 with it open from the
+    -- game's command menu: count 6 with its title, buttons 1-5 top to bottom by y at 790, 806, 822, 854, 838, so Mount is
+    -- button 5 and Pet Command button 4; labels from dev's screenshot 12-18). cmd: drawn while meeb Commands hands
+    -- Magic / Abilities to the game's menu, even with the meeb main menu off.
+    ['abiselec'] = { 'Abilities', { 'Job Abil.', 'Weapon Skl.', 'Ranged Atk.', 'Mount', 'Pet Command' },
+        ord = { 1, 2, 3, 5, 4 }, alt = 6, cmd = true },
     -- Trust Ascension's list ('fe_main ', 7 rows; the dev's probe and screenshot 12-15, rows confirmed by the dev).
     -- Off 12-16 (dev: keys didn't reach it, only clicks; rows drawn wrong): the game's own list shows until a trace
     -- of it is in.
@@ -400,7 +406,7 @@ local function solo_draw(id, sub, x, y)
     imgui.End();
     theme.font_pop(fp);
 end
-local function solo_render()
+local function solo_render(only_cmd)   -- only_cmd: just the lists meeb Commands opens (cmd = true)
     local ok, n = pcall(U.game_windows, SOLOW, solo_out, false, true);
     n = ok and n or 0;
     local found, order = {}, {};
@@ -409,6 +415,7 @@ local function solo_render()
         local sub = SOLO[id];
         local okw, win = pcall(U.game_window_addr, id);
         if (sub ~= nil and sub.test and cfg.main_nest ~= true) then sub = nil; end   -- test-only lists: /mui main nest
+        if (sub ~= nil and only_cmd and not sub.cmd) then sub = nil; end
         if (sub ~= nil and okw and win ~= nil and (ashita.memory.read_uint16(win + 0x58) == #sub[2]
                 or ashita.memory.read_uint16(win + 0x58) == sub.alt)) then   -- alt: a count that reads one more
             found[id] = { solo_out[k * 5 + 2], solo_out[k * 5 + 3] };
@@ -572,7 +579,11 @@ function M.render()
     if (cfg == nil) then return; end
     if (cfg.main_replace ~= true) then
         if (was_open) then M.restore(); end
-        solo_restore();
+        -- meeb Commands handed Magic / Abilities to the game's menu: its list of kinds still drawn meeb
+        local cm = package.loaded['modules/cmdmenu'];
+        local okh, handed = false, false;
+        if (cm ~= nil and type(cm.handed) == 'function') then okh, handed = pcall(cm.handed); end
+        if (okh and handed) then solo_render(true); else solo_restore(); end
         return;
     end
     solo_render();
