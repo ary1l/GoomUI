@@ -38,6 +38,12 @@ Also replaces targethud and customtarget.
    newest [release](https://github.com/ary1l/goomui/releases) over `addons/meebui/` and take the
    [assets zip](https://github.com/ary1l/goomui/archive/refs/heads/assets.zip) into `addons/meebui/assets/`.
 
+meebhide plugin (optional, off by default): MeebUI ships a small Ashita plugin that makes the game windows a meeb
+menu replaces stop drawing and stop taking clicks. Turn on Settings > Look & game UI > meeb menus > "Load the meebhide
+plugin" (or `/mui meebhide on`): MeebUI copies it to `Ashita/plugins/` and loads it. To have it from the start of every
+game, add `/load meebhide` to your Ashita boot script (`scripts/default.txt` unless your launcher profile names
+another), next to the other `/load` lines. It needs a recent Ashita v4.
+
 Coming from goomui: your settings carry over on first load (`/meebui carryover` repeats it), and an old
 `/addon load goomui` is switched to MeebUI.
 
