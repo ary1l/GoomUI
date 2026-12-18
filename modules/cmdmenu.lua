@@ -53,7 +53,10 @@ local HIDE = { ['playermo'] = true };
 -- never: the chat windows, and the Treasure row's own windows (dev's trace 12-17: the pool list 'loot    ', 10 rows,
 -- was taken in and hidden under this menu; 'lootope ' its lot / pass actions, ids as modules/poolhide.lua)
 local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['logwin2 '] = true, ['fulllog '] = true,
-    ['loot    '] = true, ['lootope '] = true };
+    ['loot    '] = true, ['lootope '] = true,
+    -- content timers / gauges pop up on their own (dev's probe 12-18: Izzat's gaugewin was taken in when it opened
+    -- with this menu): never this menu's
+    ['gaugewin'] = true, ['cnttime '] = true, ['titlewin'] = true };
 local base, ids, told, out = {}, {}, {}, {};
 local cfg = nil;
 local cat = nil;          -- 'ma', 'ab', 'ja', 'ws', 'trust', 'item'

@@ -51,7 +51,8 @@ local HIDE = { ['equip   '] = true, ['mnstorag'] = true, ['iteminfo'] = true, ['
 -- The Equipment menu opens several game windows (status, storage list, item info, title, gil) whose names are not
 -- all known: every window that opens while the menu is open, and was not open just before it, is taken as part of
 -- it and hidden with it (named once in chat, so the names get learnt). Never: the chat windows.
-local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['fulllog '] = true };
+local KEEP = { ['inline  '] = true, ['logwindo'] = true, ['fulllog '] = true,
+    ['gaugewin'] = true, ['cnttime '] = true, ['titlewin'] = true };   -- content gauges pop up on their own
 local base = {};      -- windows open the frame before the menu opened
 local ids = {};
 local told = {};
