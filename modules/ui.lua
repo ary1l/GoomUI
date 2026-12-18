@@ -410,6 +410,28 @@ function U.each_window(fn)
     end
 end
 
+-- Calls fn(node, win, id, removed, closed) for every node of the game's window list, removed (+0x14) and closed (+0x70)
+-- ones too (for /mui timer probe: which window draws a gauge that stays after its window moved). Read only.
+function U.each_node(fn)
+    local p = find('list');
+    if (p == 0) then return; end
+    local list = rd32(p + 3);
+    if (list == 0) then return; end
+    local node, seen = rd32(list), 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        if (win >= 0x10000 and win < 0x7FFF0000) then
+            local res = rd32(win + 4);
+            local name = (res >= 0x10000 and res < 0x7FFF0000) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            local id = (name ~= nil and name:sub(1, 8) == 'menu    ') and name:sub(9, 16) or tostring(name);
+            fn(node, win, id, rd8(node + 0x14) ~= 0, rd8(win + 0x70) ~= 0);
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+end
+
 -- A game window's position (+0x52, +0x54 int16), or nil.
 function U.game_window_pos(win)
     if (win == nil or win == 0) then return nil; end

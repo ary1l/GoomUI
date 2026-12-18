@@ -255,6 +255,52 @@ end
 
 function M.command(a, id)
     if (a == 'moveoff') then return M.moveoff(id); end
+    if (a == 'probe') then   -- dev 12-18: the Izzat bar stays at the top left with gaugewin moved off; read only
+        local okU, U = pcall(require, 'modules/ui');
+        if (not okU or U.each_node == nil) then return 'timer probe: not available'; end
+        local rd32, rd16, rd8 = ashita.memory.read_uint32, ashita.memory.read_int16, ashita.memory.read_uint8;
+        local function ok(p) return p ~= nil and p >= 0x10000 and p < 0x7FFF0000; end
+        local lines, n, hits = {}, 0, 0;
+        local okr, rw, rh = pcall(U.game_ref);
+        lines[#lines + 1] = ('reference %s x %s'):format(tostring(rw), tostring(rh));
+        U.each_node(function (node, win, id, removed, closed)
+            n = n + 1;
+            local line = ('%-8s win %08X removed %d closed %d vis %d %d pos %d,%d frame %d,%d to %d,%d'):format(tostring(id), win,
+                removed and 1 or 0, closed and 1 or 0, rd8(win + 0x69), rd8(win + 0x6A), rd16(win + 0x52), rd16(win + 0x54),
+                rd16(win + 0x3A), rd16(win + 0x3C), rd16(win + 0x3E), rd16(win + 0x40));
+            lines[#lines + 1] = line;
+            local want = (id == 'gaugewin' or id == 'cnttime ' or id == 'titlewin' or id == 'helpwind');
+            if (want) then
+                hits = hits + 1;
+                print('[meebui] ' .. line);
+                local hx = {};
+                for o = 0, 0x7F, 4 do hx[#hx + 1] = ('%08X'):format(rd32(win + o)); end
+                lines[#lines + 1] = '  win +00..+7F: ' .. table.concat(hx, ' ');
+                local mp = rd32(win + 0x0C);
+                if (ok(mp)) then
+                    hx = {};
+                    for o = 0, 0xFF, 4 do hx[#hx + 1] = ('%08X'):format(rd32(mp + o)); end
+                    lines[#lines + 1] = ('  owner %08X +00..+FF: '):format(mp) .. table.concat(hx, ' ');
+                end
+                local c, seen = rd32(win + 0x14), 0;   -- its parts (buttons, texts, pictures), as /meebui lists dump
+                while (ok(c) and seen < 64) do
+                    seen = seen + 1;
+                    local ob = rd32(c + 0x10);
+                    if (ok(ob)) then
+                        lines[#lines + 1] = ('  part removed %d kind %d at %d,%d %dx%d +10 %08X'):format(rd8(c + 0x14), rd16(ob),
+                            rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E), rd16(ob + 0x30), rd32(ob + 0x10));
+                    end
+                    local nx = rd32(c);
+                    if (nx == c) then break; end
+                    c = nx;
+                end
+            end
+        end);
+        local path = addon.path .. '\\gaugeprobe.txt';
+        local f = io.open(path, 'w');
+        if (f ~= nil) then f:write(table.concat(lines, '\n'), '\n'); f:close(); end
+        return ('timer probe: %d windows, %d content ones (above). Written to %s'):format(n, hits, (f ~= nil) and path or 'nowhere (could not write)');
+    end
     if (a == 'dump') then   -- the last content message (0x0075) as it came: for finding where a content keeps its bars
         local l = M.last;
         if (l == nil) then return 'timer dump: no content message (0x0075) since MeebUI loaded. Zone in again, then try.'; end
