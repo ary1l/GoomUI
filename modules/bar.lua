@@ -1972,12 +1972,14 @@ function C.act_pop(e, acts, sid, wx, wy, ww, wh)
     if fl == 1 then c = { 255, 255, 255 } end
     local col = theme.u32(c[1], c[2], c[3], math.floor(255 * ta))
     local fs = imgui.GetFontSize()
-    local pad, vp, fh, gap = theme.px(6), theme.px(3), math.max(3, theme.px(3)), theme.px(2)
-    local h = fs + 2 * vp + fh
+    -- dev 12-18 ("looks kinda dogshit"): the strip now uses the panels' own plate (colour, border, rounding,
+    -- opacity from the Look page), the name in the action's colour, "> target" in grey, the state at the right,
+    -- and a thin fill bar inset under the text; no side stub.
+    local pad, vp, fh, gap = theme.px(8), theme.px(4), math.max(3, theme.px(3)), theme.px(3)
+    local h = vp + fs + theme.px(3) + fh + vp
     local y = (cfg.actbar_pop_below == true) and (wy + wh + gap) or (wy - gap - h)
-    theme.frect(fdl, wx, y, wx + ww, y + h, theme.u32(0, 0, 0, math.floor(220 * ta)), theme.px(3))
-    theme.frect(fdl, wx, y, wx + theme.px(3), y + h - fh, col, 0)
-    theme.bar(fdl, wx + 1, y + h - fh - 1, ww - 2, fh, acts.frac(e, os.clock()), col)
+    theme.plate(fdl, wx, y, wx + ww, y + h, C.PANEL_BG, 'bar', ta)
+    theme.bar(fdl, wx + pad, y + vp + fs + theme.px(3), ww - 2 * pad, fh, acts.frac(e, os.clock()), col)
     local tn
     if e.tgt ~= nil and e.tgt ~= sid then
         local A = package.loaded['modules/actbar']
@@ -1988,10 +1990,20 @@ function C.act_pop(e, acts, sid, wx, wy, ww, wh)
     end
     local right = st or ''
     local rw = (right ~= '') and text_w(right) or 0
-    local room = ww - 2 * pad - rw - ((rw > 0) and theme.px(10) or 0)
-    local left = fit_text(name .. ((tn and tn ~= '') and ('  > ' .. tn) or ''), room)
-    if left == '' then left = fit_text(name, room) end
+    local room = ww - 2 * pad - rw - ((rw > 0) and theme.px(12) or 0)
+    local left = fit_text(name, room)
     theme.text_outlined(fdl, wx + pad, y + vp, col, left)
+    if tn and tn ~= '' and left == name then
+        local arrow = '  >  '
+        local rest = room - text_w(left) - text_w(arrow)
+        local tt = (rest > 0) and fit_text(tn, rest) or ''
+        if tt ~= '' then
+            local dim = theme.u32(185, 185, 185, math.floor(255 * ta))
+            local ax = wx + pad + text_w(left)
+            theme.text_outlined(fdl, ax, y + vp, dim, arrow)
+            theme.text_outlined(fdl, ax + text_w(arrow), y + vp, theme.u32(225, 225, 225, math.floor(255 * ta)), tt)
+        end
+    end
     if rw > 0 then
         local sc = (e.state == 'stop' or e.miss) and theme.u32(255, 110, 110, math.floor(255 * ta)) or theme.u32(235, 235, 235, math.floor(255 * ta))
         theme.text_outlined(fdl, wx + ww - pad - rw, y + vp, sc, right)
@@ -2467,9 +2479,14 @@ function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the 
         local need = text_w(s.type) + text_w('CJ') + 2 * pad + sep
         for i = 1, 3 do need = need + sep + text_w(ab.sheol_short[i]) + gap + text_w(s.w[i][2]) end
         for i = 1, 8 do need = need + sep + dot + gap + text_w(s.e[i][2]) end
-        local m = (need > bw) and math.max(0.7, bw / need) or 1
+        -- dev 12-18: the CJ pill was cut off on a narrow bar (gaps kept full size, floor 70 %). Gaps shrink with
+        -- the text now, down to 55 %, and the pill never sits on the last value (placed after it if needed).
+        local m = (need > bw) and math.max(0.55, bw / need) or 1
         local fp = theme.font_push(m)
-        if fp then fs, dot = imgui.GetFontSize(), math.floor(dot * m + 0.5) end
+        if fp then
+            fs, dot = imgui.GetFontSize(), math.floor(dot * m + 0.5)
+            gap, sep, pad = math.max(1, math.floor(gap * m + 0.5)), math.max(3, math.floor(sep * m + 0.5)), math.max(2, math.floor(pad * m + 0.5))
+        end
         imgui.SetCursorPosX(base)
         imgui.SetCursorPosY(imgui.GetCursorPosY() + TOP_PADDING)
         imgui.TextColored(mark.gold, s.type)
@@ -2494,7 +2511,9 @@ function ab.sheol_draw(px, py, s, data, force_blue, joined)   -- joined: on the 
             imgui.TextColored(e[3], e[2])
         end
         local pill_w = imgui.CalcTextSize('CJ') + 2 * pad
-        imgui.SameLine(base + bw - pill_w + pad)
+        imgui.SameLine(0, sep + pad)
+        local want = base + bw - pill_w + pad
+        if want > imgui.GetCursorPosX() then imgui.SetCursorPosX(want) end
         local tx, ty = imgui.GetCursorScreenPos()
         if dl then
             local x1, x2, y2 = tx - pad, tx - pad + pill_w, ty + fs
