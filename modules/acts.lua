@@ -176,7 +176,7 @@ function M.label(e)
     if (e.state == 'stop') then return e.name, e.why or 'interrupted'; end
     if (e.state == 'ok') then
         if (e.miss) then return e.name, 'missed'; end
-        if (e.dmg ~= nil) then return e.name, tostring(e.dmg) .. (e.hits and (' (' .. e.hits .. ')') or ''); end
+        -- (no WS damage: dev 12-18, clutter; e.dmg is still kept)
         return e.name, 'done';
     end
     return e.name, nil;
