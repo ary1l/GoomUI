@@ -478,8 +478,9 @@ local function tab_tb_mobinfo(c)
     check(c, 'bar', 'Focus##thud_actbar_focus', 'actbar_focus');
     W.hover('The focus target\'s action, the same strip on its panel.');
     if (c.actbar_target == true or c.actbar_focus == true) then
-        check(c, 'bar', '  Strip under the panel##thud_actbar_pbelow2', 'actbar_pop_below');
-        W.hover('On: under the panel instead of above it.');
+        check(c, 'bar', '  Target / focus strip below the bar##thud_actbar_pbelow2', 'actbar_pop_below');
+        W.hover('Where the Target and Focus action strip shows. On: just under the target bar (and the focus panel). '
+            .. 'Off: just above it.');
     end
     imgui.TextDisabled('Others\' casts fill by the spell\'s base cast time (their Fast Cast can\'t be seen).');
 end

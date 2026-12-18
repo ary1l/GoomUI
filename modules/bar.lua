@@ -1960,12 +1960,20 @@ function C.act_pop(e, acts, sid, wx, wy, ww, wh)
     local fdl = imgui.GetForegroundDrawList()
     if not fdl then return end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws
-    local col = theme.u32(c[1], c[2], c[3], 255)
+    -- dev 12-18: after it ends, two white blinks, then it fades out over the 3 s it stays (acts.tail)
+    local fl, ta = 0, 1
+    if acts.tail then
+        local okt, f1, a1 = pcall(acts.tail, e, os.clock())
+        if okt then fl, ta = f1, a1 or 1 end
+    end
+    if ta <= 0.01 then return end
+    if fl == 1 then c = { 255, 255, 255 } end
+    local col = theme.u32(c[1], c[2], c[3], math.floor(255 * ta))
     local fs = imgui.GetFontSize()
     local pad, vp, fh, gap = theme.px(6), theme.px(3), math.max(3, theme.px(3)), theme.px(2)
     local h = fs + 2 * vp + fh
     local y = (cfg.actbar_pop_below == true) and (wy + wh + gap) or (wy - gap - h)
-    theme.frect(fdl, wx, y, wx + ww, y + h, theme.u32(0, 0, 0, 220), theme.px(3))
+    theme.frect(fdl, wx, y, wx + ww, y + h, theme.u32(0, 0, 0, math.floor(220 * ta)), theme.px(3))
     theme.frect(fdl, wx, y, wx + theme.px(3), y + h - fh, col, 0)
     theme.bar(fdl, wx + 1, y + h - fh - 1, ww - 2, fh, acts.frac(e, os.clock()), col)
     local tn
@@ -1983,7 +1991,7 @@ function C.act_pop(e, acts, sid, wx, wy, ww, wh)
     if left == '' then left = fit_text(name, room) end
     theme.text_outlined(fdl, wx + pad, y + vp, col, left)
     if rw > 0 then
-        local sc = (e.state == 'stop' or e.miss) and theme.u32(255, 110, 110, 255) or theme.u32(235, 235, 235, 255)
+        local sc = (e.state == 'stop' or e.miss) and theme.u32(255, 110, 110, math.floor(255 * ta)) or theme.u32(235, 235, 235, math.floor(255 * ta))
         theme.text_outlined(fdl, wx + ww - pad - rw, y + vp, sc, right)
     end
 end

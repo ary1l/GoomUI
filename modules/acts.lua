@@ -23,7 +23,7 @@ local parse_action = require('modules/action');
 local dupes = require('modules/dupes');
 
 local M = { list = {} };
-M.hold = 2.5;       -- seconds a finished or stopped action stays
+M.hold = 3;         -- seconds a finished or stopped action stays (dev 12-18: flash, then fade over 3 s)
 M.ja = true;        -- abilities (cmd 6 / 14 / 15) show as a finished action
 local SP, CA = 0x7073, 0x6163;
 local GO_TTL = 12;  -- a start whose finish never came (lag, out of range) goes after this
@@ -138,6 +138,16 @@ function M.frac(e, now, self_pct)
     local t = ((e.state == 'stop') and e.t_end or now) - e.t0;
     if (self_pct ~= nil and self_pct > 0) then return math.min(1, self_pct); end
     return math.max(0, math.min(1, t / (e.len or NO_LEN)));
+end
+
+-- After it ends (done or stopped): flash, 1 during two short blinks in the first 0.45 s, else 0; alpha, 1 until the
+-- blinks end, then down to 0 at M.hold. While it goes: 0, 1. (dev 12-18: flash and fade over 3 s after completion)
+function M.tail(e, now)
+    if (e == nil or e.state == 'go' or e.t_end == nil) then return 0, 1; end
+    local k = (now or os.clock()) - e.t_end;
+    local flash = ((k < 0.15) or (k >= 0.3 and k < 0.45)) and 1 or 0;
+    local a = (k <= 0.45) and 1 or math.max(0, 1 - (k - 0.45) / math.max(0.1, M.hold - 0.45));
+    return flash, a;
 end
 
 function M.clear() M.list = {}; end

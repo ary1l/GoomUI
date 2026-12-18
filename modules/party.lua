@@ -1596,6 +1596,10 @@ function RB.actText(R, d, rightX, cy, h, s, m, belowRight, belowY)
     if (R.actTxt ~= full) then R.actTxt, R.actStep = full, 1; end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws;
     local rgb = c[1] * 0x10000 + c[2] * 0x100 + c[3];
+    -- dev 12-18: after it ends, two white blinks, then it fades out over the 3 s it stays (acts.tail)
+    local okt, fl, ta = pcall(acts.tail, e, os.clock());
+    if (okt) then if (fl == 1) then rgb = 0xFFFFFF; end m = m * (ta or 1); end
+    if (m <= 0.01) then if (o ~= nil) then o.on = false; end return; end
     local step = R.actStep or 1;
     local txt = (step == 1 and full) or (step == 2 and st and n) or nil;
     if (step == 2 and txt == nil) then step = 3; R.actStep = 3; end

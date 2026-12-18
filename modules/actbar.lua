@@ -146,9 +146,13 @@ function M.render()
         local ww, wh = imgui.GetWindowSize();
         local dl = imgui.GetWindowDrawList();
         local okL, ML = pcall(require, 'modules/menulook');
-        theme.plate(dl, wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd');
+        theme.plate(dl, wx, wy, wx + ww, wy + wh, okL and ML.bg() or PANEL_BG, 'cmd', ta);
 
         local c = acts.COL[e.kind] or acts.COL.ws;
+        -- dev 12-18: after it ends, two white blinks, then it fades out over the 3 s it stays (acts.tail)
+        local fl, ta = 0, 1;
+        if (not demo and acts.tail ~= nil) then fl, ta = acts.tail(e, now); end
+        if (fl == 1) then c = { 255, 255, 255 }; end
         local name, st = acts.label(e);
         local tgt = (not demo and e.tgt ~= nil and e.tgt ~= me) and name_of(e.tgt) or nil;
         local pct = nil;
@@ -160,23 +164,23 @@ function M.render()
         if (st == nil and e.len ~= nil) then st = ('%d%%'):format(math.floor(frac * 100)); end
 
         -- line: name (kind colour) -> target, state at the right
-        imgui.TextColored(f4(c), name);
+        imgui.TextColored(f4(c, ta), name);
         if (tgt ~= nil) then
-            imgui.SameLine(); imgui.TextColored({ 0.6, 0.6, 0.6, 1 }, '->');
-            imgui.SameLine(); imgui.Text(tgt);
+            imgui.SameLine(); imgui.TextColored({ 0.6, 0.6, 0.6, ta }, '->');
+            imgui.SameLine(); imgui.TextColored({ 1, 1, 1, ta }, tgt);
         end
         if (st ~= nil) then
             local sc = (e.state == 'stop') and acts.COL.stop or ((e.state == 'ok') and acts.COL.ok or { 220, 220, 220 });
             local tw = imgui.CalcTextSize(st);
             imgui.SameLine(math.max(imgui.GetCursorPosX(), ww - tw - imgui.GetStyle().WindowPadding.x));
-            imgui.TextColored(f4(sc), st);
+            imgui.TextColored(f4(sc, ta), st);
         end
         -- the fill
         local bh = math.max(theme.px(6), math.floor(imgui.GetFontSize() * 0.45));
         local bx, by = imgui.GetCursorScreenPos();
         local bw = ww - 2 * imgui.GetStyle().WindowPadding.x;
-        local fc = (e.state == 'stop') and acts.COL.stop or c;
-        theme.bar(dl, bx, by, bw, bh, frac, theme.u32(fc[1], fc[2], fc[3], 235));
+        local fc = (e.state == 'stop' and fl ~= 1) and acts.COL.stop or c;
+        theme.bar(dl, bx, by, bw, bh, frac, theme.u32(fc[1], fc[2], fc[3], math.floor(235 * ta)));
         imgui.Dummy({ bw, bh });
 
         if (demo and imgui.IsWindowHovered()) then
