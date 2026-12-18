@@ -71,7 +71,10 @@ local function target_tag(res)
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
     if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     -- party / alliance before NPC (Haste, Protect, Shell: 0x1D), as modules/cmdmenu.lua target_of
-    if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
+    -- party + alliance with no Player flag (Haste, Protect, Shell, Cursna: 29): <stal> was refused at once by the game
+    -- (dev 12-18 on 1635, "cannot perform that action on the selected sub-target"); bg-wiki Macro's <stal> example is
+    -- Cure IV (Player flag set). <st> has no limit on who (bg-wiki Macro) and is the hotbar's tested pick.
+    if (bit.band(t, 0x08) ~= 0) then return '<st>'; end      -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
     if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC only
     -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",

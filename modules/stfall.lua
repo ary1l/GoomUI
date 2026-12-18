@@ -26,8 +26,11 @@ end
 ashita.events.register('text_in', 'meebui_stfall_text', function (e)
     if (pend == nil) then return; end
     if (os.clock() - pend.t > 2) then pend = nil; return; end
-    local m = e.message_modified or e.message;
-    if (type(m) ~= 'string' or not m:lower():find(MSG, 1, true)) then return; end
+    local hit = false;   -- (meebChat may already have taken or changed the line: both copies are checked)
+    for _, m in ipairs({ e.message_modified, e.message }) do
+        if (type(m) == 'string' and m:lower():find(MSG, 1, true)) then hit = true; end
+    end
+    if (not hit) then return; end
     local p = pend;
     pend = nil;
     M.bad[p.base .. p.tag] = true;
