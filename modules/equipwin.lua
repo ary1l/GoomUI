@@ -565,9 +565,12 @@ draw = function (native)
     -- where it was moved to (Move windows: dragged like the other MeebUI windows), else where the game's menu is
     -- Over the game's menu: the 4 x 4 grid is sized to that patch and its top-left pinned to the patch's, so the gear
     -- sits inside it and no patch shows beside the window (dev 12-17: pinned, a moved spot is for the free window only).
+    -- With the meebhide plugin hiding the game's window there is no patch to sit on, so a moved spot holds there too
+    -- (tester 12-18: it kept snapping back to the game's spot).
+    local hidden = native and U.native_hide_on ~= nil and U.native_hide_on() == true;
     local ex, ey = tonumber(cfg.equip_x), tonumber(cfg.equip_y);
     local pin = nil;
-    if (native or ex == nil or ey == nil) then
+    if ((native and not hidden) or ex == nil or ey == nil) then
         if (native) then
             ex, ey = math.floor(out[2] * d.x), math.floor(out[3] * d.y);
             pin = math.min(math.ceil(out[4] * d.x) - ex, math.ceil(out[5] * d.y) - ey);
@@ -582,7 +585,7 @@ draw = function (native)
         snap.post('equip', snap.all);   -- only with Move windows on, so a click on a slot never starts a drag
         snap.grab('equip');             -- (and then from anywhere in it, slots too: they do nothing while moving)
         local wx, wy = imgui.GetWindowPos();
-        if (snap.dragging('equip') and not native) then
+        if (snap.dragging('equip') and (hidden or not native)) then
             if (wx ~= cfg.equip_x or wy ~= cfg.equip_y) then cfg.equip_x, cfg.equip_y, moved = wx, wy, true; end
         elseif (moved) then
             moved = false;
