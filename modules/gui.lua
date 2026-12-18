@@ -1149,6 +1149,29 @@ local function gu_menus(c)
     W.section('Look', 'Every meeb menu at once.');
     slider(c, 'bar', 'Panel opacity##gui_menu_op', 'menu_op', 10, 100, '%.0f%%', true);
     W.hover('How see-through the meeb menus are. The Look tab\'s Panels options (colour, border, corners) apply too.');
+    slider(c, 'bar', 'List background##gui_menu_list_op', 'menu_list_op', 0, 100, '%.0f%%', true);
+    W.hover('How dark the box behind a menu\'s rows is (Magic, Abilities, Items...), over the panel. 0: just the panel.');
+    do   -- row text colour (dev 12-18)
+        local TXT_OPTS = { { 'theme', 'Theme tint' }, { 'white', 'White' }, { 'accent', 'Theme accent' } };
+        local cur = c.menu_text or 'theme';
+        local lbl = TXT_OPTS[1][2];
+        for _, o in ipairs(TXT_OPTS) do if (o[1] == cur) then lbl = o[2]; end end
+        imgui.AlignTextToFramePadding();
+        imgui.Text('Row text');
+        imgui.SameLine();
+        imgui.SetNextItemWidth(fs * 7);
+        if (imgui.BeginCombo('##gui_menu_text', lbl)) then
+            for _, o in ipairs(TXT_OPTS) do
+                if (imgui.Selectable(o[2] .. '##gui_menu_text_' .. o[1], cur == o[1])) then
+                    c.menu_text = o[1];
+                    settings.save('bar');
+                end
+            end
+            imgui.EndCombo();
+        end
+        W.hover('Colour of the meeb menus\' row names: white tinted toward the colour preset\'s accent, plain white, '
+            .. 'or the accent itself.');
+    end
     check(c, 'bar', 'Icons on rows##gui_menu_icons', 'menu_icons');
     W.hover('A small picture before each row of the main menu and Commands, and each item\'s own icon in Items.');
     check(c, 'bar', 'Mascot on titles##gui_menu_mascot', 'menu_mascot');

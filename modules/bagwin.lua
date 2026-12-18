@@ -269,7 +269,9 @@ local function draw()
         if (imgui.SmallButton((by_slot and 'Sort: bag order' or 'Sort: name') .. '##gbag_sort')) then
             by_slot, data.t = not by_slot, -10;
         end
+        ML.child_push();
         imgui.BeginChild('##gbag_list', { w, theme.px(300) }, BORDER);
+        ML.child_pop();
         rows(w);
         imgui.EndChild();
         drop_popup('bag');

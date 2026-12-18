@@ -158,7 +158,9 @@ local function draw(native)
         ML.title(('Key Items  (%d)'):format(#have.list));
         imgui.SetNextItemWidth(w);
         imgui.InputTextWithHint('##gki_find', 'Find...', filter, 64);
+        ML.child_push();
         imgui.BeginChild('##gki_list', { w, theme.px(260) }, BORDER);
+        ML.child_pop();
         if (#list == 0) then imgui.TextDisabled('Nothing here.'); end
         for n, e in ipairs(list) do
             if (imgui.Selectable(e.name .. '##gki_' .. n, pick == e.id) and not snap.all) then

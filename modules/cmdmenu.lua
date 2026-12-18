@@ -511,7 +511,9 @@ local function draw_list(c, w, h)
     local pady, spy = st.WindowPadding.y or 8, st.ItemSpacing.y or 4;
     local nrows = math.max(1, math.floor((h - 2 * pady + spy) / rh));
     kb.page = nrows;
+    ML.child_push();
     imgui.BeginChild('##gcmd_list', { w, nrows * rh - spy + 2 * pady }, BORDER);
+    ML.child_pop();
     local h2 = hotbar();
     local sz = imgui.GetTextLineHeight();
     local dl = imgui.GetWindowDrawList();
@@ -570,12 +572,12 @@ local function draw_list(c, w, h)
                 or theme.u32(c[1], c[2], c[3], 255), cs);
         else
             local grey = (e.kind == 'ma' and e.res ~= nil and not ready(e.res));   -- no-MP spells on recast
-            if (grey) then imgui.PushStyleColor(ImGuiCol_Text, GREY); end
             ML.sel_push();
+            if (grey) then imgui.PushStyleColor(ImGuiCol_Text, GREY); end
             ML.lit(key, false, imgui.GetContentRegionAvail() or (w - sz));
             if (imgui.Selectable(label, key)) then use(e); end
-            ML.sel_pop();
             if (grey) then imgui.PopStyleColor(1); end
+            ML.sel_pop();
             if (key and kb.scroll) then imgui.SetScrollHereY(0.5); kb.scroll = false; end
             if (imgui.IsItemHovered()) then tip(e); hover_e = e; elseif (key and hover_e == nil) then hover_e = e; end
             if (e.kind == 'item') then item_menu(e, n); end

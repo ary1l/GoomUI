@@ -43,13 +43,36 @@ function M.accent() return f4(theme.P.tp_rdy); end
 -- selected fill clear (hover and press stay faint); M.sel_pop() after. M.lit(on, dim, w) just before a row's
 -- Selectable (and its icon): w its whole width; dim: the row whose list has the keys elsewhere, at half strength.
 local LIT_A, LIT_B, LIT_C = { 0, 0 }, { 0, 0 }, { 0, 0, 0, 0 };
+-- Row text (dev 12-18: "make text colored appropriate to theme ... configurable"): menu_text 'theme' (default, white
+-- tinted toward the theme's accent), 'white' or 'accent'. Pushed by M.sel_push with the row colours, so a caller's
+-- own grey goes after M.sel_push and comes off before M.sel_pop.
+local TXT = { 1, 1, 1, 1 };
+local TINT = { theme = 0.35, accent = 1, white = 0 };
+function M.text()
+    local t = TINT[cfg and cfg.menu_text or 'theme'] or TINT.theme;
+    local a, w = M.accent(), theme.TXT;
+    for i = 1, 3 do TXT[i] = w[i] + (a[i] - w[i]) * t; end
+    return TXT;
+end
+-- A list's own box inside a menu (dev 12-18: it read as a solid block): the panel colour at menu_list_op % (default
+-- 25) as the child's background, so the plate shows through. M.child_push() just before BeginChild, M.child_pop()
+-- right after it (imgui reads the colour when the child begins).
+local CBG = { 0, 0, 0, 0 };
+function M.child_push()
+    local op = tonumber(cfg and cfg.menu_list_op) or 25;
+    op = (op < 0) and 0 or ((op > 100) and 100 or op);
+    CBG[1], CBG[2], CBG[3], CBG[4] = 14 / 255, 12 / 255, 6 / 255, op / 100;
+    imgui.PushStyleColor(ImGuiCol_ChildBg, CBG);
+end
+function M.child_pop() imgui.PopStyleColor(1); end
 function M.sel_push()
     local a = M.accent();
+    imgui.PushStyleColor(ImGuiCol_Text, M.text());
     imgui.PushStyleColor(ImGuiCol_Header, { 0, 0, 0, 0 });
     imgui.PushStyleColor(ImGuiCol_HeaderHovered, { a[1], a[2], a[3], 0.14 });
     imgui.PushStyleColor(ImGuiCol_HeaderActive, { a[1], a[2], a[3], 0.26 });
 end
-function M.sel_pop() imgui.PopStyleColor(3); end
+function M.sel_pop() imgui.PopStyleColor(4); end
 function M.lit(on, dim, w)
     if (not on) then return; end
     local x, y = imgui.GetCursorScreenPos();

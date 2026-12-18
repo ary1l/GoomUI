@@ -338,7 +338,9 @@ local function draw(id, rows, title, row, rect)
         theme.plate(imgui.GetWindowDrawList(), wx, wy, wx + ww, wy + wh, ML.bg(), 'cmd');   -- meeb Commands' look
         if (SHOP[id] and title == 'Shop') then ML.title(('%s  (%d)   %s gil'):format(title, #rows, gil()));
         else ML.title(('%s  (%d)'):format(title, #rows)); end
+        ML.child_push();
         imgui.BeginChild('##gitems_list_' .. key, { w, theme.px(260) }, BORDER);
+        ML.child_pop();
         local lit = nil;
         for n, e in ipairs(rows) do
             local nm, res = iname(e.id);

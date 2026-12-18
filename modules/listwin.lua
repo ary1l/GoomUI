@@ -260,7 +260,9 @@ local function draw()
             V1[1], V1[2] = cx + colR - tw, ty + math.floor(fs * 0.2);
             DL.AddText(imgui.GetWindowDrawList(), V1, theme.U.MP, 'MP');
         end
+        ML.child_push();
         imgui.BeginChild('##glist_rows', { w, h }, BORDER);
+        ML.child_pop();
         local h2 = need('modules/hotbar');
         local sz = imgui.GetTextLineHeight();
         local dl = imgui.GetWindowDrawList();
@@ -284,13 +286,13 @@ local function draw()
                 local cost = (e.kind == 'ma') and (e.res.ManaCost or 0) or 0;
                 local short = cost > mp;
                 local room = (kind == 'ma') and (colR - colW - sz - theme.px(8)) or (w - sz - theme.px(26));
-                if (short) then imgui.PushStyleColor(ImGuiCol_Text, { 0.55, 0.55, 0.55, 1 }); end
                 ML.sel_push();
+                if (short) then imgui.PushStyleColor(ImGuiCol_Text, { 0.55, 0.55, 0.55, 1 }); end
                 ML.lit(n == sel, false, room);
                 local picked = imgui.Selectable(fit(e.name, room) .. '##glist_' .. n, n == sel, 0, { room, 0 });
+                if (short) then imgui.PopStyleColor(); end
                 ML.sel_pop();
                 if (picked and not snap.all) then native_pick(n); end   -- (use(e): the old /ma send, kept unused)
-                if (short) then imgui.PopStyleColor(); end
                 if (n == sel and M.scroll) then imgui.SetScrollHereY(0.5); M.scroll = false; end
                 if (imgui.IsItemHovered()) then tip(e); end
                 if (cost > 0) then
