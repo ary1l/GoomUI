@@ -223,6 +223,8 @@ local ORDERS = {
 local use_order = 1;
 local function ordered_rows(rows, row)
     local okv, sel = pcall(function () return AshitaCore:GetMemoryManager():GetInventory():GetSelectedItemId(); end);
+    local okf, f = pcall(U.focus_id);
+    if (okf and f ~= '' and f ~= 'inventor') then okv = false; end   -- another list's item (inv_matches)
     if (okv and sel ~= nil and sel ~= 0 and sel ~= 65535 and row ~= nil) then
         for i = 0, #ORDERS - 1 do
             local n = (use_order - 1 + i) % #ORDERS + 1;
@@ -254,6 +256,11 @@ local function item_name(i)
 end
 local function inv_matches(rows, row)
     if (inv_bad) then return false; end
+    -- the game's selected item is the focused list's: with a Moogle bag's list in focus beside Inventory it is that
+    -- bag's item (dev 12-18 in Mog Safe: "the game's item is Themis Orb", the game's Inventory list came back), so
+    -- the check waits until Inventory has focus
+    local okf, f = pcall(U.focus_id);
+    if (okf and f ~= '' and f ~= 'inventor') then inv_t = nil; return true; end
     local sel = AshitaCore:GetMemoryManager():GetInventory():GetSelectedItemId();
     if (sel == nil or sel == 0 or sel == 65535 or row == nil or rows[row] == nil or rows[row].id == sel) then
         inv_t = nil;
