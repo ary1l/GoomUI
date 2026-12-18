@@ -64,8 +64,10 @@ local function target_tag(res)
     -- enemy only: <st>, which follows the spell's own targets (dev 12-17 on 1472: with a Home Point held, the arrow
     -- went to a Skimmer, "out of range"); <stnpc> also took NPCs and objects
     if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
-    if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
+    -- any player before enemy: Cure carries 63 (Self, Player, Party, Alliance, Npc, Enemy; Windower resources, for
+    -- undead), and the enemy check sent it to <stnpc>, so the arrow only reached NPCs (dev 12-18 on 1634)
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
+    if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     -- party / alliance before NPC (Haste, Protect, Shell: 0x1D), as modules/cmdmenu.lua target_of
     if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
