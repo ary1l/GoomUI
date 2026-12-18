@@ -315,7 +315,10 @@ function M.render()
         local okd, m = pcall(M.command, 'dump');
         print('[meebui] ' .. tostring(okd and m or ('list dump failed: ' .. tostring(m))));
     end
-    if (cfg.list_replace ~= true) then
+    -- also while meeb Commands has handed Magic / Abilities to the game's own menu (modules/cmdmenu.lua handoff)
+    local cm = need('modules/cmdmenu');
+    local handed = cm ~= nil and cm.handed ~= nil and cm.handed();
+    if (cfg.list_replace ~= true and not handed) then
         if (was_open) then M.restore(); end
         return;
     end

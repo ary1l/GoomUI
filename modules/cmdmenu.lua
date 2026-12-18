@@ -705,8 +705,43 @@ local function entries()
     return t;
 end
 
+-- Magic and Abilities go to the game's own menu (dev 12-18): only the game's spell / ability list opens its target
+-- pick limited to the valid targets (typed /ma "..." <stpt> / <stpc> / no tag, with MeebUI unloaded too, did not;
+-- the game's list with Enter, and a click in the meeb list on it (modules/listwin.lua), did). Rows in the game's
+-- command menu, read with /mui cmd rows (dev 12-18: Magic row 2 of 7 with you or a player targeted; engaged:
+-- Switch Target, Magic, Abilities, dev's screenshots 12-14 / 12-16). The cursor is moved to the row and read back
+-- before Ok is pressed (modules/ui.lua game_pick); if it doesn't read back, nothing is pressed and meeb's own list
+-- opens, with the numbers in chat. While the game's menus beyond its command menu have the keys, this menu steps
+-- aside (not drawn, no keys, the game's menu shown); back on the command menu (Escape), it takes its place again.
+-- /mui cmd native off: meeb's own lists as before.
+local HAND = { ma0 = 2, ab = 3 };
+local hand = { on = false, t = 0 };
+local function handoff(act)
+    local row = HAND[act];
+    if (row == nil or cfg.cmd_native == false) then return false; end
+    if (U.game_pick('playermo', row, true, 'move')) then
+        local cur = U.game_window_cursor('playermo');
+        if (cur == row and U.game_pick('playermo', row, true, 'ok')) then
+            hand.on, hand.t = true, os.clock();
+            cat = nil;
+            pcall(MK.release, 'cmd');
+            return true;
+        end
+        print(('[meebui] meeb Commands: the game\'s command menu cursor reads %s after moving to row %d, so nothing was '
+            .. 'pressed; meeb\'s own list opened. Tell the dev.'):format(tostring(cur), row));
+        return false;
+    end
+    local cur, n = U.game_window_cursor('playermo');
+    local okf, f = pcall(U.focus_id);
+    print(('[meebui] meeb Commands: the game did not take row %d (cursor %s of %s, keys on %s); meeb\'s own list '
+        .. 'opened. Tell the dev.'):format(row, tostring(cur), tostring(n), (okf and f ~= '') and f or 'none'));
+    return false;
+end
+function M.handed() return hand.on; end
+
 -- an entry picked (click, Enter, pad confirm): its function, or its list opened / closed
 local function pick(act)
+    if (HAND[act] ~= nil and handoff(act)) then return; end
     if (type(act) == 'function') then act();
     else cat = (cat == act) and nil or act; filter[1] = ''; view.key = nil; end
 end
@@ -777,7 +812,9 @@ local function keys(ents)
             -- as the game's menu (dev 12-16): Right on an entry with a list (Magic, Abilities, ...) opens it and
             -- goes in; on one that only acts (Attack, Check, ...) it does nothing
             local e = (kb.col == 'left') and ents[kb.row] or nil;
-            if (e ~= nil and type(e[2]) ~= 'function' and not snap.all) then
+            if (e ~= nil and HAND[e[2]] ~= nil and not snap.all and handoff(e[2])) then
+                -- (the game's own Magic / Abilities menu has it now)
+            elseif (e ~= nil and type(e[2]) ~= 'function' and not snap.all) then
                 if (cat ~= e[2]) then cat = e[2]; filter[1] = ''; view.key = nil; end
                 kb.col, kb.lrow, kb.scroll = 'right', 1, true;
             elseif (kb.col == 'right' and list ~= nil and list[kb.lrow] ~= nil and list[kb.lrow].kind == 'kind') then
@@ -987,7 +1024,7 @@ function M.render()
             local a = MP.armed();
             if (a == nil or not a.keys) then MP.cancel(); end   -- (a keys pick shut the menu itself: it stays up)
         end
-        was_open = false;
+        was_open, hand.on = false, false;
         if (not M.free) then cat = nil; end
         kb.on, kb.col, kb.row, kb.lrow, kb.find, kb.to_find, kb.from_find, kb.wait = false, 'left', 1, 1, false, false, false, false;
         for k in pairs(base) do base[k] = nil; end
@@ -995,8 +1032,23 @@ function M.render()
         if (M.free) then draw(false); end
         return;
     end
-    if (not was_open) then opened_at = os.clock(); end
+    if (not was_open) then opened_at = os.clock(); hand.on = false; end
     was_open = true;
+    -- handed to the game's own Magic / Abilities menu: stand aside until its command menu has the keys again
+    if (hand.on) then
+        local okf, f = pcall(U.focus_id);
+        if (okf and f == 'playermo' and os.clock() - hand.t > 0.3) then
+            hand.on = false;
+            kb.col = 'left';
+        else
+            pcall(U.game_windows_vis, HIDE, 1);
+            pcall(U.game_windows_cursor, HIDE, 1);
+            pcall(U.help_bar, 'cmd', false);
+            MK.pop('cmd');
+            pcall(MK.release, 'cmd');
+            return;
+        end
+    end
     -- only windows that open with the menu (its help strip...), in its first half second: later ones (the cast bar,
     -- a target pick, a game list) are not the menu's (dev 12-14: casttime / targetwi / ability were taken in).
     -- Listed in /meebui cmd probe, not in chat.
@@ -1029,6 +1081,11 @@ function M.command(arg, arg2)
     -- /mui cmd rows <seconds>: the game's command menu row under its cursor and its row count, and what decides
     -- its rows (engaged, a target and which kind), to map where Magic and Abilities sit in each case before meeb
     -- Commands hands them to the game's own lists (dev 12-18: only the game's list gives its limited target pick)
+    if (arg == 'native') then
+        if (arg2 == 'on' or arg2 == 'off') then cfg.cmd_native = (arg2 == 'on'); else cfg.cmd_native = (cfg.cmd_native == false); end
+        pcall(settings.save, 'bar');
+        return 'meeb Commands Magic / Abilities: ' .. ((cfg.cmd_native ~= false) and 'the game\'s own menu and list (its target pick).' or 'meeb\'s own lists.');
+    end
     if (arg == 'rows') then
         local secs = tonumber(arg2);
         if (secs ~= nil and secs > 0) then

@@ -53,6 +53,9 @@ function M.claim(owner, back, find, pick)
     c.t, c.back, c.find, c.pick = os.clock(), back == true, find == true, pick == true;
 end
 
+-- A meeb menu gives the keys back at once (meeb Commands handing Magic / Abilities to the game's own menu).
+function M.release(owner) claims[owner] = nil; end
+
 -- The meeb menu that has the keys now, or nil.
 local function owner()
     local now, best, rank = os.clock(), nil, 0;
