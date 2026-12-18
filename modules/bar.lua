@@ -196,6 +196,14 @@ local default_cfg = T{
     ctimer_on          = true,  -- content time left (Odyssey ...) in its own panel while it runs (modules/ctimer.lua)
     ctimer_gauges      = true,  -- the game's content gauges (Izzat, Limbus) off screen while open (/mui timer gauges)
     ctimer_x = -1, ctimer_y = -1, -- its spot (-1: top middle)
+    actbar_on          = false, -- meeb action bar in place of the game's cast bar (modules/actbar.lua, alpha)
+    actbar_hide        = true,  -- meeb action bar: the game's cast bar ('casttime') hidden while it's on
+    actbar_ja          = true,  -- meeb action bar: abilities shown too
+    actbar_party       = false, -- party list: a member's action on their name line (modules/acts.lua)
+    actbar_target      = false, -- target bar: the target's action on its name line
+    actbar_focus       = false, -- focus panel: the focus target's action on its name line
+    actbar_x = -1, actbar_y = -1, actbar_w = 260, -- its spot (-1: below the middle) and width (px, scaled)
+    fold_events        = false, -- target bar: the Absorb-TP row waits while a skillchain window shows (one row)
     mode_frames        = false, -- target bar: a frame colour per mode (MF below), opt in
     net_hide_native    = false, -- the game's Network box (top right) hidden (modules/poolhide.lua, alpha)
     lift_menus         = false, -- the game's menus that meebChat covers move up above it (modules/menulift.lua, alpha)
@@ -1903,6 +1911,50 @@ local function draw_sc_panel(win_id, px, py, bar_width, prop, step, left)
     return win_h
 end
 
+-- Action bars (modules/acts.lua + modules/actbar.lua; Target bar > Action bars, off by default; dev 12-18): while
+-- the target or focus target casts, uses an item or readies a skill, its name line shows that in place of its name,
+-- in the action's colour, with a thin fill along the line's bottom edge; its name is back a moment after. No added
+-- height (dev: the target bar got too tall). Each call guarded: a missing module leaves the name line as it was.
+C.ACT_WHERE = { ['##thud_main'] = 'target', ['##thud_focus'] = 'focus' }
+function C.act(data, win_id)
+    local where = C.ACT_WHERE[win_id]
+    if where == nil or data == nil or data.is_self or not data.sid then return nil end
+    local A, acts = package.loaded['modules/actbar'], package.loaded['modules/acts']
+    if A == nil or acts == nil then return nil end
+    local ok, on = pcall(A.mini, where)
+    if not ok or not on then return nil end
+    local ok2, e = pcall(acts.state, data.sid)
+    if ok2 and e then return e, acts end
+    return nil
+end
+function C.act_text(e, acts)
+    local ok, name, st = pcall(acts.label, e)
+    if not ok or name == nil then return e.name or '' end
+    return st and (name .. '  ' .. st) or name
+end
+function C.act_col(e, acts)
+    local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws
+    return { c[1] / 255, c[2] / 255, c[3] / 255, 1 }
+end
+function C.act_fill(dl, e, acts, x, y, w)
+    local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws
+    local h = math.max(2, theme.px(2))
+    theme.bar(dl, x, y + imgui.GetFontSize() - h + 1, math.max(1, w), h, acts.frac(e, os.clock()), theme.u32(c[1], c[2], c[3], 230))
+end
+
+-- the meeb action bar is on: the cast and ability panels stand aside (it shows the same)
+function C.actbar_on()
+    local A = package.loaded['modules/actbar']
+    if A == nil then return false end
+    local ok, on = pcall(A.on)
+    return ok and on == true
+end
+-- Target bar > Fold Absorb-TP (cfg.fold_events): a skillchain window is open on this mob (its panel shows)
+function C.sc_open(data)
+    if data == nil or not data.is_mob or cfg.show_sc == false then return false end
+    return mobmarks.sc(data.sid) ~= nil
+end
+
 local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, menu_text, bar_width, show_distance, show_height)
     local panel_col, accent = panel_colors(data, force_blue)
     local opened, dl, win_h = begin_panel(win_id, pos_x, pos_y, panel_col, accent)
@@ -1954,9 +2006,11 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
         local pill_w = pill and (text_w(pill) + 2 * pad) or 0
         local line_y = imgui.GetCursorPosY()
         local name_w = base + bar_width - imgui.GetCursorPosX() - (pill and (pill_w + SP) or 0)
-        local name_s = fit_text(data.display_name, name_w)
+        local act_e, act_m = C.act(data, win_id)
+        local name_s = fit_text(act_e and C.act_text(act_e, act_m) or data.display_name, name_w)
         local nx, ny = imgui.GetCursorScreenPos()
-        imgui.TextColored(data.name_color, name_s)
+        imgui.TextColored(act_e and C.act_col(act_e, act_m) or data.name_color, name_s)
+        if act_e and dl then pcall(C.act_fill, dl, act_e, act_m, nx, ny, name_w) end
         -- the mob's debuffs in the space after its name (C.db_inline; else their own row)
         data.db_in = C.db_inline(data, dl, nx + text_w(name_s) + SP, ny, name_w - text_w(name_s) - SP)
         if pill then
@@ -3621,6 +3675,7 @@ function M.render(preview, odyssey)
     -- Absorb-TP row: while your target has one (Single bar too: like the debuff row, it is about the mob).
     local ab_amount, ab_ago, ab_ws
     if cfg.show_absorb ~= false and main_data then ab_amount, ab_ago, ab_ws = ab.get(main_data.sid) end
+    if ab_amount and cfg.fold_events == true and C.sc_open(main_data) then ab_amount = nil end
     -- Odyssey resistances: while your target is a Nostos / Agon mob (modules/sheol.lua; Single bar too).
     local sheol_row = (cfg.show_sheol ~= false and main_data and main_data.is_mob) and ab.sheol(main_data.raw_name) or nil
     local main_blue = false
@@ -3883,7 +3938,7 @@ function M.render(preview, odyssey)
     end
 
     -- Also at 100% before the server's finish arrives, so the bar does not blink out.
-    if extras and has_cast and (cast_state.done_at > 0 or disp_frac > 0) then
+    if extras and has_cast and (cast_state.done_at > 0 or disp_frac > 0) and not C.actbar_on() then
         local frac = (cast_state.done_at > 0) and cast_state.done_frac or cast_state.render_frac
         if split_on('cast') then
             local sx, sy = split_pos('cast')
@@ -3897,7 +3952,7 @@ function M.render(preview, odyssey)
         end
     end
 
-    if extras and cfg.show_jabar and now < ja_state.expires then
+    if extras and cfg.show_jabar and now < ja_state.expires and not C.actbar_on() then
         if split_on('ja') then
             local sx, sy = split_pos('ja')
             push_w('ja')

@@ -436,6 +436,11 @@ local function tab_tb_mobinfo(c)
     check(c, 'bar', 'Absorb-TP row', 'show_absorb');
     W.hover('While your target has one: the last Absorb-TP on it (anyone\'s), TP drained, weapon skills on it since, '
         .. 'time since. Above its debuff row. Forgotten when the mob dies or you zone.');
+    if (c.show_absorb ~= false and c.show_sc ~= false) then
+        check(c, 'bar', 'Wait for the skillchain window (alpha)##thud_fold', 'fold_events');
+        W.hover('One row at a time: the Absorb-TP row waits while a skillchain burst window shows on your target, so '
+            .. 'the bar is a row shorter then. Untested in game.');
+    end
     check(c, 'bar', 'Odyssey resistances##thud_sheol', 'show_sheol');
     W.hover('Target a Nostos / Agon mob (or any mob in Odyssey): sheolhelper\'s table. Its type, Slash / Pierce / Blunt '
         .. 'and element damage taken in % (green: weak / best element, red: resists, dim: 100), CJ pill (green: Cruel '
@@ -446,6 +451,28 @@ local function tab_tb_mobinfo(c)
         check(c, 'bar', 'Under the mob\'s bar##thud_sheol_join', 'sheol_join');
         W.hover('On the target panel, right under the HP bar. Off: its own panel in the stack.');
     end
+
+    W.section('Action bars (alpha)', 'Who is casting, using an item or a weapon skill, at a glance. Untested in game.');
+    check(c, 'bar', 'meeb action bar##thud_actbar', 'actbar_on');
+    W.hover('Your spell, item, weapon skill or ability in its own small panel: its name, who it\'s aimed at, a fill, then '
+        .. 'done, the damage, missed or interrupted. Takes the place of the target bar\'s cast and ability panels. '
+        .. 'Drag it while Move windows is on. /mui actbar');
+    if (c.actbar_on == true) then
+        check(c, 'bar', 'Hide the game\'s cast bar##thud_actbar_hide', 'actbar_hide');
+        W.hover('The game\'s own cast bar goes while the meeb action bar is on, and comes back when it\'s off.');
+        imgui.SameLine();
+        check(c, 'bar', 'Abilities too##thud_actbar_ja', 'actbar_ja');
+        W.hover('Job abilities show on it as they go off.');
+    end
+    check(c, 'bar', 'Party list##thud_actbar_party', 'actbar_party');
+    W.hover('A member\'s action on their name line in its colour, with a thin fill under it. No added height.');
+    imgui.SameLine();
+    check(c, 'bar', 'Target##thud_actbar_target', 'actbar_target');
+    W.hover('Your target\'s action (a mob readying a skill, a player casting) on its name line. No added height.');
+    imgui.SameLine();
+    check(c, 'bar', 'Focus##thud_actbar_focus', 'actbar_focus');
+    W.hover('The focus target\'s action on its name line. No added height.');
+    imgui.TextDisabled('Others\' casts fill by the spell\'s base cast time (their Fast Cast can\'t be seen).');
 end
 
 local function tab_tb_position(c, bar)

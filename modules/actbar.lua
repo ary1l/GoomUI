@@ -123,9 +123,9 @@ local DEMO = { kind = 'ma', name = 'Cure IV', state = 'go', t0 = 0, len = 2.5 };
 local function f4(c, a) return { c[1] / 255, c[2] / 255, c[3] / 255, a or 1 }; end
 
 function M.render()
+    acts.ja = (cfg == nil or cfg.actbar_ja ~= false);
     if (not M.on()) then placed = false; M.restore(); return; end
     if (cfg.actbar_hide ~= false) then pcall(hide_game); else M.restore(); end
-    acts.ja = (cfg.actbar_ja ~= false);
 
     local now = os.clock();
     local me = self_id();
@@ -210,12 +210,16 @@ function M.command(a)
         return p[2] .. ': ' .. (cfg[p[1]] and 'on.' or 'off.');
     end
     cfg.actbar_on = not (cfg.actbar_on == true);
-    if (not cfg.actbar_on) then M.restore(); acts.clear(); end
+    if (not cfg.actbar_on) then M.restore(); end
     pcall(settings.save, 'bar');
     return 'meeb action bar ' .. (cfg.actbar_on and 'on' or 'off') .. ' (alpha, untested). Parts: /mui actbar game|ja|party|target|focus';
 end
 
 -- for the party list, target bar and focus panel: is their small bar on?
-function M.mini(where) return M.on() and cfg['actbar_' .. where] == true; end
+function M.mini(where) return cfg ~= nil and cfg['actbar_' .. where] == true; end
+-- actions are read while the bar or any small bar is on
+function M.tracking()
+    return M.on() or M.mini('party') or M.mini('target') or M.mini('focus');
+end
 
 return M;

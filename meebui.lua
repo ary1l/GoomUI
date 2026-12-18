@@ -804,7 +804,7 @@ local PACKET_IN = {
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
     { 'Content timer', function (e) if (e.id == 0x075 or e.id == 0x00A) then ctimer.packet_in(e); end end },
     { 'Action bars',   function (e)
-        if (e.id == 0x00A) then acts.clear(); elseif (e.id == 0x028 and actbar.on()) then acts.packet_in(e); end
+        if (e.id == 0x00A) then acts.clear(); elseif (e.id == 0x028 and actbar.tracking()) then acts.packet_in(e); end
     end },
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
     { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
