@@ -107,7 +107,7 @@ function M.render()
         local x, y = cfg.net_x, cfg.net_y;
         if (x == nil or x < 0) then
             local io = imgui.GetIO();
-            x, y = math.floor(io.DisplaySize.x - theme.px(320)), theme.px(4);
+            x, y = math.floor(io.DisplaySize.x - theme.px(260)), theme.px(4);
         end
         imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
         placed = true;
@@ -115,7 +115,12 @@ function M.render()
     snap.pre('netbar', true);
     local flags = snap.held() and bit.bor(FLAGS, ImGuiWindowFlags_NoMove) or FLAGS;
     p_open[1] = true;
-    if (imgui.Begin('##meebui_netbar', p_open, flags)) then
+    -- dev 12-18 "gotta be reduced in size": text at 80 % and a thinner edge (theme.font_push: Ashita 4.3+ only)
+    local fp = theme.font_push(0.8);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { theme.px(4), theme.px(2) });
+    local opened = imgui.Begin('##meebui_netbar', p_open, flags);
+    imgui.PopStyleVar(1);
+    if (opened) then
         snap.post('netbar', true);
         local wx, wy = imgui.GetWindowPos();
         local pad = theme.px(6);
@@ -153,6 +158,7 @@ function M.render()
         if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
     end
     imgui.End();
+    theme.font_pop(fp);
 end
 
 function M.set_cfg(t) cfg = t; placed = false; end

@@ -123,8 +123,13 @@ local function use(e)
     if (tag ~= '<me>') then CF.cancel(); end
     if (MP.enemy_only(e.res)) then MP.try(e.kind, cmd, e.name); return; end   -- (modules/mobpick.lua)
     MP.cancel();
+    -- a <stal> / <stpt> the game refuses goes again with <st> (modules/stfall.lua, dev 12-18: Protect)
+    local okf, SF = pcall(require, 'modules/stfall');
+    local base = ('%s "%s"'):format(cmd, e.name);
+    if (okf) then tag = SF.tag(base, tag); end
     st_note(e.kind, e.res, tag);
-    send(('%s "%s" %s'):format(cmd, e.name, tag));
+    if (okf) then SF.sent(base, tag, function (t2) st_note(e.kind, e.res, t2); end); end
+    send(base .. ' ' .. tag);
 end
 
 local function tip(e)
