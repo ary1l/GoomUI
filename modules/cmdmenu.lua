@@ -711,14 +711,14 @@ end
 -- command menu, read with /mui cmd rows (dev 12-18: Magic row 2 of 7 with you or a player targeted; engaged:
 -- Switch Target, Magic, Abilities, dev's screenshots 12-14 / 12-16). The cursor is moved to the row and read back
 -- before Ok is pressed (modules/ui.lua game_pick); if it doesn't read back, nothing is pressed and meeb's own list
--- opens, with the numbers in chat. While the game's menus beyond its command menu have the keys, this menu steps
--- aside (not drawn, no keys, the game's menu shown); back on the command menu (Escape), it takes its place again.
--- /mui cmd native off: meeb's own lists as before.
+-- is pressed and nothing opens; the numbers go to chat. While the game's menus beyond its command menu have the keys,
+-- this menu steps aside (not drawn, no keys, the game's menu shown); back on the command menu (Escape), it takes its
+-- place again. meeb's own Magic / Abilities lists here (they sent /ma "..." <st..>) are no longer opened (dev 12-18).
 local HAND = { ma0 = 2, ab = 3 };
 local hand = { on = false, t = 0 };
 local function handoff(act)
     local row = HAND[act];
-    if (row == nil or cfg.cmd_native == false) then return false; end
+    if (row == nil) then return false; end
     if (U.game_pick('playermo', row, true, 'move')) then
         local cur = U.game_window_cursor('playermo');
         if (cur == row and U.game_pick('playermo', row, true, 'ok')) then
@@ -728,14 +728,14 @@ local function handoff(act)
             return true;
         end
         print(('[meebui] meeb Commands: the game\'s command menu cursor reads %s after moving to row %d, so nothing was '
-            .. 'pressed; meeb\'s own list opened. Tell the dev.'):format(tostring(cur), row));
-        return false;
+            .. 'pressed. Use /mui cmd off for the game\'s menu and tell the dev.'):format(tostring(cur), row));
+        return true;
     end
     local cur, n = U.game_window_cursor('playermo');
     local okf, f = pcall(U.focus_id);
-    print(('[meebui] meeb Commands: the game did not take row %d (cursor %s of %s, keys on %s); meeb\'s own list '
-        .. 'opened. Tell the dev.'):format(row, tostring(cur), tostring(n), (okf and f ~= '') and f or 'none'));
-    return false;
+    print(('[meebui] meeb Commands: the game did not take row %d (cursor %s of %s, keys on %s). Use /mui cmd off for '
+        .. 'the game\'s menu and tell the dev.'):format(row, tostring(cur), tostring(n), (okf and f ~= '') and f or 'none'));
+    return true;
 end
 function M.handed() return hand.on; end
 
@@ -1081,11 +1081,6 @@ function M.command(arg, arg2)
     -- /mui cmd rows <seconds>: the game's command menu row under its cursor and its row count, and what decides
     -- its rows (engaged, a target and which kind), to map where Magic and Abilities sit in each case before meeb
     -- Commands hands them to the game's own lists (dev 12-18: only the game's list gives its limited target pick)
-    if (arg == 'native') then
-        if (arg2 == 'on' or arg2 == 'off') then cfg.cmd_native = (arg2 == 'on'); else cfg.cmd_native = (cfg.cmd_native == false); end
-        pcall(settings.save, 'bar');
-        return 'meeb Commands Magic / Abilities: ' .. ((cfg.cmd_native ~= false) and 'the game\'s own menu and list (its target pick).' or 'meeb\'s own lists.');
-    end
     if (arg == 'rows') then
         local secs = tonumber(arg2);
         if (secs ~= nil and secs > 0) then
