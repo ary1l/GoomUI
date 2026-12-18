@@ -24,6 +24,7 @@ local theme = require('modules/theme');
 local ML    = require('modules/menulook');   -- the meeb menus' shared look: panel opacity, title, row icons
 local U     = require('modules/ui');
 local snap  = require('modules/snap');
+local MW    = require('modules/mainwin');   -- move_one / unmove_id: windows the visibility bytes don't hide
 
 local M = {};
 
@@ -36,6 +37,12 @@ local out = {};
 local moved = false;
 local P_OPEN = { true };
 local lastcur = nil;
+-- the game's item info box (an exchange NPC's "Which item?" list: icon + description, dev shot 12-18) isn't hidden
+-- by the visibility bytes: moved off screen while the meeb choice shows, as meeb main menu does (checkwin.lua);
+-- the lit row's item description shows in the choice instead.
+local INFO = { ['iteminfo'] = true };
+local iout = {};
+local info_moved = false;
 
 local FLAGS = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_AlwaysAutoResize,
     ImGuiWindowFlags_NoFocusOnAppearing, ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoBackground,
@@ -78,6 +85,10 @@ local function read()
 end
 
 local function give_back()
+    if (info_moved) then
+        pcall(MW.unmove_id, 'iteminfo');
+        info_moved = false;
+    end
     if (hidden) then
         pcall(U.game_windows_vis, WANT, 1);
         pcall(U.game_windows_cursor, WANT, 1);
@@ -86,7 +97,26 @@ local function give_back()
     lastcur = nil;
 end
 
-local function draw(title, opts, cur, top, win, rect)
+-- the lit row's item description (only while the game had its item info box up), decoded as meeb Equipment does
+local descs = {};
+local function item_desc(name)
+    if (name == nil or name == '') then return nil; end
+    local d = descs[name];
+    if (d ~= nil) then return d or nil; end
+    d = false;
+    local okr, res = pcall(function () return AshitaCore:GetResourceManager():GetItemByName(name, 0); end);
+    if (okr and res ~= nil and res.Description ~= nil and res.Description[1] ~= nil) then
+        local oke, EW = pcall(require, 'modules/equipwin');
+        if (oke and EW.decode ~= nil) then
+            local okd, s = pcall(EW.decode, res.Description[1]);
+            if (okd and s ~= nil and s ~= '') then d = s; end
+        end
+    end
+    descs[name] = d;
+    return d or nil;
+end
+
+local function draw(title, opts, cur, top, win, rect, info)
     local d = imgui.GetIO().DisplaySize;
     local ex, ey = tonumber(cfg.choice_x), tonumber(cfg.choice_y);
     if (ex == nil or ey == nil) then ex, ey = math.floor(rect[1] * d.x), math.floor(rect[2] * d.y); end
@@ -124,6 +154,15 @@ local function draw(title, opts, cur, top, win, rect)
         end
         lastcur = cur;
         imgui.EndChild();
+        if (info) then
+            local d = item_desc(opts[cur + 1]);
+            if (d ~= nil) then
+                imgui.Separator();
+                imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
+                imgui.TextColored({ 0.85, 0.85, 0.85, 1 }, d);
+                imgui.PopTextWrapPos();
+            end
+        end
     end
     imgui.End();
     theme.font_pop(fp);
@@ -139,7 +178,16 @@ function M.render()
         pcall(U.game_windows_vis, WANT, 0);
         pcall(U.game_windows_cursor, WANT, 0);
         hidden = true;
-        draw(title, opts, cur, top, win, { out[2], out[3] });
+        local oki, ni = pcall(U.game_windows, INFO, iout, false, true);
+        local info = oki and (ni or 0) > 0;
+        if (info) then
+            pcall(MW.move_one, iout[1], iout[2], iout[3]);
+            info_moved = true;
+        elseif (info_moved) then
+            pcall(MW.unmove_id, 'iteminfo');
+            info_moved = false;
+        end
+        draw(title, opts, cur, top, win, { out[2], out[3] }, info);
     else
         give_back();
     end

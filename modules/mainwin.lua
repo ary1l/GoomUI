@@ -685,7 +685,10 @@ end
 function M.unmove_id(id)
     for win, m in pairs(moved_w) do
         if (m.id == id) then
-            if (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
+            -- only to a window that is still open (as unmove: a closed one's memory may be gone; it is forgotten)
+            local okw, live = pcall(U.game_window_addr, id);
+            if (not okw or live ~= win) then
+            elseif (m.x ~= nil) then pcall(U.game_window_move, win, m.x, m.y);
             else pcall(U.game_window_frame, win, m[1], m[2], m[3], m[4]); end
             moved_w[win] = nil;
         end
