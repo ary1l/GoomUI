@@ -1565,7 +1565,8 @@ function RB.actName(d, name, col)
     local ok3, n, st = pcall(acts.label, e);
     if (not ok3 or n == nil) then return name, col, nil; end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws;
-    return st and (n .. '  ' .. st) or n, 0xFF000000 + c[1] * 0x10000 + c[2] * 0x100 + c[3], e;
+    -- the name colour's alpha kept (its range fade: an out-of-range member stays dim)
+    return st and (n .. '  ' .. st) or n, floor(col / 0x1000000) * 0x1000000 + c[1] * 0x10000 + c[2] * 0x100 + c[3], e;
 end
 function RB.actFill(R, e, s)
     if (e == nil) then return; end
