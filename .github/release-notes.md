@@ -1,4 +1,4 @@
-## MeebUI next
+## MeebUI 0.99.12
 
 **New**
 - meebhide plugin ships with MeebUI (Look & game UI > meeb menus > "Load the meebhide plugin", off by default, or `/mui meebhide on`): MeebUI puts it in Ashita's plugins folder and loads it. Game windows a meeb menu replaces then stop drawing altogether (edge lines and boxes too) and stop taking clicks. It needs a recent Ashita v4; if it won't load, MeebUI says so once. To have it at every game start, add `/load meebhide` to your Ashita boot script (`scripts/default.txt` unless your launcher profile names another), with the other `/load` lines. With it loaded, the content gauges the timer panel replaces (Limbus, Odyssey) are hidden by it too, so no line of them is left at the screen's right edge.
