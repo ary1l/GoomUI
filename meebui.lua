@@ -172,6 +172,8 @@ local report   = require('modules/report');   -- /meebui bug: the bug report win
 local hidegame = require('modules/hidegame'); -- the game's own party / alliance / target frames (Party list page)
 local vclock   = require('modules/vclock');   -- meeb clock: Vana'diel time, day, weather (Game UI page)
 local ctimer = require('modules/ctimer'); -- content time left (Odyssey ...), its own panel (/meebui timer)
+local acts   = require('modules/acts');   -- who is doing what, from 0x028 (action bars)
+local actbar = require('modules/actbar'); -- meeb action bar in place of the game's cast bar (/meebui actbar)
 local cmdmenu = require('modules/cmdmenu'); -- meeb Commands menu in place of the game's (Game UI page)
 local equipwin = require('modules/equipwin'); -- meeb equipment window in place of the game's (Game UI page)
 local listwin = require('modules/listwin'); -- meeb Magic / Abilities list in place of the game's (Game UI page)
@@ -366,6 +368,7 @@ local function adopt_bar(s)
     mapwin.set_cfg(s);
     meritwin.set_cfg(s);
     ctimer.set_cfg(s);
+    actbar.set_cfg(s);
     stpick.set_cfg(s);
     tradewin.set_cfg(s);
     poolhide.set_cfg(s);   -- the game's treasure pool window hidden (alpha)
@@ -751,6 +754,7 @@ ashita.events.register('unload', 'thud_unload', function ()
     pcall(mapwin.restore);   -- the game's map shows again
     pcall(conqwin.restore);  -- the game's Conquest Status / Points boxes show again
     pcall(ctimer.restore); pcall(ctimer.restore_tests);   -- the game's own content count shows again
+    pcall(actbar.restore);   -- the game's cast bar shows again
     pcall(winlog.stop);   -- the window log's counts written, its file closed
     pcall(mainwin.restore);  -- and its main menu
     pcall(checkwin.restore); -- and its Check window
@@ -799,6 +803,9 @@ local PACKET_IN = {
     { 'meeb clock',    function (e) if (e.id == 0x00A or e.id == 0x057) then vclock.packet_in(e); end end },
     { 'Sortie radar',  function (e) sortie.packet_in(e); end },
     { 'Content timer', function (e) if (e.id == 0x075 or e.id == 0x00A) then ctimer.packet_in(e); end end },
+    { 'Action bars',   function (e)
+        if (e.id == 0x00A) then acts.clear(); elseif (e.id == 0x028 and actbar.on()) then acts.packet_in(e); end
+    end },
     { 'meeb Items',    function (e) if (e.id == 0x03C) then itemwin.packet_in(e); end end },
     { 'meeb Check',    function (e) if (e.id == 0x0C9) then checkwin.packet_in(e); end end },
     { 'meeb Status',   function (e) if (e.id == 0x01B or e.id == 0x063 or e.id == 0x113 or e.id == 0x118) then statwin.packet_in(e); end end },
@@ -910,6 +917,7 @@ if (ALPHA_BUILD or MEEB_MENUS) then -- the meeb menus: alpha builds only
     ashita.events.register('d3d_present', 'thud_mapwin_draw', guard('meeb Map', function () mapwin.render(); end));
     ashita.events.register('d3d_present', 'thud_merit_draw', guard('meeb Merits', function () meritwin.render(); end));
     ashita.events.register('d3d_present', 'thud_ctimer_draw', guard('Content timer', function () ctimer.render(); end));
+    ashita.events.register('d3d_present', 'thud_actbar_draw', guard('meeb action bar', function () actbar.render(); end));
     ashita.events.register('d3d_present', 'thud_stpick_draw', guard('meeb Switch Target pick', function () stpick.update(); end));
     ashita.events.register('d3d_present', 'thud_trade_draw', guard('meeb Trade frame', function () tradewin.render(); end));
     ashita.events.register('d3d_present', 'thud_poolhide_draw', guard('meeb pool hide', function () poolhide.render(); end));
@@ -1050,6 +1058,8 @@ local HELP = {
     '/meebui timer gauges            the game\'s content gauges (Izzat, Limbus) hidden or shown',
     '/meebui timer dump              the last content message (bars) as it came, for checking',
     '/meebui timer moveoff <id>      test: move a game window off screen and back (ids from /mui cmd probe)',
+    '/meebui actbar                  (alpha) meeb action bar in place of the game\'s cast bar (on/off)',
+    '/meebui actbar game|ja|party|target|focus   (alpha) one of its parts on/off',
     '/meebui modeframes              target bar: a frame colour per mode (pick, Switch Target, focus) (on/off)',
     '/meebui tradeframe [native]     meeb frame and title round the game\'s trade window (native: round Trust Ascension, Merits...)',
     '/meebui look [next|prev|<preset>] colour preset (no word = show current)',
@@ -1202,6 +1212,9 @@ ashita.events.register('command', 'thud_command', report.wrap('Command', functio
         if (m ~= nil) then say(m); end
     elseif (sub == 'timer') then
         local m = ctimer.command(args[3] and args[3]:lower() or nil, args[4] and args[4]:lower() or nil);
+        if (m ~= nil) then say(m); end
+    elseif (sub == 'actbar') then
+        local m = actbar.command(args[3] and args[3]:lower() or nil);
         if (m ~= nil) then say(m); end
     elseif (sub == 'points') then
         local m = points.command(args[3] and args[3]:lower() or nil);

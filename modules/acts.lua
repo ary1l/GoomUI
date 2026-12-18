@@ -1,0 +1,175 @@
+--[[
+* MeebUI: who is doing what. One entry per actor (server id) from the action packet 0x028 (modules/action.lua), for the
+* meeb action bar (modules/actbar.lua) and the small action bars on the party list, target bar and focus panel.
+* Idea from iLVL-Key's Bars (Windower, its Self / Target / Party Actions); no code from it.
+*
+* atom0s XiPackets world/server/0x0028:
+*   cmd_no 7 Skill (start: weapon skills, monster skills), 8 Magic (start), 9 Item (start)
+*          3 Skill (finish), 4 Magic (finish; also a weapon skill that failed for range), 5 Item (finish),
+*          11 Monster skill (finish), 6 / 14 / 15 abilities (DNC, RUN Effusion / Ward)
+*   cmd_arg on a start is a tag: low 16 bits 'ca' (0x6163) begins, 'sp' (0x7073) interrupted (same cmd_no again).
+*   result value: cmd 8 = spell id, cmd 9 = item id (0 when interrupted); cmd 3 = damage; miss 0 = hit.
+*   On a finish, cmd_arg = the weapon skill / spell / item / ability id.
+* A cmd 7 start's id is the first result's value (as Bars and XIUI+ read it): below 256 a weapon skill (the ability
+* resource of that id), from 256 a monster skill ('monsters.abilities' at id - 256). Bars marks message 78 (too far)
+* as failed; that is the only message read here.
+* Cast length: the spell's or item's base CastTime (quarter seconds, as modules/bar.lua and hbui.lua read it). Fast
+* Cast and the like are not seen, so another actor's bar can run slow; its finish packet ends it either way. A weapon
+* skill or monster skill start has no length: its bar runs until its finish.
+* Untested in game.
+--]]
+
+local parse_action = require('modules/action');
+local dupes = require('modules/dupes');
+
+local M = { list = {} };
+M.hold = 2.5;       -- seconds a finished or stopped action stays
+M.ja = true;        -- abilities (cmd 6 / 14 / 15) show as a finished action
+local SP, CA = 0x7073, 0x6163;
+local GO_TTL = 12;  -- a start whose finish never came (lag, out of range) goes after this
+local NO_LEN = 3;   -- a start with no length: how long its bar takes to fill (it waits at full for the finish)
+
+local function rm() return AshitaCore:GetResourceManager(); end
+local function rname(r) return (r ~= nil and r.Name ~= nil) and r.Name[1] or nil; end
+
+local function skill_name(id)
+    if (id == nil or id <= 0) then return nil; end
+    if (id < 256) then return rname(rm():GetAbilityById(id)); end
+    local s = rm():GetString('monsters.abilities', id - 256);
+    if (type(s) ~= 'string') then return nil; end
+    local nul = s:find('\0', 1, true);
+    if (nul ~= nil) then s = s:sub(1, nul - 1); end
+    if (s == '' or s:find('[\128-\255]')) then return nil; end
+    return s;
+end
+
+local function first(a)
+    local t = a.targets[1];
+    return t, t and t.results[1] or nil;
+end
+
+local function start(a, now)
+    local t, r = first(a);
+    if (r == nil) then return; end
+    local e = { kind = 'ws', id = r.value, tgt = t.id, t0 = now, state = 'go' };
+    if (a.category == 8) then
+        local s = rm():GetSpellById(r.value);
+        e.kind, e.name = 'ma', rname(s);
+        e.len = (s ~= nil and s.CastTime ~= nil and s.CastTime > 0) and s.CastTime / 4 or nil;
+    elseif (a.category == 9) then
+        local it = rm():GetItemById(r.value);
+        e.kind, e.name = 'item', rname(it);
+        e.len = (it ~= nil and it.CastTime ~= nil and it.CastTime > 0) and it.CastTime / 4 or nil;
+    else
+        e.name = skill_name(r.value);
+    end
+    if (e.name == nil) then return; end
+    M.list[a.actor] = e;
+end
+
+local function stop(a, now, why)
+    local e = M.list[a.actor];
+    if (e == nil or e.state ~= 'go') then return; end
+    e.state, e.t_end, e.why = 'stop', now, why;
+end
+
+local function finish(a, now)
+    local e = M.list[a.actor];
+    local c = a.category;
+    local t, r = first(a);
+    if (c == 4 and r ~= nil and r.message == 78) then return stop(a, now, 'too far'); end
+    if (e == nil or e.state ~= 'go') then
+        -- an action with no start (abilities, instant weapon skills): shown as finished
+        local name, kind;
+        if (c == 3 or c == 11) then name, kind = skill_name(a.param), 'ws';
+        elseif (c == 4) then name, kind = rname(rm():GetSpellById(a.param)), 'ma';
+        elseif (c == 5) then name, kind = rname(rm():GetItemById(a.param)), 'item';
+        elseif (M.ja) then name, kind = rname(rm():GetAbilityById(a.param + 0x200)), 'ja'; end
+        if (name == nil) then return; end
+        e = { kind = kind, id = a.param, name = name, tgt = t and t.id or nil, t0 = now };
+        M.list[a.actor] = e;
+    end
+    e.state, e.t_end = 'ok', now;
+    if (c == 3) then   -- weapon skill damage: all targets' hits
+        local dmg, hit = 0, false;
+        for _, tg in ipairs(a.targets) do
+            for _, x in ipairs(tg.results) do
+                if (x.miss == 0) then dmg, hit = dmg + x.value, true; end
+            end
+        end
+        e.dmg, e.miss = hit and dmg or nil, not hit;
+        if (#a.targets > 1) then e.hits = #a.targets; end
+    end
+end
+
+local FINISH = { [3] = true, [4] = true, [5] = true, [11] = true, [6] = true, [14] = true, [15] = true };
+
+function M.packet_in(e)
+    if (e.id ~= 0x028 or dupes.repeated(e)) then return; end
+    local a = parse_action(e);
+    if (a == nil or a.actor == 0) then return; end
+    local now = os.clock();
+    local c = a.category;
+    if (c == 7 or c == 8 or c == 9) then
+        local tag = a.param % 65536;
+        if (tag == SP) then stop(a, now, 'interrupted');
+        elseif (tag == CA) then start(a, now); end
+    elseif (FINISH[c]) then
+        finish(a, now);
+    end
+end
+
+-- The actor's entry while it shows, else nil. Old entries go here.
+function M.state(id, now)
+    local e = M.list[id];
+    if (e == nil) then return nil; end
+    now = now or os.clock();
+    if ((e.state == 'go' and now - e.t0 > math.max(GO_TTL, (e.len or 0) + 4))
+        or (e.state ~= 'go' and now - e.t_end > M.hold)) then
+        M.list[id] = nil;
+        return nil;
+    end
+    return e;
+end
+
+-- How full the bar is, 0..1. A finished one is full; a stopped one stays where it stopped.
+function M.frac(e, now, self_pct)
+    if (e.state == 'ok') then return 1; end
+    local t = ((e.state == 'stop') and e.t_end or now) - e.t0;
+    if (self_pct ~= nil and self_pct > 0) then return math.min(1, self_pct); end
+    return math.max(0, math.min(1, t / (e.len or NO_LEN)));
+end
+
+function M.clear() M.list = {}; end
+
+-- Colours by kind and state (r, g, b in 0..255): spells blue, items purple, weapon / monster skills orange, abilities
+-- green; finished green tint, stopped red.
+M.COL = {
+    ma = { 90, 150, 255 }, item = { 185, 120, 255 }, ws = { 255, 160, 60 }, ja = { 110, 220, 110 },
+    ok = { 110, 220, 110 }, stop = { 235, 80, 80 },
+};
+
+-- A small bar for one actor in a given rect (party row, target bar, focus panel): a thin fill under its name.
+-- Returns true when something was drawn. dl = an ImGui draw list; theme = modules/theme.
+function M.draw_mini(dl, theme, x, y, w, h, id, now)
+    local e = M.state(id, now);
+    if (e == nil or dl == nil) then return false; end
+    now = now or os.clock();
+    local c = M.COL[e.kind] or M.COL.ws;
+    local fill = (e.state == 'stop') and M.COL.stop or c;
+    theme.bar(dl, x, y, w, h, M.frac(e, now), theme.u32(fill[1], fill[2], fill[3], 230));
+    return true;
+end
+
+-- The line of text for an entry: name, then a short state.
+function M.label(e)
+    if (e.state == 'stop') then return e.name, e.why or 'interrupted'; end
+    if (e.state == 'ok') then
+        if (e.miss) then return e.name, 'missed'; end
+        if (e.dmg ~= nil) then return e.name, tostring(e.dmg) .. (e.hits and (' (' .. e.hits .. ')') or ''); end
+        return e.name, 'done';
+    end
+    return e.name, nil;
+end
+
+return M;
