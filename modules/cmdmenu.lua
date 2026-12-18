@@ -116,7 +116,8 @@ local function target_of(res)
     -- party + alliance with no Player flag (Haste, Protect, Shell, Cursna: 29): <stal> was refused at once by the game
     -- (dev 12-18 on 1635, "cannot perform that action on the selected sub-target"); bg-wiki Macro's <stal> example is
     -- Cure IV (Player flag set). <st> has no limit on who (bg-wiki Macro) and is the hotbar's tested pick.
-    if (bit.band(t, 0x08) ~= 0) then return '<st>'; end      -- alliance
+    -- dev 12-18 on 1641: <st> let the arrow reach any NPC (Shell V on a townsperson) and not party members, so
+    -- party first: <stpt> (bg-wiki Macro: "Erase <stpt>"); a refusal still goes again with <st> (modules/stfall.lua)
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
     if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC only
     -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
