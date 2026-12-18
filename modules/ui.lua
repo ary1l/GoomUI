@@ -653,7 +653,12 @@ function U.help_bar(owner, hide)
     if (not o[owner]) then return; end
     o[owner] = nil;
     if (next(o) ~= nil or help.saved == nil) then return; end
-    for id, v in pairs(help.saved) do U.game_windows_vis({ [id] = true }, v); end
+    -- no game window has focus any more (the menu closed meanwhile): the game would have hidden its bar, so it stays
+    -- hidden; giving back the 1 seen at the start left it up, empty, across the top (dev 12-18 probe: helpwind open,
+    -- visible 1 1, focus none)
+    local okf, f = pcall(U.focus_id);
+    local none = okf and f == '';
+    for id, v in pairs(help.saved) do U.game_windows_vis({ [id] = true }, none and 0 or v); end
     help.saved = nil;
 end
 
