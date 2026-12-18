@@ -346,6 +346,13 @@ function S.pre(id, can_follow, up, left)
             return false;
         end
         x, y = floor(x + 0.5), floor(y + 0.5);
+        -- kept on screen: attached above meebChat, meeb Equipment went off the top while the chat was expanded (dev
+        -- 12-18); it overlaps the chat then, and goes back on its edge when the chat shrinks (the link stays)
+        local ds = imgui.GetIO().DisplaySize;
+        if (ds ~= nil and ds.x > 0 and ds.y > 0) then
+            x = math.max(0, math.min(x, ds.x - r.w));
+            y = math.max(0, math.min(y, ds.y - r.h));
+        end
         if (S.all) then mark(x, y, r.w, r.h, o); end
         V1[1], V1[2] = x + r.dx, y + r.dy;
         imgui.SetNextWindowPos(V1, ImGuiCond_Always);
