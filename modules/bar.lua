@@ -200,9 +200,11 @@ local default_cfg = T{
     actbar_on          = false, -- meeb action bar in place of the game's cast bar (modules/actbar.lua, alpha)
     actbar_hide        = true,  -- meeb action bar: the game's cast bar ('casttime') hidden while it's on
     actbar_ja          = true,  -- meeb action bar: abilities shown too
-    actbar_party       = false, -- party list: a member's action on their name line (modules/acts.lua)
-    actbar_target      = false, -- target bar: the target's action on its name line
-    actbar_focus       = false, -- focus panel: the focus target's action on its name line
+    actbar_party       = false, -- party list: a member's action (modules/acts.lua)
+    actbar_party_below = true,  -- party list: as a small pop-up under the name (false: beside the name)
+    actbar_target      = false, -- target bar: the target's action as a pop-up strip on the panel's edge
+    actbar_focus       = false, -- focus panel: the focus target's action, the same way
+    actbar_pop_below   = false, -- target / focus pop-up under the panel (false: above it)
     actbar_x = -1, actbar_y = -1, actbar_w = 260, -- its spot (-1: below the middle) and width (px, scaled)
     fold_events        = false, -- target bar: the Absorb-TP row waits while a skillchain window shows (one row)
     mode_frames        = false, -- target bar: a frame colour per mode (MF below), opt in
@@ -1948,17 +1950,42 @@ function C.act(data, win_id)
     if ok2 and e then return e, acts end
     return nil
 end
-function C.act_draw(dl, e, acts, x, y, w, h)
+-- dev 12-18 in game: text on the HP bar was too cramped to read. Now a pop-up strip at full text size, only while
+-- the target / focus acts: just above the panel (cfg.actbar_pop_below: under it), panel-wide, on the foreground
+-- draw list so nothing moves: action name (> its target) in the action's colour, the state at the right, a fill
+-- along its bottom. It covers what sits there for those few seconds.
+function C.act_pop(e, acts, sid, wx, wy, ww, wh)
     local okl, name, st = pcall(acts.label, e)
     if not okl or name == nil then return end
+    local fdl = imgui.GetForegroundDrawList()
+    if not fdl then return end
     local c = (e.state == 'stop' and acts.COL.stop) or acts.COL[e.kind] or acts.COL.ws
-    local col = theme.u32(c[1], c[2], c[3], 235)
-    local fh = math.max(2, theme.px(2))
-    theme.bar(dl, x, y + h - fh, w, fh, acts.frac(e, os.clock()), col)
-    local t = fit_text(st and (name .. '  ' .. st) or name, w * 0.6)
-    if t == '' then return end
+    local col = theme.u32(c[1], c[2], c[3], 255)
     local fs = imgui.GetFontSize()
-    theme.text_outlined(dl, x + w - text_w(t) - theme.px(3), y + math.floor((h - fs) / 2), col, t)
+    local pad, vp, fh, gap = theme.px(6), theme.px(3), math.max(3, theme.px(3)), theme.px(2)
+    local h = fs + 2 * vp + fh
+    local y = (cfg.actbar_pop_below == true) and (wy + wh + gap) or (wy - gap - h)
+    theme.frect(fdl, wx, y, wx + ww, y + h, theme.u32(0, 0, 0, 220), theme.px(3))
+    theme.frect(fdl, wx, y, wx + theme.px(3), y + h - fh, col, 0)
+    theme.bar(fdl, wx + 1, y + h - fh - 1, ww - 2, fh, acts.frac(e, os.clock()), col)
+    local tn
+    if e.tgt ~= nil and e.tgt ~= sid then
+        local A = package.loaded['modules/actbar']
+        if A and A.name_of then
+            local okn, n = pcall(A.name_of, e.tgt)
+            if okn then tn = n end
+        end
+    end
+    local right = st or ''
+    local rw = (right ~= '') and text_w(right) or 0
+    local room = ww - 2 * pad - rw - ((rw > 0) and theme.px(10) or 0)
+    local left = fit_text(name .. ((tn and tn ~= '') and ('  > ' .. tn) or ''), room)
+    if left == '' then left = fit_text(name, room) end
+    theme.text_outlined(fdl, wx + pad, y + vp, col, left)
+    if rw > 0 then
+        local sc = (e.state == 'stop' or e.miss) and theme.u32(255, 110, 110, 255) or theme.u32(235, 235, 235, 255)
+        theme.text_outlined(fdl, wx + ww - pad - rw, y + vp, sc, right)
+    end
 end
 
 -- the meeb action bar is on: the cast and ability panels stand aside (it shows the same)
@@ -2061,11 +2088,17 @@ local function draw_bar(data, win_id, pos_x, pos_y, bar_h, is_sub, force_blue, m
             v_size[1], v_size[2] = bar_width, bar_h
             imgui.Dummy(v_size)
             if dl then theme.bar(dl, cx, cy, bar_width, bar_h, data.hp_frac, data.bar_color) end
-            local act_e, act_m = C.act(data, win_id)
-            if act_e and dl then pcall(C.act_draw, dl, act_e, act_m, cx, cy, bar_width, bar_h) end
         end
     end
+    local act_e, act_m
+    if opened and not data.is_real_npc then act_e, act_m = C.act(data, win_id) end
+    local awx, awy, aww, awh
+    if act_e then
+        awx, awy = imgui.GetWindowPos()
+        aww, awh = imgui.GetWindowSize()
+    end
     imgui.End()
+    if act_e and awx then pcall(C.act_pop, act_e, act_m, data.sid, awx, awy, aww, awh) end
     return win_h, npc_pad
 end
 

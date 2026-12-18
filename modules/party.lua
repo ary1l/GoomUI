@@ -1568,12 +1568,13 @@ function RB.act(d)
     if (ok2) then return e, acts; end
     return nil;
 end
-function RB.actText(R, d, rightX, cy, h, s, m)
+function RB.actText(R, d, rightX, cy, h, s, m, belowRight)
     local e, acts = RB.act(d);
     local o = rawget(R, 'act');
     local ok, n, st;
     if (e ~= nil) then ok, n, st = pcall(acts.label, e); end
-    if (not ok or n == nil) then
+    local nm = R.name;
+    if (not ok or n == nil or not nm.on or nm.cy == nil) then
         if (o ~= nil) then o.on = false; end
         R.actTxt = nil;
         return;
@@ -1585,21 +1586,41 @@ function RB.actText(R, d, rightX, cy, h, s, m)
     local step = R.actStep or 1;
     local txt = (step == 1 and full) or (step == 2 and st and n) or nil;
     if (step == 2 and txt == nil) then step = 3; R.actStep = 3; end
+    local okf, f = pcall(acts.frac, e, os.clock());
+    if (not okf) then f = 0; end
+    local fh = math.max(2, floor(2 * s + 0.5));
+    local A = package.loaded['modules/actbar'];
+    if (belowRight ~= nil and A ~= nil and A.party_below ~= nil and A.party_below()) then
+        -- dev 12-18 in game: a small pop-up just under the name while they act, on a dark plate over the top of
+        -- their HP row (the numbers it covers hide meanwhile); nothing moves. Too wide for the row: the state goes.
+        local ph = gdiH(h);
+        put(R, 'act', txt, nm.x + 3 * s, nm.cy + nm.px * 0.5 + 2 * s + ph * 0.5, h, fade(0xFF000000 + rgb, m), nil, true);
+        o = rawget(R, 'act');
+        if (o == nil or not o.on) then return; end
+        if (o.x + (o.w or 0) > belowRight) then o.on = false; R.actStep = step + 1; return; end
+        local px0, py0, pw, phh = o.x - 3 * s, o.cy - o.px * 0.6, (o.w or 0) + 6 * s, o.px * 1.2 + fh + 1 * s;
+        orect(px0, py0, pw, phh, fade(0xE0000000, m));
+        orect(px0, py0, 2 * s, phh, fade(0xFF000000 + rgb, m));
+        orect(o.x, py0 + phh - fh - 1 * s, math.max(1, floor((o.w or 0) * f + 0.5)), fh, fade(0xFF000000 + rgb, m));
+        for _, k in ipairs(RB.UNDER) do
+            local u = rawget(R, k);
+            if (u ~= nil and u.on and u.x < px0 + pw and u.x + (u.w or 0) > px0 and u.cy ~= nil
+                and u.cy + u.px * 0.5 > py0 and u.cy - u.px * 0.5 < py0 + phh) then u.on = false; end
+        end
+        return;
+    end
     put(R, 'act', txt, 0, cy, h, fade(0xFF000000 + rgb, m), rightX, true);
     o = rawget(R, 'act');
-    local nm = R.name;
-    local left = (R.nameEnd or (nm.on and (nm.x + (nm.w or 0))) or 0) + 4 * s;
+    local left = (R.nameEnd or (nm.x + (nm.w or 0))) + 4 * s;
     if (o ~= nil and o.on and o.x < left) then o.on = false; R.actStep = step + 1; end
-    local ok2, f = pcall(acts.frac, e, os.clock());
-    if (not ok2) then return; end
-    local fh = math.max(2, floor(2 * s + 0.5));
     if (o ~= nil and o.on) then
         local w = textSize(o);
         if (w ~= nil and w > 0) then orect(o.x, floor(o.cy + o.px * 0.5), math.max(1, floor(w * f + 0.5)), fh, fade(0xE6000000 + rgb, m)); end
-    elseif (nm.on and nm.cy ~= nil and (nm.w or 0) > 0) then
+    elseif ((nm.w or 0) > 0) then
         orect(nm.x, floor(nm.cy + nm.px * 0.5), math.max(1, floor(nm.w * f + 0.5)), fh, fade(0xE6000000 + rgb, m));
     end
 end
+RB.UNDER = { 'hp', 'mp', 'tp', 'l1', 'l2', 'l3', 'dist', 'zone', 'hpp' };
 
 -- leader color: alliance leader > party leader > nil. Flags per XiPackets GP_GROUP_ATTR.
 local function leaderColor(d, c)
@@ -1719,7 +1740,6 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
     put(R, 'name', d.name, nx, oy + 8 * s, fsz(12, s), fade(nameColor(d, c), m), nil, true);
     qmBorder(R.name, d);
     leaderStar(R, d, c, m, s);
-    RB.actText(R, d, nx + bw * s, oy + 8 * s, fsz(10, s), s, m);
 
     if (d.inZone) then
         local half = (bw - 4) / 2;
@@ -1751,6 +1771,7 @@ local function layParty(R, d, ox, oy, s, sel, sub, c)
     end
 
     if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(RB.own(d), ox, oy, P.h, W, s, 32, d.sid); end
+    RB.actText(R, d, nx + bw * s, oy + 8 * s, fsz(10, s), s, m, nx + bw * s);
     addHit(ox, oy, W * s, P.h * s, R.nmL, d);
 end
 
@@ -1778,7 +1799,7 @@ local function layAlly(R, d, ox, oy, s, sel, sub, c)
         R.hp.on = false;
         put(R, 'zone', d.zoneName or zoneName(d.zone), nx, oy + 19 * s, fsz(9, s), 0xFF909090, nil, true);
     end
-    RB.actText(R, d, (R.hp.on and R.hp.x or (nx + bw * s)) - 6 * s, cy, fsz(9, s), s, m);
+    RB.actText(R, d, (R.hp.on and R.hp.x or (nx + bw * s)) - 6 * s, cy, fsz(9, s), s, m, nx + bw * s);
     addHit(ox, oy, W * s, A.h * s, R.nmL, d);
 end
 
@@ -1837,7 +1858,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
         R.sub.on, R.sl.on = false, false;
         put(R, 'main', R.jbT, 0, cy1, f10, 0xFFA8A8A8, ox + PL.w * s, true);
     end
-    RB.actText(R, d, (R.main.on and R.main.x or (ox + PL.w * s)) - 6 * s, cy1, f10, s, rangeMult(d));
+    local arx = (R.main.on and R.main.x or (ox + PL.w * s)) - 6 * s;
     if (d.inZone) then
         -- numbers right-aligned in fixed columns; each label hugs its number
         put(R, 'hp', R.hpT, 0, cy2, f11, HP_TXT_LUT[lutPct(d.hpp)], ox + 64 * s, true);
@@ -1858,6 +1879,7 @@ local function layPartyLo(R, d, ox, oy, s, sel, sub, c)
         put(R, 'zone', d.zoneName or zoneName(d.zone), ox + 14 * s, cy2, f10, 0xFF909090, nil, true);
     end
     if (S.showBuffs and d.inZone and d.buffs ~= nil) then drawBuffs(RB.own(d), ox, oy, PL.h, PL.w, s, 16, d.sid); end
+    RB.actText(R, d, arx, cy1, f10, s, rangeMult(d), ox + PL.w * s);
     addHit(ox, oy, PL.w * s, PL.h * s, R.nmL, d);
 end
 

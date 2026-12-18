@@ -465,15 +465,22 @@ local function tab_tb_mobinfo(c)
         W.hover('Job abilities show on it as they go off.');
     end
     check(c, 'bar', 'Party list##thud_actbar_party', 'actbar_party');
-    W.hover('A member\'s action at the right end of their name line, beside the name, in its colour with a thin fill under it. '
-        .. 'The name stays. No added height.');
-    imgui.SameLine();
+    W.hover('A member\'s action in its colour with a thin fill, while they cast, use an item or a WS. The name stays. '
+        .. 'No added height.');
+    if (c.actbar_party == true) then
+        check(c, 'bar', '  Pop-up under the name##thud_actbar_pbelow', 'actbar_party_below');
+        W.hover('On: a small pop-up just under the name, over the top of their HP row while they act (the HP number '
+            .. 'under it hides meanwhile). Off: on the name line, beside the name. Low-fi alliance rows always use beside.');
+    end
     check(c, 'bar', 'Target##thud_actbar_target', 'actbar_target');
-    W.hover('Your target\'s action (a mob readying a skill, a player casting) at the right end of its HP bar, with a thin '
-        .. 'fill along the bar\'s bottom edge. The name stays. No added height.');
-    imgui.SameLine();
+    W.hover('Your target\'s action (a mob readying a skill, a player casting) as a strip just above its panel, full '
+        .. 'text size, while it acts. Nothing moves: it covers what sits there for those seconds.');
     check(c, 'bar', 'Focus##thud_actbar_focus', 'actbar_focus');
-    W.hover('The focus target\'s action at the right end of its HP bar, like the target\'s. No added height.');
+    W.hover('The focus target\'s action, the same strip on its panel.');
+    if (c.actbar_target == true or c.actbar_focus == true) then
+        check(c, 'bar', '  Strip under the panel##thud_actbar_pbelow2', 'actbar_pop_below');
+        W.hover('On: under the panel instead of above it.');
+    end
     imgui.TextDisabled('Others\' casts fill by the spell\'s base cast time (their Fast Cast can\'t be seen).');
 end
 

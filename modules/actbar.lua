@@ -217,6 +217,8 @@ end
 
 -- for the party list, target bar and focus panel: is their small bar on?
 function M.mini(where) return cfg ~= nil and cfg['actbar_' .. where] == true; end
+function M.party_below() return cfg == nil or cfg.actbar_party_below ~= false; end
+M.name_of = function (id) return name_of(id); end
 -- actions are read while the bar or any small bar is on
 function M.tracking()
     return M.on() or M.mini('party') or M.mini('target') or M.mini('focus');
