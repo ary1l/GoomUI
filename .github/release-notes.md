@@ -20,6 +20,7 @@
 - The built-in Custom icon set (hotbar 'custom' and meeb menu row icons) has the updated art for all 66 icons; same names, so nothing needs re-picking.
 
 **Fixed**
+- The content timer is off by default again (0.99.11 turned it on for everyone, hiding the game's own count and gauges). Turn it on under Look & game UI > meeb windows or with `/mui timer`. The game's Izzat and Limbus gauges hide only while it's on; "Also show the game's content gauges" (`/mui timer gauges`) keeps them.
 - Hotbar icons from goomui carry over: when MeebUI has no icons yet, the ones in config\addons\goomui\icons are copied once.
 - meebChat typing bar: a channel shows before your first plain line (your last login's, with a ?).
 - Lift game menus above meebChat: menus now go above every stacked meebChat window, not only the lowest.
