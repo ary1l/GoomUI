@@ -163,16 +163,32 @@ function M.render()
         local frac = acts.frac(e, now, pct);
         if (st == nil and e.len ~= nil) then st = ('%d%%'):format(math.floor(frac * 100)); end
 
-        -- line: name (kind colour) -> target, state at the right
-        imgui.TextColored(f4(c, ta), name);
-        if (tgt ~= nil) then
-            imgui.SameLine(); imgui.TextColored({ 0.6, 0.6, 0.6, ta }, '->');
-            imgui.SameLine(); imgui.TextColored({ 1, 1, 1, ta }, tgt);
+        -- line: name (kind colour) -> target, state at the right. dev 12-18: a long target ran under the state;
+        -- the state's room is kept now and the target (then the name) is cut with '..' to fit before it.
+        local pw = imgui.GetStyle().WindowPadding.x;
+        local sp = imgui.GetStyle().ItemSpacing.x;
+        local stw = (st ~= nil) and imgui.CalcTextSize(st) or 0;
+        local room = ww - 2 * pw - ((st ~= nil) and (stw + theme.px(10)) or 0);
+        local function fit(s, w)
+            if (w <= 0) then return ''; end
+            if (imgui.CalcTextSize(s) <= w) then return s; end
+            local n = #s;
+            while (n > 1 and imgui.CalcTextSize(s:sub(1, n) .. '..') > w) do n = n - 1; end
+            return (n > 1) and (s:sub(1, n) .. '..') or '';
+        end
+        local nm = fit(name, room);
+        imgui.TextColored(f4(c, ta), nm);
+        if (tgt ~= nil and nm == name) then
+            local rest = room - imgui.CalcTextSize(nm) - 2 * sp - imgui.CalcTextSize('->');
+            local tt = fit(tgt, rest);
+            if (tt ~= '') then
+                imgui.SameLine(); imgui.TextColored({ 0.6, 0.6, 0.6, ta }, '->');
+                imgui.SameLine(); imgui.TextColored({ 1, 1, 1, ta }, tt);
+            end
         end
         if (st ~= nil) then
             local sc = (e.state == 'stop') and acts.COL.stop or ((e.state == 'ok') and acts.COL.ok or { 220, 220, 220 });
-            local tw = imgui.CalcTextSize(st);
-            imgui.SameLine(math.max(imgui.GetCursorPosX(), ww - tw - imgui.GetStyle().WindowPadding.x));
+            imgui.SameLine(ww - stw - pw);
             imgui.TextColored(f4(sc, ta), st);
         end
         -- the fill
