@@ -134,9 +134,13 @@ end
 
 local function hotbar() local ok, h = pcall(require, 'modules/hotbar'); return ok and h or nil; end
 
--- every spell / ability resource once (names sorted), then filtered by what the player knows each time it is shown
-local all = {};
+-- every spell / ability resource once, then filtered by what the player knows each time it is shown. Order: the
+-- game's own (spell / ability index, as its Magic and Abilities lists; dev 12-18 "should be how default game does
+-- it"), or A to Z with the cmd_az setting (Settings > meeb menus, /mui cmd az).
+local all, all_az = {}, nil;
+local function az() return cfg ~= nil and cfg.cmd_az == true; end
 local function all_of(kind)
+    if (all_az ~= az()) then all, all_az = {}, az(); end
     if (all[kind] ~= nil) then return all[kind]; end
     local list, seen = {}, {};
     local function add(res, id, k)
@@ -152,7 +156,7 @@ local function all_of(kind)
     else
         for i = 1, 0x1FF do add(rm:GetAbilityById(i), i, 'ws'); end
     end
-    table.sort(list, function (a, b) return a.low < b.low; end);
+    if (az()) then table.sort(list, function (a, b) return a.low < b.low; end); end   -- else index order, as added
     all[kind] = list;
     return list;
 end
@@ -330,7 +334,7 @@ local function build(c)
                 end
             end
         end
-        table.sort(list, function (a, b) return a.low < b.low; end);
+        if (az()) then table.sort(list, function (a, b) return a.low < b.low; end); end   -- else bag order, as the game's
     else
         local src = all_of((c == 'ja' or c == 'ws') and c or 'ma');
         local bs = nil;
@@ -1019,11 +1023,16 @@ function M.command(arg, arg2)
         pcall(settings.save, 'bar');
         return 'meeb Commands menu: back where the game\'s command menu opens.';
     end
-    if (arg == 'trace') then return M.command('probe', arg2 or '5'); end   -- (dev 12-17: tried "/mui cmd trace")
+    if (arg == 'trace') then return M.command('probe', arg2 or '5'); end
+    if (arg == 'az') then
+        cfg.cmd_az = (cfg.cmd_az ~= true);
+        pcall(settings.save, 'bar');
+        return 'meeb Commands lists: ' .. (cfg.cmd_az and 'A to Z.' or 'the game\'s order.');
+    end   -- (dev 12-17: tried "/mui cmd trace")
     -- only nil / on / off switch it: any other word printed nothing and flipped it (dev 12-17: "/mui cmd trace doesn't
     -- do anything"; the other agent's R21)
     if (arg ~= nil and arg ~= '' and arg ~= 'on' and arg ~= 'off') then
-        return 'meeb Commands: /mui cmd [on|off|open|probe [secs]|trace [secs]|reset]';
+        return 'meeb Commands: /mui cmd [on|off|open|az|probe [secs]|trace [secs]|reset]';
     end
     if (arg == 'on' or arg == 'off') then cfg.cmd_replace = (arg == 'on'); else cfg.cmd_replace = (cfg.cmd_replace ~= true); end
     pcall(settings.save, 'bar');

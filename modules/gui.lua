@@ -1136,6 +1136,8 @@ local function gu_menus(c)
         end
         imgui.EndTable();
     end
+    check(c, 'bar', 'Commands lists A to Z##gui_cmd_az', 'cmd_az');
+    W.hover('Magic, Abilities, Weapon Skills and Items in meeb Commands sorted by name. Off: the game\'s own order.');
     W.section('Look', 'Every meeb menu at once.');
     slider(c, 'bar', 'Panel opacity##gui_menu_op', 'menu_op', 10, 100, '%.0f%%', true);
     W.hover('How see-through the meeb menus are. The Look tab\'s Panels options (colour, border, corners) apply too.');
