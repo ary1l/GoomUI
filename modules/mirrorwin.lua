@@ -115,6 +115,12 @@ local function read(id)
         if (rd8(node + 0x14) == 0 and ptr_ok(ob) and rd16(ob) == 1) then
             local s = text_at(rd32(ob + 0x40));
             if (s == nil or s == '') then s = text_at(rd32(ob + 0x44)); end
+            -- A standard 88-wide menu button whose label is a picture (Linkshell's Link List / Unequip, dump 12-18):
+            -- +0x40 is then its help line and +0x44 is empty, so the row would read as the help. Left out, so these
+            -- menus stay the game's own.
+            local l44 = text_at(rd32(ob + 0x44));
+            -- (with a label at +0x44, as the main menu's buttons, that label is the row)
+            if (rd16(ob + 0x2E) == 88) then s = (l44 ~= nil and l44 ~= '') and l44 or nil; end
             if (s ~= nil and s ~= '') then
                 rows[#rows + 1] = { rd16(ob + 0x3A), rd16(ob + 0x2A), rd16(ob + 0x2C), rd16(ob + 0x2E), rd16(ob + 0x30), s };
             end
