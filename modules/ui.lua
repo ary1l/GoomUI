@@ -155,23 +155,40 @@ end
 -- Show or hide open game windows by name (keys of want, as U.game_windows): the two visibility bytes of the window's
 -- primitive (+0x69, +0x6A), the bytes atom0s' hideparty writes on the party frames' primitive. v: 0 hidden, 1 shown.
 -- Returns how many it wrote.
+-- Without the meebhide plugin, a window hidden here still took the mouse: a click on a meeb menu over it also hit the
+-- game's window under it (a tester 12-17: couldn't pick gear in meeb Equipment). Its mouse hit-test byte, +0x77
+-- (genoxd/ffxi_hide_ui game.h kMenuMouse, as meebhide sets it), is 0 while hidden and its own value put back when it
+-- shows again (its +0x6A back on, whichever module's call sees it), on that same window (address and name). Another
+-- module's call that doesn't name it leaves it as it is. The plugin, when loaded, does this itself.
+local msave = {};   -- [win] = { name, value }
 function U.game_windows_vis(want, v)
     local p = find('list');
     if (p == 0) then return 0; end
     local list = rd32(p + 3);
     if (list == 0) then return 0; end
     local node, n, seen = rd32(list), 0, 0;
+    local plug = (U.native_hide_on ~= nil) and U.native_hide_on() or false;
     while (node ~= 0 and seen < 256) do
         seen = seen + 1;
         local nxt, win = rd32(node), rd32(node + 0x10);
         if (win ~= 0 and rd8(node + 0x14) == 0) then
             local res = rd32(win + 4);
             local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
-            if (name ~= nil and name:sub(1, 8) == 'menu    ' and want[name:sub(9, 16)]) then
+            local hit = name ~= nil and name:sub(1, 8) == 'menu    ' and want[name:sub(9, 16)];
+            if (hit) then
                 if (rd8(win + 0x69) ~= v) then ashita.memory.write_uint8(win + 0x69, v); end
                 if (rd8(win + 0x6A) ~= v) then ashita.memory.write_uint8(win + 0x6A, v); end
                 if (v == 0) then U.native_hide(name:sub(9, 16), true); end   -- meebhide plugin, when loaded
                 n = n + 1;
+            end
+            local m = msave[win];
+            if (hit and v == 0 and not plug) then
+                local mv = rd8(win + 0x77);
+                if (m == nil and mv ~= 0) then msave[win] = { name, mv }; m = msave[win]; end
+                if (m ~= nil and mv ~= 0) then ashita.memory.write_uint8(win + 0x77, 0); end
+            elseif (m ~= nil and (plug or (hit and v ~= 0) or rd8(win + 0x6A) ~= 0)) then   -- shown again (by anyone)
+                if (m[1] == name and rd8(win + 0x77) == 0) then ashita.memory.write_uint8(win + 0x77, m[2]); end
+                msave[win] = nil;
             end
         end
         if (nxt == node) then break; end
@@ -179,6 +196,27 @@ function U.game_windows_vis(want, v)
     end
     if (v ~= 0) then for id in pairs(want) do U.native_hide(id, false); end end
     return n;
+end
+
+-- Unload: every window whose +0x77 game_windows_vis set 0 gets its own value back (live, same name).
+function U.mouse_restore()
+    if (next(msave) == nil) then return; end
+    local p = find('list');
+    local list = (p ~= 0) and rd32(p + 3) or 0;
+    local node, seen = (list ~= 0) and rd32(list) or 0, 0;
+    while (node ~= 0 and seen < 256) do
+        seen = seen + 1;
+        local nxt, win = rd32(node), rd32(node + 0x10);
+        local m = (win ~= 0) and msave[win] or nil;
+        if (m ~= nil and rd8(node + 0x14) == 0) then
+            local res = rd32(win + 4);
+            local name = (res ~= 0) and ashita.memory.read_string(res + 0x46, 16) or nil;
+            if (name == m[1] and rd8(win + 0x77) == 0) then ashita.memory.write_uint8(win + 0x77, m[2]); end
+        end
+        if (nxt == node) then break; end
+        node = nxt;
+    end
+    msave = {};
 end
 
 -- The selected row of the open game window with this id (CTkMenuCtrlData +0x4C, sruon/Ashita4-MenuManager
@@ -311,6 +349,7 @@ ashita.events.register('d3d_present', 'meebui_ui_nativehide', function ()
 end);
 ashita.events.register('unload', 'meebui_ui_nativehide_unload', function ()
     for id in pairs(NH.names) do U.native_hide(id, false); end
+    pcall(U.mouse_restore);
 end);
 
 local MOVE_SIG = '83EC0C668B44241453558B6C2418568BF15733FF8D5E1466896E528BCB66894654897C2414897C2418E8';
