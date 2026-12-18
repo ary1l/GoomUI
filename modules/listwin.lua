@@ -66,9 +66,10 @@ local function target_tag(res)
     if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
     if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
-    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC
+    -- party / alliance before NPC (Haste, Protect, Shell: 0x1D), as modules/cmdmenu.lua target_of
     if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
+    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC only
     -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
     -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330; the confirm step is meeb's own (modules/confirm.lua)
     return '<me>';

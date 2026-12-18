@@ -107,9 +107,11 @@ local function target_of(res)
     if (bit.band(t, 0x20) ~= 0 and bit.band(t, 0x1F) == 0) then return '<st>'; end
     if (bit.band(t, 0x20) ~= 0) then return '<stnpc>'; end   -- Enemy
     if (bit.band(t, 0x02) ~= 0) then return '<stpc>'; end    -- any player
-    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC
+    -- party / alliance before NPC: Haste, Protect, Shell carry 0x1D (Self, Party, Alliance, Npc; Windower resources),
+    -- and <stnpc> let the arrow reach any NPC (dev 12-18 on 1626: Haste II on a townsperson). Trusts are party members.
     if (bit.band(t, 0x08) ~= 0) then return '<stal>'; end    -- alliance
     if (bit.band(t, 0x04) ~= 0) then return '<stpt>'; end    -- party (Erase, Cure)
+    if (bit.band(t, 0x10) ~= 0) then return '<stnpc>'; end   -- NPC only
     -- self only: <me>. <stpt> was refused by the game ("You cannot perform that action on the selected sub-target",
     -- dev 12-17 on 0.99.9.1464, no arrow), as before 785e330; the confirm step is meeb's own (modules/confirm.lua)
     return '<me>';
