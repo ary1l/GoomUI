@@ -143,20 +143,33 @@ end
 local function enter_down()
     return pad_ok or held[0x1C] == true or held[0x9C] == true;
 end
-local pend = {};   -- { cmd, quiet = frames seen with nothing down, t = os.clock() queued }
+-- A <st..> pick from a meeb menu also closes the game's own menu under it first (Escape, a press every few frames, as
+-- the key array the game reads), then goes: with the game's menu still open, every <stal> / <stpt> / <st> from meeb
+-- Commands was refused at once ("cannot perform that action on the selected sub-target"), while the same line typed in
+-- chat works (dev 12-18 on 1648 / 1649). The game's own menu closes when a spell picked there gets its target too.
+local function game_menu_open()
+    local ok, name = pcall(U.menu);
+    return ok and name ~= nil and name ~= '' and name ~= 'menu    inline  ';
+end
+local pend = {};   -- { cmd, quiet = frames seen with nothing down, t = os.clock() queued, close = Escape the game menu }
+local esc = { on = false, n = 0 };   -- Escape pressed into the game's key array (key_state below)
+M.esc = esc;
 function M.send(cmd)
-    if (not enter_down() and #pend == 0) then
+    local close = cmd:find('<st', 1, true) ~= nil and game_menu_open();
+    if (not close and not enter_down() and #pend == 0) then
         AshitaCore:GetChatManager():QueueCommand(1, cmd);
         return;
     end
-    pend[#pend + 1] = { cmd = cmd, quiet = 0, t = os.clock() };
+    pend[#pend + 1] = { cmd = cmd, quiet = 0, t = os.clock(), close = close };
 end
 ashita.events.register('d3d_present', 'meebui_menukeys_send', function ()
-    if (#pend == 0) then return; end
+    if (#pend == 0) then esc.on = false; return; end
     local p = pend[1];
-    if (enter_down() and os.clock() - p.t < 3) then p.quiet = 0; return; end
+    if (enter_down() and os.clock() - p.t < 3) then p.quiet, esc.on = 0, false; return; end
     p.quiet = p.quiet + 1;
     if (p.quiet < 3) then return; end
+    if (p.close and game_menu_open() and os.clock() - p.t < 2) then esc.on = true; return; end
+    esc.on = false;
     table.remove(pend, 1);
     AshitaCore:GetChatManager():QueueCommand(1, p.cmd);
 end);
@@ -180,7 +193,8 @@ ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
     local k = ffi.cast('uint8_t*', e.data_raw);
     if (next(owned) ~= nil) then
         for code in pairs(owned) do
-            if (k[code] == 0) then owned[code] = nil; else k[code] = 0; end
+            if (code == 0x01 and esc.on) then owned[code] = nil;   -- (M.send's own Escape, below)
+            elseif (k[code] == 0) then owned[code] = nil; else k[code] = 0; end
         end
     end
     if (next(claims) == nil) then return; end
@@ -189,11 +203,17 @@ ashita.events.register('key_state', 'goomui_menukeys_state', function (e)
     local t = typing();
     if (claims[o].pick and k[0x0F] ~= 0) then k[0x0F] = 0; owned[0x0F] = true; end   -- Tab: the pick's, not the game's
     for code, cmd in pairs(KEYS) do
-        if (k[code] ~= 0 and not (claims[o].pick and (MOVE[cmd] or cmd == 'back')) and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
+        if (k[code] ~= 0 and not (code == 0x01 and esc.on) and not (claims[o].pick and (MOVE[cmd] or cmd == 'back')) and (cmd ~= 'back' or claims[o].find or (not t and (claims[o].back or held[code])))) then
             k[code] = 0;
             owned[code] = true;
         end
     end
+end);
+-- M.send closing the game's menu: Escape down two reads, up two, until the menu is gone (pend's d3d_present stops it)
+ashita.events.register('key_state', 'meebui_menukeys_esc', function (e)
+    if (not M.esc.on or e.data_raw == nil) then M.esc.n = 0; return; end
+    M.esc.n = M.esc.n + 1;
+    if (M.esc.n % 4 < 2) then ffi.cast('uint8_t*', e.data_raw)[0x01] = 0x80; end
 end);
 
 local shift = false;   -- a Shift key is down (DIK LSHIFT 0x2A, RSHIFT 0x36)
