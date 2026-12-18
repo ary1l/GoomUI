@@ -689,7 +689,7 @@ end
 local imgui, bit = require('imgui'), require('bit');
 local SG_BLUE, SG_TEXT, SG_DIM = { 0.55, 0.75, 1, 1 }, { 1, 1, 1, 1 }, { 0.62, 0.62, 0.62, 1 };
 function U.stat_grid(id, group, rows, pairs, minw)
-    if (#rows == 0) then return; end
+    if (#rows == 0) then return 0, 0; end
     pairs = pairs or 2;
     local fs = imgui.GetFontSize();
     local function tw(t) local w = imgui.CalcTextSize(t); return (type(w) == 'table') and (w.x or w[1]) or w; end
@@ -729,6 +729,7 @@ function U.stat_grid(id, group, rows, pairs, minw)
         imgui.EndTable();
     end
     if (alt) then imgui.PopStyleColor(2); end
+    return pairs * (nw + vw + px * 4), nw + vw + px * 4;   -- the table's width, one pair's width
 end
 
 return U;

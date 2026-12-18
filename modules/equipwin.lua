@@ -361,7 +361,7 @@ local function stats(pl)
             f4(theme.U.MP) };
         rows[#rows + 1] = { 'TP', tp, f4(tpc) };
     end
-    U.stat_grid('##meq_core', nil, rows, 2, imgui.CalcTextSize('Defense'));
+    local w1 = U.stat_grid('##meq_core', nil, rows, 2, imgui.CalcTextSize('Defense'));
     rows = {};
     for i, st in ipairs(STATS) do   -- base, then gear and buffs in green (red when lowered)
         local b, m = call(pl, 'GetStat', i - 1) or 0, call(pl, 'GetStatModifier', i - 1) or 0;
@@ -370,7 +370,8 @@ local function stats(pl)
     end
     rows[#rows + 1] = { 'Attack', call(pl, 'GetAttack') or 0 };
     rows[#rows + 1] = { 'Defense', call(pl, 'GetDefense') or 0 };
-    U.stat_grid('##meq_attr', 'Attributes', rows, 2, imgui.CalcTextSize('Defense'));
+    local w2 = U.stat_grid('##meq_attr', 'Attributes', rows, 2, imgui.CalcTextSize('Defense'));
+    return math.max(w1 or 0, w2 or 0);
 end
 local function resists(pl)
     local rows = {};
@@ -458,7 +459,7 @@ end
 local SKIP = { ['Fire resistance'] = true, ['Ice resistance'] = true, ['Wind resistance'] = true,
     ['Earth resistance'] = true, ['Lightning resistance'] = true, ['Water resistance'] = true,
     ['Light resistance'] = true, ['Dark resistance'] = true };
-local function gear_totals()
+local function gear_totals(w)
     pcall(gear_poll);
     imgui.TextColored(GOLD, 'Gear totals');
     if (gear.none) then imgui.SameLine(); imgui.TextDisabled('(needs MeebSwap)'); return; end
@@ -496,18 +497,50 @@ local function gear_totals()
         rows = kept;
         gear.flat = rows;
     end
-    U.stat_grid('##meq_gear', nil, rows, 4);
+    -- compact (tester 12-18: the window was too big): as many pairs as fit the width above, in a box of about six
+    -- lines that scrolls
+    local per = (gear.pair_w ~= nil and gear.pair_w > 0) and gear.pair_w or nil;
+    local fit = (per ~= nil and w ~= nil) and math.max(1, math.min(4, math.floor((w - theme.px(16)) / per))) or 3;
+    local lh = imgui.GetTextLineHeightWithSpacing();
+    local h = math.min(math.ceil(#rows / fit), 6) * lh + theme.px(10);
+    ML.child_push();
+    if (imgui.BeginChild('##geq_gear', { w or 0, h }, BORDER)) then
+        local _, pw = U.stat_grid('##meq_gear', nil, rows, fit);
+        if (pw ~= nil and pw > 0) then gear.pair_w = pw; end
+    end
+    imgui.EndChild();
+    ML.child_pop();
 end
-local function info(w)
-    if (focus == nil) then return; end
-    imgui.PushTextWrapPos(imgui.GetCursorPosX() + w);
-    imgui.TextColored(GOLD, name_of(focus));
-    local d = desc(focus);
-    if (d ~= '') then imgui.Text(d); end
-    local a = gear.augs[focus.Id or 0];   -- a worn piece's augments (MeebSwap, as Gear totals)
-    if (a ~= nil) then imgui.TextColored({ 0.55, 0.75, 1, 1 }, a); end
-    imgui.PopTextWrapPos();
+-- The hovered / picked piece, in a framed box under Attributes beside Resistances (tester 12-18): its icon, name,
+-- description and (worn pieces) augments; scrolls when longer than the room there.
+local function info(f, w, h)
+    if (f == nil) then return; end
+    ML.child_push();
+    if (imgui.BeginChild('##geq_info', { w, h }, BORDER)) then
+        local s = math.floor(imgui.GetFontSize() * 2);
+        local ic = (f.Id ~= nil) and icon(f.Id) or nil;
+        local x, y = imgui.GetCursorScreenPos();
+        if (ic ~= nil) then
+            V1[1], V1[2], V2[1], V2[2] = x, y, x + s, y + s;
+            DL.AddRectFilled(imgui.GetWindowDrawList(), V1, V2, SLOT_BG, 3);
+            DL.AddImage(imgui.GetWindowDrawList(), ic.ptr, V1, V2, UV0, UV1, 0xFFFFFFFF);
+        end
+        imgui.Dummy({ s, s });
+        imgui.SameLine(0, theme.px(6));
+        imgui.BeginGroup();
+        imgui.PushTextWrapPos(0);
+        imgui.TextColored(GOLD, name_of(f));
+        local d = desc(f);
+        if (d ~= '') then imgui.Text(d); end
+        local a = gear.augs[f.Id or 0];   -- a worn piece's augments, Path / Rank first (MeebSwap)
+        if (a ~= nil) then imgui.TextColored({ 0.55, 0.75, 1, 1 }, a); end
+        imgui.PopTextWrapPos();
+        imgui.EndGroup();
+    end
+    imgui.EndChild();
+    ML.child_pop();
 end
+local last_focus = nil;   -- last frame's: the slot list (drawn after the box) sets focus later in the frame
 
 local draw;   -- (below) the window itself; native: the game's menu is open (hidden) under it
 
@@ -608,15 +641,26 @@ draw = function (native)
         end
         focus, focus_hov = nil, false;
         local sw = 4 * (sz + gap) - gap;
+        local top_w = nil;
         imgui.BeginGroup();   -- the grid (resistances under it) | job, HP / MP / TP and attributes | the slot's list
         imgui.BeginGroup();
         local gx, gy = draw_grid(inv, sz, gap);
         goff = { gx - wx, gy - wy };
         imgui.Dummy({ 0, theme.px(2) });
         resists(pl);
+        local _, left_y = imgui.GetCursorScreenPos();
         imgui.EndGroup();
         imgui.SameLine(0, theme.px(12));
-        imgui.BeginGroup(); stats(pl); imgui.EndGroup();
+        imgui.BeginGroup();
+        local stw = stats(pl) or theme.px(300);
+        local f = focus or last_focus;
+        if (f ~= nil) then
+            local _, cy = imgui.GetCursorScreenPos();
+            local lh = imgui.GetTextLineHeightWithSpacing();
+            info(f, stw, math.max(lh * 4, (left_y or cy) - cy - theme.px(4)));
+        end
+        imgui.EndGroup();
+        top_w = sw + theme.px(12) + stw;
         if (sel ~= nil) then
             imgui.SameLine();
             imgui.BeginGroup();
@@ -624,12 +668,8 @@ draw = function (native)
             imgui.EndGroup();
         end
         imgui.EndGroup();
-        imgui.Separator();
-        gear_totals();
-        if (focus ~= nil) then
-            imgui.Separator();
-            info(sw * 2 + ((sel ~= nil) and theme.px(260) or 0));
-        end
+        gear_totals(top_w);
+        last_focus = focus;
     end
     imgui.End();
     theme.font_pop(fp);
