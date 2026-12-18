@@ -356,6 +356,14 @@ function M.render()
                 or 'From the game\'s last update of this map. The game\'s own boxes hide while this shows.\n/mui conquest to close.');
         end
         local nx, ny = math.floor(wx + 0.5), math.floor(wy + 0.5);
+        -- kept on screen: the first-load spot (screen right - 260) left the wider Conquest page past the edge (tester
+        -- 12-18); moved back in on the next frame, by its real size
+        local ds = imgui.GetIO().DisplaySize;
+        if (ds ~= nil and ds.x > 0 and not snap.dragging('conq')) then
+            local cx = math.max(0, math.min(nx, math.floor(ds.x - ww)));
+            local cy = math.max(0, math.min(ny, math.floor(ds.y - wh)));
+            if (cx ~= nx or cy ~= ny) then nx, ny, placed = cx, cy, false; end
+        end
         if (nx ~= cfg.conq_x or ny ~= cfg.conq_y) then cfg.conq_x, cfg.conq_y, moved = nx, ny, true; end
         if (moved and imgui.IsMouseReleased(0)) then moved = false; pcall(settings.save, 'bar'); end
     end
