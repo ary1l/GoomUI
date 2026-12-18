@@ -140,8 +140,10 @@ local function merits_body(pl, mj)
     };
     U.stat_grid('##mmer_tot', nil, rows, 2);
     if (not have_merits) then
-        imgui.TextDisabled('Your merits show once the game sends them:');
-        imgui.TextDisabled('zone, or open the game\'s Merit Points menu once.');
+        -- the server sends 0x08C only after a zone (XiPackets client 0x0BE has no list request; dev 12-18: opening
+        -- the Merit Points menu after a reload filled nothing)
+        imgui.TextDisabled('Your merits show after your next zone:');
+        imgui.TextDisabled('the game sends them only then.');
         return;
     end
     local all = (cfg.merit_all == true);
