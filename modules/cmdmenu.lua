@@ -921,6 +921,7 @@ local function warm_icons()
 end
 
 local probe_at = nil;   -- /meebui cmd probe <seconds>: when to list the game windows
+local rows_at = nil;    -- /meebui cmd rows <seconds>: when to read the game menu rows
 -- Outgoing c2s 0x01A GP_CLI_ACTION (atom0s XiPackets): ActIndex u16 @0x08, ActionID u16 @0x0A (0x03 Cast Magic),
 -- ActionBuf[0] @0x0C = SpellId. A cast of the enemy-only spell picked from the Magic list is dropped when the picked
 -- target's spawn flags lack 0x10 (mob), with a line in chat. Only that one cast, within 30 s of the pick.
@@ -945,6 +946,11 @@ function M.render()
     pcall(CF.tick);
     pcall(MP.tick);
     if (probe_at ~= nil and os.clock() >= probe_at) then probe_at = nil; pcall(M.command, 'probe'); end
+    if (rows_at ~= nil and os.clock() >= rows_at) then
+        rows_at = nil;
+        local okR, m = pcall(M.command, 'rows');
+        print(tostring(okR and m or m));
+    end
     if (warmed < #WARM and not was_open and not M.free) then
         warmed = warmed + 1;
         pcall(all_of, WARM[warmed]);
@@ -1010,6 +1016,23 @@ function M.command(arg, arg2)
     if (arg == 'open') then
         M.free = not M.free;
         return nil;
+    end
+    -- /mui cmd rows <seconds>: the game's command menu row under its cursor and its row count, and what decides
+    -- its rows (engaged, a target and which kind), to map where Magic and Abilities sit in each case before meeb
+    -- Commands hands them to the game's own lists (dev 12-18: only the game's list gives its limited target pick)
+    if (arg == 'rows') then
+        local secs = tonumber(arg2);
+        if (secs ~= nil and secs > 0) then
+            rows_at = os.clock() + math.min(secs, 60);
+            return ('meeb Commands: game menu rows read in %d s. Open the game\'s menu, cursor on Magic.'):format(math.min(secs, 60));
+        end
+        local cur, n = U.game_window_cursor('playermo');
+        local okT, idx = pcall(function () local tg = mm:GetTarget(); return tg:GetTargetIndex(0); end);
+        local okS, sp = pcall(function () return mm:GetEntity():GetSpawnFlags(idx); end);
+        local okf, f = pcall(U.focus_id);
+        return ('meeb Commands rows: cursor %s of %s | engaged %s | target index %s flags %s | focus %s'):format(
+            tostring(cur), tostring(n), tostring(engaged()), tostring(okT and idx or '-'),
+            (okS and sp) and ('0x%X'):format(sp) or '-', (okf and f ~= '') and f or 'none');
     end
     if (arg == 'probe') then   -- every open game window with its frame and visibility (which one holds a leftover)
         local secs = tonumber(arg2);

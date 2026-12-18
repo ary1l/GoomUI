@@ -128,6 +128,54 @@ local function use(e)
     send(base .. ' ' .. tag);
 end
 
+-- A click on a row picks it in the game's own (hidden) list, as Enter there would: the game then opens its own target
+-- pick, limited to the spell's or ability's valid targets (dev 12-18: typed /ma ... <stpt> / <stpc> / no tag, with
+-- MeebUI unloaded too, gave no such pick; the game's list with Enter did, "worked perfectly"). The game's cursor
+-- moves to the row (modules/ui.lua game_pick 'move'), the row is read back, and Ok is pressed only if the game's
+-- list and its selected row (modules/bar.lua menu_list) both say that row; else nothing is pressed and the numbers go
+-- to chat. A row scrolled off the game's page: Down / Up go into the game's key array (key_state below) until it is
+-- on the page, as its own keys scroll it (4 s at most).
+local step = { on = false, row = 0, key = 0, n = 0, t = 0 };
+local function native_ok(id, row)
+    if (not U.game_pick(id, row, false, 'move')) then return false; end
+    local got = U.game_window_row(id);
+    local bar = need('modules/bar');
+    local okL, _, sel = false, nil, nil;
+    if (bar ~= nil and bar.menu_list ~= nil) then okL, _, sel = pcall(bar.menu_list, kind); end
+    if (got ~= row or (okL and sel ~= nil and sel ~= row)) then
+        print(('[meebui] meeb list: row %d picked, the game\'s list reads %s / %s, so nothing was pressed. Use Enter '
+            .. 'there for now and tell the dev.'):format(row, tostring(got), tostring(okL and sel or '-')));
+        return true;   -- (handled: no key stepping)
+    end
+    U.game_pick(id, row, false, 'ok');
+    return true;
+end
+local function native_pick(row)
+    local id = out[1];
+    if (id == nil) then return; end
+    step.on = false;
+    if (native_ok(id, row)) then return; end
+    local cur = U.game_window_row(id);
+    if (cur == nil) then
+        print('[meebui] meeb list: the game\'s list has no keys now (another window has them); use Enter there.');
+        return;
+    end
+    step.on, step.row, step.n, step.t = true, row, 0, os.clock();
+    step.key = (row < cur) and 0xC8 or 0xD0;   -- DIK_UP / DIK_DOWN (dinput.h)
+end
+-- each frame: stop when the row is on the game's page (then pick it), the list closed, or 4 s went by
+local function step_tick()
+    if (not step.on) then return; end
+    local id = out[1];
+    if (id == nil or os.clock() - step.t > 4) then step.on = false; return; end
+    if (step.n % 4 == 3 and native_ok(id, step.row)) then step.on = false; end
+end
+ashita.events.register('key_state', 'meebui_listwin_step', function (e)
+    if (not step.on or e.data_raw == nil) then return; end
+    step.n = step.n + 1;
+    if (step.n % 4 < 2) then require('ffi').cast('uint8_t*', e.data_raw)[step.key] = 0x80; end
+end);
+
 local function tip(e)
     local r, s = e.res, e.name;
     if (e.kind == 'ma' and (r.ManaCost or 0) > 0) then s = s .. ('\nMP cost %d'):format(r.ManaCost); end
@@ -136,13 +184,10 @@ local function tip(e)
     if (e.kind == 'ja') then
         local hb = need('modules/hbui');
         grp = (hb ~= nil and hb.menu_group ~= nil and hb.menu_group[e.name]) and true or false;
-        if (grp) then s = s .. '\nEnter opens it in the list'; end
+        if (grp) then s = s .. '\nClick or Enter opens it in the list'; end
     end
-    -- what a click does (as meeb Commands, dev 12-16)
-    if (not grp) then
-        local who = tag_who(target_tag(r));
-        s = s .. ('\n\nClick: %s on %s'):format((e.kind == 'ma') and 'cast' or 'use', who);
-    end
+    -- what a click does: the game's own Enter on the row (native_pick)
+    if (not grp) then s = s .. '\n\nClick or Enter: the game\'s own target pick'; end
     imgui.SetTooltip(s);
 end
 
@@ -244,7 +289,7 @@ local function draw()
                 ML.lit(n == sel, false, room);
                 local picked = imgui.Selectable(fit(e.name, room) .. '##glist_' .. n, n == sel, 0, { room, 0 });
                 ML.sel_pop();
-                if (picked and not snap.all) then use(e); end
+                if (picked and not snap.all) then native_pick(n); end   -- (use(e): the old /ma send, kept unused)
                 if (short) then imgui.PopStyleColor(); end
                 if (n == sel and M.scroll) then imgui.SetScrollHereY(0.5); M.scroll = false; end
                 if (imgui.IsItemHovered()) then tip(e); end
@@ -305,6 +350,7 @@ function M.render()
         -- 0 rows (target pick after a row was used...): the last rows and selection stay
         if (okL and c > 0 and s ~= last_sel) then last_sel, M.scroll = s, true; end
     end
+    step_tick();
     draw();
 end
 
